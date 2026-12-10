@@ -183,7 +183,7 @@
 </ToolsShell>
 
 <style>
-	.page { padding-top: 28px; padding-bottom: var(--sp-20); }
+	.page { padding-top: var(--sp-5); padding-bottom: var(--sp-20); }
 	.mode-switch, .row { display: flex; flex-wrap: wrap; gap: 8px; }
 	.mode-switch { margin-bottom: 18px; }
 	.plan-context { border: 1px solid var(--line); padding: 22px 24px; margin-bottom: 28px; background: var(--paper-50); }
@@ -194,7 +194,7 @@
 	.basis-note dd { margin: 4px 0 0; font-size: 14px; color: var(--text-strong); }
 	.context-cta { display: inline-block; margin-top: 14px; color: var(--text-accent); font-size: 14px; font-weight: 700; }
 	.tool-layout { display: grid; grid-template-columns: 1fr; gap: var(--sp-6); align-items: start; }
-	.panel { border: 1px solid var(--ink-900); padding: var(--sp-6); background: var(--paper-0); display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+	.panel { border: var(--border-hair); border-radius: var(--r-panel); padding: var(--sp-6); background: var(--paper-0); display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 	.panel-title, .sechead h2, .too-soon h2 { margin: 0; font-size: var(--text-h3); font-weight: var(--w-strong); color: var(--text-strong); }
 	.sample-target { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 14px; line-height: 1.7; color: var(--text-muted); }
 	.sample-target strong { color: var(--text-strong); }
@@ -204,7 +204,7 @@
 	.field-note { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
 	.panel-stats { border-top: var(--border-hair); padding-top: 16px; }
 	.out { display: flex; flex-direction: column; gap: 30px; min-width: 0; }
-	.out-hero { display: flex; flex-wrap: wrap; gap: 24px 36px; border-top: var(--border-rule); padding-top: 16px; }
+	.out-hero { display: flex; flex-wrap: wrap; gap: 24px 36px; border-top: var(--border-hair); padding-top: 16px; }
 	.sechead { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline; justify-content: space-between; border-bottom: var(--border-hair); padding-bottom: 10px; }
 	.sechead > span { font-size: 12px; color: var(--text-muted); }
 	.phaseband { display: flex; border: 1px solid var(--line); margin-top: 14px; min-height: 32px; }

@@ -31,7 +31,7 @@
 	const SportTag = $derived(version === 'before' ? BeforeSportTag : AfterSportTag);
 	const EventCard = $derived(version === 'before' ? BeforeEventCard : AfterEventCard);
 	const HomeCommunity = $derived(version === 'before' ? BeforeHomeCommunity : AfterHomeCommunity);
-	const CalendarBoard = $derived(version === 'before' ? (scenario === 'calendar-height' ? BeforeDensityCalendar : BeforeCalendarBoard) : AfterCalendarBoard);
+	const HistoricalCalendar = $derived(scenario === 'calendar-height' ? BeforeDensityCalendar : BeforeCalendarBoard);
 	const CalendarRaceList = $derived(version === 'before' ? BeforeDateGroupList : AfterCalendarRaceList);
 	const sportKeys: DsSport[] = ['run', 'trail', 'ride', 'swim', 'tri'];
 	const statuses: DsBadgeStatus[] = ['open', 'closing', 'upcoming', 'closed', 'cancelled', 'live'];
@@ -102,8 +102,12 @@
 			<CalendarRaceList rows={denseCalendarRaces} />
 		</details>
 	</main>
+{:else if version === 'before'}
+	<HistoricalCalendar {...(scenario === 'calendar-height' ? denseCalendarProps : calendarProps)} initialView={scenario === 'map' ? 'map' : scenario === 'calendar-open' ? 'list' : 'cal'} />
 {:else}
-	<CalendarBoard {...(scenario === 'calendar-height' ? denseCalendarProps : calendarProps)} initialView={scenario === 'map' ? 'map' : scenario === 'calendar-open' ? 'list' : 'cal'} />
+	<div class="eh-public">
+		<AfterCalendarBoard {...(scenario === 'calendar-height' ? denseCalendarProps : calendarProps)} initialView={scenario === 'calendar-open' ? 'list' : 'cal'} />
+	</div>
 {/if}
 
 <style>

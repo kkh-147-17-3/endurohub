@@ -1,44 +1,37 @@
-/* ============================================================
-   Endurohub — Official Design System tokens
-   Ported from the Claude Design handoff bundle (_ds/tokens/*).
-   "Swiss editorial × performance UI": one signal color (green),
-   disciplined neutrals, hairline rules, sharp corners.
-
-   Fonts: the bundle ships Pretendard OTFs; we instead reuse the
-   Pretendard Variable webfont already loaded in app.html (same
-   typeface, far lighter) and expose it as "Pretendard".
-   ============================================================ */
-
+/* EnduroHub palette, typography and shared layout. */
 :root {
   /* ---- Ink (near-black, slightly cool) ---- */
-  --ink-900: #101312;
-  --ink-700: #2c322f;
-  --ink-500: #565e5a;
-  --ink-400: #79817c;
-  --ink-300: #a4aaa6;
+  --ink-900: #202824;
+  --ink-700: #303c37;
+  --ink-500: #52615b;
+  --ink-400: #64726b;
+  --ink-300: #a4b2ac;
 
   /* ---- Paper (warm white, editorial) ---- */
   --paper-0: #ffffff;
-  --paper-50: #f7f7f4;
-  --paper-100: #efefea;
+  --paper-50: #f5f7f6;
+  --paper-100: #eef1ef;
 
   /* ---- Signal (brand accent — Endurohub green) ---- */
-  --signal-700: #2f7d49;
-  --signal-600: #43a564;   /* primary */
-  --signal-200: #bfe3cc;
-  --signal-100: #e4f2e9;
+  --signal-700: #056247;
+  --signal-600: #087856;   /* primary */
+  --signal-200: #bce7d5;
+  --signal-100: #e4f5ed;
 
   /* ---- Lines ---- */
-  --line: #e2e2dc;               /* hairline rules */
-  --line-strong: var(--ink-900); /* 2px editorial rules */
+  --line: #dfe7e3;               /* hairline rules */
+  --line-strong: var(--ink-900);
+  --line-control: #84948c;
+  --accent-border: #95d4ba;
+  --accent-indicator: #16a779;
 
   /* ---- Semantic ---- */
-  --positive: #2f7d49;
-  --caution: #c97f10;
-  --danger: #c93a2a;
+  --positive: #087856;
+  --caution: #7a4a0b;
+  --danger: #a33632;
   --info: #2a63d4;
-  --caution-bg: #f8eedb;
-  --danger-bg: #f9e7e4;
+  --caution-bg: #fff3dc;
+  --danger-bg: #fdedeb;
   --info-bg: #e7eefb;
   --positive-bg: var(--signal-100);
 
@@ -62,13 +55,13 @@
   --text-muted: var(--ink-500);
   --text-faint: var(--ink-400);
   --text-inverse: var(--paper-0);
-  --text-accent: var(--signal-700);
+  --text-accent: var(--signal-600);
 
   --accent: var(--signal-600);
   --accent-strong: var(--signal-700);
   --accent-tint: var(--signal-100);
 
-  --focus-ring: 0 0 0 2px var(--paper-0), 0 0 0 4px var(--signal-600);
+  --focus-ring: 0 0 0 2px var(--paper-0), 0 0 0 4px var(--accent-indicator);
 
   /* ---- Typography ---- */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system,
@@ -80,9 +73,9 @@
 
   --text-display-1: 72px;
   --text-display-2: 52px;
-  --text-h1: 38px;
-  --text-h2: 28px;
-  --text-h3: 21px;
+  --text-h1: 32px;
+  --text-h2: 22px;
+  --text-h3: 18px;
   --text-body-lg: 18px;
   --text-body: 16px;
   --text-body-sm: 14px;
@@ -101,7 +94,7 @@
   --track-micro: 0.09em;
 
   --leading-display: 0.98;
-  --leading-heading: 1.15;
+  --leading-heading: 1.25;
   --leading-body: 1.6;
   --leading-tight: 1.3;
 
@@ -118,11 +111,16 @@
   --sp-16: 64px;
   --sp-20: 80px;
   --sp-24: 96px;
+  --heading-gap: 10px;
+  --caption-gap: 8px;
+  --field-gap: 8px;
+  --value-gap: 6px;
 
-  /* ---- Radii (Swiss: sharp) ---- */
+  /* ---- Radii ---- */
   --r-0: 0px;
-  --r-1: 2px;
-  --r-2: 4px;
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-panel: 12px;
   --r-pill: 999px;
 
   /* ---- Borders ---- */
@@ -131,7 +129,7 @@
 
   /* ---- Shadows (rare — overlays only) ---- */
   --shadow-pop: 0 8px 28px rgba(16, 19, 18, 0.14);
-  --shadow-card-hover: 0 2px 0 0 var(--ink-900);
+  --shadow-card-hover: 0 2px 12px rgba(16, 19, 18, 0.08);
 
   /* ---- Motion ---- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -139,10 +137,12 @@
   --dur-base: 200ms;
 
   /* ---- Layout ---- */
-  --container-max: 1280px;
-  --container-pad: 32px;
-  --container-pad-mobile: 20px;
+  --container-max: 1088px;
+  --container-pad: 24px;
+  --container-pad-mobile: 16px;
   --grid-gutter: 24px;
+  --header-height: 68px;
+  --tabbar-height: 60px;
 }
 
 /* ============================================================
@@ -153,7 +153,7 @@
   --ink-900: #f2f3f0;
   --ink-700: #c9cec9;
   --ink-500: #939994;
-  --ink-400: #757b76;
+  --ink-400: #9ca8a0;
   --ink-300: #585d58;
 
   --paper-0: #181b1a;
@@ -161,7 +161,7 @@
   --paper-100: #262a28;
 
   --signal-700: #6fc78d;
-  --signal-600: #43a564;
+  --signal-600: #087856;
   --signal-200: #2c5d3d;
   --signal-100: #1b2a21;
 
@@ -171,7 +171,10 @@
   --sport-swim: #3bb6d6;
   --sport-tri: #a385e8;
 
-  --line: #2f3431;
+  --line: #39443e;
+  --line-control: #77877e;
+  --accent-border: #3b745b;
+  --accent-indicator: #49c191;
   --line-strong: var(--ink-900);
 
   --bg-page: var(--paper-0);
@@ -189,7 +192,7 @@
   --text-accent: var(--signal-700);
 
   --accent: var(--signal-600);
-  --accent-strong: var(--signal-700);
+  --accent-strong: #056247;
   --accent-tint: var(--signal-100);
 
   --positive: #5cc07e;
@@ -202,8 +205,8 @@
   --info-bg: #161f2e;
 
   --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.55);
-  --shadow-card-hover: 0 2px 0 0 var(--ink-900);
-  --focus-ring: 0 0 0 2px var(--paper-0), 0 0 0 4px var(--signal-600);
+  --shadow-card-hover: 0 2px 12px rgba(16, 19, 18, 0.08);
+  --focus-ring: 0 0 0 2px var(--paper-0), 0 0 0 4px var(--accent-indicator);
 
   color-scheme: dark;
 }

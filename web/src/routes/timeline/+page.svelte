@@ -1,4 +1,5 @@
 <script lang="ts">
+    import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import type { Race } from '$lib/types';
     import { raceCourseOptions } from '$lib/race-result';
     import { kstTodayStr } from '$lib/date';
@@ -442,7 +443,34 @@
     <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="v-container tl">
+<div class="v-container eh-page tl">
+    {#if !data.isAuthed}
+        <header class="eh-page-head">
+            <h1 class="eh-h1">시즌 타임라인</h1>
+            <p>관심 대회부터 참가와 완주까지, 한 시즌의 계획을 확인하세요.</p>
+        </header>
+        <div class="guest-layout">
+            <section class="eh-panel guest-races">
+                <div class="guest-head">
+                    <h2 class="eh-h2">{year === currentYear ? '다가오는 대회' : year + '년 대회'}</h2>
+                    <a href={'/races/year/' + year}>연간 일정</a>
+                </div>
+                {#if data.publicRaces.length}
+                    <CalendarRaceList rows={data.publicRaces} groupByDate={false} panel={false} />
+                {:else}
+                    <p>연간 일정에서 종목별 대회를 찾아보세요.</p>
+                {/if}
+            </section>
+            <section class="eh-panel guest-start">
+                <h2 class="eh-h2">내 시즌 만들기</h2>
+                <p>로그인하면 관심 대회와 참가 예정 대회를 저장하고, 완주 기록까지 한곳에서 볼 수 있습니다.</p>
+                <div class="guest-actions">
+                    <Button variant="signal" href="/races">대회 둘러보기</Button>
+                    <Button variant="secondary" href={loginHref}>로그인하기</Button>
+                </div>
+            </section>
+        </div>
+    {:else}
     <!-- ── Header ─────────────────────────────────────────────────────────── -->
     <div class="hd">
         <div>
@@ -473,7 +501,6 @@
     {#if seasonRaces.length === 0}
         <!-- ── Empty state → 로그인 유도 ──────────────────────────────────── -->
         <div class="empty-state">
-            {#if data.isAuthed}
                 <h2>아직 {year} 시즌에 담은 대회가 없어요</h2>
                 <p>
                     관심 있는 대회에 ♥ 를 누르거나 참가 예정을 표시하면 이곳 타임라인에
@@ -482,18 +509,6 @@
                 <div class="empty-actions">
                     <Button variant="primary" size="md" href="/races?reset=1">대회 둘러보기 →</Button>
                 </div>
-            {:else}
-                <div class="eh-micro acc empty-access">로그인 필요</div>
-                <h2>나만의 시즌 타임라인을 만들어보세요</h2>
-                <p>
-                    로그인하면 관심 대회·참가 예정·완주 기록을 연간 타임라인 하나로 모아
-                    볼 수 있습니다. 다가오는 대회와 접수 마감일도 자동으로 챙겨드려요.
-                </p>
-                <div class="empty-actions">
-                    <Button variant="primary" size="md" href={loginHref}>로그인하고 시작하기 →</Button>
-                    <a class="empty-link" href="/races?reset=1">먼저 대회 둘러보기</a>
-                </div>
-            {/if}
         </div>
     {:else}
 
@@ -611,7 +626,8 @@
         </section>
         {/if}
     {/if}
-</main>
+    {/if}
+</div>
 
 <!-- ── Race row snippet ───────────────────────────────────────────────────── -->
 {#snippet row(r: SeasonRace)}
@@ -833,9 +849,6 @@
         line-height: 1.7;
         color: var(--text-muted);
     }
-    .empty-access {
-        margin-bottom: 10px;
-    }
     .empty-actions {
         margin-top: 26px;
         display: flex;
@@ -844,18 +857,18 @@
         gap: 18px;
         flex-wrap: wrap;
     }
-    .empty-link {
-        font-size: var(--text-caption);
-        font-weight: 600;
-        color: var(--text-muted);
-        text-decoration: none;
-        border-bottom: 1px solid transparent;
+    .guest-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: var(--sp-6); }
+    .guest-races, .guest-start { min-width: 0; padding: var(--sp-5); }
+    .guest-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--caption-gap); margin-bottom: var(--sp-3); }
+    .guest-head a { color: var(--text-accent); font-size: 13px; font-weight: 700; }
+    .guest-head a:hover { text-decoration: underline; }
+    .guest-races p, .guest-start p { margin-top: var(--heading-gap); font-size: 15px; color: var(--text-muted); }
+    .guest-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-5); }
+    @media (max-width: 800px) {
+        .guest-layout { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+        .guest-races, .guest-start { padding: var(--sp-4); }
+        .guest-actions { margin-top: var(--sp-4); }
     }
-    .empty-link:hover {
-        color: var(--text-strong);
-        border-bottom-color: var(--ink-900);
-    }
-
     /* ── Header ──────────────────────────────────────────────────────────── */
     .hd {
         padding: 40px 0 0;

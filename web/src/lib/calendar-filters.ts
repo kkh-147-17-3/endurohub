@@ -16,12 +16,13 @@ export function readCalendarFilters(
 	defaultView: CalendarView = 'cal'
 ): CalendarFilters {
 	const view = params.get('view');
+	// Only the historical Storybook comparison opts in to the previous map view.
 	return {
 		sports: [...new Set(params.getAll('sport').filter((sport) => availableSports.includes(sport)))],
 		regions: [...new Set(params.getAll('region').filter(Boolean))],
 		name: (params.get('name') ?? '').trim(),
 		openOnly: params.getAll('status').includes('registration_open'),
-		view: view === 'cal' || view === 'list' || view === 'map' ? view : defaultView
+		view: view === 'cal' || view === 'list' || (view === 'map' && defaultView === 'map') ? view : defaultView
 	};
 }
 
@@ -54,4 +55,14 @@ export function matchesCalendarFilters(race: Race, filters: CalendarFilters): bo
 export function raceSearchHref(filters: CalendarFilters): string {
 	const params = calendarFilterParams(new URLSearchParams(), { ...filters, view: 'cal' });
 	return `/races${params.size ? `?${params}` : ''}`;
+}
+
+/** Accept only links to a calendar on this site, including its search parameters. */
+export function readCalendarReturn(value: string | null): string | null {
+	if (!value) return null;
+	const queryStart = value.indexOf('?');
+	const path = queryStart === -1 ? value : value.slice(0, queryStart);
+	if (path !== '/' && path !== '/calendar') return null;
+	if (value.includes('#')) return null;
+	return value;
 }

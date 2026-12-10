@@ -15,10 +15,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	}
 	const year = Number(params.year);
 	const now = Date.now();
+	const referenceDate = kstTodayStr();
 	const canUseSharedCache = !locals.authToken;
 	const cached = cache.get(year);
 	if (canUseSharedCache && cached && now - cached.at < CACHE_TTL) {
-		return cached.data;
+		return { ...cached.data, referenceDate };
 	}
 
 	const data = await apiFetch<RaceYearlyResponse>(`/races/year/${year}/`, {
@@ -32,7 +33,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	//
 	// 올해만 예외로 둔다. 상단 내비게이션이 /races/year/{올해} 를 가리키는데, 새해가
 	// 바뀐 직후 그 해 대회가 아직 수집되지 않았을 때 주 메뉴가 404 로 떨어지면 안 된다.
-	const currentYear = Number(kstTodayStr().slice(0, 4));
+	const currentYear = Number(referenceDate.slice(0, 4));
 	if (!data.totalCount && year !== currentYear) {
 		error(404, `${year}년에 등록된 대회가 없습니다.`);
 	}
@@ -40,5 +41,5 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (canUseSharedCache) {
 		cache.set(year, { data, at: now });
 	}
-	return data;
+	return { ...data, referenceDate };
 };

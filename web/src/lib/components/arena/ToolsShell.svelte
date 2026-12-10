@@ -40,40 +40,26 @@
 </svelte:head>
 
 <div class="tools-shell">
-<div class="v-container">
-	<div class="hd">
-		<h1>{tool?.h1 ?? '러닝 도구'}</h1>
-		{#if tool}<p class="intro">{tool.intro}</p>{/if}
+	<div class="v-container tool-head">
+		<div class="eh-page-head">
+			{#if tool}<a href="/tools" class="back-link">‹ 러닝 도구</a>{/if}
+			<h1 class="eh-h1">{tool?.h1 ?? '러닝 도구'}</h1>
+			{#if tool}<p class="intro">{tool.intro}</p>{/if}
+		</div>
+		{#if tool}
+			<div class="tabs-wrap"><Tabs items={tabs} {activeId} /></div>
+		{/if}
 	</div>
-	<div class="tabs-wrap">
-		<Tabs items={tabs} {activeId} />
-	</div>
-</div>
-
-{@render children()}
-{#if tool}<ToolGuide {tool} />{/if}
+	{@render children()}
+	{#if tool}<ToolGuide {tool} />{/if}
 </div>
 
 <style>
-	.hd { padding: 40px 0 0; }
-	.hd h1 {
-		font-size: var(--text-h1);
-		font-weight: var(--w-display);
-		letter-spacing: var(--track-display);
-		line-height: var(--leading-heading);
-		color: var(--text-strong);
-		margin: 0;
-	}
-	.intro { margin: var(--sp-3) 0 0; max-width: 68ch; font-size: var(--text-body-sm); color: var(--text-muted); line-height: var(--leading-body); }
-	.tabs-wrap { margin-top: 22px; }
-	/* 4 tabs always fit — no horizontal scrollbar; wrap on very narrow screens */
-	.tabs-wrap :global(.eh-tabs) {
-		overflow-x: visible;
-		flex-wrap: wrap;
-	}
-
-	@media (max-width: 768px) {
-		.hd { padding-top: 22px; }
-		.hd h1 { font-size: var(--text-h2); }
-	}
+	.tool-head { padding-top: var(--sp-8); }
+	.back-link { width: fit-content; color: var(--text-accent); font-size: 13px; font-weight: 700; }
+	.back-link:hover { text-decoration: underline; }
+	.intro { max-width: 68ch; }
+	.tabs-wrap :global(.eh-tabs) { overflow-x: visible; flex-wrap: wrap; }
+	.tabs-wrap :global(.eh-tab) { padding: 9px 12px; }
+	@media (max-width: 800px) { .tool-head { padding-top: var(--sp-5); } }
 </style>

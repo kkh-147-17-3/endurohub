@@ -73,7 +73,7 @@
 </ToolsShell>
 
 <style>
-	.page { padding-top: 28px; padding-bottom: var(--sp-20); }
+	.page { padding-top: var(--sp-5); padding-bottom: var(--sp-20); }
 
 	.tool-layout {
 		display: grid;
@@ -86,7 +86,7 @@
 	}
 
 	.panel {
-		border: 1px solid var(--ink-900);
+		border: var(--border-hair); border-radius: var(--r-panel);
 		padding: var(--sp-6);
 		background: var(--paper-0);
 		display: flex;
@@ -100,7 +100,7 @@
 
 	.out { display: flex; flex-direction: column; gap: var(--sp-6); }
 	.out-hero {
-		border-top: var(--border-rule);
+		border-top: var(--border-hair);
 		padding-top: var(--sp-4);
 		display: flex;
 		gap: 48px;

@@ -24,6 +24,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		region.length === 0 &&
 		!url.searchParams.has('name') &&
 		!url.searchParams.has('status') &&
+		!url.searchParams.has('day') &&
 		!url.searchParams.has('view')
 	) {
 		redirect(301, '/calendar');

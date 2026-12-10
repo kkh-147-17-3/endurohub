@@ -5,14 +5,15 @@
 
 <script lang="ts">
     import { page } from '$app/state';
-    import { goto } from '$app/navigation';
+    import { afterNavigate, goto, replaceState } from '$app/navigation';
+    import { tick } from 'svelte';
+    import { readCalendarReturn } from '$lib/calendar-filters';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip } from '$lib/components/eh';
-    import { dsBadgeStatus, SPORT_META, dsSport } from '$lib/components/eh/meta';
+    import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
     import type { Race, Review, ReviewStats, Distance, FavoriteToggleResponse, LikeToggleResponse, SeasonRecord } from '$lib/types';
     import { formatDate, formatDateFull, formatDateDay, formatDateShort, formatDistanceToNow } from '$lib/date';
     import {
-        arenaDday,
         arenaDdayLabel,
         arenaDistLabel,
         arenaFeeFull,
@@ -92,22 +93,63 @@
 
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
-    const dday = $derived(arenaDday(race));
-    const ddayLabel = $derived(arenaDdayLabel(race));
-    const feeRange = $derived(arenaFeeRange(race));
-    const feeRangeLabel = $derived(
-        feeRange.min == null
-            ? '—'
-            : feeRange.min === feeRange.max
-                ? arenaFeeShort(feeRange.min)
-                : `${arenaFeeShort(feeRange.min)} – ${arenaFeeShort(feeRange.max)}`,
-    );
-
     const distanceList = $derived((race.distances ?? []) as Distance[]);
-    const hasFee = $derived(distanceList.some((d) => d.fee));
-    const hasCutoff = $derived(distanceList.some((d) => d.cutoff));
-    const hasDistanceStart = $derived(distanceList.some((d) => d.startTime));
-    const feeDistances = $derived(distanceList.filter((d) => d.fee));
+    const hasFee = $derived(distanceList.some((distance) => distance.fee != null));
+    const hasCutoff = $derived(distanceList.some((distance) => distance.cutoff));
+    const hasDistanceStart = $derived(distanceList.some((distance) => distance.startTime));
+    const hasStartTime = $derived(!!race.startTime || hasDistanceStart);
+    const hasVenue = $derived(!!(race.location || race.address || (race.latitude && race.longitude) || race.courseImageSrcs?.length));
+    const feeLabel = $derived.by(() => {
+        const { min, max } = arenaFeeRange(race);
+        const free = distanceList.some((distance) => distance.fee === 0);
+        if (free) return max == null ? '무료' : '무료 ~ ' + max.toLocaleString('ko-KR') + '원';
+        if (min == null) return '확인 필요';
+        const low = min.toLocaleString('ko-KR');
+        return max != null && max !== min ? low + ' ~ ' + max.toLocaleString('ko-KR') + '원' : low + '원';
+    });
+
+    type DetailTab = 'information' | 'start-time' | 'location';
+    let detailTab = $state<DetailTab>('information');
+
+    const calendarReturn = $derived(readCalendarReturn(page.url.searchParams.get('calendar')));
+    const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
+    const returnLabel = $derived.by(() => {
+        if (calendarView === 'list' || !race.raceDate) return '월간 대회 목록으로';
+        const params = new URLSearchParams(calendarReturn?.split('?')[1]);
+        const [, dateMonth, dateDay] = race.raceDate.split('-');
+        const month = Number(params.get('month') ?? dateMonth);
+        const day = Number(params.get('day') ?? dateDay);
+        return Number.isInteger(month) && Number.isInteger(day) && month >= 1 && month <= 12 && day >= 1 && day <= 31
+            ? month + '월 ' + day + '일 대회로'
+            : '월간 캘린더로';
+    });
+
+    afterNavigate(async ({ from, type, delta }) => {
+        const source = from ? from.url.pathname + from.url.search : null;
+        if (calendarReturn && source === calendarReturn && (type === 'link' || (type === 'popstate' && (delta ?? 0) > 0))) {
+            replaceState('', { ...page.state, calendarReturn });
+        }
+        const anchor = page.url.hash.slice(1);
+        if (anchor === 'location' || anchor === 'course-map') detailTab = hasVenue ? 'location' : 'information';
+        else if (anchor === 'start-time') detailTab = hasStartTime ? 'start-time' : 'information';
+        else detailTab = 'information';
+        if (anchor && detailTab !== 'information') {
+            await tick();
+            document.getElementById(anchor)?.scrollIntoView();
+        }
+    });
+
+    function returnToCalendar(event: MouseEvent) {
+        if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (calendarReturn && page.state.calendarReturn === calendarReturn) {
+            event.preventDefault();
+            window.history.back();
+        }
+    }
+
+    function timeLabel(value: string): string {
+        return value.replace(/^(\d{2}:\d{2}):00$/, '$1');
+    }
 
     /**
      * 엔듀로허브가 생성한 대회 요약. 대회 603건 중 541건이 원본 사이트에서 긁어온
@@ -176,56 +218,6 @@
     // ── hero ──────────────────────────────────────────────
     const lastUpdated = $derived(race.updatedAt ? formatDistanceToNow(race.updatedAt) : '');
 
-    const venueName = $derived((race.location ?? '').split(' (')[0]);
-    const venueHead = $derived.by(() => {
-        const v = venueName.trim();
-        const sp = v.indexOf(' ');
-        return sp > 0 ? v.slice(0, sp) : v;
-    });
-    const venueSub = $derived.by(() => {
-        const v = venueName.trim();
-        const sp = v.indexOf(' ');
-        const rest = sp > 0 ? v.slice(sp + 1) : '';
-        return [rest, race.region].filter(Boolean).join(' · ');
-    });
-
-    /** Race-day stat: "06.13" with weekday · start time. */
-    const heroDate = $derived.by(() => {
-        if (!race.raceDate) return '';
-        const [, mm, dd] = race.raceDate.split('-');
-        return `${mm}.${dd}`;
-    });
-
-    /** ENTRY hero stat — registration status + deadline. */
-    const entryStat = $derived.by(() => {
-        if (isCancelled) return { value: '취소', sub: '공식 공지 확인' };
-        const regEnd = race.registrationEnd ? arenaShortDate(race.registrationEnd) : '';
-        const regStart = race.registrationStart ? arenaShortDate(race.registrationStart) : '';
-        if (race.status === 'registration_open') {
-            const d = race.daysUntilRegistrationEnd;
-            const value =
-                d == null ? '접수 중' : d < 0 ? '마감' : d === 0 ? '오늘' : `D-${String(d).padStart(2, '0')}`;
-            return { value, sub: regEnd ? `${regEnd} 마감` : '접수 중' };
-        }
-        if (race.status === 'upcoming') {
-            return { value: '예정', sub: regStart ? `${regStart} 오픈` : '오픈 예정' };
-        }
-        return { value: '마감', sub: regEnd ? `${regEnd} 종료` : race.statusLabel || '마감' };
-    });
-
-    /** Equal-level course distances shown below the race title. */
-    const heroDistLabels = $derived.by<string[]>(() =>
-        distanceList
-            .map((d) => {
-                if (d.distanceMeter && d.distanceMeter > 0) {
-                    const km = Math.round((d.distanceMeter / 1000) * 10000) / 10000;
-                    return `${km}KM`;
-                }
-                return (d.name || '').toUpperCase();
-            })
-            .filter(Boolean),
-    );
-
     /** Hero weather strip (race-window forecast). */
     const heroWeather = $derived.by(() => {
         const w = race.weatherForecast;
@@ -239,15 +231,6 @@
         const hasTemp = tempMin != null && tempMax != null;
         if (!condition && !hasTemp && rain == null && !wind) return null;
         return { condition, tempMin, tempMax, rain, wind, hasTemp };
-    });
-
-    // ── register card ─────────────────────────────────────
-    const regBig = $derived.by(() => {
-        if (isCancelled) return '대회 취소';
-        if (dday.value == null) return race.statusLabel || '—';
-        if (dday.value < 0) return '접수 마감';
-        if (dday.value === 0) return '오늘 마감';
-        return `D-${String(dday.value).padStart(2, '0')}`;
     });
 
     /** km label for the courses table (trim trailing zeros): 21098 → "21.098K" */
@@ -401,7 +384,7 @@
     }
 
     function copyLink() {
-        navigator.clipboard.writeText(window.location.href).then(() => {
+        navigator.clipboard.writeText(pageUrl).then(() => {
             showToast('링크가 복사되었습니다.');
         });
         track('share', { method: 'copy_link', race_slug: race.slug });
@@ -424,7 +407,7 @@
                     title: race.title,
                     description: `${race.raceDate ? formatDateFull(race.raceDate) : ''} ${race.location}`,
                     imageUrl: race.imageSrc || '',
-                    link: { webUrl: window.location.href, mobileWebUrl: window.location.href },
+                    link: { webUrl: pageUrl, mobileWebUrl: pageUrl },
                 },
             });
             track('share', { method: 'kakao', race_slug: race.slug });
@@ -434,7 +417,7 @@
             navigator.share({
                 title: race.title,
                 text: `${race.title}${race.raceDate ? ' · ' + formatDateFull(race.raceDate) : ''}`,
-                url: window.location.href,
+                url: pageUrl,
             }).then(() => {
                 track('share', { method: 'web_share', race_slug: race.slug });
             }).catch(() => {});
@@ -461,35 +444,38 @@
         ],
     });
 
-    function initMap(lat: number | null, lng: number | null, locationName: string) {
+    function initMap(lat: number, lng: number, locationName: string) {
         kakao.maps.load(() => {
             const container = document.getElementById('detail-kakao-map');
-            if (container) {
-                const position = new kakao.maps.LatLng(lat, lng);
-                const map = new kakao.maps.Map(container, { center: position, level: 5 });
-                const marker = new kakao.maps.Marker({ position, map });
-                const infowindow = new kakao.maps.InfoWindow({
-                    content: `<div style="padding:8px 12px;font-size:13px;font-weight:500;">${locationName}</div>`,
-                });
-                infowindow.open(map, marker);
-            }
+            if (!container || !container.getClientRects().length) return;
+            const position = new kakao.maps.LatLng(lat, lng);
+            const map = new kakao.maps.Map(container, { center: position, level: 5 });
+            const marker = new kakao.maps.Marker({ position, map });
+            const label = document.createElement('span');
+            label.className = 'rd-map-label';
+            label.textContent = locationName;
+            new kakao.maps.InfoWindow({ content: label }).open(map, marker);
         });
     }
 
     $effect(() => {
         const lat = race.latitude;
         const lng = race.longitude;
-        const loc = race.location;
-        if (lat && lng && loc && kakaoJsKey) {
-            if (typeof kakao !== 'undefined' && kakao.maps) {
-                requestAnimationFrame(() => initMap(lat, lng, loc));
-            } else if (!document.querySelector('script[src*="dapi.kakao.com"]')) {
-                const script = document.createElement('script');
-                script.src = `//dapi.kakao.com/v2/maps/sdk.js?appkey=${kakaoJsKey}&autoload=false`;
-                script.onload = () => initMap(lat, lng, loc);
-                document.head.appendChild(script);
-            }
+        const loc = race.location || race.address || race.title;
+        if (detailTab !== 'location' || !lat || !lng || !kakaoJsKey) return;
+        if (typeof kakao !== 'undefined' && kakao.maps) {
+            initMap(lat, lng, loc);
+            return;
         }
+        const existing = document.querySelector<HTMLScriptElement>('script[src*="dapi.kakao.com"]');
+        const script = existing ?? document.createElement('script');
+        const loadMap = () => initMap(lat, lng, loc);
+        script.addEventListener('load', loadMap);
+        if (!existing) {
+            script.src = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(kakaoJsKey) + '&autoload=false';
+            document.head.appendChild(script);
+        }
+        return () => script.removeEventListener('load', loadMap);
     });
 
     type TimelineStatus = 'done' | 'now' | 'upcoming';
@@ -643,51 +629,6 @@
         return parts.join(' ');
     });
 
-    // ── section list + table of contents ─────────────────
-    const sections = $derived.by(() => {
-        const list: { id: string; label: string; show: boolean }[] = [
-            { id: 'overview', label: '개요', show: hasOverview },
-            { id: 'courses', label: '종목 · 참가비', show: distanceList.length > 0 },
-            { id: 'course-map', label: '코스 지도', show: !!race.courseImageSrcs?.length },
-            { id: 'location', label: '위치', show: !!(race.latitude && race.longitude) },
-            { id: 'timeline', label: '타임라인', show: timelineItems.length > 0 },
-            {
-                id: 'includes',
-                label: '구성품',
-                show: !!race.giveaways?.length || !!race.giveawayImageSrcs?.length,
-            },
-            { id: 'related', label: '연관 대회', show: relatedFlat.length > 0 },
-            { id: 'reviews', label: '대회 리뷰', show: true },
-            { id: 'records', label: '회원 기록', show: true },
-        ];
-        return list.filter((s) => s.show).map((s, i) => ({ ...s, n: String(i).padStart(2, '0') }));
-    });
-    function secN(id: string): string {
-        return sections.find((s) => s.id === id)?.n ?? '00';
-    }
-
-    // ── scroll-spy for the table of contents ─────────────
-    let activeSection = $state('overview');
-    $effect(() => {
-        const ids = sections.map((s) => s.id);
-        if (ids.length === 0) return;
-        function syncActive() {
-            const y = window.scrollY + 120;
-            let cur = ids[0];
-            for (const id of ids) {
-                const el = document.getElementById(id);
-                if (el && el.getBoundingClientRect().top + window.scrollY <= y) cur = id;
-            }
-            activeSection = cur;
-        }
-        syncActive();
-        window.addEventListener('scroll', syncActive, { passive: true });
-        window.addEventListener('resize', syncActive);
-        return () => {
-            window.removeEventListener('scroll', syncActive);
-            window.removeEventListener('resize', syncActive);
-        };
-    });
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -708,135 +649,148 @@
     {@html `<script type="application/ld+json">${serializeJsonLd(breadcrumbSchema)}</script>`}
 </svelte:head>
 
-<!-- Reusable numbered section head -->
-{#snippet sechead(n: string, title: string, aux?: string)}
-    <div class="rd-sh">
-        <div class="rd-sh__l">
-            <span class="eh-micro eh-data rd-sh__n">{n}</span>
-            <h2 class="rd-sh__t">{title}</h2>
-        </div>
-        {#if aux}<span class="eh-micro rd-sh__aux">{aux}</span>{/if}
-    </div>
+{#snippet sechead(title: string, aux?: string)}
+    <header class="rd-sh">
+        <h2 class="rd-sh__t">{title}</h2>
+        {#if aux}<span class="rd-sh__aux">{aux}</span>{/if}
+    </header>
 {/snippet}
 
-<!-- ══════════════════════════════════════════════════
-     HERO — INK BLOCK
-══════════════════════════════════════════════════ -->
 <section id="race-top" class="rd-hero">
-    <div class="rd-hero__inner">
+    <div class="v-container rd-hero__inner">
         <div class="rd-hero__top">
-            <nav class="rd-crumb" aria-label="breadcrumb">
-                <a href="/races">대회</a><span class="rd-crumb__sep">/</span>
-                <a href={sportLandingPath(race.sport)}>{race.sportLabel}</a>
-                {#if race.region}
-                    <span class="rd-crumb__sep">/</span>
-                    <span class="rd-crumb__cur">{race.region}</span>
-                {/if}
-            </nav>
-            {#if lastUpdated}
-                <span class="rd-hero__updated">마지막 업데이트 {lastUpdated}</span>
+            {#if calendarReturn}
+                <a class="rd-back" href={calendarReturn + (calendarView === 'list' ? '#calendar-list' : '#calendar-day')} onclick={returnToCalendar}>‹ {returnLabel}</a>
+            {:else}
+                <a class="rd-back" href="/races">‹ 대회 검색</a>
             {/if}
+            {#if lastUpdated}<span class="rd-hero__updated">마지막 업데이트 {lastUpdated}</span>{/if}
         </div>
 
-        <h1 class="rd-hero__title">{race.title}</h1>
-
-        <div class="rd-hero__meta">
-            {#if heroDistLabels.length > 0}
-                <span class="rd-hero__dists eh-data">{heroDistLabels.join(' · ')}</span>
+        <div class="rd-profile">
+            {#if race.imageSrcThumb || race.imageSrc}
+                <img src={race.imageSrcThumb || race.imageSrc} alt="" width="56" height="56" />
             {/if}
-            <Badge status={badgeStatus} />
+            <div class="rd-profile__text">
+                <h1 class="eh-h1 rd-hero__title">{race.title}</h1>
+                <div class="rd-hero__meta">
+                    <a href={sportLandingPath(race.sport)}>{race.sportLabel}</a>
+                    {#if race.region}<span>{race.region}</span>{/if}
+                    <Badge status={badgeStatus}>{race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
+                </div>
+            </div>
         </div>
+
+        {#if race.raceDate}
+            <div class="rd-race-date">
+                <span>{isCancelled ? '기존 대회일' : '대회일'}</span>
+                <time class="eh-data" datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>
+            </div>
+        {/if}
 
         {#if isCancelled}
             <div class="rd-cancel-notice" role="note" aria-label="대회 취소 안내">
                 <strong>대회가 취소되었습니다.</strong>
-                <p>접수는 진행하지 않습니다. 환불·변경 사항은 주최 측 공식 공지를 확인해 주세요.</p>
+                <p>환불과 변경 사항은 주최 측 공식 공지를 확인해 주세요.</p>
                 {#if validOfficialUrl}
                     <a href={validOfficialUrl} target="_blank" rel="noopener" onclick={() => handleRegisterClick('desktop')}>공식 공지 확인 ↗</a>
-                {/if}
-            </div>
-        {/if}
-
-        <div class="rd-hstats">
-            <div class="rd-hstat">
-                <div class="rd-hstat__k">{isCancelled ? '대회 상태' : 'ENTRY'}</div>
-                <div class="rd-hstat__v eh-data">
-                    {entryStat.value}{#if entryStat.sub}<small>{entryStat.sub}</small>{/if}
-                </div>
-            </div>
-            {#if race.raceDate}
-                <div class="rd-hstat">
-                    <div class="rd-hstat__k">{isCancelled ? '기존 대회일' : 'RACE DAY'}</div>
-                    <div class="rd-hstat__v eh-data">
-                        {heroDate}<small>{formatDateDay(race.raceDate)}{race.startTime ? ` · ${race.startTime}` : ''}</small>
-                    </div>
-                </div>
-            {/if}
-            {#if venueName}
-                <div class="rd-hstat">
-                    <div class="rd-hstat__k">VENUE</div>
-                    <div class="rd-hstat__v rd-hstat__v--venue">
-                        {venueHead}{#if venueSub}<small>{venueSub}</small>{/if}
-                    </div>
-                </div>
-            {/if}
-        </div>
-
-        {#if heroWeather}
-            <div class="rd-hero__wx">
-                <span class="rd-hero__wx-label eh-micro">대회 시간대 날씨</span>
-                {#if heroWeather.condition || heroWeather.hasTemp}
-                    <span class="rd-hero__wx-item">
-                        {#if heroWeather.condition}<b>{heroWeather.condition}</b>{/if}
-                        {#if heroWeather.hasTemp}<span class="eh-data">{heroWeather.tempMin}° / {heroWeather.tempMax}°</span>{/if}
-                    </span>
-                {/if}
-                {#if heroWeather.rain != null}
-                    <span class="rd-hero__wx-item"><i>강수</i> <b class="eh-data">{heroWeather.rain}%</b></span>
-                {/if}
-                {#if heroWeather.wind}
-                    <span class="rd-hero__wx-item"><i>바람</i> <b class="eh-data">{heroWeather.wind}</b></span>
                 {/if}
             </div>
         {/if}
     </div>
 </section>
 
-<!-- ══════════════════════════════════════════════════
-     BODY — 3-COLUMN GRID
-══════════════════════════════════════════════════ -->
-<main>
-    <div class="rd-wrap">
-        <div class="rd-grid">
+<div class="rd-tabs">
+    <div class="v-container rd-tabs__inner" role="group" aria-label="대회 상세 메뉴">
+        <button type="button" aria-pressed={detailTab === 'information'} aria-controls="race-info" onclick={() => (detailTab = 'information')}>대회 정보</button>
+        {#if hasStartTime}<button type="button" aria-pressed={detailTab === 'start-time'} aria-controls="start-time" onclick={() => (detailTab = 'start-time')}>출발 시간</button>{/if}
+        {#if hasVenue}<button type="button" aria-pressed={detailTab === 'location'} aria-controls="location" onclick={() => (detailTab = 'location')}>대회장 안내</button>{/if}
+    </div>
+</div>
 
-        <!-- ── TABLE OF CONTENTS ──────────────────── -->
-        <nav class="rd-toc" aria-label="목차">
-            <div class="rd-toc__label eh-micro">CONTENTS</div>
-            <ul class="rd-toc__list">
-                {#each sections as s (s.id)}
-                    <li>
-                        <a
-                            href={`#${s.id}`}
-                            class="rd-toc__link"
-                            class:rd-toc__link--active={activeSection === s.id}
-                        >
-                            <span class="rd-toc__n eh-data">{s.n}</span>
-                            <span class="rd-toc__t">{s.label}</span>
-                        </a>
-                    </li>
-                {/each}
-            </ul>
-        </nav>
+<div id="race-info" hidden={detailTab !== 'information'}>
+    <div class="v-container rd-grid">
+        <section id="overview" class="rd-sec rd-basics">
+            {@render sechead('대회 기본정보')}
+            {#if distanceList.length || race.location || race.address || race.startTime || race.organizer}
+                <dl class="rd-facts">
+                    {#if distanceList.length}
+                        <div><dt>종목</dt><dd>{distanceList.map((distance) => distance.name || fmtKm(distance.distanceMeter)).filter(Boolean).join(' · ')}</dd></div>
+                    {/if}
+                    {#if race.startTime}<div><dt>출발 시간</dt><dd>{timeLabel(race.startTime)}</dd></div>{/if}
+                    {#if race.location || race.address}<div><dt>대회장</dt><dd>{race.location || race.address}</dd></div>{/if}
+                    {#if race.organizer}<div><dt>주최</dt><dd>{race.organizer}</dd></div>{/if}
+                </dl>
+            {:else}
+                <p class="rd-prose">공개된 대회 기본정보가 없습니다.</p>
+            {/if}
+            {#if heroWeather}
+                <div class="rd-hero__wx">
+                    <strong>대회 시간대 날씨</strong>
+                    {#if heroWeather.condition}<span>{heroWeather.condition}</span>{/if}
+                    {#if heroWeather.hasTemp}<span class="eh-data">{heroWeather.tempMin}° / {heroWeather.tempMax}°</span>{/if}
+                    {#if heroWeather.rain != null}<span class="eh-data">강수 {heroWeather.rain}%</span>{/if}
+                    {#if heroWeather.wind}<span>{heroWeather.wind}</span>{/if}
+                </div>
+            {/if}
+        </section>
 
-        <!-- ── MAIN COLUMN ──────────────────────── -->
+        <aside class="rd-rail">
+            <section class="eh-panel rd-reg" aria-label="참가 안내">
+                {@render sechead('참가 안내')}
+                <dl class="rd-reg__metrics">
+                    {#if !isCancelled}
+                        <div><dt>참가비</dt><dd class="rd-reg__fee eh-data">{feeLabel}</dd></div>
+                    {/if}
+                    {#if !isCancelled && race.registrationEnd}
+                        <div><dt>접수 마감일</dt><dd><time datetime={race.registrationEnd}>{formatDateFull(race.registrationEnd.slice(0, 10))}</time></dd></div>
+                    {:else if !isCancelled && race.registrationStart}
+                        <div><dt>접수 시작일</dt><dd><time datetime={race.registrationStart}>{formatDateFull(race.registrationStart.slice(0, 10))}</time></dd></div>
+                    {:else}
+                        <div><dt>접수 상태</dt><dd>{race.statusLabel}</dd></div>
+                    {/if}
+                </dl>
+
+                {#if validOfficialUrl}
+                    <Button variant="signal" fullWidth href={validOfficialUrl} target="_blank" rel="noopener"
+                        onclick={() => handleRegisterClick(window.matchMedia('(max-width: 800px)').matches ? 'mobile' : 'desktop')}>
+                        {isCancelled ? '공식 공지 확인 ↗' : race.status === 'registration_open' ? '접수하기 ↗' : '대회 홈페이지 ↗'}
+                    </Button>
+                {/if}
+
+                <div class="rd-reg__acts">
+                    <button
+                        class="rd-reg__act"
+                        onclick={toggleFavorite}
+                        aria-pressed={isFavorited}
+                        disabled={isTogglingFavorite}
+                    >
+                        {isFavorited ? '♥' : '♡'} 관심 대회 저장
+                    </button>
+                    <button class="rd-reg__act" onclick={openShareModal}>↗ 공유하기</button>
+                </div>
+            </section>
+
+            <!-- Contact note -->
+            {#if race.organizer || race.organizerContact}
+                <div class="rd-railnote">
+                    {#if race.organizer}<p>주최 {race.organizer}</p>{/if}
+                    {#if race.organizerContact}<p>문의 {race.organizerContact}</p>{/if}
+                    <p>정보 오류 제보는 <a href="mailto:contact@endurohub.kr" class="rd-railnote__link">문의하기</a> 페이지를 이용해 주세요.</p>
+                </div>
+            {/if}
+
+            {#if isAdmin}
+                <a class="rd-admin-link" href="/admin/races/{race.slug}">관리자 페이지에서 수정 →</a>
+            {/if}
+
+        </aside>
         <div class="rd-main">
-
             <!-- 개요 -->
             {#if hasOverview}
-                <section id="overview" class="rd-sec">
+                <section id="description" class="rd-sec">
                     {@render sechead(
-                        secN('overview'),
-                        '개요',
+                        '상세 안내',
                     )}
                     {#if aiSummary}
                         <div class="rd-ov-sum">
@@ -888,17 +842,15 @@
             {#if distanceList.length > 0}
                 <section id="courses" class="rd-sec">
                     {@render sechead(
-                        secN('courses'),
-                        '종목 · 참가비',
-                        !isCancelled && race.registrationEnd ? `ENTRY CLOSES ${arenaShortDate(race.registrationEnd)}` : undefined,
+                        '종목별 참가 안내',
                     )}
                     <div class="rd-table-scroll">
                         <div class="v-table">
                             <div class="v-thead rd-crow" style="grid-template-columns: {coursesGridTemplate}">
                                 <span>코스</span>
-                                {#if hasDistanceStart}<span class="rd-hide-m">START</span>{/if}
-                                {#if hasCutoff}<span class="rd-hide-m">CUT-OFF</span>{/if}
-                                {#if hasFee}<span class="rd-cell-r">FEE</span>{/if}
+                                {#if hasDistanceStart}<span>출발</span>{/if}
+                                {#if hasCutoff}<span>제한 시간</span>{/if}
+                                {#if hasFee}<span class="rd-cell-r">참가비</span>{/if}
                             </div>
                             {#each distanceList as d, i (d.name + i)}
                                 <div class="v-trow rd-crow" style="grid-template-columns: {coursesGridTemplate}">
@@ -907,13 +859,13 @@
                                         {#if d.distanceMeter}<span class="rd-cdist eh-data">{fmtKm(d.distanceMeter)}</span>{/if}
                                     </span>
                                     {#if hasDistanceStart}
-                                        <span class="rd-hide-m rd-cmuted eh-data">{d.startTime || race.startTime || '—'}</span>
+                                        <span class="rd-cmuted eh-data">{d.startTime || race.startTime || '—'}</span>
                                     {/if}
                                     {#if hasCutoff}
-                                        <span class="rd-hide-m rd-cmuted">{d.cutoff || '—'}</span>
+                                        <span class="rd-cmuted">{d.cutoff || '—'}</span>
                                     {/if}
                                     {#if hasFee}
-                                        <b class="rd-cell-r eh-data">{d.fee ? arenaFeeFull(Number(d.fee)) : '—'}</b>
+                                        <b class="rd-cell-r eh-data">{d.fee === 0 ? '무료' : arenaFeeFull(d.fee ?? null)}</b>
                                     {/if}
                                 </div>
                             {/each}
@@ -922,39 +874,10 @@
                 </section>
             {/if}
 
-            <!-- 코스 지도 -->
-            {#if race.courseImageSrcs && race.courseImageSrcs.length > 0}
-                <section id="course-map" class="rd-sec">
-                    {@render sechead(
-                        secN('course-map'),
-                        '코스 지도',
-                        race.courseImageSrcs.length > 1 ? `${race.courseImageSrcs.length} IMAGES` : undefined,
-                    )}
-                    <div class="rd-map-images" class:rd-map-images--multi={race.courseImageSrcs.length > 1}>
-                        {#each race.courseImageSrcs as src, idx}
-                            <button
-                                class="rd-map-btn"
-                                onclick={() => openImageModal(src, `${race.title} 코스 ${idx + 1}`)}
-                            >
-                                <img src={src} alt={`${race.title} 코스 ${idx + 1}`} loading="lazy" />
-                            </button>
-                        {/each}
-                    </div>
-                </section>
-            {/if}
-
-            <!-- 위치 -->
-            {#if race.latitude && race.longitude}
-                <section id="location" class="rd-sec">
-                    {@render sechead(secN('location'), '위치', race.address || undefined)}
-                    <div id="detail-kakao-map" class="rd-map-frame"></div>
-                </section>
-            {/if}
-
             <!-- 타임라인 -->
             {#if timelineItems.length > 0}
                 <section id="timeline" class="rd-sec">
-                    {@render sechead(secN('timeline'), '타임라인', isCancelled ? '취소 전 일정' : '접수 → 대회일')}
+                    {@render sechead('타임라인', isCancelled ? '취소 전 일정' : '접수부터 대회일까지')}
                     <div class="rd-tl">
                         {#each timelineItems as t, i (i)}
                             <div
@@ -975,9 +898,8 @@
             {#if (race.giveaways && race.giveaways.length > 0) || (race.giveawayImageSrcs && race.giveawayImageSrcs.length > 0)}
                 <section id="includes" class="rd-sec">
                     {@render sechead(
-                        secN('includes'),
                         '구성품',
-                        race.giveaways?.length ? `${race.giveaways.length} ITEMS` : undefined,
+                        race.giveaways?.length ? race.giveaways.length + '개' : undefined,
                     )}
                     {#if race.giveaways && race.giveaways.length > 0}
                         <div class="rd-incl-grid">
@@ -1004,12 +926,12 @@
             <!-- 연관 대회 -->
             {#if relatedFlat.length > 0}
                 <section id="related" class="rd-sec">
-                    {@render sechead(secN('related'), '연관 대회', `${relatedFlat.length} RACES`)}
+                    {@render sechead('연관 대회', relatedFlat.length + '개')}
                     <div class="rd-rel-grid">
                         {#each relatedFlat as r (r.id)}
                             <a class="v-card rd-relcard" href={`/races/${r.slug}`}>
                                 <div class="rd-relcard__top">
-                                    <span class="rd-relcard__sport eh-data" style="color:{SPORT_META[dsSport(r.sport)].color}">{SPORT_META[dsSport(r.sport)].label}</span>
+                                    <span class="rd-relcard__sport">{r.sportLabel}</span>
                                     <Badge status={dsBadgeStatus(r.status, r.daysUntilRegistrationEnd)}>
                                         <span class="eh-data">{arenaDdayLabel(r)}</span>
                                     </Badge>
@@ -1026,86 +948,6 @@
                 </section>
             {/if}
 
-        </div><!-- /rd-main -->
-
-        <!-- ── RAIL ─────────────────────────────── -->
-        <aside class="rd-rail">
-
-            <!-- Register card -->
-            <div class="v-card rd-reg">
-                <div class="rd-reg__top">
-                    <Badge status={badgeStatus} />
-                    {#if !isCancelled && race.registrationEnd}
-                        <span class="eh-micro eh-data rd-reg__closes">CLOSES {arenaShortDate(race.registrationEnd)}</span>
-                    {/if}
-                </div>
-                <div class="rd-reg__dday">
-                    <span class="eh-data rd-reg__num">{regBig}</span>
-                    {#if race.raceDate}
-                        <span class="rd-reg__date">{formatDateFull(race.raceDate)} ({formatDateDay(race.raceDate)})</span>
-                    {/if}
-                </div>
-
-                {#if feeDistances.length > 0}
-                    <div class="rd-reg__fees">
-                        {#each feeDistances as d (d.name)}
-                            <div class="rd-reg__fee">
-                                <span class="rd-reg__fee-nm">{d.name}</span>
-                                <b class="eh-data">{arenaFeeFull(Number(d.fee))}</b>
-                            </div>
-                        {/each}
-                    </div>
-                {:else if feeRangeLabel !== '—'}
-                    <div class="rd-reg__fees">
-                        <div class="rd-reg__fee">
-                            <span class="rd-reg__fee-nm">참가비</span>
-                            <b class="eh-data">{feeRangeLabel}</b>
-                        </div>
-                    </div>
-                {/if}
-
-                {#if validOfficialUrl}
-                    <Button
-                        variant={race.status === 'registration_open' ? 'signal' : 'primary'}
-                        size="lg"
-                        fullWidth
-                        href={validOfficialUrl}
-                        target="_blank"
-                        rel="noopener"
-                        onclick={() => handleRegisterClick('desktop')}
-                    >
-                        {isCancelled ? '공식 공지 확인 ↗' : race.status === 'registration_open' ? '접수하기 ↗' : '공식 페이지로 ↗'}
-                    </Button>
-                {/if}
-
-                <div class="rd-reg__acts">
-                    <button
-                        class="rd-reg__act"
-                        onclick={toggleFavorite}
-                        aria-pressed={isFavorited}
-                        disabled={isTogglingFavorite}
-                    >
-                        {isFavorited ? '♥' : '♡'} 관심 대회 저장
-                    </button>
-                    <button class="rd-reg__act" onclick={openShareModal}>↗ 공유하기</button>
-                </div>
-            </div><!-- /rd-reg -->
-
-            <!-- Contact note -->
-            {#if race.organizer || race.organizerContact}
-                <div class="rd-railnote">
-                    {#if race.organizer}<p>주최 {race.organizer}</p>{/if}
-                    {#if race.organizerContact}<p>문의 {race.organizerContact}</p>{/if}
-                    <p>정보 오류 제보는 <a href="mailto:contact@endurohub.kr" class="rd-railnote__link">문의하기</a> 페이지를 이용해 주세요.</p>
-                </div>
-            {/if}
-
-            {#if isAdmin}
-                <a class="rd-admin-link" href="/admin/races/{race.slug}">관리자 페이지에서 수정 →</a>
-            {/if}
-
-        </aside><!-- /rd-rail -->
-
         </div>
     </div>
 
@@ -1114,18 +956,15 @@
         <div class="rd-community__inner">
             <div class="rd-community__head">
                 <div>
-                    <div class="eh-micro">실제 참가자 후기</div>
                     <h2 id="race-reviews-title" class="rd-community__title">
-                        다녀온 러너의 경험이 다음 대회의 기준이 됩니다.
+                        참가자 리뷰
                     </h2>
                 </div>
                 <p class="rd-community__intro">
                     {#if reviewStats.count > 0}
-                        현재 공개된 참가자 리뷰 {reviewStats.count}건을 최신순으로 모았습니다. 일정 정보만으로
-                        알기 어려운 코스와 운영의 실제 경험을 확인해보세요.
+                        리뷰 {reviewStats.count}건
                     {:else}
-                        아직 공개된 참가자 리뷰가 없습니다. 직접 겪은 코스와 운영을 남겨 다음 러너의 선택을
-                        도와주세요.
+                        아직 공개된 리뷰가 없습니다.
                     {/if}
                 </p>
             </div>
@@ -1199,9 +1038,9 @@
             <div class="rd-review-prompt">
                 <p>
                     {#if hasReviewed}
-                        리뷰를 남겨주셔서 감사합니다. <span>당신의 경험이 다음 참가자에게 더 정확한 기준이 됩니다.</span>
+                        내 시즌에서 참가 기록을 확인하세요.
                     {:else}
-                        완주한 대회가 있나요? <span>직접 겪은 코스와 운영을 남기면 다음 러너에게 더 정확한 기준이 됩니다.</span>
+                        참가하셨다면 코스와 운영에 대한 후기를 남겨주세요.
                     {/if}
                 </p>
                 {#if hasReviewed}
@@ -1219,7 +1058,7 @@
             <div class="rd-community__head rd-community__head--records">
                 <div>
                     <h2 id="race-records-title" class="rd-community__title rd-community__title--records">
-                        회원이 직접 남긴 완주 기록.
+                        회원 완주 기록
                     </h2>
                 </div>
                 <p class="rd-community__intro rd-community__intro--records">
@@ -1312,7 +1151,59 @@
             </div>
         </div>
     </section>
-</main>
+</div>
+
+{#if hasStartTime}
+    <section class="v-container rd-supplement" id="start-time" hidden={detailTab !== 'start-time'}>
+        <div class="rd-sec">
+            {@render sechead('출발 시간')}
+            <dl class="rd-facts">
+                {#if race.startTime}<div><dt>대회 출발</dt><dd>{timeLabel(race.startTime)}</dd></div>{/if}
+                {#each distanceList.filter((distance) => !!distance.startTime) as distance, i (i)}
+                    <div><dt>{distance.name || fmtKm(distance.distanceMeter)}</dt><dd>{timeLabel(distance.startTime!)}</dd></div>
+                {/each}
+            </dl>
+        </div>
+    </section>
+{/if}
+
+{#if hasVenue}
+    <section class="v-container rd-supplement" id="location" hidden={detailTab !== 'location'}>
+        <div class="rd-sec">
+            {@render sechead('대회장 안내')}
+            <dl class="rd-facts">
+                {#if race.location}<div><dt>대회장</dt><dd>{race.location}</dd></div>{/if}
+                {#if race.address && race.address !== race.location}<div><dt>주소</dt><dd>{race.address}</dd></div>{/if}
+                {#if race.parking}<div><dt>주차</dt><dd>{race.parking}</dd></div>{/if}
+            </dl>
+            {#if race.latitude && race.longitude}
+                {#if kakaoJsKey}<div id="detail-kakao-map" class="rd-map-frame"></div>{/if}
+                <a class="rd-map-link" href={'https://map.kakao.com/link/map/' + encodeURIComponent(race.location || race.title) + ',' + race.latitude + ',' + race.longitude} target="_blank" rel="noopener">지도에서 보기 ↗</a>
+            {/if}
+        </div>
+            <!-- 코스 지도 -->
+            {#if race.courseImageSrcs && race.courseImageSrcs.length > 0}
+                <section id="course-map" class="rd-sec">
+                    {@render sechead(
+                        '코스 지도',
+                        race.courseImageSrcs.length > 1 ? race.courseImageSrcs.length + '장' : undefined,
+                    )}
+                    <div class="rd-map-images" class:rd-map-images--multi={race.courseImageSrcs.length > 1}>
+                        {#each race.courseImageSrcs as src, idx}
+                            <button
+                                class="rd-map-btn"
+                                onclick={() => openImageModal(src, `${race.title} 코스 ${idx + 1}`)}
+                            >
+                                <img src={src} alt={`${race.title} 코스 ${idx + 1}`} loading="lazy" />
+                            </button>
+                        {/each}
+                    </div>
+                </section>
+            {/if}
+
+
+    </section>
+{/if}
 
 <!-- Review form modal -->
 <ReviewForm
@@ -1339,68 +1230,6 @@
         showToast(message);
     }}
 />
-
-<!-- Mobile sticky CTA -->
-<div class="rd-mcta">
-    <div class="rd-mcta__info">
-        {#if race.status === 'registration_open'}
-            <span class="rd-mcta__lbl eh-data" style="color: var(--text-accent);">
-                {dday.value != null && dday.value > 0 ? `D-${String(dday.value).padStart(2, '0')} 접수` : '접수 중'}
-            </span>
-            <b class="eh-data">{arenaFeeShort(arenaMinFee(race))}~</b>
-        {:else}
-            <span class="rd-mcta__lbl" style="color: var(--text-faint);">{race.statusLabel}</span>
-            <b class="eh-data">{heroDate}{race.raceDate ? ` (${formatDateDay(race.raceDate)})` : ''}</b>
-        {/if}
-    </div>
-
-    <button
-        class="eh-iconbtn eh-iconbtn--outline {isFavorited ? 'eh-iconbtn--active' : ''}"
-        onclick={toggleFavorite}
-        aria-pressed={isFavorited}
-        aria-label="관심 대회 저장"
-        disabled={isTogglingFavorite}
-    >
-        <svg viewBox="0 0 24 24" width="20" height="20" fill={isFavorited ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.29 1.51 4.04 3 5.5l7 7Z" />
-        </svg>
-    </button>
-    <button class="eh-iconbtn eh-iconbtn--outline" onclick={openShareModal} aria-label="공유하기">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-            <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z" />
-        </svg>
-    </button>
-
-    <span class="rd-mcta__sep"></span>
-
-    <span class="rd-mcta__action">
-        {#if race.status === 'registration_open' && validOfficialUrl}
-            <a
-                href={validOfficialUrl}
-                target="_blank"
-                rel="noopener"
-                class="eh-btn eh-btn--md eh-btn--signal eh-btn--full"
-                onclick={() => handleRegisterClick('mobile')}
-            >
-                접수하기 ↗
-            </a>
-        {:else if validOfficialUrl}
-            <a
-                href={validOfficialUrl}
-                target="_blank"
-                rel="noopener"
-                class="eh-btn eh-btn--md eh-btn--primary eh-btn--full"
-                onclick={() => handleRegisterClick('mobile')}
-            >
-                {isCancelled ? '공식 공지 ↗' : '공식 페이지'}
-            </a>
-        {:else}
-            <button class="eh-btn eh-btn--md eh-btn--primary eh-btn--full" type="button" disabled>
-                {race.statusLabel}
-            </button>
-        {/if}
-    </span>
-</div>
 
 <!-- Image lightbox -->
 {#if modalOpen}
@@ -1459,7 +1288,7 @@
     .rd-cancel-notice {
         margin-top: 20px;
         padding: 16px 18px;
-        border: 1px solid var(--danger);
+        border-radius: var(--r-2);
         background: var(--danger-bg);
         color: var(--text-strong);
         font-size: 14px;
@@ -1468,227 +1297,77 @@
     .rd-cancel-notice strong { color: var(--danger); }
     .rd-cancel-notice p { margin: 4px 0 0; }
     .rd-cancel-notice a { display: inline-block; margin-top: 8px; font-weight: 700; text-decoration: underline; }
-    /* ══════════════════════════════════════════
-       HERO — INK BLOCK
-    ══════════════════════════════════════════ */
-    .rd-hero {
-        background: var(--bg-inverse);
-        color: var(--text-inverse);
-        border-bottom: var(--border-rule);
-    }
-    .rd-hero__inner {
-        max-width: var(--container-max);
-        margin: 0 auto;
-        padding: 44px var(--container-pad) 36px;
-    }
-    @media (max-width: 768px) {
-        .rd-hero__inner { padding: 28px var(--container-pad-mobile) 24px; }
-    }
-
+    .rd-hero, .rd-tabs { background: var(--surface-card); }
+    .rd-hero__inner { padding-block: var(--sp-5) var(--sp-3); }
     .rd-hero__top {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
+        display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
+        gap: var(--caption-gap); margin-bottom: var(--sp-5);
     }
-    .rd-crumb {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-        font-size: 13px;
-        flex-wrap: wrap;
+    .rd-back { color: var(--text-accent); font-size: 13px; font-weight: 700; text-decoration: none; }
+    .rd-back:hover { text-decoration: underline; }
+    .rd-hero__updated { color: var(--text-muted); font-size: 12px; }
+    .rd-profile { display: flex; align-items: flex-start; gap: var(--sp-3); }
+    .rd-profile img { flex: none; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-2); background: var(--bg-section); }
+    .rd-profile__text { min-width: 0; }
+    .rd-hero__title { overflow-wrap: anywhere; }
+    .rd-hero__meta, .rd-race-date {
+        display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--caption-gap); color: var(--text-muted);
     }
-    .rd-crumb a {
-        color: inherit;
-        opacity: 0.55;
-        text-decoration: none;
-    }
-    .rd-crumb a:hover { opacity: 1; }
-    .rd-crumb__sep { opacity: 0.35; }
-    .rd-crumb__cur { opacity: 1; }
-    .rd-hero__updated {
-        font-size: var(--text-micro);
-        letter-spacing: var(--track-micro);
-        text-transform: uppercase;
-        opacity: 0.45;
-        white-space: nowrap;
-    }
-
-    .rd-hero__meta {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
-        margin-top: 16px;
-    }
-    .rd-hero__dists {
-        font-size: 13px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        opacity: 0.66;
-    }
-
-    .rd-hero__title {
-        font-size: clamp(32px, 4.4vw, 56px);
-        font-weight: var(--w-display);
-        letter-spacing: var(--track-display);
-        line-height: var(--leading-display);
-        margin-top: 22px;
-        color: var(--text-inverse);
-        text-wrap: balance;
-    }
-
-    .rd-hstats {
-        display: flex;
-        gap: var(--sp-10);
-        margin-top: 32px;
-        flex-wrap: wrap;
-        align-items: flex-start;
-    }
-    @media (max-width: 768px) {
-        .rd-hstats { gap: var(--sp-6); margin-top: 24px; }
-    }
-    .rd-hstat__k {
-        font-size: var(--text-micro);
-        font-weight: 600;
-        letter-spacing: var(--track-micro);
-        text-transform: uppercase;
-        opacity: 0.55;
-        white-space: nowrap;
-    }
-    .rd-hstat__v {
-        font-size: 32px;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        line-height: 1;
-        margin-top: 8px;
-        white-space: nowrap;
-        display: flex;
-        align-items: flex-end;
-        gap: 7px;
-        min-height: 32px;
-    }
-    @media (max-width: 768px) {
-        .rd-hstat__v { font-size: 24px; min-height: 24px; }
-    }
-    .rd-hstat__v small { font-size: 14px; font-weight: 600; opacity: 0.6; letter-spacing: 0; }
-    .rd-hstat__v--venue {
-        font-size: 23px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-        max-width: 280px;
-        overflow: hidden;
-    }
-    .rd-hstat__v--venue small { font-size: 13px; }
-
+    .rd-hero__meta { margin-top: var(--caption-gap); font-size: 13px; }
+    .rd-hero__meta a:hover { color: var(--text-accent); }
+    .rd-race-date { margin-top: var(--sp-3); font-size: 13px; }
+    .rd-race-date time { color: var(--text-strong); font-size: 15px; font-weight: 700; }
     .rd-hero__wx {
-        display: flex;
-        align-items: center;
-        gap: 22px;
-        margin-top: 28px;
-        padding-top: 20px;
-        border-top: 1px solid rgba(255, 255, 255, 0.16);
-        flex-wrap: wrap;
+        display: flex; flex-wrap: wrap; gap: var(--value-gap) var(--sp-3); align-items: baseline;
+        margin-top: var(--sp-4); padding: var(--sp-3); background: var(--bg-section);
+        border-radius: var(--r-2); font-size: 13px;
     }
-    .rd-hero__wx-label { opacity: 0.45; white-space: nowrap; }
-    .rd-hero__wx-item {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 7px;
-        font-size: 14px;
-        white-space: nowrap;
+    .rd-tabs { position: sticky; top: var(--header-height); z-index: 20; border-bottom: var(--border-hair); }
+    .rd-tabs__inner { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
+    .rd-tabs button {
+        min-height: 44px; padding-inline: 1px; color: var(--text-muted); font-size: 14px; font-weight: 700;
+        border-bottom: 2px solid transparent;
     }
-    .rd-hero__wx-item i { font-style: normal; opacity: 0.5; font-size: var(--text-micro); letter-spacing: var(--track-micro); text-transform: uppercase; }
-    .rd-hero__wx-item b { font-weight: 700; }
+    .rd-tabs button[aria-pressed=true] { color: var(--text-accent); border-color: var(--accent-indicator); }
 
-    /* ══════════════════════════════════════════
-       BODY GRID — 3 COLUMN
-    ══════════════════════════════════════════ */
-    .rd-wrap {
-        max-width: var(--container-max);
-        margin: 0 auto;
-        padding: 0 var(--container-pad);
-    }
-    @media (max-width: 768px) {
-        .rd-wrap { padding: 0 var(--container-pad-mobile); }
-    }
     .rd-grid {
-        display: grid;
-        grid-template-columns: 192px minmax(0, 1fr) 344px;
-        gap: var(--sp-10);
-        padding-top: var(--sp-10);
-        padding-bottom: var(--sp-16);
-        align-items: start;
+        display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        grid-template-areas: 'basics rail' 'main rail';
+        align-items: start; align-content: start; gap: var(--sp-3) var(--sp-6);
+        padding-block: var(--sp-5) var(--sp-8);
     }
-    @media (max-width: 1180px) {
-        .rd-grid { grid-template-columns: minmax(0, 1fr) 320px; }
-        .rd-toc { display: none; }
+    .rd-basics { grid-area: basics; }
+    .rd-main { grid-area: main; min-width: 0; display: grid; gap: var(--sp-3); }
+    .rd-rail { grid-area: rail; }
+    .rd-sec {
+        min-width: 0; padding: var(--sp-5); background: var(--surface-card);
+        border: var(--border-hair); border-radius: var(--r-panel);
     }
-    @media (max-width: 960px) {
-        .rd-grid { grid-template-columns: 1fr; gap: var(--sp-8); padding-bottom: 96px; }
-    }
-
-    /* ── table of contents ── */
-    .rd-toc {
-        position: sticky;
-        top: 84px;
-        align-self: start;
-        min-width: 0;
-    }
-    .rd-toc__label {
-        color: var(--text-faint);
-        padding-bottom: 12px;
-        border-bottom: var(--border-hair);
-    }
-    .rd-toc__list { list-style: none; margin: 6px 0 0; padding: 0; }
-    .rd-toc__link {
-        display: flex;
-        align-items: baseline;
-        gap: 12px;
-        padding: 9px 0 9px 13px;
-        margin-left: -2px;
-        border-left: 2px solid transparent;
-        text-decoration: none;
-        color: var(--text-muted);
-        font-size: 13.5px;
-        font-weight: 500;
-        transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-    }
-    .rd-toc__n { font-size: 11px; font-weight: 600; color: var(--text-faint); }
-    .rd-toc__link:hover { color: var(--text-strong); }
-    .rd-toc__link--active {
-        border-left-color: var(--accent);
-        color: var(--text-strong);
-        font-weight: 700;
-    }
-    .rd-toc__link--active .rd-toc__n { color: var(--text-accent); }
-
-    /* ── main column ── */
-    .rd-main { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-12); }
-
-    /* section head */
-    .rd-sec { scroll-margin-top: 80px; }
+    .rd-sec, .rd-supplement { scroll-margin-top: calc(var(--header-height) + 56px); }
+    .rd-supplement { padding-block: var(--sp-5) var(--sp-8); }
+    .rd-supplement .rd-sec + .rd-sec { margin-top: var(--sp-3); }
     .rd-sh {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: var(--sp-4);
-        flex-wrap: wrap;
-        border-top: 1.5px solid var(--ink-900);
-        padding-top: 14px;
-        margin-bottom: 18px;
+        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+        gap: 4px var(--caption-gap); margin-bottom: var(--sp-4);
     }
-    .rd-sh__l { display: flex; align-items: baseline; gap: 12px; }
-    .rd-sh__n { color: var(--text-accent); }
-    .rd-sh__t {
-        font-size: var(--text-h3);
-        font-weight: var(--w-strong);
-        letter-spacing: var(--track-heading);
-        color: var(--text-strong);
+    .rd-sh__t { font-size: var(--text-h2); line-height: var(--leading-heading); font-weight: 700; color: var(--text-strong); }
+    .rd-sh__aux { color: var(--text-muted); font-size: 13px; }
+    .rd-facts { display: grid; gap: var(--value-gap); }
+    .rd-facts > div { display: grid; grid-template-columns: minmax(66px, 24%) minmax(0, 1fr); gap: var(--caption-gap); }
+    .rd-facts dt, .rd-reg__metrics dt { color: var(--text-muted); font-size: 13px; }
+    .rd-facts dd, .rd-reg__metrics dd { font-size: 14px; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+    .rd-map-link { display: inline-block; margin-top: var(--sp-3); color: var(--text-accent); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+    :global(.rd-map-label) { padding: 8px 12px; font-size: 13px; color: #202824; }
+    @media (max-width: 900px) {
+        .rd-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'basics' 'rail' 'main'; }
     }
-    .rd-sh__aux { color: var(--text-faint); }
+    @media (max-width: 800px) {
+        .rd-hero__top { margin-bottom: var(--sp-4); }
+        .rd-profile img { width: 52px; height: 52px; }
+        .rd-grid, .rd-supplement { padding-block-start: var(--sp-3); }
+        .rd-sec { padding: var(--sp-4); }
+        .rd-tabs__inner { gap: var(--sp-4); }
+    }
 
     /* overview prose */
     .rd-prose {
@@ -1702,10 +1381,6 @@
         border-left: 2px solid var(--accent);
         padding-left: var(--sp-4);
         margin-bottom: var(--sp-5);
-    }
-    .rd-ov-sum__label {
-        color: var(--text-accent);
-        margin-bottom: var(--sp-2);
     }
     .rd-ov-sum__body {
         margin: 0;
@@ -1760,9 +1435,8 @@
     .rd-cname { font-weight: 600; }
     .rd-cdist { color: var(--text-faint); font-weight: 500; margin-left: 4px; }
     .rd-cmuted { color: var(--text-muted); }
-    @media (max-width: 768px) {
-        .rd-hide-m { display: none !important; }
-    }
+    .rd-table-scroll .v-table { min-width: 360px; border-radius: var(--r-2); }
+    .rd-table-scroll .v-thead { border-bottom: var(--border-hair); background: var(--bg-section); }
 
     /* course / giveaway images */
     .rd-map-images { display: grid; grid-template-columns: 1fr; gap: 12px; }
@@ -1817,7 +1491,7 @@
 
     /* 리뷰 · 회원 기록 — reference editorial bands */
     .rd-community {
-        scroll-margin-top: 64px;
+        scroll-margin-top: calc(var(--header-height) + 56px);
     }
     .rd-community__inner {
         width: 100%;
@@ -1826,37 +1500,18 @@
         padding-inline: var(--container-pad);
     }
     .rd-community--reviews {
-        padding: 72px 0 80px;
-        border-top: var(--border-rule);
-        border-bottom: var(--border-hair);
-        background: var(--paper-50);
+        padding: var(--sp-8) 0;
+        background: var(--bg-section);
     }
     .rd-community__head {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-        gap: clamp(32px, 5vw, 72px);
-        align-items: end;
+        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--caption-gap);
     }
     .rd-community__title {
-        max-width: 760px;
-        margin: 10px 0 0;
-        color: var(--text-strong);
-        font-size: clamp(34px, 3.4vw, 50px);
-        font-weight: 800;
-        letter-spacing: -0.04em;
-        line-height: 1.06;
-        text-wrap: balance;
+        margin: 0; color: var(--text-strong); font-size: var(--text-h2); font-weight: 700; letter-spacing: var(--track-heading);
     }
-    .rd-community__intro {
-        max-width: 48ch;
-        margin: 0 0 4px auto;
-        color: var(--text-muted);
-        font-size: 15px;
-        line-height: 1.75;
-    }
-
+    .rd-community__intro { margin: 0; color: var(--text-muted); font-size: 14px; }
     .rd-review-stories {
-        margin-top: 40px;
+        margin-top: var(--sp-3);
         border-top: var(--border-rule);
         border-bottom: var(--border-rule);
         background: var(--paper-0);
@@ -2026,20 +1681,16 @@
         justify-content: space-between;
         gap: 28px;
         padding: 24px 28px;
-        border-right: 1px solid var(--ink-900);
-        border-bottom: 1px solid var(--ink-900);
-        border-left: 1px solid var(--ink-900);
-        color: var(--paper-0);
-        background: var(--ink-900);
+        border: var(--border-hair);
+        border-radius: var(--r-panel);
+        color: var(--text-strong);
+        background: var(--surface-card);
+        margin-top: var(--sp-3);
     }
     .rd-review-prompt p {
         margin: 0;
         font-size: 15px;
         font-weight: 600;
-    }
-    .rd-review-prompt p span {
-        color: var(--ink-300);
-        font-weight: 500;
     }
     .rd-review-prompt__action {
         display: inline-flex;
@@ -2050,7 +1701,7 @@
         padding: 0 18px;
         border: 1px solid var(--accent);
         border-radius: var(--r-1);
-        color: #101312;
+        color: #fff;
         background: var(--accent);
         font: inherit;
         font-size: 13px;
@@ -2060,21 +1711,19 @@
         transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
     }
     .rd-review-prompt__action:hover {
-        border-color: var(--paper-0);
-        color: var(--ink-900);
-        background: var(--paper-0);
+        border-color: var(--accent-strong);
+        color: #fff;
+        background: var(--accent-strong);
     }
 
     .rd-community--records {
-        padding: 68px 0 80px;
-        border-bottom: var(--border-hair);
-        background: var(--paper-0);
+        padding: var(--sp-8) 0 var(--sp-12);
+        background: var(--bg-section);
     }
     :global(.eh-main:has(.rd-community--records) + .v-footer) {
         margin-top: 0;
     }
     .rd-community__head--records {
-        grid-template-columns: minmax(0, 1fr) minmax(300px, 0.72fr);
         margin-bottom: 30px;
     }
     .rd-community__title--records {
@@ -2418,59 +2067,24 @@
     /* ══════════════════════════════════════════
        RAIL
     ══════════════════════════════════════════ */
-    .rd-rail { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
-    @media (min-width: 961px) {
-        .rd-rail { position: sticky; top: 84px; }
+    .rd-rail { display: grid; gap: var(--sp-3); min-width: 0; }
+    @media (min-width: 901px) {
+        .rd-rail { position: sticky; top: calc(var(--header-height) + 58px); }
     }
-
-    /* register card */
-    .rd-reg { padding: 24px 24px 22px; border-color: var(--ink-900); }
-    @media (max-width: 960px) {
-        .rd-reg { display: none; }
-    }
-    .rd-reg__top { display: flex; align-items: center; gap: 8px; }
-    .rd-reg__closes { color: var(--text-faint); margin-left: auto; }
-    .rd-reg__dday {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-        margin: 18px 0 0;
-        flex-wrap: wrap;
-    }
-    .rd-reg__num {
-        font-size: 38px;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        line-height: 1;
-        color: var(--text-strong);
-    }
-    .rd-reg__date { color: var(--text-muted); font-size: 13px; }
-    .rd-reg__fees { margin: 18px 0 4px; }
-    .rd-reg__fee {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        padding: 9px 0;
-        border-bottom: var(--border-hair);
-        font-size: 14px;
-    }
-    .rd-reg__fee:last-child { border-bottom: 0; }
-    .rd-reg__fee-nm { color: var(--text-muted); }
-    .rd-reg__fee b { font-weight: 700; }
-    .rd-reg :global(.eh-btn) { margin-top: 18px; }
-    .rd-reg__acts { display: flex; gap: 8px; margin-top: 10px; }
+    .rd-reg { padding: var(--sp-5); }
+    .rd-reg__metrics { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
+    .rd-reg__metrics > div { display: grid; align-content: start; gap: var(--value-gap); }
+    .rd-reg__metrics .rd-reg__fee { font-size: 19px; font-weight: 800; line-height: 1.3; }
+    .rd-reg :global(.eh-btn) { margin-top: var(--sp-4); }
+    .rd-reg__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
     .rd-reg__act {
-        flex: 1;
-        padding: 10px;
-        background: var(--paper-0);
-        color: var(--text-strong);
-        border: var(--border-hair);
-        font-size: 12px;
-        letter-spacing: 0.3px;
-        cursor: pointer;
+        flex: 1 1 auto; min-height: 40px; padding: 6px 10px;
+        background: var(--surface-card); color: var(--text-body);
+        border: var(--border-hair); border-radius: var(--r-2); font-size: 13px;
     }
-    .rd-reg__act:hover { border-color: var(--ink-900); background: var(--paper-50); }
+    .rd-reg__act:hover { border-color: var(--text-accent); color: var(--text-accent); }
     .rd-reg__act:disabled { opacity: 0.5; cursor: not-allowed; }
+    @media (max-width: 800px) { .rd-reg { padding: var(--sp-4); } }
 
     /* contact note */
     .rd-railnote {
@@ -2498,46 +2112,6 @@
         display: block;
     }
     .rd-admin-link:hover { color: var(--text-strong); border-style: solid; }
-
-    /* ══════════════════════════════════════════
-       MOBILE STICKY CTA
-    ══════════════════════════════════════════ */
-    .rd-mcta {
-        display: none;
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 95;
-        background: var(--paper-0);
-        border-top: 1px solid var(--ink-900);
-        padding: 10px var(--container-pad-mobile) calc(10px + env(safe-area-inset-bottom, 0px));
-        gap: 12px;
-        align-items: center;
-    }
-    @media (max-width: 960px) {
-        .rd-mcta { display: flex; }
-    }
-    .rd-mcta__info { display: flex; flex-direction: column; gap: 1px; flex: none; min-width: 0; padding-right: 2px; }
-    .rd-mcta__lbl {
-        font-size: var(--text-micro);
-        font-weight: var(--w-strong);
-        letter-spacing: var(--track-micro);
-        text-transform: uppercase;
-        white-space: nowrap;
-    }
-    .rd-mcta__info b {
-        font-size: 15px;
-        font-weight: 800;
-        line-height: 1.05;
-        letter-spacing: -0.01em;
-        color: var(--text-strong);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-    }
-    .rd-mcta .eh-iconbtn { width: 44px; height: 44px; flex: none; color: var(--ink-900); }
-    .rd-mcta__sep { align-self: stretch; width: 1px; background: var(--line); margin: 4px 0; flex: none; }
-    .rd-mcta__action { flex: 1; display: flex; min-width: 92px; }
 
     /* ══════════════════════════════════════════
        LIGHTBOX + SHARE MODALS

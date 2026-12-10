@@ -79,15 +79,13 @@
     <div class="home-community__inner">
         <div class="home-community__head">
             <div>
-                <div class="eh-micro">실제 참가자 후기</div>
                 <h2 id="home-reviews-title" class="home-community__title">
-                    다녀온 러너의 경험이 다음 대회의 기준이 됩니다.
+                    최근 참가자 리뷰
                 </h2>
             </div>
             <p class="home-community__intro">
                 {#if reviews.length > 0}
-                    전체 대회에서 가장 최근에 등록된 공개 리뷰 {reviews.length}건입니다. 일정만으로 알기
-                    어려운 코스와 운영의 실제 경험을 확인해보세요.
+                    리뷰 {reviews.length}건
                 {:else}
                     아직 등록된 참가자 리뷰가 없습니다. 완주한 대회에서 첫 경험을 들려주세요.
                 {/if}
@@ -189,13 +187,12 @@
                     id="home-records-title"
                     class="home-community__title home-community__title--records"
                 >
-                    회원이 직접 남긴 완주 기록.
+                    최근 회원 완주 기록
                 </h2>
             </div>
             <p class="home-community__intro home-community__intro--records">
                 {#if records.length > 0}
-                    회원이 직접 등록하고 공개한 최신 완주 기록 {records.length}건입니다. 종목별 완주
-                    시간과 평균 페이스·속도를 확인해보세요.
+                    기록 {records.length}건
                 {:else}
                     아직 공개된 완주 기록이 없습니다. 시즌 탭에서 첫 기록을 남겨보세요.
                 {/if}
@@ -269,39 +266,18 @@
         padding-inline: var(--container-pad);
     }
     .home-community--reviews {
-        padding: 72px 0 80px;
-        border-top: var(--border-rule);
-        border-bottom: var(--border-hair);
-        background: var(--paper-50);
+        padding: var(--sp-3) 0 var(--sp-8);
+        background: var(--bg-section);
     }
     .home-community__head {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-        gap: clamp(32px, 5vw, 72px);
-        align-items: end;
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--caption-gap);
     }
     .home-community__title {
-        max-width: 790px;
-        margin: 10px 0 0;
-        color: var(--text-strong);
-        font-size: clamp(34px, 3.4vw, 50px);
-        font-weight: 800;
-        letter-spacing: -0.04em;
-        line-height: 1.06;
-        text-wrap: balance;
+        margin: 0; color: var(--text-strong); font-size: var(--text-h2); line-height: var(--leading-heading); font-weight: 700;
     }
-    .home-community__intro {
-        max-width: 48ch;
-        margin: 0 0 4px auto;
-        color: var(--text-muted);
-        font-size: 15px;
-        line-height: 1.75;
-    }
+    .home-community__intro { margin: 0; color: var(--text-muted); font-size: 14px; }
     .home-review-stories {
-        margin-top: 40px;
-        border-top: var(--border-rule);
-        border-bottom: var(--border-rule);
-        background: var(--paper-0);
+        margin-top: var(--sp-3); border: var(--border-hair); border-radius: var(--r-panel); background: var(--surface-card);
     }
     .home-review-story + .home-review-story {
         border-top: var(--border-hair);
@@ -472,11 +448,11 @@
         justify-content: space-between;
         gap: 28px;
         padding: 24px 28px;
-        border-right: 1px solid var(--ink-900);
-        border-bottom: 1px solid var(--ink-900);
-        border-left: 1px solid var(--ink-900);
-        color: var(--paper-0);
-        background: var(--ink-900);
+        margin-top: var(--sp-3);
+        border: var(--border-hair);
+        border-radius: var(--r-panel);
+        color: var(--text-strong);
+        background: var(--surface-card);
     }
     .home-review-prompt p {
         margin: 0;
@@ -484,7 +460,7 @@
         font-weight: 600;
     }
     .home-review-prompt p span {
-        color: var(--ink-300);
+        color: var(--text-muted);
         font-weight: 500;
     }
     .home-review-prompt__action {
@@ -496,7 +472,7 @@
         padding: 0 18px;
         border: 1px solid var(--accent);
         border-radius: var(--r-1);
-        color: #101312;
+        color: #fff;
         background: var(--accent);
         font-size: 13px;
         font-weight: 700;
@@ -504,26 +480,22 @@
         transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
     }
     .home-review-prompt__action:hover {
-        border-color: var(--paper-0);
-        color: var(--ink-900);
-        background: var(--paper-0);
+        border-color: var(--accent-strong);
+        color: #fff;
+        background: var(--accent-strong);
     }
     .home-community--records {
-        padding: 68px 0 80px;
-        border-bottom: var(--border-hair);
-        background: var(--paper-0);
+        padding: var(--sp-4) 0 var(--sp-12);
+        background: var(--bg-section);
     }
     :global(.eh-main:has(.home-community--records) + .v-footer) {
         margin-top: 0;
     }
-    .home-community__head--records {
-        grid-template-columns: minmax(0, 1fr) minmax(300px, 0.72fr);
-        margin-bottom: 30px;
-    }
+    .home-community__head--records { margin-bottom: var(--sp-3); }
     .home-community__title--records {
         max-width: 720px;
         margin-top: 0;
-        font-size: clamp(30px, 2.8vw, 42px);
+        font-size: var(--text-h2);
         letter-spacing: -0.035em;
         line-height: 1.08;
     }
@@ -534,9 +506,10 @@
         line-height: 1.7;
     }
     .home-member-records {
-        border: 1px solid var(--ink-900);
-        border-top: var(--border-rule);
-        background: var(--paper-0);
+        border: var(--border-hair);
+        border-radius: var(--r-panel);
+        background: var(--surface-card);
+        overflow: clip;
     }
     .home-member-records__columns,
     .home-member-record {
@@ -546,8 +519,8 @@
     .home-member-records__columns {
         min-height: 42px;
         align-items: center;
-        border-bottom: 1px solid var(--ink-900);
-        background: var(--paper-50);
+        border-bottom: var(--border-hair);
+        background: var(--bg-section);
     }
     .home-member-records__columns span {
         padding: 0 18px;
@@ -749,27 +722,26 @@
         }
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 800px) {
         .home-community__inner {
             padding-inline: var(--container-pad-mobile);
         }
         .home-community--reviews {
-            padding: 52px 0 56px;
+            padding: var(--sp-2) 0 var(--sp-8);
         }
         .home-community__head,
         .home-community__head--records {
-            grid-template-columns: 1fr;
-            gap: 20px;
+            gap: var(--caption-gap);
         }
         .home-community__title {
-            font-size: 34px;
+            font-size: var(--text-h2);
         }
         .home-community__intro,
         .home-community__intro--records {
             margin: 0;
         }
         .home-review-stories {
-            margin-top: 30px;
+            margin-top: var(--sp-3);
         }
         .home-review-story {
             padding: 26px 20px;
@@ -793,14 +765,14 @@
             width: 100%;
         }
         .home-community--records {
-            padding: 50px 0 56px;
+            padding: var(--sp-3) 0 var(--sp-8);
         }
         .home-community__head--records {
             gap: 16px;
             margin-bottom: 24px;
         }
         .home-community__title--records {
-            font-size: 32px;
+            font-size: var(--text-h2);
         }
     }
 </style>

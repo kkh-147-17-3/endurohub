@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/sveltekit';
+import { page } from '$app/state';
 import VersionPreview from './VersionPreview.svelte';
 import { scenarios, type ComparisonVersion, type Scenario } from './scenarios';
 
@@ -22,6 +23,11 @@ function versionStory(scenario: Scenario, version: ComparisonVersion): Story {
 		args: { scenario, version },
 		parameters: {
 			sveltekit_experimental: {
+				navigation: {
+					goto: async (url: string | URL) => {
+						Object.assign(page, { url: new URL(url, page.url) });
+					}
+				},
 				state: { page: { url: new URL(`https://storybook.invalid/calendar${scenarios[scenario].query}`), data: {}, params: {} } }
 			}
 		}

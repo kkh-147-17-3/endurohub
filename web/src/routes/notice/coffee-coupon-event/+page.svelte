@@ -46,7 +46,7 @@
 	/>
 </svelte:head>
 
-<div class="event-page">
+<div class="v-container event-page">
 	<nav class="crumb" aria-label="이동 경로">
 		<a href="/notice">공지사항</a>
 		<span aria-hidden="true">›</span>
@@ -167,9 +167,7 @@
 
 <style>
 	.event-page {
-		max-width: 1440px;
-		margin: 0 auto;
-		padding: var(--sp-5) var(--sp-6) var(--sp-12);
+		padding-block: var(--sp-5) var(--sp-12);
 	}
 
 	.crumb {
@@ -196,25 +194,26 @@
 	.event-overview {
 		display: grid;
 		grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.75fr);
-		gap: clamp(32px, 6vw, 88px);
+		gap: var(--sp-6);
 		max-width: 1280px;
 		margin: 0 auto var(--sp-6);
-		padding: clamp(28px, 4vw, 48px) 0;
-		border-top: 2px solid var(--ink-900);
-		border-bottom: var(--border-hair);
+		padding: var(--sp-6);
+		border: var(--border-hair);
+		border-radius: var(--r-panel);
+		background: var(--surface-card);
 	}
 
 	.event-overview h1 {
 		margin: 0;
 		color: var(--text-strong);
-		font-size: clamp(30px, 4vw, 52px);
+		font-size: var(--text-h1);
 		letter-spacing: -0.045em;
 		line-height: 1.08;
 	}
 
 	.event-lede {
 		max-width: 46em;
-		margin: 20px 0 0;
+		margin: var(--heading-gap) 0 0;
 		color: var(--text-muted);
 		font-size: 15px;
 		line-height: 1.75;
@@ -238,7 +237,7 @@
 	}
 
 	.event-facts dd {
-		margin: 5px 0 0;
+		margin: var(--value-gap) 0 0;
 		color: var(--text-strong);
 		font-family: var(--font-mono);
 		font-size: 13px;
@@ -310,7 +309,7 @@
 	.participation {
 		display: grid;
 		grid-template-columns: minmax(0, 0.85fr) minmax(420px, 1.15fr);
-		gap: clamp(32px, 6vw, 88px);
+		gap: var(--sp-6);
 		max-width: 1280px;
 		margin: var(--sp-6) auto 0;
 		padding: clamp(28px, 4vw, 48px);
@@ -451,7 +450,7 @@
 
 	@media (max-width: 640px) {
 		.event-page {
-			padding: var(--sp-3) 0 var(--sp-8);
+			padding-block: var(--sp-3) var(--sp-8);
 		}
 
 		.event-comments {
@@ -461,15 +460,12 @@
 			border-top: var(--border-rule);
 		}
 
-		.crumb {
-			padding: 0 var(--sp-4);
-		}
 
 		.event-overview {
 			grid-template-columns: 1fr;
 			gap: var(--sp-8);
-			margin: 0 var(--sp-4) var(--sp-5);
-			padding: 28px 0;
+			margin: 0 0 var(--sp-5);
+			padding: var(--sp-4);
 		}
 
 		.event-facts {
@@ -490,7 +486,7 @@
 
 		.participation {
 			grid-template-columns: 1fr;
-			margin: var(--sp-5) var(--sp-4) 0;
+			margin: var(--sp-5) 0 0;
 			padding: 24px 20px;
 		}
 	}

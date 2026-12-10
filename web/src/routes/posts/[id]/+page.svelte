@@ -210,19 +210,12 @@
 
 <div class="v-container post-detail">
     <!-- ── Breadcrumb ──────────────────────────────────────── -->
-    <nav class="crumb" aria-label="이동 경로">
-        <a href="/community">커뮤니티</a>
-        <span aria-hidden="true">›</span>
-        {#if categoryLabel}
-            <a href="/community?category={post.category}">{categoryLabel}</a>
-            <span aria-hidden="true">›</span>
-        {/if}
-        <span class="here">{post.title}</span>
-        <a class="crumb-back" href="/community">← 목록</a>
-    </nav>
-
     <div class="layout">
-        <article>
+        <nav class="crumb" aria-label="이동 경로">
+            <a href="/community">‹ 커뮤니티</a>
+            {#if categoryLabel}<a href={'/community?category=' + post.category}>{categoryLabel}</a>{/if}
+        </nav>
+        <article class="eh-panel reading">
             <!-- ── Article header ──────────────────────────── -->
             <header class="post-hd">
                 <div class="tags">
@@ -230,7 +223,6 @@
                     {#if postSport}<SportTag sport={dsSport(postSport)} />{/if}
 
                     <div class="hd-right">
-                        <span class="eh-micro eh-data no">NO. C-{post.id}</span>
                         <div class="menu-wrap">
                             <button
                                 type="button"
@@ -334,8 +326,10 @@
                 </button>
             </div>
 
+        </article>
+
             <!-- ── Comments ────────────────────────────────── -->
-            <section class="comments" aria-label="댓글">
+            <section class="eh-panel comments" aria-label="댓글">
                 <CommentList
                     comments={post.comments || []}
                     commentEndpoint={`/posts/${post.id}/comments/`}
@@ -344,7 +338,7 @@
             </section>
 
             <!-- ── Prev / Next ─────────────────────────────── -->
-            <nav class="pn" aria-label="이전·다음 글">
+            {#if prevPost || nextPost}<nav class="pn" aria-label="이전·다음 글">
                 {#if prevPost}
                     <a href="/posts/{prevPost.id}">
                         <span class="dir">이전 글</span>
@@ -357,8 +351,7 @@
                         <span class="t">{nextPost.title}</span>
                     </a>
                 {/if}
-            </nav>
-        </article>
+            </nav>{/if}
     </div>
 </div>
 
@@ -468,7 +461,7 @@
 
     /* Single-column reading layout — rail removed */
     .layout {
-        max-width: 720px;
+        max-width: 760px;
         margin: 0 auto;
     }
 
@@ -488,21 +481,12 @@
         transition: color var(--dur-fast) var(--ease-out);
     }
     .crumb a:hover { color: var(--text-strong); text-decoration: underline; text-underline-offset: 3px; }
-    .crumb span[aria-hidden] { opacity: 0.5; }
-    .crumb .here {
-        color: var(--text-strong);
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 420px;
-    }
-    .crumb-back { margin-left: auto; font-weight: 600; white-space: nowrap; }
+
+    .reading { padding: var(--sp-6); }
 
     /* ── Article header ────────────────────────── */
     .post-hd {
-        padding: 30px 0 24px;
-        border-bottom: var(--border-rule);
+        padding: 0 0 var(--sp-4);
     }
     .post-hd .tags {
         display: flex;
@@ -516,9 +500,8 @@
         gap: 10px;
         margin-left: auto;
     }
-    .no { color: var(--text-faint); white-space: nowrap; }
     .post-hd h1 {
-        margin: 14px 0 0;
+        margin: var(--heading-gap) 0 0;
         max-width: 760px;
         font-size: clamp(24px, 3vw, 34px);
         font-weight: var(--w-display);
@@ -542,8 +525,8 @@
         display: flex;
         align-items: center;
         gap: 14px;
-        margin-top: 18px;
-        font-size: 12.5px;
+        margin-top: var(--sp-3);
+        font-size: 13px;
         color: var(--text-faint);
         flex-wrap: wrap;
     }
@@ -595,9 +578,10 @@
 
     /* ── Race record ───────────────────────────── */
     .record {
-        border-top: var(--border-rule);
-        margin-top: 28px;
-        padding-top: 14px;
+        border-radius: var(--r-2);
+        background: var(--bg-section);
+        margin-top: var(--sp-2);
+        padding: 14px;
     }
     .race-line {
         display: flex;
@@ -724,10 +708,9 @@
         align-items: center;
         gap: 10px;
         justify-content: center;
-        margin-top: 44px;
-        padding: 24px 0;
+        margin-top: var(--sp-6);
+        padding: var(--sp-4) 0 0;
         border-top: var(--border-hair);
-        border-bottom: var(--border-rule);
     }
     .action-btn {
         display: inline-flex;
@@ -745,25 +728,24 @@
         border-radius: var(--r-2);
         transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
-    .action-btn:hover { border-color: var(--ink-900); color: var(--text-strong); }
+    .action-btn:hover { border-color: var(--text-accent); color: var(--text-accent); }
     .action-btn--active {
-        background: var(--ink-900);
-        color: var(--paper-0);
-        border-color: var(--ink-900);
+        background: var(--accent-tint);
+        color: var(--text-accent);
+        border-color: var(--accent-border);
     }
     .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
     /* ── Comments ──────────────────────────────── */
     .comments {
-        margin-top: 36px;
-        padding-top: 12px;
-        border-top: var(--border-rule);
+        padding: var(--sp-5);
+        margin-top: var(--sp-4);
     }
 
     /* ── Prev / Next ───────────────────────────── */
     .pn {
-        margin-top: 36px;
-        border-top: var(--border-rule);
+        margin-top: var(--sp-4);
+        border-top: var(--border-hair);
     }
     .pn a {
         display: grid;
@@ -887,7 +869,8 @@
         padding: 4px 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 800px) {
+        .reading, .comments { padding: var(--sp-4); }
         .post-hd h1 { font-size: clamp(22px, 6vw, 28px); }
     }
 </style>

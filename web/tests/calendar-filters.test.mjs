@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readCalendarFilters, calendarFilterParams, matchesCalendarFilters, raceSearchHref } from '../src/lib/calendar-filters.ts';
+import { readCalendarFilters, calendarFilterParams, matchesCalendarFilters, raceSearchHref, readCalendarReturn } from '../src/lib/calendar-filters.ts';
 
 const sports = ['running', 'cycling'];
 const empty = readCalendarFilters(new URLSearchParams(), sports);
@@ -21,10 +21,11 @@ test('all four discovery conditions combine and cancelled races never match open
 });
 
 test('month navigation, refresh and clearing filters retain the selected calendar date and view', () => {
-	const current = new URLSearchParams('year=2027&month=2&name=old&region=경기&status=registration_open');
+	const current = new URLSearchParams('year=2027&month=2&day=4&name=old&region=경기&status=registration_open');
 	const changed = calendarFilterParams(current, { ...empty, name: '한강', view: 'list' });
 	assert.equal(changed.get('year'), '2027');
 	assert.equal(changed.get('month'), '2');
+	assert.equal(changed.get('day'), '4');
 	assert.equal(changed.has('region'), false);
 	assert.equal(changed.has('status'), false);
 	assert.equal(readCalendarFilters(changed, sports).name, '한강');
@@ -32,7 +33,7 @@ test('month navigation, refresh and clearing filters retain the selected calenda
 });
 
 test('advanced search carries discovery conditions without restricting to a calendar month or view', () => {
-	const href = raceSearchHref({ ...empty, name: '한강 & 서울', regions: ['서울'], openOnly: true, view: 'map' });
+	const href = raceSearchHref({ ...empty, name: '한강 & 서울', regions: ['서울'], openOnly: true, view: 'list' });
 	const url = new URL(href, 'https://example.com');
 	assert.equal(url.pathname, '/races');
 	assert.equal(url.searchParams.get('name'), '한강 & 서울');
@@ -40,4 +41,16 @@ test('advanced search carries discovery conditions without restricting to a cale
 	assert.equal(url.searchParams.get('status'), 'registration_open');
 	assert.equal(url.searchParams.has('view'), false);
 	assert.equal(url.searchParams.has('month'), false);
+});
+
+test('the removed map view falls back to the monthly calendar', () => {
+	assert.equal(readCalendarFilters(new URLSearchParams('view=map'), sports).view, 'cal');
+});
+
+test('return links may retain calendar selections and cannot point off-site', () => {
+	assert.equal(readCalendarReturn('/?year=2026&month=11&day=8'), '/?year=2026&month=11&day=8');
+	assert.equal(readCalendarReturn('/calendar?view=list&sport=running'), '/calendar?view=list&sport=running');
+	for (const external of ['//example.org', 'https://example.org/', '/races', '/calendar/map', '/calendar#fragment']) {
+		assert.equal(readCalendarReturn(external), null);
+	}
 });

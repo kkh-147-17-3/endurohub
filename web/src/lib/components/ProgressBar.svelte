@@ -49,7 +49,7 @@
         position: fixed;
         left: 0;
         right: 0;
-        top: 64px; /* sits on the sticky nav's bottom border (.eh-nav height) */
+        top: var(--header-height);
         height: 2px;
         z-index: 60; /* above the nav (z-50) */
         overflow: hidden;
@@ -87,11 +87,6 @@
         }
     }
 
-    @media (max-width: 768px) {
-        .eh-loadbar {
-            top: 52px; /* mobile .eh-nav height */
-        }
-    }
 
     @media (prefers-reduced-motion: reduce) {
         .eh-loadbar__run {

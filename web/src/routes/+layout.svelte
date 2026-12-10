@@ -9,6 +9,7 @@
     import { onMount } from 'svelte';
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
     import { track } from '$lib/analytics';
+    import { readCalendarReturn } from '$lib/calendar-filters';
     import { getTheme, toggleTheme, type Theme } from '$lib/theme';
     import ProgressBar from '$lib/components/ProgressBar.svelte';
     import EventPopup from '$lib/components/EventPopup.svelte';
@@ -30,7 +31,6 @@
     const CALENDAR_PATH = '/calendar';
     const PAGINATED_PATHS = new Set(['/races', '/community']);
     const FACET_PATHS = new Set(['/', '/calendar', '/races', '/community', '/notice']);
-    const CANONICAL_SUPPRESSED_PATHS = new Set(['/calendar/map']);
     const TRACKING_PARAM = /^(utm_|fbclid$|gclid$|msclkid$|igshid$|ref$)/;
     let canonicalPath = $derived(
         typeof $page.data.canonicalRacePath === 'string'
@@ -109,11 +109,6 @@
     // drop the footer's top margin so it sits flush against it.
     let errorHero = $derived(!!$page.error && $page.status === 404);
 
-    // Race detail pages (/races/{slug}) carry their own sticky bottom CTA
-    // (참가비 + 접수하기), so the global mobile tab bar steps aside there.
-    // Excludes /races and /races/year/{year}.
-    let isRaceDetail = $derived(/^\/races\/(?!year(?:\/|$))[^/]+\/?$/.test(currentPath));
-
     let userLabel = $derived(
         user ? (user.nickname?.trim() || user.email.split('@')[0] || '계정') : ''
     );
@@ -121,6 +116,7 @@
     let theme = $state<Theme>('light');
     let lastTrackedPath = $state('');
     let mobileMenuOpen = $state(false);
+    let mobileMenu = $state<HTMLDialogElement>();
     let userMenuOpen = $state(false);
 
     // ── 이벤트 팝업 ───────────────────────────────────────────
@@ -161,6 +157,7 @@
     $effect(() => {
         if (typeof document === 'undefined') return;
         if (mobileMenuOpen) {
+            mobileMenu?.showModal();
             const prev = document.body.style.overflow;
             document.body.style.overflow = 'hidden';
             return () => {
@@ -245,7 +242,8 @@
         { id: 'tools', href: '/tools', label: '도구', match: (p) => p.startsWith('/tools') || p === '/running-terms' }
     ]);
 
-    const activeNavId = $derived(navItems.find((n) => n.match(currentPath))?.id ?? '');
+    const fromCalendar = $derived($page.route.id === '/races/[slug]' && !!readCalendarReturn($page.url.searchParams.get('calendar')));
+    const activeNavId = $derived(fromCalendar ? 'home' : (navItems.find((n) => n.match(currentPath))?.id ?? ''));
 
     const sportLinks = [
         { href: '/running', label: '마라톤', code: 'RUN' },
@@ -271,7 +269,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     {#if facetFiltered}
         <meta name="robots" content="noindex, follow" />
-    {:else if !CANONICAL_SUPPRESSED_PATHS.has(currentPath)}
+    {:else}
         <link rel="canonical" href="{data.appUrl}{canonicalPath}" />
     {/if}
     {#if googleAnalyticsId}
@@ -283,69 +281,59 @@
 <!-- ── Top navbar (DS .eh-nav) ───────────────────────────── -->
 {#if !bare}
 <header class="eh-nav">
-    <a class="eh-nav__wordmark" href="/">ENDURO<span class="slash">/</span>HUB</a>
+    <div class="v-container eh-nav__inner">
+        <a class="eh-nav__wordmark" href="/">ENDURO<span class="slash">/</span>HUB</a>
 
-    <nav class="eh-nav__links">
-        {#each navItems as it (it.id)}
-            <a
-                href={it.href}
-                class="eh-nav__link {it.id === activeNavId ? 'eh-nav__link--on' : ''}"
-            >
-                {it.label}
-            </a>
-        {/each}
-    </nav>
-
-    <div class="eh-nav__right">
-        <a class="eh-iconbtn eh-nav__searchbtn" href="/races" aria-label="검색" title="검색">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-        </a>
-
-        <button
-            class="eh-iconbtn"
-            onclick={handleToggleTheme}
-            aria-label={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
-            title="테마 전환"
-        >
-            {#if theme === 'dark'}
-                <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-            {:else}
-                <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-            {/if}
-        </button>
-
-        {#if user}
-            <div class="eh-user">
-                <button
-                    class="v-avatar"
-                    class:open={userMenuOpen}
-                    onclick={() => (userMenuOpen = !userMenuOpen)}
-                    aria-expanded={userMenuOpen}
-                    aria-label="계정 메뉴"
+        <nav class="eh-nav__links" aria-label="주요 메뉴">
+            {#each navItems as it (it.id)}
+                <a
+                    href={it.href}
+                    aria-current={it.id === activeNavId ? 'page' : undefined}
+                    class="eh-nav__link {it.id === activeNavId ? 'eh-nav__link--on' : ''}"
                 >
-                    {#if user.profileImage}
-                        <img src={user.profileImage} alt={userLabel} />
-                    {:else}
-                        {userLabel.charAt(0).toUpperCase()}
-                    {/if}
-                </button>
-                {#if userMenuOpen}
-                    <div class="eh-user__menu" role="menu">
-                        <div class="eh-user__head">
-                            <div class="eh-user__name">{userLabel}</div>
-                            <div class="eh-user__email" title={user.email}>{user.email}</div>
+                    {it.label}
+                </a>
+            {/each}
+        </nav>
+
+        <div class="eh-nav__right">
+            <a class="eh-iconbtn eh-nav__searchbtn" href="/races" aria-label="검색" title="검색">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+            </a>
+
+            {#if user}
+                <div class="eh-user">
+                    <button
+                        class="v-avatar"
+                        class:open={userMenuOpen}
+                        onclick={() => (userMenuOpen = !userMenuOpen)}
+                        aria-expanded={userMenuOpen}
+                        aria-label="계정 메뉴"
+                    >
+                        {#if user.profileImage}
+                            <img src={user.profileImage} alt={userLabel} />
+                        {:else}
+                            {userLabel.charAt(0).toUpperCase()}
+                        {/if}
+                    </button>
+                    {#if userMenuOpen}
+                        <div class="eh-user__menu" role="menu">
+                            <div class="eh-user__head">
+                                <div class="eh-user__name">{userLabel}</div>
+                                <div class="eh-user__email" title={user.email}>{user.email}</div>
+                            </div>
+                            <a href="/mypage" role="menuitem" onclick={() => (userMenuOpen = false)}>마이페이지</a>
+                            <a href="/mypage/favorites" role="menuitem" onclick={() => (userMenuOpen = false)}>관심 대회</a>
+                            <form method="POST" action="/auth/logout">
+                                <button type="submit" role="menuitem">로그아웃</button>
+                            </form>
                         </div>
-                        <a href="/mypage" role="menuitem" onclick={() => (userMenuOpen = false)}>마이페이지</a>
-                        <a href="/mypage/favorites" role="menuitem" onclick={() => (userMenuOpen = false)}>관심 대회</a>
-                        <form method="POST" action="/auth/logout">
-                            <button type="submit" role="menuitem">로그아웃</button>
-                        </form>
-                    </div>
-                {/if}
-            </div>
-        {:else}
-            <a href="/auth/login" class="eh-btn eh-btn--secondary eh-btn--sm">로그인</a>
-        {/if}
+                    {/if}
+                </div>
+            {:else}
+                <a href="/auth/login" class="eh-btn eh-btn--secondary eh-btn--sm">로그인</a>
+            {/if}
+        </div>
     </div>
 </header>
 {/if}
@@ -356,13 +344,13 @@
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
-<main class="eh-main">
+<main class="eh-main" class:eh-public={!!activeNavId && !errorHero}>
     {@render children()}
 </main>
 
 {#if !bare}
 <!-- ── Footer (2px ink rule — DS signature) ──────────────── -->
-<footer class="v-footer" class:flush={errorHero}>
+<footer class="v-footer">
     <div class="eh-footer-grid">
         <div class="eh-footer-brand">
             <a href="/" class="v-wordmark">ENDURO<span class="slash">/</span>HUB</a>
@@ -404,56 +392,58 @@
             </div>
         </div>
     </div>
-    <div class="eh-footer-base eh-micro">© {currentYear} ENDUROHUB · 지구력 스포츠 대회 큐레이션</div>
+    <div class="eh-footer-base eh-micro">
+        <span>© {currentYear} ENDUROHUB</span>
+        <button type="button" class="theme-control" onclick={handleToggleTheme}>{theme === 'dark' ? '라이트 모드' : '다크 모드'}</button>
+    </div>
 </footer>
 
 <!-- ── Mobile bottom tab bar ─────────────────────────────── -->
-<!-- Race detail pages render their own sticky CTA bar instead. -->
-{#if !isRaceDetail}
 <div class="v-tabbar-wrap">
-    <nav class="eh-tabbar">
+    <nav class="eh-tabbar" aria-label="모바일 주요 메뉴">
         {#each tabItems as it (it.id)}
-            <a class="eh-tabbar__item {it.id === activeNavId ? 'eh-tabbar__item--on' : ''}" href={it.href}>
+            <a class="eh-tabbar__item {it.id === activeNavId ? 'eh-tabbar__item--on' : ''}" href={it.href} aria-current={it.id === activeNavId ? 'page' : undefined}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    {#if it.id === 'home'}<path d="M3 9.5 12 3l9 6.5V21H3z"/>
+                    {#if it.id === 'home'}<path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/>
                     {:else if it.id === 'search'}<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-                    {:else if it.id === 'season'}<path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/>
+                    {:else if it.id === 'season'}<path d="M5 22V3c6-4 8 4 14 0v12c-6 4-8-4-14 0"/>
                     {:else}<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>{/if}
                 </svg>
                 <span>{it.label}</span>
                 <span class="eh-tabbar__ind"></span>
             </a>
         {/each}
-        <button class="eh-tabbar__item" onclick={() => (mobileMenuOpen = !mobileMenuOpen)}>
+        <button class="eh-tabbar__item" aria-haspopup="dialog" aria-expanded={mobileMenuOpen} onclick={() => (mobileMenuOpen = true)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             <span>메뉴</span>
             <span class="eh-tabbar__ind"></span>
         </button>
     </nav>
 </div>
-{/if}
 
 {#if mobileMenuOpen}
-    <div class="eh-sheet" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) mobileMenuOpen = false; }}>
+    <dialog class="eh-sheet" aria-label="전체 메뉴" bind:this={mobileMenu}
+        oncancel={() => (mobileMenuOpen = false)} onclose={() => (mobileMenuOpen = false)}>
         <div class="eh-sheet__panel">
+            <div class="eh-sheet__head">
+                <h2 class="eh-h2">메뉴</h2>
+                <button type="button" class="eh-btn eh-btn--ghost eh-btn--sm" onclick={() => mobileMenu?.close()}>닫기</button>
+            </div>
             <div class="eh-sheet__sec">
-                <div class="eh-micro">대회</div>
-                <a href={`/races/year/${currentYear}`} class="eh-sheet__link"><span>{currentYear} 대회</span><span class="eh-sheet__code">YEAR</span></a>
-                <a href="/calendar" class="eh-sheet__link"><span>캘린더</span><span class="eh-sheet__code">CAL</span></a>
+                <a href={'/races/year/' + currentYear} class="eh-sheet__link">{currentYear} 연간 일정</a>
+                <a href="/notice" class="eh-sheet__link">공지사항</a>
+                <a href="/tools" class="eh-sheet__link">러닝 도구</a>
             </div>
             <div class="eh-sheet__sec">
                 <div class="eh-micro">종목</div>
                 {#each sportLinks as s (s.href)}
-                    <a href={s.href} class="eh-sheet__link"><span>{s.label}</span><span class="eh-sheet__code">{s.code}</span></a>
+                    <a href={s.href} class="eh-sheet__link"><span>{s.label}</span></a>
                 {/each}
             </div>
             <div class="eh-sheet__sec">
-                <div class="eh-micro">도구</div>
-                <a href="/tools" class="eh-sheet__link">전체 도구</a>
-                <a href="/notice" class="eh-sheet__link">공지사항</a>
+                <a href="/calendar" class="eh-sheet__link">월간 캘린더</a>
                 <a href="/about" class="eh-sheet__link">서비스 소개</a>
-            </div>
-            <div class="eh-sheet__sec">
+                <button type="button" class="eh-sheet__link" onclick={handleToggleTheme}>{theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}</button>
                 {#if user}
                     <div class="eh-micro">계정 · {userLabel}</div>
                     <a href="/mypage" class="eh-sheet__link">마이페이지</a>
@@ -464,17 +454,17 @@
                 {/if}
             </div>
         </div>
-    </div>
+    </dialog>
 {/if}
 {/if}
 
 <style>
     :global(.eh-main) { flex: 1; }
 
-    /* 404 hero ends in its own rule — footer sits flush, no top gap. */
-    .v-footer.flush { margin-top: 0; }
-
     .eh-nav__searchbtn { display: none; }
+    .eh-nav__right .eh-btn { min-height: 38px; }
+    .theme-control { color: var(--text-muted); padding: var(--sp-2); border-radius: var(--r-2); }
+    .theme-control:hover { color: var(--text-accent); }
 
     /* User menu */
     .eh-user { position: relative; }
@@ -517,20 +507,22 @@
     .eh-footer-base {
         max-width: var(--container-max); margin: 0 auto;
         padding: var(--sp-4) var(--container-pad) var(--sp-8);
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2);
     }
 
     /* Mobile sheet */
     .eh-sheet {
-        position: fixed; inset: 0; z-index: 95; background: rgba(16,19,18,0.45);
-        display: flex; align-items: flex-end;
+        position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none;
+        max-height: min(78dvh, 600px); overflow: auto; overscroll-behavior: contain;
+        border: 0; border-radius: var(--r-panel) var(--r-panel) 0 0;
+        background: var(--paper-0); color: var(--text-body);
     }
+    .eh-sheet::backdrop { background: rgba(16, 19, 18, 0.42); }
     .eh-sheet__panel {
-        width: 100%; background: var(--paper-0); border-top: var(--border-rule);
-        padding: var(--sp-5) var(--container-pad-mobile) calc(var(--sp-5) + 76px);
-        display: flex; flex-direction: column; gap: var(--sp-5);
-        max-height: 70vh; overflow-y: auto;
-        animation: v-rise var(--dur-base) var(--ease-out);
+        padding: var(--sp-5) var(--container-pad-mobile) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
+        display: flex; flex-direction: column; gap: var(--sp-4);
     }
+    .eh-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
     .eh-sheet__sec { display: flex; flex-direction: column; gap: 2px; }
     .eh-sheet__sec .eh-micro { margin-bottom: 6px; }
     .eh-sheet__link {
@@ -539,10 +531,11 @@
         text-decoration: none; border: none; background: none; width: 100%; cursor: pointer;
         font-family: var(--font-sans); text-align: left;
     }
-    .eh-sheet__code { font-size: 10px; font-weight: 700; letter-spacing: 0.09em; color: var(--text-faint); }
 
-    @media (max-width: 768px) {
+    @media (max-width: 800px) {
+        .eh-footer-grid, .eh-footer-base { padding-inline: var(--container-pad-mobile); }
         .eh-nav__searchbtn { display: inline-flex; }
+        .eh-nav__right .eh-btn { min-width: 44px; padding-inline: 7px; border-color: transparent; }
     }
     @keyframes v-rise { from { opacity: 0; transform: translateY(8px); } }
 </style>
