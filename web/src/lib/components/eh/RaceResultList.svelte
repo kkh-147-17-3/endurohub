@@ -60,21 +60,11 @@
 	</div>
 </div>
 
-<!-- Mobile: cards — EventCard specs already carry 종목 + 거리 + 참가비 -->
+<!-- Mobile: cards -->
 <div class="v-mob">
 	<div class="grid">
 		{#each races as race (race.slug)}
-			{@const c = raceToEventCard(race)}
-			<EventCard
-				{showSport}
-				sport={c.sport}
-				title={c.title}
-				date={c.date}
-				location={c.location}
-				status={c.status}
-				specs={c.specs}
-				href={c.href}
-			/>
+			<EventCard {showSport} {...raceToEventCard(race)} />
 		{/each}
 	</div>
 </div>
@@ -127,13 +117,5 @@
 		.grid {
 			grid-template-columns: repeat(2, 1fr);
 		}
-	}
-	.grid :global(.eh-event__title) {
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-		min-height: 2.4em;
 	}
 </style>

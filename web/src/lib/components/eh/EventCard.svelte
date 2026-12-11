@@ -1,7 +1,6 @@
 <script lang="ts">
-	import SportTag from './SportTag.svelte';
 	import Badge from './Badge.svelte';
-	import type { DsSport, DsBadgeStatus } from './meta';
+	import { SPORT_META, type DsSport, type DsBadgeStatus } from './meta';
 
 	export type Spec = { label: string; value: string; accent?: boolean };
 
@@ -13,6 +12,7 @@
 		date,
 		location = '',
 		status = 'open',
+		statusLabel = undefined,
 		note = undefined,
 		image = undefined,
 		specs = [],
@@ -26,6 +26,7 @@
 		date: string;
 		location?: string;
 		status?: DsBadgeStatus;
+		statusLabel?: string;
 		note?: string;
 		image?: string | null;
 		specs?: Spec[];
@@ -34,7 +35,16 @@
 	} = $props();
 
 	const tag = $derived(href ? 'a' : 'button');
+	const cardImage = $derived(variant === 'tile' ? image : null);
 </script>
+
+{#snippet registrationStatus()}
+	{#if statusLabel}
+		<Badge {status}>{statusLabel}</Badge>
+	{:else}
+		<Badge {status} />
+	{/if}
+{/snippet}
 
 <svelte:element
 	this={tag}
@@ -43,55 +53,31 @@
 	type={href ? undefined : 'button'}
 	{onclick}
 >
-	{#if variant === 'row'}
-		<div class="eh-event__body">
-			<div class="eh-event__main">
-				<div class="eh-event__top" style="justify-content:flex-start;gap:12px;">
-					{#if showSport}<SportTag {sport} />{/if}
-					<span class="eh-event__date"><span>{date}</span>{#if location}<span>{location}</span>{/if}</span>
-					<Badge {status} />
-				</div>
-				<h3 class="eh-event__title">{title}</h3>
-				{#if note}<p class="eh-event__note">{note}</p>{/if}
-			</div>
-			{#if specs.length}
-				<div class="eh-event__specs">
-					{#each specs as sp}
-						<div class="eh-event__spec">
-							<b class={sp.accent ? 'accent' : ''}>{sp.value}</b>
-							<span>{sp.label}</span>
-						</div>
-					{/each}
-				</div>
-			{/if}
-		</div>
-	{:else}
-		{#if image}
-			<div class="eh-event__photo">
-				<Badge {status} />
-				<img src={image} alt="" />
-			</div>
-		{/if}
-		<div class="eh-event__body">
-			{#if showSport || !image}
-				<div class="eh-event__top">
-					{#if showSport}<SportTag {sport} />{/if}
-					{#if !image}<Badge {status} />{/if}
-				</div>
-			{/if}
-			<h3 class="eh-event__title">{title}</h3>
-			<span class="eh-event__meta"><span>{date}</span>{#if location}<span>{location}</span>{/if}</span>
-			{#if specs.length}
-				<div class="eh-event__specs">
-					{#each specs as sp}
-						<div class="eh-event__spec">
-							<b class={sp.accent ? 'accent' : ''}>{sp.value}</b>
-							<span>{sp.label}</span>
-						</div>
-					{/each}
-				</div>
-			{/if}
-			{#if note}<p class="eh-event__note">{note}</p>{/if}
+	{#if cardImage}
+		<div class="eh-event__photo">
+			{@render registrationStatus()}
+			<img src={cardImage} alt="" />
 		</div>
 	{/if}
+	<div class="eh-event__body">
+		<div class="eh-event__main">
+			<div class="eh-event__headline">
+				<h3 class="eh-event__title">{title}</h3>
+				{#if !cardImage}{@render registrationStatus()}{/if}
+			</div>
+			<div class="eh-event__meta">
+				<span class="eh-data">{date}</span>
+				{#if location}<span>{location}</span>{/if}
+				{#if showSport}<span>{(SPORT_META[sport] ?? SPORT_META.run).ko}</span>{/if}
+			</div>
+			{#if note}<p class="eh-event__note">{note}</p>{/if}
+		</div>
+		{#if specs.length}
+			<div class="eh-event__specs">
+				{#each specs as spec}
+					<span class="eh-data" class:accent={spec.accent}><span class="sr-only">{spec.label} </span>{spec.value}</span>
+				{/each}
+			</div>
+		{/if}
+	</div>
 </svelte:element>
