@@ -27,13 +27,25 @@ export const YearSchedule: Story = {
 };
 
 export const PaceCalculator: Story = {
-	name: '페이스 계산기',
+	name: '간편 페이스 계산기',
 	args: { view: 'pace' }
 };
 
 function toolRoute(pathname: string) {
 	return { sveltekit_experimental: { state: { page: { url: new URL(pathname, 'https://storybook.invalid') } } } };
 }
+
+export const ToolsHub: Story = {
+	name: '러닝 도구',
+	args: { view: 'tools' },
+	parameters: toolRoute('/tools')
+};
+
+export const PaceCalculatorPage: Story = {
+	name: '페이스 계산기',
+	args: { view: 'pace-page' },
+	parameters: toolRoute('/tools/pace-calculator')
+};
 
 export const VdotCalculator: Story = {
 	name: 'VDOT 계산기',

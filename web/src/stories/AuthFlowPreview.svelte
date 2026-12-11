@@ -1,4 +1,5 @@
 <script lang="ts">
+	import currentComponents from '$lib/styles/eh-components.css?raw';
 	import type { AuthUser } from '$lib/types';
 	import AuthShell from '../routes/auth/+layout.svelte';
 	import Login from '../routes/auth/login/+page.svelte';
@@ -53,6 +54,8 @@
 		returnTo: '/calendar'
 	});
 </script>
+
+{@html `<style data-public-preview>${currentComponents}</style>`}
 
 <AuthShell>
 	{#if view === 'login' || view === 'login-error'}

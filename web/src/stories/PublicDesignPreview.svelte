@@ -1,6 +1,8 @@
 <script lang="ts">
 	import YearSchedule from '$lib/components/races/YearSchedule.svelte';
 	import PaceCalculator from '$lib/components/Tools/PaceCalculator.svelte';
+	import ToolsHub from '../routes/tools/+page.svelte';
+	import PaceCalculatorPage from '../routes/tools/pace-calculator/+page.svelte';
 	import VdotCalculator from '../routes/tools/vo2max/+page.svelte';
 	import RacePredictor from '../routes/tools/race-predictor/+page.svelte';
 	import TrainingPlan from '../routes/tools/training-plan/+page.svelte';
@@ -9,7 +11,7 @@
 	import { createPublicTrainingExample } from '$lib/tools/public-training-example';
 	import { calendarProps } from './fixtures';
 
-	let { view }: { view: 'year' | 'pace' | 'vdot' | 'predictor' | 'plan' | 'glossary' } = $props();
+	let { view }: { view: 'year' | 'tools' | 'pace' | 'pace-page' | 'vdot' | 'predictor' | 'plan' | 'glossary' } = $props();
 
 	const layoutData = {
 		appName: '엔듀로허브',
@@ -38,8 +40,12 @@
 <div class="eh-public">
 	{#if view === 'year'}
 		<YearSchedule year={2026} referenceDate="2026-11-07" racesByMonth={{ '11': Object.values(calendarProps.racesGrouped).flat() }} />
+	{:else if view === 'tools'}
+		<ToolsHub />
 	{:else if view === 'pace'}
 		<div class="v-container eh-page"><PaceCalculator compact /></div>
+	{:else if view === 'pace-page'}
+		<PaceCalculatorPage data={calculatorData} />
 	{:else if view === 'vdot'}
 		<VdotCalculator data={calculatorData} />
 	{:else if view === 'predictor'}
