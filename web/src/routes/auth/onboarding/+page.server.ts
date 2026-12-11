@@ -1,5 +1,6 @@
 import type { PageServerLoad, Actions } from './$types';
 import { apiFetch, isApiError } from '$lib/api';
+import { AUTH_RETURN_COOKIE, authReturnPath, loginHref } from '$lib/auth-return';
 import { fail, redirect } from '@sveltejs/kit';
 import type {
 	AuthUser,
@@ -23,6 +24,7 @@ function isFullyOnboarded(user: AuthUser | null): boolean {
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const hasPendingSocialLogin = !!cookies.get('pending_social_token');
+	const returnTo = authReturnPath(cookies.get(AUTH_RETURN_COOKIE));
 
 	let user: AuthUser | null = null;
 	if (locals.authToken) {
@@ -39,23 +41,12 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	}
 
 	if (!user && !hasPendingSocialLogin) {
-		redirect(303, '/auth/login?next=/auth/onboarding');
+		redirect(303, loginHref(returnTo));
 	}
 
 	if (isFullyOnboarded(user)) {
-		redirect(303, '/');
-	}
-
-	let records: RaceRecordListResponse['records'] = [];
-	if (user) {
-		try {
-			const res = await apiFetch<RaceRecordListResponse>('/me/records/', {
-				authToken: locals.authToken,
-			});
-			records = res.records ?? [];
-		} catch {
-			records = [];
-		}
+		cookies.delete(AUTH_RETURN_COOKIE, { path: '/auth' });
+		redirect(303, returnTo);
 	}
 
 	// Decide where the flow should open based on what's still missing.
@@ -69,7 +60,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	// Prefill only — the pending signup is not an account until the code checks out.
 	const pendingEmail = cookies.get('pending_social_email') || '';
 
-	return { user, hasPendingSocialLogin, pendingEmail, records, startStep };
+	return { user, pendingEmail, startStep, returnTo };
 };
 
 export const actions: Actions = {
@@ -198,19 +189,6 @@ export const actions: Actions = {
 			}
 		}
 
-		// Save race records first (best-effort — a record failure must not block onboarding).
-		if (records.length > 0) {
-			try {
-				await apiFetch<RaceRecordListResponse | ApiErrors>('/me/records/', {
-					method: 'POST',
-					body: records,
-					authToken: locals.authToken,
-				});
-			} catch {
-				// Ignore — onboarding can complete even if record persistence hiccups.
-			}
-		}
-
 		const result = await apiFetch<OnboardingResponse | ApiErrors>('/auth/onboarding/', {
 			method: 'POST',
 			body: { preferred_sports: preferredSports, preferred_regions: preferredRegions },
@@ -220,6 +198,22 @@ export const actions: Actions = {
 		if (isApiError(result)) {
 			return fail(400, { action: 'complete', errors: result.errors });
 		}
+		if (!result.success) {
+			return fail(502, { action: 'complete', errors: { profile: ['가입 정보를 저장하지 못했습니다. 다시 시도해 주세요.'] } });
+		}
+
+		let recordsSaved = 0;
+		if (records.length > 0) {
+			try {
+				const saved = await apiFetch<RaceRecordListResponse | ApiErrors>('/me/records/', {
+					method: 'POST', body: records, authToken: locals.authToken
+				});
+				if ('records' in saved) recordsSaved = saved.records.length;
+			} catch {
+				// The profile is already saved. Report any unsaved records on the completion screen.
+			}
+		}
+		cookies.delete(AUTH_RETURN_COOKIE, { path: '/auth' });
 
 		// Bridge a one-shot sign_up event to the client (fired by the layout after
 		// the client navigates away from onboarding).
@@ -231,6 +225,6 @@ export const actions: Actions = {
 			maxAge: 60,
 		});
 
-		return { action: 'complete', user: result.user, done: true };
+		return { action: 'complete', user: result.user, done: true, recordsSaved };
 	},
 };

@@ -30,3 +30,31 @@ export const PaceCalculator: Story = {
 	name: '페이스 계산기',
 	args: { view: 'pace' }
 };
+
+function toolRoute(pathname: string) {
+	return { sveltekit_experimental: { state: { page: { url: new URL(pathname, 'https://storybook.invalid') } } } };
+}
+
+export const VdotCalculator: Story = {
+	name: 'VDOT 계산기',
+	args: { view: 'vdot' },
+	parameters: toolRoute('/tools/vo2max')
+};
+
+export const RacePredictor: Story = {
+	name: '대회 기록 예측',
+	args: { view: 'predictor' },
+	parameters: toolRoute('/tools/race-predictor')
+};
+
+export const TrainingPlan: Story = {
+	name: '훈련 플랜',
+	args: { view: 'plan' },
+	parameters: toolRoute('/tools/training-plan')
+};
+
+export const RunningGlossary: Story = {
+	name: '러닝 용어 사전',
+	args: { view: 'glossary' },
+	parameters: toolRoute('/running-terms')
+};

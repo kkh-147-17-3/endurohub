@@ -10,6 +10,7 @@
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
     import { track } from '$lib/analytics';
     import { readCalendarReturn } from '$lib/calendar-filters';
+    import { loginHref } from '$lib/auth-return';
     import { getTheme, toggleTheme, type Theme } from '$lib/theme';
     import ProgressBar from '$lib/components/ProgressBar.svelte';
     import EventPopup from '$lib/components/EventPopup.svelte';
@@ -101,9 +102,8 @@
         return qs ? `${url.pathname}?${qs}` : url.pathname;
     }
 
-    // Full-bleed routes render their own chrome (e.g. the split-screen login).
-    const BARE_ROUTES = new Set(['/auth/login']);
-    let bare = $derived(BARE_ROUTES.has(currentPath));
+    const bare = $derived(currentPath.startsWith('/auth/'));
+    const signIn = $derived(loginHref($page.url.pathname + $page.url.search + $page.url.hash));
 
     // The 404 error page is a full-bleed photo hero with its own bottom rule —
     // drop the footer's top margin so it sits flush against it.
@@ -331,7 +331,7 @@
                     {/if}
                 </div>
             {:else}
-                <a href="/auth/login" class="eh-btn eh-btn--secondary eh-btn--sm">로그인</a>
+                <a href={signIn} class="eh-btn eh-btn--secondary eh-btn--sm">로그인</a>
             {/if}
         </div>
     </div>
@@ -450,7 +450,7 @@
                     <a href="/mypage/favorites" class="eh-sheet__link">관심 대회</a>
                     <form method="POST" action="/auth/logout"><button type="submit" class="eh-sheet__link">로그아웃</button></form>
                 {:else}
-                    <a href="/auth/login" class="eh-sheet__link">로그인</a>
+                    <a href={signIn} class="eh-sheet__link">로그인</a>
                 {/if}
             </div>
         </div>
