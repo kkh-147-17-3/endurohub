@@ -80,7 +80,7 @@
 <style>
 	.notices .eh-page-head, .categories { margin-block-end: var(--tab-section-gap); }
 	@media (max-width: 359px) {
-		.categories { --tab-inline-padding: 10px; --tab-count-gap: var(--sp-1); }
+		.categories { --tab-inline-padding: 9px; --tab-count-gap: var(--sp-1); }
 	}
 	.notice-list { padding-inline: var(--sp-6); }
 	.notice-row {
