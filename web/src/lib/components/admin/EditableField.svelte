@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { tick } from 'svelte';
+    import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
     type FieldType = 'text' | 'textarea' | 'date' | 'time' | 'number' | 'url';
 
     let {
@@ -21,21 +23,29 @@
         onUnlock?: (field: string) => Promise<void>;
     } = $props();
 
+    let showUnlock = $state(false);
+    let unlockError = $state('');
+    let displayButton: HTMLButtonElement | undefined = $state();
     let unlocking = $state(false);
 
     async function handleUnlock() {
         if (!onUnlock || unlocking) return;
-        if (!confirm(`"${label}" 필드의 크롤러 보호를 해제할까요?\n해제하면 다음 크롤링에서 외부 데이터로 덮어쓸 수 있습니다.`)) return;
+        unlockError = '';
         unlocking = true;
         try {
             await onUnlock(field);
+            showUnlock = false;
+            await tick();
+            displayButton?.focus({ preventScroll: true });
+        } catch (e) {
+            unlockError = e instanceof Error ? e.message : '보호를 해제하지 못했습니다.';
         } finally {
             unlocking = false;
         }
     }
 
     let editing = $state(false);
-    let draft = $state<string>(value == null ? '' : String(value));
+    let draft = $state('');
     let saving = $state(false);
     let error = $state('');
     let inputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -102,7 +112,9 @@
                 class="lock-badge"
                 title={onUnlock ? '클릭하여 크롤러 보호 해제' : '크롤러 자동 갱신에서 보호 중'}
                 disabled={!onUnlock || unlocking}
-                onclick={handleUnlock}
+                onclick={() => { unlockError = ''; showUnlock = true; }}
+                aria-haspopup="dialog"
+                aria-label={label + ' 크롤러 보호 해제'}
             >
                 {unlocking ? '…' : '🔒 보호'}
             </button>
@@ -133,12 +145,22 @@
         {#if saving}<div class="hint">저장중…</div>{/if}
         {#if error}<div class="error">{error}</div>{/if}
     {:else}
-        <button class="display" type="button" onclick={startEdit}>
+        <button bind:this={displayButton} class="display" type="button" onclick={startEdit}>
             <span class:empty={value == null || value === ''}>{displayValue}</span>
             <span class="edit-hint">편집</span>
         </button>
     {/if}
 </div>
+
+<ConfirmDialog
+    bind:open={showUnlock}
+    title="크롤러 보호를 해제할까요?"
+    description={`‘${label}’ 필드의 보호를 해제하면 다음 수집 때 외부 데이터로 덮어쓸 수 있습니다.`}
+    confirmLabel="보호 해제"
+    busy={unlocking}
+    error={unlockError}
+    onconfirm={handleUnlock}
+/>
 
 <style>
     .field {
@@ -179,6 +201,7 @@
         color: #92400e;
         border-radius: 2px;
     }
+    .lock-badge:focus-visible, .display:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 3px; }
     .lock-badge:hover:not(:disabled) {
         background: #fde68a;
     }

@@ -5,7 +5,7 @@
   이미지를 링크로 감싸고 그 아래 CTA 버튼을 붙이는 것뿐이다.
 
   두 곳에서 같은 데이터를 쓴다:
-    variant="popup" — 팝업 모달 (640 폭)
+    variant="popup" — 팝업 모달
     variant="page"  — 공지 상세 상단 히어로
 
   내용·게시기간은 django admin 의 "팝업 배너"에서 편집한다.
@@ -27,10 +27,10 @@
 	// 히어로의 CTA 가 그 공지 자신을 가리키는(cta_url 을 비운) 경우가 그렇다.
 	const isSelf = $derived(banner.targetUrl === $page.url.pathname);
 	const hasLink = $derived(!!banner.targetUrl && !isSelf);
-	const hasButton = $derived(hasLink && !!banner.ctaLabel);
+	const hasButton = $derived(variant === 'page' && hasLink && !!banner.ctaLabel);
 
 	// 공지 상세는 본문 폭이 이미지 원본보다 넓을 수 있다 — 원본 폭을 넘겨
-	// 늘리면 흐려지므로 거기서 멈춘다. 모달은 폭이 640 으로 고정이라 그냥 채운다.
+	// 늘리면 흐려지므로 거기서 멈춘다. 팝업은 창의 너비에 맞춘다.
 	const maxWidth = $derived(
 		variant === 'page' && banner.imageWidth ? `${banner.imageWidth}px` : undefined
 	);
@@ -85,9 +85,13 @@
 		width: 100%;
 		height: auto;
 	}
+	.evb--popup .evb-fig { border-radius: var(--r-2); overflow: hidden; }
 	.evb--popup .evb-fig img {
-		max-height: calc(100dvh - 230px);
+		max-height: clamp(240px, calc(100dvh - 250px), 720px);
 		object-fit: contain;
+	}
+	@media (max-height: 480px) and (min-width: 560px) {
+		.evb--popup .evb-fig img { max-height: max(160px, calc(100dvh - 150px)); }
 	}
 	a.evb-fig:active {
 		opacity: 0.9;

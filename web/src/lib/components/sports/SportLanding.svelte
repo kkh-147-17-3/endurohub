@@ -236,7 +236,7 @@
 	.sl-lede {
 		margin: var(--sp-4) 0 0;
 		max-width: 68ch;
-		font-size: var(--text-body);
+		font-size: var(--font-size-body);
 		line-height: var(--leading-body);
 		color: var(--text-muted);
 	}

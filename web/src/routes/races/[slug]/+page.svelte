@@ -8,6 +8,9 @@
     import { afterNavigate, goto, replaceState } from '$app/navigation';
     import { tick } from 'svelte';
     import { isCalendarNavigation, readCalendarReturn } from '$lib/calendar-filters';
+    import { copyWithNotice, notify } from '$lib/notify';
+    import ShareDialog from '$lib/components/eh/ShareDialog.svelte';
+    import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
@@ -254,8 +257,9 @@
     }
 
     let modalOpen = $state(false);
-    let modalImageSrc = $state('');
-    let modalImageAlt = $state('');
+    let viewerImages = $state<string[]>([]);
+    let viewerLabel = $state('');
+    let viewerIndex = $state(0);
     let shareModalOpen = $state(false);
     let reviewModalOpen = $state(false);
     let descExpanded = $state(false);
@@ -346,20 +350,11 @@
         }
     }
 
-    function openImageModal(src: string, alt: string = '') {
-        modalImageSrc = src;
-        modalImageAlt = alt || `${race.title} 이미지`;
+    function openImageModal(images: string[], label: string, index: number) {
+        viewerImages = images;
+        viewerLabel = label;
+        viewerIndex = index;
         modalOpen = true;
-    }
-
-    function closeImageModal() {
-        modalOpen = false;
-    }
-    function openShareModal() {
-        shareModalOpen = true;
-    }
-    function closeShareModal() {
-        shareModalOpen = false;
     }
 
     function openReviewForm() {
@@ -372,14 +367,6 @@
             return;
         }
         reviewModalOpen = true;
-    }
-
-    function handleKeydown(e: KeyboardEvent) {
-        if (e.key === 'Escape') {
-            if (reviewModalOpen) reviewModalOpen = false;
-            else if (shareModalOpen) closeShareModal();
-            else if (modalOpen) closeImageModal();
-        }
     }
 
     function handleRegisterClick(position: 'desktop' | 'mobile') {
@@ -396,48 +383,33 @@
         }
     }
 
-    function copyLink() {
-        navigator.clipboard.writeText(pageUrl).then(() => {
-            showToast('링크가 복사되었습니다.');
-        });
+    function copyLink(message?: string) {
         track('share', { method: 'copy_link', race_slug: race.slug });
+        return copyWithNotice(pageUrl, message);
     }
 
-    function showToast(message: string) {
-        const toast = document.createElement('div');
-        toast.style.cssText =
-            'position:fixed;top:24px;left:50%;transform:translateX(-50%);background:var(--ink-900);color:var(--paper-0);padding:10px 18px;font-family:var(--font-sans);font-size:12px;letter-spacing:1px;z-index:200;border:1px solid var(--ink-900);';
-        toast.textContent = message;
-        document.body.appendChild(toast);
-        setTimeout(() => toast.remove(), 2500);
-    }
-
-    function shareKakao() {
-        if (typeof Kakao !== 'undefined' && Kakao.isInitialized()) {
-            Kakao.Share.sendDefault({
-                objectType: 'feed',
-                content: {
-                    title: race.title,
-                    description: `${race.raceDate ? formatDateFull(race.raceDate) : ''} ${race.location}`,
-                    imageUrl: race.imageSrc || '',
-                    link: { webUrl: pageUrl, mobileWebUrl: pageUrl },
-                },
-            });
-            track('share', { method: 'kakao', race_slug: race.slug });
-            return;
-        }
-        if (typeof navigator !== 'undefined' && navigator.share) {
-            navigator.share({
-                title: race.title,
-                text: `${race.title}${race.raceDate ? ' · ' + formatDateFull(race.raceDate) : ''}`,
-                url: pageUrl,
-            }).then(() => {
+    async function shareKakao() {
+        const description = [race.raceDate && formatDateFull(race.raceDate), race.location].filter(Boolean).join(' ');
+        try {
+            if (typeof Kakao !== 'undefined' && Kakao.isInitialized()) {
+                await Kakao.Share.sendDefault({
+                    objectType: 'feed',
+                    content: {
+                        title: race.title, description, imageUrl: race.imageSrc || '',
+                        link: { webUrl: pageUrl, mobileWebUrl: pageUrl },
+                    },
+                });
+                track('share', { method: 'kakao', race_slug: race.slug });
+            } else if (navigator.share) {
+                await navigator.share({ title: race.title, text: description, url: pageUrl });
                 track('share', { method: 'web_share', race_slug: race.slug });
-            }).catch(() => {});
-            return;
+            } else {
+                await copyLink('카카오 공유를 사용할 수 없어 링크를 복사했습니다.');
+            }
+        } catch (error) {
+            if (error instanceof DOMException && error.name === 'AbortError') return;
+            notify('공유하지 못했습니다. 링크를 복사해 주세요.', 'error');
         }
-        copyLink();
-        showToast('카카오 공유를 사용할 수 없어 링크를 복사했습니다.');
     }
 
     const eventSchema = $derived(buildRaceEventSchema(race, {
@@ -641,7 +613,7 @@
 
 </script>
 
-<svelte:window onkeydown={handleKeydown} onhashchange={() => showLinkedPanel(window.location.hash)} />
+<svelte:window onhashchange={() => showLinkedPanel(window.location.hash)} />
 
 <svelte:head>
     <title
@@ -778,7 +750,7 @@
                     >
                         {isFavorited ? '♥' : '♡'} 관심 대회 저장
                     </button>
-                    <button class="rd-reg__act" onclick={openShareModal}>↗ 공유하기</button>
+                    <button class="rd-reg__act" aria-haspopup="dialog" onclick={() => (shareModalOpen = true)}>↗ 공유하기</button>
                 </div>
             </section>
 
@@ -923,8 +895,8 @@
                         <div class="rd-map-images rd-map-images--mt" class:rd-map-images--multi={race.giveawayImageSrcs.length > 1}>
                             {#each race.giveawayImageSrcs as src, idx}
                                 <button
-                                    class="rd-map-btn"
-                                    onclick={() => openImageModal(src, `${race.title} 사은품 ${idx + 1}`)}
+                                    class="rd-map-btn" aria-haspopup="dialog"
+                                    onclick={() => openImageModal(race.giveawayImageSrcs ?? [], race.title + " 사은품", idx)}
                                 >
                                     <img src={src} alt={`${race.title} 사은품 ${idx + 1}`} loading="lazy" />
                                 </button>
@@ -1124,8 +1096,8 @@
                     <div class="rd-map-images" class:rd-map-images--multi={race.courseImageSrcs.length > 1}>
                         {#each race.courseImageSrcs as src, idx}
                             <button
-                                class="rd-map-btn"
-                                onclick={() => openImageModal(src, `${race.title} 코스 ${idx + 1}`)}
+                                class="rd-map-btn" aria-haspopup="dialog"
+                                onclick={() => openImageModal(race.courseImageSrcs ?? [], race.title + " 코스", idx)}
                             >
                                 <img src={src} alt={`${race.title} 코스 ${idx + 1}`} loading="lazy" />
                             </button>
@@ -1142,7 +1114,7 @@
 <ReviewForm
     raceSlug={race.slug}
     raceTitle={race.title}
-    raceMeta={[race.raceDate ? race.raceDate.slice(0, 4) : null, race.sportLabel, race.region].filter(Boolean).join(' · ')}
+    raceMeta={[race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
     {hasReviewed}
     raceDate={race.raceDate}
     raceEndDate={race.raceEndDate}
@@ -1160,62 +1132,12 @@
             sport: race.sport,
             rating,
         });
-        showToast(message);
+        notify(message);
     }}
 />
 
-<!-- Image lightbox -->
-{#if modalOpen}
-    <div
-        class="rd-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="이미지 확대 보기"
-        onclick={(e) => { if (e.target === e.currentTarget) closeImageModal(); }}
-        onkeydown={(e) => e.key === 'Escape' && closeImageModal()}
-        tabindex="-1"
-    >
-        <button class="rd-modal__close" onclick={closeImageModal} aria-label="닫기">×</button>
-        <img src={modalImageSrc} alt={modalImageAlt} class="rd-modal__img" />
-    </div>
-{/if}
-
-<!-- Share modal -->
-{#if shareModalOpen}
-    <div
-        class="rd-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="공유하기"
-        onclick={(e) => { if (e.target === e.currentTarget) closeShareModal(); }}
-        onkeydown={(e) => e.key === 'Escape' && closeShareModal()}
-        tabindex="-1"
-    >
-        <div class="rd-share-box">
-            <div class="rd-share-head">
-                <span class="rd-share-head__label">공유</span>
-                <button class="rd-share-head__close" onclick={closeShareModal} aria-label="닫기">✕</button>
-            </div>
-            <h3 class="rd-share-title">대회 공유하기</h3>
-            <div class="rd-share-actions">
-                <button
-                    class="rd-share-btn rd-share-btn--primary"
-                    onclick={() => { shareKakao(); closeShareModal(); }}
-                >
-                    <span>카카오톡으로 공유</span>
-                    <span class="rd-share-btn__arrow">↗</span>
-                </button>
-                <button
-                    class="rd-share-btn rd-share-btn--ghost"
-                    onclick={() => { copyLink(); closeShareModal(); }}
-                >
-                    <span>링크 복사</span>
-                    <span class="rd-share-btn__arrow">⎘</span>
-                </button>
-            </div>
-        </div>
-    </div>
-{/if}
+<ImageViewer bind:open={modalOpen} images={viewerImages} bind:index={viewerIndex} label={viewerLabel} />
+<ShareDialog bind:open={shareModalOpen} title={race.title} onkakao={shareKakao} oncopy={copyLink} />
 
 <style>
     .rd-cancel-notice {
@@ -1550,89 +1472,4 @@
         display: block;
     }
     .rd-admin-link:hover { color: var(--text-strong); border-style: solid; }
-
-    /* ══════════════════════════════════════════
-       LIGHTBOX + SHARE MODALS
-    ══════════════════════════════════════════ */
-    .rd-modal {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.88);
-        z-index: 200;
-        display: grid;
-        place-items: center;
-        padding: 24px;
-        cursor: pointer;
-    }
-    .rd-modal__close {
-        position: absolute;
-        top: 20px;
-        right: 24px;
-        background: transparent;
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        color: #fff;
-        width: 36px;
-        height: 36px;
-        font-size: 22px;
-        cursor: pointer;
-        line-height: 1;
-    }
-    .rd-modal__img { max-width: 100%; max-height: 90vh; cursor: default; }
-
-    .rd-share-box {
-        background: var(--paper-0);
-        border: 2px solid var(--ink-900);
-        box-shadow: 6px 6px 0 var(--ink-900);
-        max-width: 380px;
-        width: 100%;
-        cursor: default;
-    }
-    .rd-share-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 14px 18px;
-        border-bottom: var(--border-hair);
-        background: var(--paper-50);
-    }
-    .rd-share-head__label {
-        font-size: 10px;
-        letter-spacing: 1.5px;
-        color: var(--text-faint);
-        text-transform: uppercase;
-    }
-    .rd-share-head__close {
-        background: transparent;
-        border: var(--border-hair);
-        padding: 3px 8px;
-        font-size: 12px;
-        cursor: pointer;
-        color: var(--text-strong);
-    }
-    .rd-share-head__close:hover { background: var(--ink-900); color: var(--paper-0); }
-    .rd-share-title {
-        font-size: 22px;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        padding: 16px 18px 4px;
-        color: var(--text-strong);
-    }
-    .rd-share-actions { padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 8px; }
-    .rd-share-btn {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        width: 100%;
-        padding: 12px 14px;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-        text-align: left;
-    }
-    .rd-share-btn--primary { background: var(--ink-900); color: var(--paper-0); border: 1px solid var(--ink-900); }
-    .rd-share-btn--primary:hover { background: var(--ink-700); }
-    .rd-share-btn--ghost { background: var(--paper-0); color: var(--text-strong); border: var(--border-hair); }
-    .rd-share-btn--ghost:hover { background: var(--paper-50); border-color: var(--ink-900); }
-    .rd-share-btn__arrow { font-size: 13px; opacity: 0.6; }
 </style>

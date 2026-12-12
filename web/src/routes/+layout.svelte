@@ -15,6 +15,9 @@
     import { readCalendarReturn } from '$lib/calendar-filters';
     import { loginHref } from '$lib/auth-return';
     import { getTheme, toggleTheme, type Theme } from '$lib/theme';
+    import { menuButton } from '$lib/components/eh/menuButton';
+    import { modalKeys } from '$lib/components/eh/modalKeys';
+    import ToastHost from '$lib/components/eh/ToastHost.svelte';
     import ProgressBar from '$lib/components/ProgressBar.svelte';
     import EventPopup from '$lib/components/EventPopup.svelte';
     import { isDismissed } from '$lib/popup';
@@ -149,14 +152,7 @@
 
     $effect(() => {
         if (typeof document === 'undefined') return;
-        if (mobileMenuOpen) {
-            mobileMenu?.showModal();
-            const prev = document.body.style.overflow;
-            document.body.style.overflow = 'hidden';
-            return () => {
-                document.body.style.overflow = prev;
-            };
-        }
+        if (mobileMenuOpen) mobileMenu?.showModal();
     });
 
     onMount(() => {
@@ -306,9 +302,11 @@
             </a>
 
             {#if user}
-                <div class="eh-user">
+                <div class="eh-user" use:menuButton={(open) => (userMenuOpen = open)}>
                     <button
+                        type="button"
                         class="v-avatar"
+                        aria-haspopup="menu"
                         class:open={userMenuOpen}
                         onclick={() => (userMenuOpen = !userMenuOpen)}
                         aria-expanded={userMenuOpen}
@@ -321,7 +319,7 @@
                         {/if}
                     </button>
                     {#if userMenuOpen}
-                        <div class="eh-user__menu" role="menu">
+                        <div class="eh-user__menu eh-popover eh-menu" role="menu" aria-label="계정 메뉴">
                             <div class="eh-user__head">
                                 <div class="eh-user__name">{userLabel}</div>
                                 <div class="eh-user__email" title={user.email}>{user.email}</div>
@@ -343,6 +341,7 @@
 {/if}
 
 <ProgressBar active={!!$navigating} />
+<ToastHost />
 
 {#if popupOpen && popupBanner && !errorPage}
     <EventPopup banner={popupBanner} onClose={closePopup} />
@@ -427,12 +426,12 @@
 </div>
 
 {#if mobileMenuOpen}
-    <dialog class="eh-sheet" aria-label="전체 메뉴" bind:this={mobileMenu}
+    <dialog class="eh-sheet" use:modalKeys aria-label="전체 메뉴" bind:this={mobileMenu}
         onclose={() => (mobileMenuOpen = false)}>
         <div class="eh-sheet__panel">
             <div class="eh-sheet__head">
                 <h2 class="eh-h2">메뉴</h2>
-                <button type="button" class="eh-btn eh-btn--ghost eh-btn--sm" onclick={() => mobileMenu?.close()}>닫기</button>
+                <button type="button" class="eh-btn eh-btn--ghost eh-btn--md" onclick={() => mobileMenu?.close()}>닫기</button>
             </div>
             <div class="eh-sheet__sec">
                 <a href={'/races/year/' + currentYear} class="eh-sheet__link">{currentYear} 연간 일정</a>
@@ -473,27 +472,24 @@
 
     /* User menu */
     .eh-user { position: relative; }
-    .v-avatar.open { background: var(--paper-50); }
+    .eh-user .v-avatar {
+        width: 40px; height: 40px; border: var(--border-hair); border-radius: var(--r-2);
+        padding: 0; overflow: hidden; cursor: pointer;
+    }
+    .v-avatar.open { background: var(--accent-tint); color: var(--text-accent); }
     .v-avatar img { width: 100%; height: 100%; object-fit: cover; }
     .eh-user__menu {
-        position: absolute; top: calc(100% + 10px); right: 0;
-        min-width: 240px; background: var(--paper-0);
-        border: 1px solid var(--ink-900); box-shadow: var(--shadow-pop);
-        z-index: 100; display: flex; flex-direction: column;
-        animation: v-rise var(--dur-base) var(--ease-out);
+        position: absolute; top: calc(100% + var(--sp-2)); right: 0; z-index: 1;
+        width: min(248px, calc(100vw - 32px));
+        max-height: calc(100dvh - var(--header-height) - 20px);
     }
-    .eh-user__head { padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--paper-50); }
-    .eh-user__name { font-size: 14px; font-weight: 700; color: var(--text-strong); }
-    .eh-user__email { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .eh-user__menu a,
-    .eh-user__menu button {
-        padding: 11px 14px; font-size: 13px; font-weight: 600; text-align: left;
-        color: var(--text-body); text-decoration: none; background: none; border: none;
-        border-top: 1px solid var(--line); cursor: pointer; width: 100%; font-family: var(--font-sans);
+    .eh-user__head {
+        display: grid; gap: var(--sp-1); padding: var(--sp-3);
+        margin-bottom: var(--sp-1); border-bottom: var(--border-hair);
     }
-    .eh-user__menu a:first-of-type { border-top: none; }
-    .eh-user__menu a:hover { background: var(--paper-50); color: var(--text-strong); }
-    .eh-user__menu button:hover { background: var(--danger-bg); color: var(--danger); }
+    .eh-user__name, .eh-user__email { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .eh-user__name { font-size: var(--text-body-sm); font-weight: 700; color: var(--text-strong); }
+    .eh-user__email { font-size: var(--text-caption); color: var(--text-muted); }
 
     /* Footer */
     .eh-footer-grid {
@@ -517,24 +513,34 @@
 
     /* Mobile sheet */
     .eh-sheet {
-        position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none;
+        position: fixed; inset: auto 0 0; margin: 0; padding: 0; width: 100%; max-width: none;
         max-height: min(78dvh, 600px); overflow: auto; overscroll-behavior: contain;
+        scroll-padding: 76px 0 var(--sp-3);
         border: 0; border-radius: var(--r-panel) var(--r-panel) 0 0;
-        background: var(--paper-0); color: var(--text-body);
+        background: var(--surface-card); color: var(--text-body);
     }
-    .eh-sheet::backdrop { background: rgba(16, 19, 18, 0.42); }
+    .eh-sheet::backdrop { background: var(--overlay-backdrop); }
     .eh-sheet__panel {
-        padding: var(--sp-5) var(--container-pad-mobile) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-        display: flex; flex-direction: column; gap: var(--sp-4);
+        padding: 0 var(--container-pad-mobile) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
     }
-    .eh-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
-    .eh-sheet__sec { display: flex; flex-direction: column; gap: 2px; }
-    .eh-sheet__sec .eh-micro { margin-bottom: 6px; }
+    .eh-sheet__head {
+        position: sticky; top: 0; z-index: 1;
+        display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+        padding: var(--sp-3) 0; background: var(--surface-card); border-bottom: var(--border-hair);
+    }
+    .eh-sheet__head .eh-btn { padding-inline: var(--sp-3); }
+    .eh-sheet__sec { display: flex; flex-direction: column; gap: 2px; padding-block: var(--sp-2); }
+    .eh-sheet__sec + .eh-sheet__sec { border-top: var(--border-hair); }
+    .eh-sheet__sec .eh-micro { margin: var(--sp-2) 0 var(--sp-1); overflow-wrap: anywhere; }
     .eh-sheet__link {
-        display: flex; justify-content: space-between; align-items: center;
-        padding: 11px 0; font-size: 15px; font-weight: 600; color: var(--text-strong);
-        text-decoration: none; border: none; background: none; width: 100%; cursor: pointer;
-        font-family: var(--font-sans); text-align: left;
+        display: flex; align-items: center; min-height: 44px; padding: var(--sp-2);
+        margin-inline: calc(-1 * var(--sp-2)); width: calc(100% + 2 * var(--sp-2));
+        font: 600 15px/1.5 var(--font-sans); color: var(--text-strong); text-align: left;
+        text-decoration: none; border: none; border-radius: var(--r-2); background: none; cursor: pointer;
+    }
+    .eh-sheet__link:active { color: var(--text-accent); background: var(--accent-tint); }
+    @media (hover: hover) and (pointer: fine) {
+        .eh-sheet__link:hover { background: var(--bg-section); }
     }
 
     @media (max-width: 800px) {
@@ -542,5 +548,4 @@
         .eh-nav__searchbtn { display: inline-flex; }
         .eh-nav__right .eh-btn { min-width: 44px; padding-inline: 7px; border-color: transparent; }
     }
-    @keyframes v-rise { from { opacity: 0; transform: translateY(8px); } }
 </style>

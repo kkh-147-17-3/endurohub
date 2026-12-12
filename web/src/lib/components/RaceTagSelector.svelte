@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { tick } from 'svelte';
+    import { anchoredPopover } from '$lib/components/eh/anchoredPopover';
+
     interface RaceOption {
         id: number;
         title: string;
@@ -13,236 +16,143 @@
         maxTags?: number;
     } = $props();
 
+    const id = $props.id();
     let searchQuery = $state('');
     let isOpen = $state(false);
+    let input: HTMLInputElement | undefined = $state();
+    let results: HTMLDivElement | undefined = $state();
+    let tags: HTMLDivElement | undefined = $state();
 
-    let filteredRaces = $derived(
-        searchQuery.trim() === ''
-            ? races.filter((r) => !selectedIds.includes(r.id)).slice(0, 20)
-            : races
-                  .filter(
-                      (r) =>
-                          !selectedIds.includes(r.id) &&
-                          r.title.toLowerCase().includes(searchQuery.toLowerCase())
-                  )
-                  .slice(0, 20)
+    const query = $derived(searchQuery.trim().toLowerCase());
+    const filteredRaces = $derived(
+        races.filter((r) => !selectedIds.includes(r.id) && r.title.toLowerCase().includes(query)).slice(0, 20)
     );
-
-    let selectedRaces = $derived(
+    const selectedRaces = $derived(
         selectedIds.map((id) => races.find((r) => r.id === id)).filter(Boolean) as RaceOption[]
     );
 
-    function addRace(race: RaceOption) {
-        if (selectedIds.length < maxTags && !selectedIds.includes(race.id)) {
-            selectedIds = [...selectedIds, race.id];
-        }
+    function dismiss() { isOpen = false; }
+
+    async function addRace(race: RaceOption) {
+        if (selectedIds.length >= maxTags || selectedIds.includes(race.id)) return;
+        selectedIds = [...selectedIds, race.id];
         searchQuery = '';
-        isOpen = false;
+        dismiss();
+        await tick();
+        if (input) {
+            input.focus({ preventScroll: true });
+            dismiss();
+        } else {
+            tags?.querySelector<HTMLButtonElement>('button:last-child')?.focus();
+        }
     }
 
-    function removeRace(raceId: number) {
+    async function removeRace(raceId: number, index: number) {
         selectedIds = selectedIds.filter((id) => id !== raceId);
+        await tick();
+        const next = tags?.querySelectorAll('button')[Math.min(index, selectedRaces.length - 1)];
+        (next ?? input)?.focus();
     }
 
-    function handleInputFocus() {
-        if (selectedIds.length < maxTags) isOpen = true;
+    async function searchKey(event: KeyboardEvent) {
+        if (event.isComposing || !['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === 'Enter' && isOpen && filteredRaces.length) {
+            await addRace(filteredRaces[0]);
+            return;
+        }
+        isOpen = true;
+        await tick();
+        const options = results?.querySelectorAll('button');
+        if (options?.length) options[event.key === 'ArrowUp' ? options.length - 1 : 0].focus();
     }
 
-    function handleInputBlur() {
-        setTimeout(() => {
-            isOpen = false;
-        }, 200);
+    function resultKey(event: KeyboardEvent, index: number) {
+        if (!results || event.isComposing) return;
+        const options = results.querySelectorAll('button');
+        let next: number;
+        switch (event.key) {
+            case 'ArrowDown': next = index + 1; break;
+            case 'ArrowUp': next = index - 1; break;
+            case 'Home': next = 0; break;
+            case 'End': next = options.length - 1; break;
+            default: return;
+        }
+        event.preventDefault();
+        (options[next] ?? input)?.focus();
     }
 </script>
 
-<div class="tag-selector">
+<div class="eh-field">
     <div class="label-row">
-        <span class="label">관련 대회 태그</span>
-        <span class="hint">최대 {maxTags}개</span>
+        <span class="eh-field__label">관련 대회 태그</span>
+        <span class="tag-hint" aria-live="polite">{selectedIds.length} / 최대 {maxTags}개</span>
     </div>
 
     {#if selectedRaces.length > 0}
-        <div class="selected-row">
-            {#each selectedRaces as race}
-                <span class="active-chip">
-                    <span>{race.title.length > 20 ? race.title.slice(0, 20) + '…' : race.title}</span>
-                    <button
-                        type="button"
-                        class="x"
-                        aria-label="{race.title} 태그 삭제"
-                        onclick={() => removeRace(race.id)}
-                    >
-                        ×
-                    </button>
-                </span>
+        <div class="selected-row" bind:this={tags}>
+            {#each selectedRaces as race, index (race.id)}
+                <button type="button" class="eh-chip eh-chip--on" aria-label="{race.title} 태그 삭제"
+                    onclick={() => removeRace(race.id, index)}>
+                    <span>{race.title}</span>
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                        <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                    </svg>
+                </button>
             {/each}
         </div>
     {/if}
 
     {#if selectedIds.length < maxTags}
-        <div class="search-wrap">
-            <input
-                type="text"
-                class="search-input"
-                placeholder="대회 이름으로 검색..."
-                aria-label="대회 검색"
-                bind:value={searchQuery}
-                onfocus={handleInputFocus}
-                onblur={handleInputBlur}
-            />
-            {#if isOpen && filteredRaces.length > 0}
-                <ul class="dropdown">
-                    {#each filteredRaces as race}
-                        <li>
-                            <button
-                                type="button"
-                                class="option"
-                                onmousedown={() => addRace(race)}
-                            >
-                                <div class="option-title">{race.title}</div>
-                                <div class="option-meta">
-                                    <span>{race.sportLabel}</span>
-                                    <span>{race.raceDate}</span>
-                                </div>
-                            </button>
-                        </li>
+        <div>
+            <input type="text" class="eh-input" placeholder="대회 이름으로 검색" aria-label="대회 검색"
+                aria-controls={isOpen ? id : undefined} autocomplete="off"
+                bind:this={input} bind:value={searchQuery}
+                onfocus={() => (isOpen = true)} onclick={() => (isOpen = true)}
+                oninput={() => (isOpen = true)} onkeydown={searchKey} />
+            {#if isOpen}
+                <div {id} class="eh-popover race-results" role="group" aria-label="대회 검색 결과"
+                    bind:this={results} use:anchoredPopover={{ dismiss, matchWidth: true }}>
+                    {#each filteredRaces as race, index (race.id)}
+                        <button type="button" class="race-result" onclick={() => addRace(race)}
+                            onkeydown={(event) => resultKey(event, index)}>
+                            <span>{race.title}</span>
+                            <span class="race-meta"><span>{race.sportLabel}</span><span>{race.raceDate}</span></span>
+                        </button>
+                    {:else}
+                        <p role="status">검색 결과가 없습니다.</p>
                     {/each}
-                </ul>
+                </div>
             {/if}
         </div>
     {:else}
-        <p class="full">최대 태그 수에 도달했습니다.</p>
+        <p class="tag-hint" role="status">대회 태그는 최대 {maxTags}개까지 추가할 수 있습니다.</p>
     {/if}
 </div>
 
 <style>
-    .tag-selector {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
+    .label-row, .selected-row, .race-meta { display: flex; align-items: center; gap: var(--sp-2); }
+    .label-row { justify-content: space-between; }
+    .tag-hint, .race-meta { color: var(--text-muted); font-size: var(--text-caption); font-weight: 400; }
+    .selected-row { flex-wrap: wrap; }
+    .eh-chip { max-width: 100%; min-height: 40px; }
+    .eh-chip span { overflow: hidden; text-overflow: ellipsis; }
+    .eh-chip svg { flex: none; }
+    .eh-input { width: 100%; min-width: 0; scroll-margin-block: 96px; }
+    .race-results { padding: var(--sp-1); scroll-padding: var(--sp-1); }
+    .race-results p { margin: 0; padding: var(--sp-3); color: var(--text-muted); font-size: var(--text-body-sm); }
+    .race-result {
+        display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1);
+        width: 100%; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-2);
+        font: 600 var(--text-body-sm)/1.45 var(--font-sans);
+        color: var(--text-strong); text-align: left; overflow-wrap: anywhere;
+        cursor: pointer; border: none; background: transparent;
     }
-    .label-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
+    .race-result:focus-visible { color: var(--text-accent); background: var(--accent-tint); }
+    @media (hover: hover) and (pointer: fine) {
+        .race-result:hover { background: var(--bg-section); }
     }
-    .label {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
-        letter-spacing: 1.5px;
-        text-transform: uppercase;
-        color: var(--arena-ink-soft);
-    }
-    .hint {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
-        color: var(--arena-ink-mute);
-        letter-spacing: 1px;
-    }
-    .selected-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-    }
-    .active-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        padding: 4px 6px 4px 10px;
-        font-family: var(--arena-f-mono);
-        font-size: 11px;
-        line-height: 1.4;
-        border: 1px solid var(--arena-ink);
-    }
-    .x {
-        background: transparent;
-        border: none;
-        color: inherit;
-        cursor: pointer;
-        font-size: 14px;
-        line-height: 1;
-        padding: 0;
-        opacity: 0.7;
-        transform: translateY(-1px);
-    }
-    .x:hover {
-        opacity: 1;
-    }
-    .search-wrap {
-        position: relative;
-    }
-    .search-input {
-        width: 100%;
-        border: 1px solid var(--arena-line);
-        border-radius: 0;
-        background: var(--arena-paper);
-        padding: 10px 14px;
-        font-family: var(--arena-f-body);
-        font-size: 14px;
-        color: var(--arena-ink);
-        appearance: none;
-        -webkit-appearance: none;
-    }
-    .search-input:focus {
-        outline: none;
-        border-color: var(--arena-ink);
-        background: var(--arena-paper-alt);
-    }
-    .search-input::placeholder {
-        color: var(--arena-ink-mute);
-    }
-    .dropdown {
-        position: absolute;
-        z-index: 50;
-        top: calc(100% + 2px);
-        left: 0;
-        right: 0;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        background: var(--arena-paper);
-        border: 1px solid var(--arena-ink);
-        max-height: 240px;
-        overflow-y: auto;
-        box-shadow: 4px 4px 0 var(--arena-ink);
-    }
-    .option {
-        display: block;
-        width: 100%;
-        text-align: left;
-        background: transparent;
-        border: none;
-        border-bottom: 1px solid var(--arena-line-soft);
-        padding: 10px 14px;
-        cursor: pointer;
-    }
-    .option:last-child {
-        border-bottom: none;
-    }
-    .option:hover {
-        background: var(--arena-paper-alt);
-    }
-    .option-title {
-        font-family: var(--arena-f-body);
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--arena-ink);
-        margin-bottom: 2px;
-    }
-    .option-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px 12px;
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
-        color: var(--arena-ink-soft);
-        letter-spacing: 0.5px;
-    }
-    .full {
-        font-size: 12px;
-        color: var(--arena-ink-soft);
-        margin: 0;
+    @media (max-width: 640px) {
+        .eh-input { font-size: 16px; }
     }
 </style>

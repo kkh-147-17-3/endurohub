@@ -4,8 +4,11 @@
     import { raceCourseOptions } from '$lib/race-result';
     import { kstTodayStr } from '$lib/date';
     import { StatBlock, Badge, Button, Modal } from '$lib/components/eh';
+    import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
+    import RaceRecordFields, { finishTimeError } from '$lib/components/RaceRecordFields.svelte';
     import { clientApiFetch, isApiError } from '$lib/api.client';
     import { invalidateAll } from '$app/navigation';
+    import { tick } from 'svelte';
 
     let { data } = $props();
 
@@ -144,7 +147,7 @@
                 if (!rd || rd.year !== year) return null;
                 const reg = parseDate(race.registrationEnd);
                 const courses: SeasonCourse[] = raceCourseOptions(
-                    (race.distances ?? []).slice(0, 4),
+                    race.distances,
                     race.sport,
                     race.sportLabel,
                 ).map((course) => ({
@@ -279,13 +282,17 @@
     let logOpen = $state(false);
     let logRace = $state<SeasonRace | null>(null);
     let logCode = $state('');
-    let logH = $state('');
-    let logM = $state('');
-    let logS = $state('');
+    const logFormId = $props.id();
+    let logH = $state<number | undefined>(0);
+    let logM = $state<number | undefined>(0);
+    let logS = $state<number | undefined>(0);
     let logPb = $state(false);
     let logPublic = $state(false);
     let logBusy = $state(false);
     let logError = $state('');
+    let confirmDelete = $state(false);
+    let deleteError = $state('');
+    const canSave = $derived(!!logCode && !finishTimeError(logH, logM, logS));
     const isEditing = $derived(logRace?.userStatus === 'logged');
 
     // Query-only year navigation reuses this component. Never leave an old
@@ -293,9 +300,7 @@
     $effect(() => {
         year;
         sel = null;
-        logOpen = false;
-        logRace = null;
-        logError = '';
+        closeLog();
     });
 
     function openLog(r: SeasonRace) {
@@ -308,18 +313,18 @@
                 : r.courses[0]?.code ?? '';
             const parts = (r.result?.time ?? '').split(':').map((n) => Number(n) || 0);
             if (parts.length === 3) {
-                [logH, logM, logS] = parts.map(String);
+                [logH, logM, logS] = parts;
             } else if (parts.length === 2) {
-                logH = '';
-                [logM, logS] = parts.map(String);
+                logH = 0;
+                [logM, logS] = parts;
             } else {
-                logH = logM = logS = '';
+                logH = logM = logS = 0;
             }
             logPb = r.result?.pb ?? false;
             logPublic = r.result?.public ?? false;
         } else {
             logCode = r.courses[0]?.code ?? '';
-            logH = logM = logS = '';
+            logH = logM = logS = 0;
             logPb = false;
             logPublic = false;
         }
@@ -327,8 +332,28 @@
     }
 
     function closeLog() {
+        confirmDelete = false;
+        deleteError = '';
         logOpen = false;
         logRace = null;
+        logError = '';
+    }
+
+    async function finishLog() {
+        if (!logRace) return;
+        const actionId = logFormId + '-action-' + logRace.id;
+        // Close stacked dialogs from the top so the editor can restore focus.
+        if (confirmDelete) {
+            confirmDelete = false;
+            await tick();
+        }
+        closeLog();
+        await invalidateAll();
+        await tick();
+        // A refresh can replace the edit button with a create button or vice versa.
+        if (document.activeElement === document.body) {
+            document.getElementById(actionId)?.focus({ preventScroll: true });
+        }
     }
 
     function firstError(res: unknown): string | null {
@@ -341,19 +366,14 @@
         return null;
     }
 
-    async function submitLog() {
-        if (!logRace || logBusy) return;
-        if (!logCode) {
-            logError = '완주한 종목을 선택해주세요.';
-            return;
-        }
-        const h = Number(logH) || 0;
-        const m = Number(logM) || 0;
-        const s = Number(logS) || 0;
-        if (h * 3600 + m * 60 + s <= 0) {
-            logError = '기록 시간을 입력해주세요.';
-            return;
-        }
+    function focusLogError(node: HTMLElement) {
+        node.scrollIntoView({ block: 'nearest' });
+        node.focus({ preventScroll: true });
+    }
+
+    async function submitLog(event: SubmitEvent) {
+        event.preventDefault();
+        if (!logRace || logBusy || confirmDelete || !canSave) return;
         logBusy = true;
         logError = '';
         try {
@@ -363,17 +383,16 @@
                     method: 'POST',
                     body: {
                         course_code: logCode,
-                        hours: h,
-                        minutes: m,
-                        seconds: s,
+                        hours: logH,
+                        minutes: logM,
+                        seconds: logS,
                         is_personal_best: logPb,
                         is_public: logPublic,
                     },
                 },
             );
             if (res?.success) {
-                closeLog();
-                await invalidateAll();
+                await finishLog();
             } else {
                 logError = firstError(res) ?? '기록 저장에 실패했습니다.';
             }
@@ -385,22 +404,21 @@
     }
 
     async function deleteLog() {
-        if (!logRace || logBusy) return;
+        if (!logRace || !isEditing || !confirmDelete || logBusy) return;
         logBusy = true;
-        logError = '';
+        deleteError = '';
         try {
             const res = await clientApiFetch<{ success?: boolean }>(
                 `/me/races/${logRace.slug}/result/`,
                 { method: 'DELETE' },
             );
             if (res?.success) {
-                closeLog();
-                await invalidateAll();
+                await finishLog();
             } else {
-                logError = firstError(res) ?? '기록 삭제에 실패했습니다.';
+                deleteError = firstError(res) ?? '기록 삭제에 실패했습니다.';
             }
         } catch {
-            logError = '기록 삭제에 실패했습니다.';
+            deleteError = '기록 삭제에 실패했습니다.';
         } finally {
             logBusy = false;
         }
@@ -636,11 +654,13 @@
         class="rrow"
         class:goal={r.mainGoal}
         class:sel={sel === r.id}
-        onclick={() => toggle(r.id)}
+        onclick={(e) => {
+            if (!(e.target instanceof Element && e.target.closest('button'))) toggle(r.id);
+        }}
         role="button"
         tabindex="0"
         onkeydown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
                 toggle(r.id);
             }
@@ -660,7 +680,7 @@
                     {#if r.result && loggedCourseLabel(r)}
                         <span class="code eh-data planned">{loggedCourseLabel(r)}</span>
                     {:else}
-                        {#each r.courses as c (c.code)}
+                        {#each r.courses.slice(0, 4) as c (c.code)}
                             <span class="code eh-data" class:planned={isPlanned(r, c.code)}>{c.label}</span>
                         {/each}
                     {/if}
@@ -691,7 +711,7 @@
                 {#if ddl.countdown}<span class="ddl-countdown eh-data" class:warn={ddl.warn}>{ddl.countdown}</span>{/if}
             {/if}
             {#if !isPast(r) && r.userStatus !== 'logged'}
-                <span onclick={(e) => e.stopPropagation()}>
+                <span>
                     {#if r.userStatus === 'confirmed_going'}
                         <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심으로</Button>
                     {:else}
@@ -700,11 +720,11 @@
                 </span>
             {/if}
             {#if isPast(r)}
-                <span onclick={(e) => e.stopPropagation()}>
+                <span>
                     {#if r.userStatus === 'logged'}
-                        <Button variant="ghost" size="sm" onclick={() => openLog(r)}>기록 수정</Button>
+                        <Button id="{logFormId}-action-{r.id}" variant="ghost" size="sm" onclick={() => openLog(r)}>기록 수정</Button>
                     {:else}
-                        <Button variant="secondary" size="sm" onclick={() => openLog(r)}>기록 입력</Button>
+                        <Button id="{logFormId}-action-{r.id}" variant="secondary" size="sm" onclick={() => openLog(r)}>기록 입력</Button>
                     {/if}
                 </span>
             {/if}
@@ -743,75 +763,53 @@
 {/snippet}
 
 <!-- ── 완주 기록 입력 / 수정 모달 ──────────────────────────────────────────── -->
-<Modal bind:open={logOpen} maxWidth="440px" onclose={closeLog}>
+<Modal
+    bind:open={logOpen}
+    maxWidth="460px"
+    title={logRace?.name ?? '완주 기록'}
+    eyebrow={isEditing ? '기록 수정' : '기록 등록'}
+    description={logRace ? [logRace.date.replaceAll('-', '.'), logRace.region].filter(Boolean).join('  ') : ''}
+    busy={logBusy}
+    onclose={closeLog}
+>
     {#if logRace}
-        <div class="log">
-            <div class="eh-micro acc">{isEditing ? '기록 수정' : '기록 등록'}</div>
-            <h2 class="log-title">{logRace.name}</h2>
-            <p class="log-sub eh-data">
-                {logRace.month}.{String(logRace.day).padStart(2, '0')}
-                {#if logRace.region} · {logRace.region}{/if}
-            </p>
-
-            <!-- 종목 -->
-            <div class="log-field">
-                <label class="log-label" for="log-course">종목</label>
-                <div class="log-courses" id="log-course">
-                    {#each logRace.courses as c (c.code)}
-                        <button
-                            type="button"
-                            class="log-chip"
-                            class:on={logCode === c.code}
-                            onclick={() => (logCode = c.code)}
-                        >
-                            {c.label}
-                        </button>
-                    {/each}
-                </div>
-            </div>
-
-            <!-- 시간 -->
-            <div class="log-field">
-                <span class="log-label">기록 시간</span>
-                <div class="log-time">
-                    <input class="log-num eh-data" type="number" min="0" max="99" inputmode="numeric"
-                        placeholder="시" aria-label="시간" bind:value={logH} />
-                    <span class="log-colon">:</span>
-                    <input class="log-num eh-data" type="number" min="0" max="59" inputmode="numeric"
-                        placeholder="분" aria-label="분" bind:value={logM} />
-                    <span class="log-colon">:</span>
-                    <input class="log-num eh-data" type="number" min="0" max="59" inputmode="numeric"
-                        placeholder="초" aria-label="초" bind:value={logS} />
-                </div>
-            </div>
-
-            <label class="log-pb">
-                <input type="checkbox" bind:checked={logPb} />
-                <span>개인 최고 기록 (PB)</span>
-            </label>
-
-            <label class="log-pb">
-                <input type="checkbox" bind:checked={logPublic} />
-                <span>회원 기록표와 홈에 공개</span>
-            </label>
-
-            {#if logError}
-                <p class="log-err">{logError}</p>
-            {/if}
-
-            <div class="log-actions">
-                {#if isEditing}
-                    <Button variant="ghost" size="md" disabled={logBusy} onclick={deleteLog}>삭제</Button>
-                {/if}
-                <span class="log-spacer"></span>
-                <Button variant="secondary" size="md" disabled={logBusy} onclick={closeLog}>취소</Button>
-                <Button variant="primary" size="md" disabled={logBusy} onclick={submitLog}>
-                    {logBusy ? '저장 중…' : isEditing ? '수정' : '저장'}
-                </Button>
-            </div>
-        </div>
+        <form id={logFormId} onsubmit={submitLog} oninput={() => (logError = '')}>
+            <fieldset class="log-fields" disabled={logBusy}>
+                <RaceRecordFields
+                    courses={logRace.courses}
+                    bind:course={logCode}
+                    bind:hours={logH}
+                    bind:minutes={logM}
+                    bind:seconds={logS}
+                    bind:personalBest={logPb}
+                    bind:publish={logPublic}
+                />
+            </fieldset>
+            {#if logError}<p class="log-error" role="alert" tabindex="-1" use:focusLogError>{logError}</p>{/if}
+        </form>
     {/if}
+    {#snippet footer()}
+        {#if isEditing}
+            <button type="button" class="eh-btn eh-btn--ghost eh-btn--md log-delete" aria-haspopup="dialog"
+                disabled={logBusy} onclick={() => (confirmDelete = true)}>삭제</button>
+        {/if}
+        <Button variant="secondary" disabled={logBusy} onclick={closeLog}>취소</Button>
+        <Button variant="signal" type="submit" form={logFormId} disabled={!canSave || logBusy}>
+            {logBusy && !confirmDelete ? '저장 중…' : isEditing ? '수정' : '저장'}
+        </Button>
+    {/snippet}
 </Modal>
+
+<ConfirmDialog
+    bind:open={confirmDelete}
+    title="완주 기록을 삭제할까요?"
+    description={logRace ? [logRace.name, loggedCourseLabel(logRace), logRace.result?.time].filter(Boolean).join(' ') + ' 기록을 삭제하면 복구할 수 없습니다.' : ''}
+    confirmLabel="기록 삭제"
+    busy={logBusy}
+    error={deleteError}
+    onclose={() => (deleteError = '')}
+    onconfirm={deleteLog}
+/>
 
 <style>
     /* ════════════════════════════════════════════════════════════════════
@@ -1414,119 +1412,11 @@
     }
 
     /* ── 기록 입력 모달 ──────────────────────────────────────────────────── */
-    .log {
-        max-height: calc(100dvh - 40px);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding: 26px 28px 24px;
-    }
-    .log .acc {
-        color: var(--text-accent);
-    }
-    .log-title {
-        margin-top: 8px;
-        font-size: 20px;
-        font-weight: var(--w-strong);
-        letter-spacing: var(--track-heading);
-        line-height: 1.25;
-        color: var(--text-strong);
-    }
-    .log-sub {
-        margin-top: 4px;
-        font-size: 12px;
-        color: var(--text-faint);
-    }
-    .log-field {
-        margin-top: 20px;
-    }
-    .log-label {
-        display: block;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: var(--track-micro);
-        color: var(--text-muted);
-        margin-bottom: 8px;
-    }
-    .log-courses {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-    }
-    .log-chip {
-        padding: 6px 12px;
-        font-size: 13px;
-        font-weight: 600;
-        border: 1px solid var(--line);
-        background: var(--paper-0);
-        color: var(--text-muted);
-        border-radius: var(--r-2);
-        cursor: pointer;
-        transition: all var(--dur-fast) var(--ease-out);
-    }
-    .log-chip:hover {
-        border-color: var(--ink-400);
-        color: var(--text-strong);
-    }
-    .log-chip.on {
-        border-color: var(--accent-strong);
-        background: var(--accent);
-        color: #fff;
-    }
-    .log-time {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    .log-num {
-        width: 64px;
-        padding: 9px 10px;
-        font-size: 16px;
-        font-weight: 700;
-        text-align: center;
-        border: 1px solid var(--line);
-        background: var(--paper-0);
-        color: var(--text-strong);
-        border-radius: var(--r-2);
-    }
-    .log-num:focus {
-        outline: none;
-        border-color: var(--accent-strong);
-    }
-    .log-colon {
-        font-weight: 700;
-        color: var(--text-faint);
-    }
-    .log-pb {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-top: 18px;
-        font-size: 13px;
-        color: var(--text-muted);
-        cursor: pointer;
-    }
-    .log-pb input {
-        width: 16px;
-        height: 16px;
-        accent-color: var(--accent);
-    }
-    .log-pb + .log-pb {
-        margin-top: 10px;
-    }
-    .log-err {
-        margin-top: 14px;
-        font-size: 12.5px;
-        font-weight: 600;
-        color: var(--caution);
-    }
-    .log-actions {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-top: 24px;
-    }
-    .log-spacer {
-        flex: 1;
+    .log-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .log-error { color: var(--danger); font-size: var(--text-caption); margin: var(--sp-2) 0 0; }
+    .log-delete { color: var(--danger); padding-inline: var(--sp-3); margin-right: auto; }
+    @media (hover: hover) and (pointer: fine) {
+        .log-delete:hover:not(:disabled) { color: var(--danger); background: var(--danger-bg); }
     }
 
     @media (max-width: 768px) {

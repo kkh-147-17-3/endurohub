@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { tick, untrack } from 'svelte';
+    import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
     import { dndzone } from 'svelte-dnd-action';
     import { flip } from 'svelte/animate';
 
@@ -23,7 +25,7 @@
         return paths.map((p, i) => ({ id: p, path: p, url: urls[i] || '' }));
     }
 
-    let items = $state<Item[]>(toItems(initialPaths, initialUrls));
+    let items = $state<Item[]>(untrack(() => toItems(initialPaths, initialUrls)));
     let uploading = $state(false);
     let error = $state('');
     let fileInput = $state<HTMLInputElement | null>(null);
@@ -101,18 +103,33 @@
         await uploadFiles(files);
     }
 
-    async function deleteImage(path: string) {
-        if (!confirm('이 이미지를 삭제할까요?')) return;
-        const url = `/admin/api/races/${slug}/images?kind=${kind}&path=${encodeURIComponent(path)}`;
-        const res = await fetch(url, { method: 'DELETE' });
-        const data = await res.json();
-        if (!res.ok) {
-            error = data?.detail || '삭제 실패';
-            return;
+    let deleteOpen = $state(false);
+    let deleteTarget = $state<Item>();
+    let deleteError = $state('');
+    let deleting = $state(false);
+    let uploadButton: HTMLButtonElement;
+
+    async function deleteImage() {
+        if (!deleteTarget || deleting) return;
+        deleting = true;
+        deleteError = '';
+        try {
+            const url = `/admin/api/races/${slug}/images?kind=${kind}&path=${encodeURIComponent(deleteTarget.path)}`;
+            const res = await fetch(url, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok || !Array.isArray(data.images)) {
+                deleteError = data?.detail || '이미지를 삭제하지 못했습니다.';
+                return;
+            }
+            items = data.images.map((x: { path: string; url: string }) => ({ id: x.path, ...x }));
+            deleteOpen = false;
+            await tick();
+            uploadButton.focus({ preventScroll: true });
+        } catch {
+            deleteError = '이미지를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        } finally {
+            deleting = false;
         }
-        items = (data.images as { path: string; url: string }[]).map(
-            (x) => ({ id: x.path, ...x })
-        );
     }
 
     async function persistOrder(orderedPaths: string[]) {
@@ -139,11 +156,11 @@
     }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (The keyboard-accessible gallery receives pasted images.) -->
 <section
     class="gallery"
     class:paste-focused={pasteFocused}
     tabindex="0"
-    role="region"
     aria-label="{title} 갤러리 (Ctrl+V로 붙여넣기 가능)"
     onpaste={handlePaste}
     onfocus={() => (pasteFocused = true)}
@@ -159,6 +176,7 @@
         <button
             type="button"
             class="upload-btn"
+            bind:this={uploadButton}
             onclick={() => fileInput?.click()}
             disabled={uploading}
         >
@@ -197,8 +215,12 @@
                     <button
                         type="button"
                         class="del"
-                        onclick={() => deleteImage(item.path)}
-                        aria-label="삭제"
+                        onpointerdown={(event) => event.stopPropagation()}
+                        onmousedown={(event) => event.stopPropagation()}
+                        ontouchstart={(event) => event.stopPropagation()}
+                        onclick={() => { deleteTarget = item; deleteError = ''; deleteOpen = true; }}
+                        aria-haspopup="dialog"
+                        aria-label={`${title} ${i + 1}번 이미지 삭제`}
                     >×</button>
                 </div>
             {/each}
@@ -206,6 +228,16 @@
         <div class="hint">드래그해서 순서를 바꿀 수 있어요. 갤러리 클릭 후 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 이미지 붙여넣기도 가능.</div>
     {/if}
 </section>
+
+<ConfirmDialog
+    bind:open={deleteOpen}
+    title="이미지를 삭제할까요?"
+    description={`${title} ${items.findIndex(item => item.path === deleteTarget?.path) + 1}번 이미지를 삭제하면 복구할 수 없습니다.`}
+    confirmLabel="이미지 삭제"
+    busy={deleting}
+    error={deleteError}
+    onconfirm={deleteImage}
+/>
 
 <style>
     .gallery {
@@ -315,19 +347,21 @@
         position: absolute;
         top: 4px;
         right: 4px;
-        width: 22px;
-        height: 22px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        background: #ef4444;
-        color: #fff;
+        background: var(--danger);
+        color: var(--text-inverse);
         border: 0;
-        font-size: 14px;
+        font-size: 22px;
         line-height: 1;
         cursor: pointer;
-        opacity: 0;
-        transition: opacity 0.12s;
+        transition: opacity var(--dur-fast);
     }
-    .thumb:hover .del { opacity: 1; }
+    @media (hover: hover) and (pointer: fine) {
+        .thumb:not(:hover, :focus-within) .del { opacity: 0; }
+    }
+    .del:focus-visible { outline: 2px solid white; outline-offset: 1px; }
     .hint {
         margin-top: 8px;
         font-size: 11px;

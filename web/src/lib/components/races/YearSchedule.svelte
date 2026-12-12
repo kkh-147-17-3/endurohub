@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { appSportToDs, SPORT_META } from '$lib/components/eh/meta';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
+	import Modal from '$lib/components/eh/Modal.svelte';
 	import Button from '$lib/components/eh/Button.svelte';
 	import Select from '$lib/components/eh/Select.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
@@ -81,7 +82,7 @@
 	});
 
 	let draft = $state<Filters>({ ...empty });
-	let filterDialog: HTMLDialogElement;
+	const filterId = $props.id();
 	let dialogOpen = $state(false);
 	const draftCount = $derived(monthRaces.filter((race) => matches(race, draft)).length);
 
@@ -113,21 +114,13 @@
 
 	function openFilters() {
 		draft = { ...filters };
-		filterDialog.showModal();
 		dialogOpen = true;
 	}
-
-	$effect(() => {
-		if (!dialogOpen) return;
-		const original = document.body.style.overflow;
-		document.body.style.overflow = 'hidden';
-		return () => { document.body.style.overflow = original; };
-	});
 
 	async function confirmFilters(event: SubmitEvent) {
 		event.preventDefault();
 		await apply(draft);
-		filterDialog.close();
+		dialogOpen = false;
 	}
 </script>
 
@@ -159,25 +152,17 @@
 		</div>
 	{/if}
 
-	<dialog class="year-filter" bind:this={filterDialog} aria-labelledby="year-filter-title" onclose={() => (dialogOpen = false)}>
-		<form onsubmit={confirmFilters}>
-			<header>
-				<h2 class="eh-h2" id="year-filter-title">대회 필터</h2>
-				<button type="button" class="eh-iconbtn" aria-label="필터 닫기" onclick={() => filterDialog.close()}>
-					<svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
-				</button>
-			</header>
-			<div class="filter-fields">
-				{#each fields as { key, label } (key)}
-					<Select {label} options={options[key]} bind:value={draft[key]} />
-				{/each}
-			</div>
-			<footer>
-				<Button variant="secondary" onclick={() => (draft = { ...empty })}>초기화</Button>
-				<Button type="submit" variant="signal">결과 {draftCount.toLocaleString()}개 보기</Button>
-			</footer>
+	<Modal bind:open={dialogOpen} title="대회 필터" closeLabel="필터 닫기" maxWidth="var(--filter-dialog-width, 380px)">
+		<form id={filterId} class="filter-fields" onsubmit={confirmFilters}>
+			{#each fields as { key, label } (key)}
+				<Select {label} options={options[key]} bind:value={draft[key]} />
+			{/each}
 		</form>
-	</dialog>
+		{#snippet footer()}
+			<Button variant="secondary" onclick={() => (draft = { ...empty })}>초기화</Button>
+			<Button type="submit" form={filterId} variant="signal">결과 {draftCount.toLocaleString()}개 보기</Button>
+		{/snippet}
+	</Modal>
 
 	<div class="results-heading">
 		<div>
@@ -237,26 +222,9 @@
 	.period-heading p { color: var(--text-muted); font-size: 13px; }
 	.empty { padding: var(--sp-6) var(--sp-3); text-align: center; color: var(--text-muted); font-size: 14px; }
 
-	.year-filter {
-		position: fixed; inset: 0; margin: auto; padding: 0;
-		width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
-		border: var(--border-hair); border-radius: var(--r-panel); background: var(--surface-card); color: var(--text-strong);
-		box-shadow: var(--shadow-pop); overscroll-behavior: contain;
-	}
-	.year-filter::backdrop { background: rgba(16, 19, 18, 0.24); }
-	.year-filter form { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
-	.year-filter header {
-		display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
-		padding: var(--sp-3) var(--sp-4) var(--sp-2);
-	}
-	.filter-fields { display: grid; gap: var(--sp-3); overflow: auto; padding: 4px var(--sp-4); }
-	.year-filter footer {
-		display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2);
-		padding: var(--sp-3) var(--sp-4) var(--sp-4);
-	}
-	.year-filter footer :global(.eh-btn) { padding-inline: 14px; }
+	.filter-fields { display: grid; gap: 14px; }
 	@media (max-height: 440px) and (min-width: 560px) {
-		.year-filter { width: min(560px, calc(100vw - 32px)); }
+		.year-page { --filter-dialog-width: 560px; }
 		.filter-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	}
 	@media (max-width: 480px) {

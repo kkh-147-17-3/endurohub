@@ -83,7 +83,7 @@
 		max-width: 40ch;
 		margin: var(--sp-4) 0 0;
 		color: var(--text-muted);
-		font-size: var(--text-body);
+		font-size: var(--font-size-body);
 		line-height: var(--leading-body);
 	}
 	.error-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-8); }

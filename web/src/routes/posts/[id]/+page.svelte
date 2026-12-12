@@ -6,7 +6,13 @@
     import { page } from '$app/stores';
     import { goto } from '$app/navigation';
     import CommentList from '$lib/components/CommentList.svelte';
+    import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
+    import Field from '$lib/components/eh/Field.svelte';
+    import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
+    import ShareDialog from '$lib/components/eh/ShareDialog.svelte';
     import SportTag from '$lib/components/eh/SportTag.svelte';
+    import { menuButton } from '$lib/components/eh/menuButton';
+    import { copyWithNotice, notify } from '$lib/notify';
     import { clientApiFetch, isApiError } from '$lib/api.client';
     import { formatPostContent } from '$lib/utils';
     import { dsSport } from '$lib/components/eh/meta';
@@ -38,13 +44,18 @@
     const postSport = $derived(post.taggedRaces?.[0]?.sport ?? null);
 
     // ── Modal / UI state ────────────────────────────────────────────
-    let showDeleteModal = $state(false);
-    let showEditModal   = $state(false);
-    let showShareModal  = $state(false);
-    let showImageModal  = $state(false);
+    const uid = $props.id();
+    const menuId = uid + '-post-menu';
+    const errorId = uid + '-action-error';
+    let menuTrigger: HTMLButtonElement;
+    let actionOpen = $state(false);
+    let deleting = $state(false);
+    let showShareModal = $state(false);
+    let showImageModal = $state(false);
     let currentImageIndex = $state(0);
     let password = $state('');
-    let errors = $state<Record<string, string>>({});
+    let actionError = $state('');
+    let passwordInvalid = $state(false);
     let isSubmitting = $state(false);
     let menuOpen = $state(false);
 
@@ -86,82 +97,75 @@
 
     // ── Image lightbox ───────────────────────────────────────────────
     function openImageModal(index: number) { currentImageIndex = index; showImageModal = true; }
-    function closeImageModal() { showImageModal = false; }
-    function nextImage() { if (post.imageSrcs && currentImageIndex < post.imageSrcs.length - 1) currentImageIndex++; }
-    function prevImage() { if (currentImageIndex > 0) currentImageIndex--; }
 
-    $effect(() => {
-        const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('postPassword') : null;
-        if (saved) password = saved;
-    });
+    // Return focus to the persistent trigger before the selected menu item disappears.
+    function selectAction(action: 'edit' | 'delete') {
+        menuOpen = false;
+        menuTrigger.focus({ preventScroll: true });
+        deleting = action === 'delete';
+        resetAction();
+        if (isOwner && !deleting) {
+            void submitAction();
+            return;
+        }
+        if (!isOwner) {
+            try { password = localStorage.getItem('postPassword') ?? ''; }
+            catch { /* Storage is optional. */ }
+        }
+        actionOpen = true;
+    }
 
-    // ── Edit/delete handlers ─────────────────────────────────────────
-    async function handleEdit() {
+    function resetAction() {
+        password = '';
+        actionError = '';
+        passwordInvalid = false;
+    }
+
+    async function submitAction() {
         if (isSubmitting) return;
-        isSubmitting = true; errors = {};
+        isSubmitting = true;
+        actionError = '';
+        passwordInvalid = false;
+        const fallback = deleting ? '게시글을 삭제하지 못했습니다.' : '수정 화면을 열지 못했습니다.';
+        const id = post.id;
         try {
-            const result = await clientApiFetch<VerifyPasswordResponse | ApiErrors>(
-                `/posts/${post.id}/verify-password/`,
-                { method: 'POST', body: { password } }
+            const result = await clientApiFetch<PostDeleteResponse | VerifyPasswordResponse | ApiErrors>(
+                deleting ? `/posts/${id}/` : `/posts/${id}/verify-password/`,
+                { method: deleting ? 'DELETE' : 'POST', body: { password: isOwner ? '' : password } }
             );
             if (isApiError(result)) {
-                errors = Object.fromEntries(
-                    Object.entries((result as ApiErrors).errors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])
-                );
+                passwordInvalid = !isOwner && !!result.errors.password?.length;
+                actionError = result.errors.password?.[0] || Object.values(result.errors).flat()[0] || fallback;
+            } else if (!result.success) {
+                actionError = fallback;
+            } else if (deleting) {
+                actionOpen = false;
+                await goto('/community');
+            } else if ('editToken' in result && result.editToken) {
+                actionOpen = false;
+                await goto(`/posts/${id}/edit?token=${encodeURIComponent(result.editToken)}`);
             } else {
-                goto(`/posts/${post.id}/edit?token=${(result as VerifyPasswordResponse).editToken}`);
+                actionError = fallback;
             }
-        } catch { errors = { password: '오류가 발생했습니다.' }; }
-        finally { isSubmitting = false; }
-    }
-
-    async function handleDelete() {
-        if (isSubmitting) return;
-        isSubmitting = true; errors = {};
-        try {
-            const result = await clientApiFetch<PostDeleteResponse | ApiErrors>(`/posts/${post.id}/`, {
-                method: 'DELETE', body: { password },
-            });
-            if (isApiError(result)) {
-                errors = Object.fromEntries(
-                    Object.entries((result as ApiErrors).errors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])
-                );
-            } else { goto('/community'); }
-        } catch { errors = { password: '오류가 발생했습니다.' }; }
-        finally { isSubmitting = false; }
-    }
-
-    function handleKeydown(e: KeyboardEvent) {
-        if (e.key === 'Escape') {
-            showDeleteModal = showEditModal = showShareModal = showImageModal = false;
-            menuOpen = false;
+        } catch {
+            actionError = fallback;
+        } finally {
+            isSubmitting = false;
+            if (!actionOpen && actionError) notify(actionError, 'error');
         }
-        if (showImageModal) {
-            if (e.key === 'ArrowRight') nextImage();
-            if (e.key === 'ArrowLeft')  prevImage();
-        }
-    }
-
-    // ── Toast ────────────────────────────────────────────────────────
-    function showToast(message: string) {
-        const el = document.createElement('div');
-        el.style.cssText =
-            'position:fixed;top:24px;left:50%;transform:translateX(-50%);' +
-            'background:var(--ink-900);color:var(--paper-0);padding:10px 20px;' +
-            'font-family:var(--font-sans);font-size:13px;font-weight:600;z-index:300;' +
-            'border:1px solid var(--ink-900);border-radius:var(--r-1);';
-        el.textContent = message;
-        document.body.appendChild(el);
-        setTimeout(() => el.remove(), 2500);
     }
 
     function copyLink() {
-        navigator.clipboard.writeText(window.location.href).then(() => showToast('링크가 복사되었습니다.'));
+        return copyWithNotice(window.location.href);
     }
 
-    function shareKakao() {
-        if (typeof Kakao !== 'undefined' && Kakao.isInitialized()) {
-            Kakao.Share.sendDefault({
+    async function shareKakao() {
+        try {
+            if (typeof Kakao === 'undefined' || !Kakao.isInitialized()) {
+                notify('카카오톡 공유를 사용할 수 없습니다. 링크를 복사해 주세요.', 'error');
+                return;
+            }
+            await Kakao.Share.sendDefault({
                 objectType: 'feed',
                 content: {
                     title: post.title,
@@ -170,7 +174,9 @@
                     link: { webUrl: window.location.href, mobileWebUrl: window.location.href },
                 },
             });
-        } else { showToast('카카오 공유 기능을 사용할 수 없습니다.'); }
+        } catch {
+            notify('카카오톡 공유에 실패했습니다. 다시 시도해 주세요.', 'error');
+        }
     }
 
     // ── Like ─────────────────────────────────────────────────────────
@@ -184,8 +190,6 @@
         finally { isLiking = false; }
     }
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 <svelte:head>
     <title>{post.title} - 엔듀로허브</title>
@@ -223,36 +227,27 @@
                     {#if postSport}<SportTag sport={dsSport(postSport)} />{/if}
 
                     <div class="hd-right">
-                        <div class="menu-wrap">
+                        <div class="menu-wrap" use:menuButton={(next: boolean) => (menuOpen = next)}>
                             <button
+                                bind:this={menuTrigger}
                                 type="button"
-                                class="menu-trigger eh-iconbtn eh-iconbtn--outline"
+                                class="eh-iconbtn eh-iconbtn--outline"
                                 aria-label="게시글 관리"
+                                aria-haspopup="menu"
                                 aria-expanded={menuOpen}
+                                aria-controls={menuOpen ? menuId : undefined}
+                                disabled={isSubmitting && !actionOpen}
                                 onclick={() => (menuOpen = !menuOpen)}
                             >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
                             </button>
                             {#if menuOpen}
-                                <button class="menu-backdrop" onclick={() => (menuOpen = false)} aria-label="닫기" tabindex="-1"></button>
-                                <ul class="menu-list" role="menu">
+                                <ul class="menu-list eh-popover eh-menu" role="menu" aria-label="게시글 관리" id={menuId}>
                                     <li role="none">
-                                        <button
-                                            type="button"
-                                            role="menuitem"
-                                            onclick={() => {
-                                                menuOpen = false;
-                                                if (isOwner) { handleEdit(); } else { showEditModal = true; }
-                                            }}
-                                        >수정</button>
+                                        <button type="button" role="menuitem" onclick={() => selectAction('edit')}>수정</button>
                                     </li>
                                     <li role="none">
-                                        <button
-                                            type="button"
-                                            role="menuitem"
-                                            class="menu-danger"
-                                            onclick={() => { menuOpen = false; showDeleteModal = true; }}
-                                        >삭제</button>
+                                        <button type="button" role="menuitem" class="eh-menu__danger" onclick={() => selectAction('delete')}>삭제</button>
                                     </li>
                                 </ul>
                             {/if}
@@ -296,7 +291,7 @@
                                 type="button"
                                 class="image-tile"
                                 onclick={() => openImageModal(index)}
-                                aria-label="이미지 {index + 1} 확대 보기"
+                                aria-label="이미지 {index + 1} 확대 보기" aria-haspopup="dialog"
                             >
                                 <img {src} alt="첨부 이미지 {index + 1}" loading="lazy" />
                             </button>
@@ -320,7 +315,7 @@
                     <span>추천</span>
                     <strong class="eh-data">{likeCount}</strong>
                 </button>
-                <button type="button" class="action-btn" onclick={() => (showShareModal = true)} aria-label="공유하기">
+                <button type="button" class="action-btn" onclick={() => (showShareModal = true)} aria-label="공유하기" aria-haspopup="dialog">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                     <span>공유</span>
                 </button>
@@ -355,102 +350,48 @@
     </div>
 </div>
 
-<!-- ── Edit password modal ─────────────────────────────── -->
-{#if showEditModal}
-    <div class="v-scrim" role="dialog" aria-modal="true" aria-label="글 수정 인증">
-        <div class="v-modal modal-content">
-            <div class="modal-head">
-                <span class="eh-micro">비밀번호 확인</span>
-                <h2 class="modal-title">글 수정</h2>
-            </div>
-            <div class="modal-body">
-                <input
-                    type="password"
-                    class="eh-input"
-                    class:field-error={errors.password}
-                    placeholder="작성 시 입력한 비밀번호"
-                    bind:value={password}
-                />
-                {#if errors.password}<p class="err-msg">{errors.password}</p>{/if}
-            </div>
-            <div class="modal-foot">
-                <button type="button" class="eh-btn eh-btn--sm eh-btn--ghost" onclick={() => { showEditModal = false; errors = {}; }}>취소</button>
-                <button type="button" class="eh-btn eh-btn--sm eh-btn--primary" onclick={handleEdit} disabled={isSubmitting}>
-                    {isSubmitting ? '...' : '수정'}
-                </button>
-            </div>
-        </div>
-        <button class="v-scrim-close" onclick={() => { showEditModal = false; errors = {}; }} aria-label="닫기" tabindex="-1"></button>
-    </div>
+<ConfirmDialog
+    bind:open={actionOpen}
+    title={deleting ? '게시글을 삭제할까요?' : '게시글 수정'}
+    description={deleting
+        ? (post.commentCount ? '게시글과 댓글이 함께 삭제되며 복구할 수 없습니다.' : '삭제된 게시글은 복구할 수 없습니다.')
+        : '글을 수정하려면 비밀번호를 확인해 주세요.'}
+    confirmLabel={deleting ? '삭제' : '수정하기'}
+    danger={deleting}
+    busy={isSubmitting}
+    error={actionError}
+    {errorId}
+    onconfirm={submitAction}
+    onclose={resetAction}
+>
+    {#if !isOwner}
+        <Field
+            label="비밀번호"
+            type="password"
+            autocomplete="current-password"
+            placeholder="작성 시 입력한 비밀번호"
+            bind:value={password}
+            required
+            readonly={isSubmitting}
+            data-initial-focus={deleting ? undefined : ''}
+            error={passwordInvalid}
+            aria-invalid={passwordInvalid}
+            aria-describedby={actionError ? errorId : undefined}
+            oninput={() => { passwordInvalid = false; actionError = ''; }}
+        />
+    {/if}
+</ConfirmDialog>
+
+{#if post.imageSrcs?.length}
+    <ImageViewer
+        bind:open={showImageModal}
+        images={post.imageSrcs}
+        bind:index={currentImageIndex}
+        label="첨부 이미지"
+    />
 {/if}
 
-<!-- ── Delete modal ────────────────────────────────────── -->
-{#if showDeleteModal}
-    <div class="v-scrim" role="dialog" aria-modal="true" aria-label="글 삭제">
-        <div class="v-modal modal-content">
-            <div class="modal-head">
-                <span class="eh-micro">글 삭제</span>
-                <h2 class="modal-title">정말 삭제할까요?</h2>
-                <p class="modal-desc">삭제된 글은 복구할 수 없습니다.</p>
-            </div>
-            {#if !isOwner}
-                <div class="modal-body">
-                    <input
-                        type="password"
-                        class="eh-input"
-                        class:field-error={errors.password}
-                        placeholder="작성 시 입력한 비밀번호"
-                        bind:value={password}
-                    />
-                    {#if errors.password}<p class="err-msg">{errors.password}</p>{/if}
-                </div>
-            {/if}
-            <div class="modal-foot">
-                <button type="button" class="eh-btn eh-btn--sm eh-btn--ghost" onclick={() => { showDeleteModal = false; errors = {}; }}>취소</button>
-                <button type="button" class="eh-btn eh-btn--sm eh-btn--primary danger-btn" onclick={handleDelete} disabled={isSubmitting}>
-                    {isSubmitting ? '...' : '삭제'}
-                </button>
-            </div>
-        </div>
-        <button class="v-scrim-close" onclick={() => { showDeleteModal = false; errors = {}; }} aria-label="닫기" tabindex="-1"></button>
-    </div>
-{/if}
-
-<!-- ── Image lightbox ──────────────────────────────────── -->
-{#if showImageModal && post.imageSrcs && post.imageSrcs.length > 0}
-    <div class="v-scrim image-scrim" role="dialog" aria-modal="true" aria-label="이미지 확대 보기">
-        <div class="image-frame">
-            <button onclick={closeImageModal} class="img-close" aria-label="닫기">×</button>
-            <img src={post.imageSrcs[currentImageIndex]} alt="첨부 이미지 {currentImageIndex + 1}" />
-            {#if post.imageSrcs.length > 1}
-                <button onclick={prevImage} disabled={currentImageIndex === 0} class="img-nav img-nav--prev" aria-label="이전 이미지">‹</button>
-                <button onclick={nextImage} disabled={currentImageIndex === post.imageSrcs.length - 1} class="img-nav img-nav--next" aria-label="다음 이미지">›</button>
-                <div class="img-counter eh-data">{currentImageIndex + 1} / {post.imageSrcs.length}</div>
-            {/if}
-        </div>
-        <button class="v-scrim-close" onclick={closeImageModal} aria-label="닫기" tabindex="-1"></button>
-    </div>
-{/if}
-
-<!-- ── Share modal ─────────────────────────────────────── -->
-{#if showShareModal}
-    <div class="v-scrim" role="dialog" aria-modal="true" aria-label="공유하기">
-        <div class="v-modal modal-content">
-            <div class="modal-head">
-                <span class="eh-micro">공유</span>
-                <h2 class="modal-title">{post.title}</h2>
-            </div>
-            <div class="modal-body share-list">
-                <button type="button" class="eh-btn eh-btn--md eh-btn--ghost eh-btn--full" onclick={() => { shareKakao(); showShareModal = false; }}>카카오톡 공유</button>
-                <button type="button" class="eh-btn eh-btn--md eh-btn--ghost eh-btn--full" onclick={() => { copyLink(); showShareModal = false; }}>링크 복사</button>
-            </div>
-            <div class="modal-foot">
-                <button type="button" class="eh-btn eh-btn--sm eh-btn--ghost" onclick={() => (showShareModal = false)}>닫기</button>
-            </div>
-        </div>
-        <button class="v-scrim-close" onclick={() => (showShareModal = false)} aria-label="닫기" tabindex="-1"></button>
-    </div>
-{/if}
+<ShareDialog bind:open={showShareModal} title={post.title} onkakao={shareKakao} oncopy={copyLink} />
 
 <style>
     /* ── Page layout ───────────────────────────── */
@@ -551,30 +492,11 @@
 
     /* Overflow menu */
     .menu-wrap { position: relative; }
-    .menu-trigger { font-size: 16px; }
-    .menu-backdrop {
-        position: fixed; inset: 0; z-index: 19;
-        background: transparent; border: none; cursor: default;
-    }
     .menu-list {
-        position: absolute; top: calc(100% + 6px); right: 0; z-index: 20;
-        list-style: none; margin: 0; padding: 4px 0;
-        background: var(--paper-0);
-        border: 1px solid var(--ink-900);
-        box-shadow: 4px 4px 0 var(--paper-100);
-        min-width: 120px;
+        position: absolute; top: calc(100% + var(--sp-2)); right: 0; z-index: 20;
+        list-style: none; margin: 0;
+        width: min(152px, calc(100vw - 64px));
     }
-    .menu-list li { padding: 0; }
-    .menu-list button {
-        display: block; width: 100%; text-align: left;
-        background: transparent; border: none; cursor: pointer;
-        padding: 9px 16px;
-        font-family: var(--font-sans); font-size: 14px;
-        color: var(--text-body);
-        transition: background var(--dur-fast) var(--ease-out);
-    }
-    .menu-list button:hover { background: var(--paper-50); color: var(--text-strong); }
-    .menu-list button.menu-danger { color: var(--danger); }
 
     /* ── Race record ───────────────────────────── */
     .record {
@@ -703,7 +625,6 @@
         cursor: pointer; padding: 0; overflow: hidden;
         transition: border-color var(--dur-fast) var(--ease-out);
     }
-    .image-tile:hover { border-color: var(--ink-900); }
     .image-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
     /* ── Actions ───────────────────────────────── */
@@ -722,7 +643,7 @@
         gap: 8px;
         background: var(--paper-0);
         border: 1px solid var(--line);
-        color: var(--text-body);
+        color: var(--ink-700);
         padding: 0 18px;
         height: 40px;
         font-family: var(--font-sans);
@@ -732,7 +653,10 @@
         border-radius: var(--r-2);
         transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
-    .action-btn:hover { border-color: var(--text-accent); color: var(--text-accent); }
+    @media (hover: hover) and (pointer: fine) {
+        .image-tile:hover { border-color: var(--ink-900); }
+        .action-btn:hover:not(:disabled) { border-color: var(--text-accent); color: var(--text-accent); }
+    }
     .action-btn--active {
         background: var(--accent-tint);
         color: var(--text-accent);
@@ -778,99 +702,6 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    /* ── Modals ────────────────────────────────── */
-    .v-scrim {
-        position: fixed; inset: 0; z-index: 200;
-        background: rgba(16, 19, 18, 0.50);
-        display: grid; place-items: center;
-        padding: var(--sp-5);
-    }
-    .v-scrim-close {
-        position: absolute; inset: 0;
-        background: transparent; border: none; cursor: pointer; z-index: 0;
-    }
-    .v-modal {
-        position: relative; z-index: 1;
-        background: var(--paper-0);
-        border: 1px solid var(--ink-900);
-        box-shadow: var(--shadow-pop);
-        width: 100%; max-width: 400px;
-    }
-    .modal-content { display: flex; flex-direction: column; }
-    .modal-head {
-        padding: 20px 22px 16px;
-        border-bottom: var(--border-hair);
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-    .modal-title {
-        font-size: 18px;
-        font-weight: 700;
-        color: var(--text-strong);
-        margin: 0;
-        line-height: 1.3;
-    }
-    .modal-desc { margin: 0; font-size: 13px; color: var(--text-muted); }
-    .modal-body {
-        padding: 16px 22px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-    }
-    .field-error { border-color: var(--danger) !important; }
-    .err-msg {
-        margin: 0;
-        font-size: 12px;
-        color: var(--danger);
-        font-weight: 600;
-    }
-    .modal-foot {
-        padding: 12px 22px 18px;
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-    }
-    .danger-btn {
-        background: var(--danger) !important;
-        border-color: var(--danger) !important;
-        color: var(--paper-0) !important;
-    }
-    .share-list { display: flex; flex-direction: column; gap: 8px; }
-
-    /* ── Image lightbox ─────────────────────────── */
-    .image-scrim { background: rgba(16, 19, 18, 0.88); }
-    .image-frame {
-        position: relative; z-index: 1;
-        max-width: 90vw; max-height: 88vh;
-        background: var(--paper-0);
-        border: var(--border-hair);
-        padding: 4px;
-    }
-    .image-frame img {
-        display: block; max-width: 100%; max-height: 80vh; margin: 0 auto;
-    }
-    .img-close {
-        position: absolute; top: 8px; right: 8px;
-        background: var(--ink-900); color: var(--paper-0);
-        border: none; width: 32px; height: 32px;
-        font-size: 18px; cursor: pointer; line-height: 1;
-    }
-    .img-nav {
-        position: absolute; top: 50%; transform: translateY(-50%);
-        background: var(--ink-900); color: var(--paper-0);
-        border: none; width: 40px; height: 60px;
-        font-size: 28px; cursor: pointer; line-height: 1;
-    }
-    .img-nav--prev { left: 8px; }
-    .img-nav--next { right: 8px; }
-    .img-nav:disabled { opacity: 0.3; cursor: not-allowed; }
-    .img-counter {
-        position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-        background: var(--ink-900); color: var(--paper-0);
-        padding: 4px 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
     }
 
     @media (max-width: 800px) {

@@ -336,23 +336,31 @@ a.v-card { display: block; text-decoration: none; color: inherit; }
 }
 .v-avatar:hover { background: var(--paper-50); }
 
-/* ---- Modal ---- */
-.v-scrim {
-  position: fixed; inset: 0; z-index: 200;
-  background: rgba(16, 19, 18, 0.45);
-  display: grid; place-items: center; padding: var(--sp-5);
-  animation: v-fade var(--dur-base) var(--ease-out);
+/* ---- Overlays ---- */
+html:has(dialog:modal), body:has(dialog:modal) { overflow: hidden; }
+.eh-popover {
+  color: var(--text-strong); background: var(--surface-raised);
+  border: var(--border-hair); border-radius: var(--r-panel); box-shadow: var(--shadow-pop);
 }
-.v-modal {
-  background: var(--paper-0);
-  border: 1px solid var(--ink-900); border-radius: var(--r-0);
-  box-shadow: var(--shadow-pop);
-  width: 100%; max-width: 520px; position: relative;
-  animation: v-rise var(--dur-base) var(--ease-out);
+.eh-menu {
+  margin: 0; padding: var(--sp-1); list-style: none;
+  overflow-y: auto; overscroll-behavior: contain; scroll-padding: var(--sp-1);
 }
-@keyframes v-fade { from { opacity: 0; } }
-@keyframes v-rise { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .v-scrim, .v-modal { animation: none; } }
+.eh-menu [role="menuitem"] {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px;
+  padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-2);
+  color: var(--text-body); background: transparent; text-decoration: none; text-align: left;
+  font: 600 var(--text-body-sm)/1.5 var(--font-sans); cursor: pointer;
+}
+.eh-menu .eh-menu__danger { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .eh-menu [role="menuitem"]:hover { background: var(--bg-section); color: var(--text-strong); }
+  .eh-menu .eh-menu__danger:hover { background: var(--danger-bg); color: var(--danger); }
+}
+.eh-btn--danger { color: var(--paper-0); background: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .eh-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, var(--ink-900)); }
+}
 
 /* ---- Footer ---- */
 .v-footer { border-top: var(--border-hair); background: var(--surface-card); }

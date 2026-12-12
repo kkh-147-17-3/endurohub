@@ -256,5 +256,5 @@
         flex-direction: column;
         gap: 16px;
     }
-    .col-side > :global(*:not(h2)) { width: 100%; }
+    .col-side > :global(*:not(h2, dialog)) { width: 100%; }
 </style>

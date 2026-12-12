@@ -163,15 +163,13 @@
                 <span class="label-hint">최대 10,000자</span>
             </div>
             {#if browser}
-                <div class="editor-wrap">
-                    <RichEditor
-                        bind:content
-                        bind:textLength
-                        maxLength={10000}
-                        placeholder="내용을 입력하세요"
-                        error={!!errors.content}
-                    />
-                </div>
+                <RichEditor
+                    bind:content
+                    bind:textLength
+                    maxLength={10000}
+                    placeholder="내용을 입력하세요"
+                    error={!!errors.content}
+                />
             {:else}
                 <div class="editor-skeleton"></div>
             {/if}
@@ -259,22 +257,6 @@
     .select-wrap {
         position: relative;
     }
-    .eh-select {
-        appearance: none;
-        height: 44px;
-        padding: 0 36px 0 14px;
-        font-family: var(--font-sans);
-        font-size: 15px;
-        color: var(--text-strong);
-        background: var(--paper-0);
-        border: 1px solid var(--line);
-        border-radius: var(--r-1);
-        cursor: pointer;
-        width: 100%;
-        transition: border-color var(--dur-fast) var(--ease-out);
-    }
-    .eh-select:hover { border-color: var(--ink-300); }
-    .eh-select:focus { outline: none; border-color: var(--ink-900); }
     .select-chev {
         position: absolute;
         right: 12px;
@@ -285,19 +267,11 @@
     }
 
     /* Editor */
-    .editor-wrap {
-        border: 1px solid var(--line);
-        border-radius: var(--r-1);
-        background: var(--paper-0);
-        overflow: hidden;
-        transition: border-color var(--dur-fast) var(--ease-out);
-    }
-    .editor-wrap:focus-within { border-color: var(--ink-900); }
     .editor-skeleton {
         min-height: 240px;
         background: var(--paper-50);
         border: 1px solid var(--line);
-        border-radius: var(--r-1);
+        border-radius: var(--r-2);
     }
 
     .error-box {
