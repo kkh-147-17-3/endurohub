@@ -55,6 +55,30 @@ async function calendarLinks(path) {
     return [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((match) => match[1].replaceAll('&amp;', '&'));
 }
 
+test('public pages fit nginx response headers and still preload entry scripts', async () => {
+    for (const path of ['/', archive, '/tools']) {
+        const response = await fetch(server.baseUrl + path);
+        assert.equal(response.status, 200, path);
+        const lines = [`HTTP/1.1 ${response.status} ${response.statusText}`,
+            ...Array.from(response.headers, ([key, value]) => `${key}: ${value}`), '', ''];
+        const bytes = Buffer.byteLength(lines.join('\r\n'));
+        assert.ok(bytes < 4096, `${path}: ${bytes} header bytes`);
+        const html = await response.text();
+        assert.match(response.headers.get('link') ?? '', /immutable\/entry\/[^>]+>; rel="modulepreload"/);
+        assert.match(html, /import\("[^"]*immutable\/entry\//);
+        assert.match(html, /<link\b[^>]*rel="stylesheet"/);
+    }
+});
+
+test('the annual navigation promotes 2027 while the calendar keeps its own year', async () => {
+    const html = await calendarHtml('/');
+    const scheduleYear = Math.max(2027, year);
+    const nav = html.split('aria-label="주요 메뉴"')[1].split('</nav>')[0];
+    assert.ok(nav.includes(`href="/races/year/${scheduleYear}"`));
+    assert.ok(nav.includes(`${scheduleYear} 대회`));
+    assert.match(html, new RegExp(`href="/races/year/${year}"[^>]*>연간 일정</a>`));
+});
+
 test('day, expanded month, and list links always expose the same clean race path', async () => {
     for (const path of ['/', '/?day=4', archive, archive + '&day=4&view=list&sport=running']) {
         const hrefs = await calendarLinks(path);

@@ -28,6 +28,8 @@
     setComparison(comparison);
 
     let currentYear = $derived(data.currentYear);
+    const scheduleYear = $derived(Math.max(2027, currentYear));
+    const scheduleHref = $derived(`/races/year/${scheduleYear}`);
     let feedbackFormUrl = $derived(data.feedbackFormUrl);
     let googleAnalyticsId = $derived(data.googleAnalyticsId);
     let kakaoJsKey = $derived(data.kakaoJsKey);
@@ -224,7 +226,7 @@
     const navItems: NavItem[] = $derived([
         { id: 'home', href: '/', label: '대회', match: (p) => p === '/' || p.startsWith('/calendar') },
         { id: 'search', href: '/races', label: '검색', match: (p) => p.startsWith('/races') && !p.startsWith('/races/year') },
-        { id: 'year', href: `/races/year/${currentYear}`, label: `${currentYear} 대회`, match: (p) => p.startsWith('/races/year') },
+        { id: 'year', href: scheduleHref, label: `${scheduleYear} 대회`, match: (p) => p.startsWith('/races/year') },
         { id: 'season', href: '/timeline', label: '시즌', match: (p) => p.startsWith('/timeline') },
         { id: 'community', href: '/community', label: '커뮤니티', match: (p) => p.startsWith('/community') || p.startsWith('/posts') },
         { id: 'notice', href: '/notice', label: '공지', match: (p) => p.startsWith('/notice') },
@@ -366,7 +368,7 @@
                      facet 으로 분류돼 noindex 가 붙는데, 전 페이지 푸터에 걸린 링크라
                      대회 목록으로 가야 할 내부 링크가 통째로 noindex 로 새고 있었다. -->
                 <a href="/races">전체 대회</a>
-                <a href={`/races/year/${currentYear}`}>{currentYear}년 대회</a>
+                <a href={scheduleHref}>{scheduleYear}년 대회</a>
                 <a href="/">캘린더</a>
                 <a href="/timeline">시즌 타임라인</a>
             </div>
@@ -434,7 +436,7 @@
                 <button type="button" class="eh-btn eh-btn--ghost eh-btn--md" onclick={() => mobileMenu?.close()}>닫기</button>
             </div>
             <div class="eh-sheet__sec">
-                <a href={'/races/year/' + currentYear} class="eh-sheet__link">{currentYear} 연간 일정</a>
+                <a href={scheduleHref} class="eh-sheet__link">{scheduleYear} 대회</a>
                 <a href="/notice" class="eh-sheet__link">공지사항</a>
                 <a href="/tools" class="eh-sheet__link">러닝 도구</a>
             </div>

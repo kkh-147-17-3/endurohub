@@ -56,7 +56,12 @@ const appHandle: Handle = async ({ event, resolve }) => {
 	}
 	event.locals.sessionId = sessionId;
 
-	return resolve(event);
+	// Preloading every shared JS chunk overflows nginx's 4 KiB response
+	// header buffer. Let the entry modules import their dependencies.
+	return resolve(event, {
+		preload: ({ type, path }) =>
+			type === 'css' || (type === 'js' && (path.includes('/immutable/entry/') || path.includes('/immutable/nodes/')))
+	});
 };
 
 export const handle: Handle = env.SENTRY_DSN
