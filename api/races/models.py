@@ -869,7 +869,12 @@ class RacePendingChange(models.Model):
     def status_display(self) -> str:
         return self.STATUS_LABELS.get(self.status, self.status)
 
+    @transaction.atomic
     def approve(self, reviewed_by: str | None = None) -> bool:
+        from accounts.race_changes import reviewed_race_edit
+
+        if not RacePendingChange.objects.select_for_update().filter(pk=self.pk, status='pending').exists():
+            return False
         race = self.race
         if not race:
             return False
@@ -880,7 +885,8 @@ class RacePendingChange(models.Model):
             except (json.JSONDecodeError, TypeError):
                 pass
         setattr(race, self.field_name, new_value)
-        race.save(update_fields=[self.field_name, 'updated_at'])
+        with reviewed_race_edit(race, [self.field_name]):
+            race.save(update_fields=[self.field_name, 'updated_at'])
         self.status = 'approved'
         self.reviewed_by = reviewed_by
         self.reviewed_at = timezone.now()

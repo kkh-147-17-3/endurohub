@@ -1,140 +1,41 @@
-<!DOCTYPE html>
-<html lang="ko" xmlns:v="urn:schemas-microsoft-com:vml">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
-    <meta name="supported-color-schemes" content="light">
-    <title>ENDUROHUB 이메일 인증</title>
-    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable.css" rel="stylesheet">
-    <!--[if mso]>
-    <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
-    <![endif]-->
-    <style>
-    /* @import is honored by clients that load web fonts (Apple Mail, iOS Mail,
-       Naver/Daum apps). Gmail and Outlook ignore custom web fonts entirely and
-       fall back to the inline system stack — that is expected, not a bug. */
-    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
-    /* Endurohub design system — Pretendard only, one signal color (green),
-       hairline rules (#e2e2dc) + 2px ink rules (#101312), sharp corners,
-       big tabular numerals (the verification code is the hero figure),
-       uppercase tracked English micro-labels. Styling is duplicated inline
-       on each element because most email clients strip class-based styles.
-       The rules below only provide mobile width adjustments via @media,
-       which cannot be expressed inline. !important is required to beat
-       inline styles. */
-    @media only screen and (max-width: 600px) {
-        .container { width: 100% !important; }
-        .header, .hero, .section, .cta-wrapper, .footer {
-            padding-left: 20px !important;
-            padding-right: 20px !important;
-        }
-        .hero { padding-top: 36px !important; padding-bottom: 30px !important; }
-        .hero h1 { font-size: 32px !important; }
-        .code-num { font-size: 38px !important; letter-spacing: 0.16em !important; }
-        .section-title { font-size: 21px !important; }
-        .meta-table td { display: block !important; width: 100% !important; border-right: 0 !important; border-bottom: 1px solid #e2e2dc !important; }
-        .meta-table td:last-child { border-bottom: 0 !important; }
-    }
-</style>
-</head>
-<body style="margin: 0; padding: 0; width: 100%; background: #f7f7f4; color: #2c322f; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
-
-    <!-- Preheader (hidden) -->
-    <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all;">인증 코드 {{ code }} · 10분 후 만료됩니다. 가입을 완료하려면 이메일을 인증해 주세요.</div>
-
-    <div style="width: 100%; background: #f7f7f4;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; background: #f7f7f4;">
-            <tr>
-                <td align="center" style="padding: 40px 16px;">
-                    <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="border: 1px solid #101312; max-width: 600px; margin: 0 auto; background: #ffffff; border-collapse: collapse;">
-
-                        <!-- Masthead -->
-                        <tr>
-                            <td class="header" style="padding: 18px 32px; border-bottom: 2px solid #101312; background: #ffffff;">
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
-                                    <tr>
-                                        <td align="left" valign="middle">
-                                            <span style="font-weight: 900; font-size: 19px; letter-spacing: -0.02em; color: #101312;">ENDURO<span style="color: #43a564;">/</span>HUB</span>
-                                        </td>
-                                        <td align="right" valign="middle">
-                                            <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: #565e5a;">이메일 인증</span>
-                                        </td>
-                                    </tr>
-                                </table>
-                            </td>
-                        </tr>
-
-                        <!-- Hero -->
-                        <tr>
-                            <td class="hero" style="padding: 44px 32px 34px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: #565e5a;">가입 인증</div>
-                                <h1 style="font-weight: 800; font-size: 40px; letter-spacing: -0.035em; line-height: 1.0; margin: 16px 0 0; color: #101312;">이메일을<br><span style="color: #2f7d49;">인증해 주세요.</span></h1>
-                                <p style="margin: 20px 0 0; font-size: 15px; line-height: 1.6; color: #565e5a;">가입을 완료하려면 이메일 주소를 인증해야 합니다. 아래 코드를 인증 페이지에 입력해 진행합니다. 인증 후 대회 마감·일정 변경 알림이 이 주소로 전송됩니다.</p>
-                            </td>
-                        </tr>
-
-                        <!-- Verification code (hero figure) -->
-                        <tr>
-                            <td class="section" style="padding: 34px 32px 30px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: #565e5a;">인증 코드</div>
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top: 12px; border-top: 2px solid #101312; border-bottom: 2px solid #101312; border-collapse: collapse;">
-                                    <tr>
-                                        <td align="center" style="padding: 26px 12px 22px;">
-                                            <span class="code-num" style="font-size: 48px; font-weight: 800; letter-spacing: 0.22em; line-height: 1.0; color: #101312; font-variant-numeric: tabular-nums; padding-left: 0.22em;">{{ code }}</span>
-                                        </td>
-                                    </tr>
-                                </table>
-                                <p style="margin: 14px 0 0; font-size: 12.5px; line-height: 1.5; color: #79817c;">이 코드는 <span style="color: #c93a2a; font-weight: 600;">10분 후 만료</span>됩니다{% if expires_at_label %} · 만료 {{ expires_at_label }} (한국시간){% endif %}</p>
-                            </td>
-                        </tr>
-
-                        <!-- CTA -->
-                        <tr>
-                            <td class="cta-wrapper" style="text-align: center; padding: 30px 32px 30px; background: #ffffff; border-bottom: 1px solid #e2e2dc;">
-                                <a href="{{ verify_url }}" style="display: inline-block; background: #101312; color: #ffffff; font-weight: 600; font-size: 14px; letter-spacing: -0.01em; padding: 14px 28px; text-decoration: none; border: 1px solid #101312; border-radius: 2px; white-space: nowrap;">인증 페이지로 이동&nbsp;&nbsp;→</a>
-                                <p style="margin: 18px 0 0; font-size: 12px; line-height: 1.6; color: #79817c;">버튼이 열리지 않으면 아래 주소를 복사해 브라우저에 붙여넣습니다.<br><a href="{{ verify_url }}" style="color: #2f7d49; text-decoration: underline; text-underline-offset: 3px; word-break: break-all;">{{ verify_url }}</a></p>
-                            </td>
-                        </tr>
-
-                        <!-- Request meta (trust / security context) -->
-                        <tr>
-                            <td class="section" style="padding: 32px 32px 30px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: #565e5a;">요청 정보</div>
-                                <table role="presentation" class="meta-table" width="100%" cellpadding="0" cellspacing="0" style="margin-top: 14px; border: 1px solid #e2e2dc; border-collapse: collapse;">
-                                    <tr>
-                                        <td width="33%" style="padding: 13px 14px; border-right: 1px solid #e2e2dc; vertical-align: top; line-height: 1.2;">
-                                            <small style="display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 4px; color: #79817c;">계정</small>
-                                            <span style="font-size: 13px; font-weight: 600; color: #101312; word-break: break-all;">{{ account_email|default:"—" }}</span>
-                                        </td>
-                                        <td width="33%" style="padding: 13px 14px; border-right: 1px solid #e2e2dc; vertical-align: top; line-height: 1.2;">
-                                            <small style="display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 4px; color: #79817c;">요청 시각</small>
-                                            <span style="font-size: 13px; font-weight: 600; color: #101312; font-variant-numeric: tabular-nums; letter-spacing: 0.01em;">{{ requested_at|default:"—" }}</span>
-                                        </td>
-                                        <td style="padding: 13px 14px; vertical-align: top; line-height: 1.2;">
-                                            <small style="display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 4px; color: #79817c;">기기</small>
-                                            <span style="font-size: 13px; font-weight: 600; color: #101312;">{{ device_label|default:"—" }}</span>
-                                        </td>
-                                    </tr>
-                                </table>
-                                <p style="margin: 16px 0 0; font-size: 12.5px; line-height: 1.6; color: #565e5a;">본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다. 코드를 입력하지 않으면 계정은 생성되지 않으며, 누구에게도 코드를 공유하지 마십시오.</p>
-                            </td>
-                        </tr>
-
-                        <!-- Footer -->
-                        <tr>
-                            <td class="footer" style="padding: 26px 32px; background: #ffffff; font-size: 12px; color: #565e5a;">
-                                <div style="font-weight: 900; font-size: 15px; letter-spacing: -0.02em; color: #101312; margin-bottom: 10px;">ENDURO<span style="color: #43a564;">/</span>HUB</div>
-                                <p style="margin: 4px 0; line-height: 1.6;">지구력 스포츠 대회 큐레이션 플랫폼 · 본 메일은 가입 인증을 위해 발송되는 시스템 메일입니다.</p>
-                                <p style="margin: 4px 0; line-height: 1.6;">도움이 필요하면 <a href="{{ app_url }}/help" style="color: #101312; text-decoration: underline; text-underline-offset: 3px;">고객센터</a> · <a href="{{ app_url }}/privacy" style="color: #101312; text-decoration: underline; text-underline-offset: 3px;">개인정보처리방침</a></p>
-                                <p style="margin: 14px 0 4px; line-height: 1.6; font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: #79817c;">© {% now "Y" %} ENDUROHUB</p>
-                            </td>
-                        </tr>
-
-                    </table>
-                </td>
-            </tr>
-        </table>
+{% extends "emails/_base.html" %}
+{% block title %}이메일 인증 코드{% endblock %}
+{% block preview %}가입 화면에 입력할 인증 코드입니다. 발급 후 10분 동안 사용할 수 있어요.{% endblock %}
+{% block heading %}이메일 인증 코드{% endblock %}
+{% block intro %}가입 화면에 아래 숫자 6자리를 입력해 주세요.{% endblock %}
+{% block content %}
+    <div class="eh-tint" style="margin-top:24px;padding:24px 4px;text-align:center;background-color:#e4f5ed;border-radius:12px;">
+        <div class="eh-code eh-ink" style="padding-left:0.15em;color:#202824;font-size:44px;line-height:1.2;letter-spacing:0.15em;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;">{{ code }}</div>
+        <div class="eh-accent" style="margin-top:8px;color:#056247;font-size:14px;font-weight:600;">10분간 유효{% if expires_at_label %} &nbsp; {{ expires_at_label }}까지 (한국 시간){% endif %}</div>
     </div>
-</body>
-</html>
+    {% if verify_url %}
+        {% include "emails/_button.html" with label="인증 화면으로 돌아가기" %}
+        <div class="eh-muted" style="margin-top:12px;color:#52615b;font-size:13px;text-align:center;">
+            버튼이 열리지 않으면 아래 주소를 복사해 주세요.<br>
+            <a class="eh-accent" href="{{ verify_url }}" style="color:#087856;word-break:break-all;text-decoration:underline;">{{ verify_url }}</a>
+        </div>
+    {% endif %}
+    {% if account_email or requested_at or device_label %}
+        <table role="presentation" class="eh-rule" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;table-layout:fixed;border-top:1px solid #dfe7e3;font-size:14px;line-height:1.6;">
+            {% if account_email %}
+                <tr>
+                    <td class="eh-muted" width="88" valign="top" style="padding-top:16px;color:#52615b;">계정</td>
+                    <td style="padding-top:16px;word-break:break-all;">{{ account_email }}</td>
+                </tr>
+            {% endif %}
+            {% if requested_at %}
+                <tr>
+                    <td class="eh-muted" width="88" valign="top" style="padding-top:8px;color:#52615b;">요청 시각</td>
+                    <td style="padding-top:8px;">{{ requested_at }} (한국 시간)</td>
+                </tr>
+            {% endif %}
+            {% if device_label %}
+                <tr>
+                    <td class="eh-muted" width="88" valign="top" style="padding-top:8px;color:#52615b;">요청 기기</td>
+                    <td style="padding-top:8px;">{{ device_label }}</td>
+                </tr>
+            {% endif %}
+        </table>
+    {% endif %}
+{% endblock %}
+{% block footer %}{% include "emails/_footer.html" with kind="verification" %}{% endblock %}

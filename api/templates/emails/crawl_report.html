@@ -1,134 +1,31 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
-    <title>크롤링 리포트</title>
-    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    {% include "emails/_styles.html" %}
-</head>
-<body style="margin: 0; padding: 0; width: 100%; background: #F4F4EE; color: #1A2520; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
-    <div style="width: 100%; background: #F4F4EE;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; background: #F4F4EE;">
-            <tr>
-                <td align="center" style="padding: 32px 16px;">
-                    <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="border: 1px solid #1A2520; max-width: 600px; margin: 0 auto; background: #F4F4EE; border-collapse: collapse;">
-
-                        {% include "emails/_header.html" with header_meta="크롤링 리포트" %}
-
-                        <!-- Hero -->
-                        <tr>
-                            <td class="hero" style="padding: 44px 32px 28px; border-bottom: 1px solid #1A2520; background: #F4F4EE;">
-                                <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #5A6661;">{% now "Y.m.d H:i" %}</div>
-                                <h1 style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 36px; letter-spacing: -1.5px; line-height: 1.05; margin: 14px 0 0; color: #1A2520;">크롤링 <em style="font-style: normal; color: #3A8556;">리포트</em></h1>
-                            </td>
-                        </tr>
-
-                        <!-- Stats -->
-                        <tr>
-                            <td>
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="stats" style="border-bottom: 1px solid #1A2520; background: #F4F4EE; border-collapse: collapse;">
-                                    <tr>
-                                        <td style="padding: 22px 16px; text-align: center; border-right: 1px solid #C5C7BC; vertical-align: middle; width: 25%;">
-                                            <div class="stat-num" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -1px; color: #1A2520; line-height: 1;">{{ result.total|default:0 }}</div>
-                                            <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661; margin-top: 6px;">전체</div>
-                                        </td>
-                                        <td style="padding: 22px 16px; text-align: center; border-right: 1px solid #C5C7BC; vertical-align: middle; width: 25%;">
-                                            <div class="stat-num" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -1px; color: #1A2520; line-height: 1;">{{ result.created|default:0 }}</div>
-                                            <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661; margin-top: 6px;">신규</div>
-                                        </td>
-                                        <td style="padding: 22px 16px; text-align: center; border-right: 1px solid #C5C7BC; vertical-align: middle; width: 25%;">
-                                            <div class="stat-num" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -1px; color: #1A2520; line-height: 1;">{{ result.updated|default:0 }}</div>
-                                            <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661; margin-top: 6px;">업데이트</div>
-                                        </td>
-                                        <td style="padding: 22px 16px; text-align: center; vertical-align: middle; width: 25%;">
-                                            <div class="stat-num" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -1px; color: #5A6661; line-height: 1;">{{ result.skipped|default:0 }}</div>
-                                            <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661; margin-top: 6px;">스킵</div>
-                                        </td>
-                                    </tr>
-                                </table>
-                            </td>
-                        </tr>
-
-                        {% if result.createdRaces %}
-                        <!-- Created Races -->
-                        <tr>
-                            <td class="section" style="padding: 36px 32px 28px; border-bottom: 1px solid #1A2520; background: #F4F4EE;">
-                                <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #5A6661;">01 · 신규 등록</div>
-                                <div class="section-title" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.5px; color: #1A2520; margin: 6px 0 22px;">신규 등록 <span style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 1.5px; color: #D14E2C; margin-left: 10px;">{{ result.createdRaces|length }}건</span></div>
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="row-table simple-row-table" style="width: 100%; border-top: 1px solid #1A2520; border-bottom: 1px solid #1A2520; border-collapse: collapse;">
-                                    <tr class="row-head">
-                                        <td style="background: #E8E9DD; padding: 8px 12px; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661; border-bottom: 1px solid #1A2520;">대회</td>
-                                        <td class="col-date" align="right" style="background: #E8E9DD; padding: 8px 12px; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661; border-bottom: 1px solid #1A2520; width: 64px; white-space: nowrap;">대회일</td>
-                                    </tr>
-                                    {% for race in result.createdRaces %}
-                                    <tr class="row">
-                                        <td style="padding: 12px; border-bottom: 1px solid #C5C7BC; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 12px; color: #5A6661; vertical-align: middle;">
-                                            <div style="font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; font-weight: 600; font-size: 13px; color: #1A2520;">{% if race.official_url %}<a href="{{ race.official_url }}" style="color: #1A2520; text-decoration: none;">{{ race.title }}</a>{% else %}{{ race.title }}{% endif %}</div>
-                                            <div style="margin-top: 4px;">{{ race.sport_label }} · {{ race.region }} · {{ race.location }}{% if race.distances %} · {% for d in race.distances %}{% if not forloop.first %}, {% endif %}{{ d.name }}{% endfor %}{% endif %}</div>
-                                        </td>
-                                        <td class="col-date" align="right" style="padding: 12px; border-bottom: 1px solid #C5C7BC; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 12px; color: #5A6661; vertical-align: middle; width: 64px; white-space: nowrap;">{{ race.race_date|date:"n.j" }}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </table>
-                            </td>
-                        </tr>
-                        {% endif %}
-
-                        {% if updated_items %}
-                        <!-- Updated Races -->
-                        <tr>
-                            <td class="section" style="padding: 36px 32px 28px; border-bottom: 1px solid #1A2520; background: #F4F4EE;">
-                                <div style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #5A6661;">02 · 업데이트</div>
-                                <div class="section-title" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.5px; color: #1A2520; margin: 6px 0 22px;">업데이트 <span style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 1.5px; color: #D14E2C; margin-left: 10px;">{{ updated_items|length }}건</span></div>
-                                {% for item in updated_items %}
-                                <div style="border: 1px solid #1A2520; background: #F4F4EE; margin-bottom: 14px;">
-                                    <div style="background: #E8E9DD; border-bottom: 1px solid #1A2520; padding: 10px 14px;">
-                                        <div style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: -0.3px; color: #1A2520; margin: 0 0 4px;">{{ item.race.title }}</div>
-                                        <div style="font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 10px; letter-spacing: 1.2px; color: #5A6661; text-transform: uppercase;">{{ item.race.sport_label }} · 대회일 {{ item.race.race_date|date:"Y.n.j" }} · {{ item.race.region }}</div>
-                                    </div>
-                                    {% if item.applied_changes %}
-                                    <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
-                                        {% for change in item.applied_changes %}
-                                        <tr>
-                                            <td style="padding: 8px 14px; font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 10px; border-bottom: 1px solid #C5C7BC; vertical-align: top; width: 110px; color: #5A6661; text-transform: uppercase; letter-spacing: 1px;">{{ change.field_label }}</td>
-                                            <td style="padding: 8px 14px; font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 11px; border-bottom: 1px solid #C5C7BC; vertical-align: top;">
-                                                <span style="color: #D14E2C; text-decoration: line-through;">{{ change.old_value }}</span>
-                                                <span style="color: #5A6661; padding: 0 6px;">→</span>
-                                                <span style="color: #3A8556; font-weight: 600;">{{ change.new_value }}</span>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </table>
-                                    {% endif %}
-                                </div>
-                                {% endfor %}
-                            </td>
-                        </tr>
-                        {% endif %}
-
-                        {% if not result.createdRaces and not updated_items %}
-                        <tr>
-                            <td class="section" style="padding: 36px 32px 28px; border-bottom: 1px solid #1A2520; background: #F4F4EE;">
-                                <div style="text-align: center; padding: 40px 20px; font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 12px; color: #5A6661; letter-spacing: 1px;">변경 없음</div>
-                            </td>
-                        </tr>
-                        {% endif %}
-
-                        <tr>
-                            <td class="footer" style="padding: 24px 32px; background: #F4F4EE; font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 11px; color: #5A6661;">
-                                <div style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: -0.3px; color: #1A2520; margin-bottom: 8px;"><span style="display: inline-block; width: 8px; height: 8px; background: #5FB37A; margin-right: 8px; vertical-align: 1px;"></span>endurohub</div>
-                                <p style="margin: 4px 0; line-height: 1.6;">자동 발송 · 어드민 전용 리포트</p>
-                                <p style="margin: 12px 0 4px; line-height: 1.6; opacity: 0.7;">&copy; {% now "Y" %} endurohub</p>
-                            </td>
-                        </tr>
-
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </div>
-</body>
-</html>
+{% extends "emails/_base.html" %}
+{% block title %}크롤링 리포트{% endblock %}
+{% block preview %}신규 {{ result.created|default:0 }}건, 업데이트 {{ result.updated|default:0 }}건{% endblock %}
+{% block heading %}마라톤 대회 수집 결과{% endblock %}
+{% block intro %}{% now "H:i" %} 기준 (한국 시간){% if result.success == False %} &nbsp; 일부 연도 수집 실패{% endif %}{% endblock %}
+{% block content %}
+    <table role="presentation" class="eh-soft" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px;padding:16px 0;border-radius:12px;background-color:#f5f7f6;table-layout:fixed;">
+        <tr>
+            <td align="center" class="eh-muted" style="font-size:13px;color:#52615b;">전체<div class="eh-metric eh-ink" style="font-size:26px;font-weight:700;color:#202824;">{{ result.total|default:0 }}</div></td>
+            <td align="center" class="eh-muted" style="font-size:13px;color:#52615b;">신규<div class="eh-metric eh-accent" style="font-size:26px;font-weight:700;color:#087856;">{{ result.created|default:0 }}</div></td>
+            <td align="center" class="eh-muted" style="font-size:13px;color:#52615b;">업데이트<div class="eh-metric eh-accent" style="font-size:26px;font-weight:700;color:#087856;">{{ result.updated|default:0 }}</div></td>
+            <td align="center" class="eh-muted" style="font-size:13px;color:#52615b;">건너뜀<div class="eh-metric eh-ink" style="font-size:26px;font-weight:700;color:#202824;">{{ result.skipped|default:0 }}</div></td>
+        </tr>
+    </table>
+    {% include "emails/_race_list.html" with heading="신규 등록" races=result.createdRaces report=True %}
+    {% if updated_items %}
+        <h2 class="eh-ink" style="margin:32px 0 12px;color:#202824;font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-0.02em;">업데이트</h2>
+        {% for item in updated_items %}
+            <div class="eh-rule" style="margin-top:12px;padding:16px;border:1px solid #dfe7e3;border-radius:12px;">
+                <h3 class="eh-ink" style="margin:0;color:#202824;font-size:16px;font-weight:700;line-height:1.4;">{{ item.race.title }}</h3>
+                <div class="eh-muted" style="margin-top:4px;color:#52615b;font-size:13px;">{{ item.race.race_date|date:"Y.m.d" }}{% if item.race.region %} · {{ item.race.region }}{% endif %} · {{ item.race.sport_label }}</div>
+                {% if item.applied_changes %}
+                    {% include "emails/_changes.html" with changes=item.applied_changes %}
+                {% endif %}
+            </div>
+        {% endfor %}
+    {% elif not result.createdRaces %}
+        <p style="margin:24px 0 0;">변경 없음</p>
+    {% endif %}
+{% endblock %}
+{% block footer %}{% include "emails/_footer.html" with kind="report" %}{% endblock %}

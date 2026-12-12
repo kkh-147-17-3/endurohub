@@ -71,3 +71,17 @@ def send_new_races_alert_task() -> None:
         'New races alert completed: new_races=%d, emails_sent=%d',
         count, sent,
     )
+
+
+@shared_task(ignore_result=True)
+def send_scheduled_notifications_task() -> None:
+    from accounts.notification_dispatch import send_scheduled_notifications
+
+    send_scheduled_notifications()
+
+
+@shared_task(ignore_result=True)
+def send_change_notifications_task() -> None:
+    from accounts.notification_dispatch import send_change_notifications
+
+    send_change_notifications()

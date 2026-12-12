@@ -18,6 +18,7 @@ export const PATCH: RequestHandler = async ({ params, request, cookies }) => {
 		method: 'PATCH',
 		headers: {
 			'Authorization': `Bearer ${ADMIN_SECRET}`,
+			'X-EnduroHub-Editor': 'admin',
 			'Content-Type': 'application/json',
 			'Accept': 'application/json',
 		},

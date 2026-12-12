@@ -1,0 +1,20 @@
+{% if status == "cancelled" %}
+    <span class="eh-cancelled" style="display:inline-block;padding:0 7px;border-radius:4px;background-color:#fdedeb;color:#a33632;font-weight:600;">대회 취소</span>
+{% elif status == "finished" or status == "registration_closed" %}
+    <span class="eh-muted eh-soft" style="display:inline-block;padding:0 7px;border-radius:4px;background-color:#eef1ef;color:#52615b;font-weight:600;">{% if status == "finished" %}종료{% else %}접수 마감{% endif %}</span>
+{% elif open and left is not None and left >= 0 and left <= 7 %}
+    <span class="eh-closing" style="display:inline-block;padding:0 7px;border-radius:4px;background-color:#fff3dc;color:#7a4a0b;font-weight:600;">{% if left == 0 %}오늘 마감{% else %}마감 D-{{ left }}{% endif %}</span>
+{% elif open %}
+    <span class="eh-open" style="display:inline-block;padding:0 7px;border-radius:4px;background-color:#e4f5ed;color:#087856;font-weight:600;">접수 중</span>
+{% else %}
+    <span class="eh-muted eh-soft" style="display:inline-block;padding:0 7px;border-radius:4px;background-color:#eef1ef;color:#52615b;font-weight:600;">{% if race.registration_start %}접수 예정{% else %}일정 확인{% endif %}</span>
+{% endif %}
+{% if status != "cancelled" and status != "finished" %}
+    <div class="eh-muted" style="margin-top:3px;color:#52615b;line-height:19px;">
+        {% if race.registration_end %}
+            {{ race.registration_end|date:"m.d" }} 마감
+        {% elif status != "registration_closed" %}
+            {% if race.registration_start and not open %}{{ race.registration_start|date:"m.d" }} 시작{% else %}마감 미정{% endif %}
+        {% endif %}
+    </div>
+{% endif %}

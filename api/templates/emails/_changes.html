@@ -1,0 +1,27 @@
+{% if not member %}
+<div style="margin-top:16px;font-size:13px;font-weight:600;">
+    {% if pending %}
+        <span class="eh-closing" style="display:inline-block;padding:2px 8px;border-radius:4px;color:#7a4a0b;background-color:#fff3dc;">검토 대기</span>
+    {% else %}
+        <span class="eh-open" style="display:inline-block;padding:2px 8px;border-radius:4px;color:#087856;background-color:#e4f5ed;">반영 완료</span>
+    {% endif %}
+</div>
+{% endif %}
+<table width="100%" cellpadding="0" cellspacing="0" style="{% if member %}margin-top:8px;{% endif %}table-layout:fixed;text-align:left;font-size:14px;word-break:{% if member %}keep-all{% else %}break-all{% endif %};overflow-wrap:anywhere;">
+    <thead class="eh-muted" style="color:#52615b;font-size:13px;">
+        <tr>
+            <th width="24%" align="left" scope="col" style="padding:8px 0;">항목</th>
+            <th align="left" scope="col" style="padding:8px 0;">기존</th>
+            <th align="left" scope="col" style="padding:8px 0;">{% if pending %}제안{% else %}변경 후{% endif %}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for change in changes %}
+            <tr valign="top">
+                <th class="eh-rule" align="left" scope="row" style="padding:8px 8px 8px 0;border-top:1px solid #dfe7e3;font-weight:600;">{{ change.field_label }}</th>
+                <td class="eh-rule eh-muted" style="padding:8px 12px 8px 0;border-top:1px solid #dfe7e3;color:#52615b;">{{ change.old_value|default:"—" }}</td>
+                <td class="eh-rule" style="padding:8px 0;border-top:1px solid #dfe7e3;">{{ change.new_value|default:"—" }}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>

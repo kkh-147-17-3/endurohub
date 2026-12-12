@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
+from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework import status
@@ -281,27 +282,23 @@ class OAuthCallbackView(APIView):
         ).select_related('user', 'user__profile').first()
 
         if social_account:
-            email = coalesce_email(social_account.email, email)
             social_account.access_token = access_token
             social_account.refresh_token = refresh_token
-            social_account.email = email
             social_account.extra_data = user_info
             social_account.save(update_fields=[
-                'access_token', 'refresh_token', 'email', 'extra_data', 'updated_at',
+                'access_token', 'refresh_token', 'extra_data', 'updated_at',
             ])
             user = social_account.user
-            if email and user.email != email:
-                user.email = email
-                user.save(update_fields=['email'])
 
-            # A token only goes out to an account whose address this site verified
-            # itself. Accounts predating that rule fall through to the flow below.
+            # Provider contact details can change independently of the address
+            # verified here. They are only a hint for the pending verification UI.
             profile = getattr(user, 'profile', None)
-            if profile is not None and profile.email_verified:
+            if profile is not None and profile.email_verified and user.email:
                 PendingSocialLogin.objects.filter(provider=provider, provider_uid=provider_uid).delete()
                 return build_auth_response(
                     request, user, user_info, provider, is_new_user=False,
                 )
+            email = coalesce_email(social_account.email, email)
 
         # Either a new social identity or one whose email we have never verified.
         # An email the provider hands us is not trusted — not even when the provider
@@ -363,45 +360,40 @@ class EmailSendView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        user = cast(User, request.user)
-        serializer = EmailSendSerializer(data=request.data, context={'user': user})
-        if not serializer.is_valid():
-            return Response(
-                {'errors': serializer.errors},
-                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        # Serialize sends and code checks on the same user. Never expose a new
+        # delivery address with the previous address's verification flag.
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=cast(User, request.user).pk)
+            serializer = EmailSendSerializer(data=request.data, context={'user': user})
+            if not serializer.is_valid():
+                return Response(
+                    {'errors': serializer.errors},
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
+            email = serializer.validated_data['email']
+            if EmailVerification.objects.filter(
+                user=user, created_at__gte=timezone.now() - timedelta(minutes=1),
+            ).exists():
+                return Response(
+                    {'error': '1분 후에 다시 시도해주세요.'},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+            profile, _ = UserProfile.objects.get_or_create(user=user)
+            if profile.email_verified:
+                profile.email_verified = False
+                profile.save(update_fields=['email_verified', 'updated_at'])
+            if user.email != email:
+                user.email = email
+                user.save(update_fields=['email'])
+
+            code = generate_verification_code()
+            EmailVerification.objects.create(
+                user=user,
+                email=email,
+                code=code,
+                expires_at=timezone.now() + timedelta(minutes=10),
             )
-
-        email = serializer.validated_data['email']
-        profile, _ = UserProfile.objects.get_or_create(user=user)
-
-        if user.email != email:
-            user.email = email
-            user.save(update_fields=['email'])
-
-        if profile.email_verified:
-            profile.email_verified = False
-            profile.save(update_fields=['email_verified', 'updated_at'])
-
-        # Check for recent verification to prevent spam
-        recent = EmailVerification.objects.filter(
-            user=user,
-            created_at__gte=timezone.now() - timedelta(minutes=1),
-        ).exists()
-        if recent:
-            return Response(
-                {'error': '1분 후에 다시 시도해주세요.'},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
-
-        code = generate_verification_code()
-        expires_at = timezone.now() + timedelta(minutes=10)
-
-        EmailVerification.objects.create(
-            user=user,
-            email=email,
-            code=code,
-            expires_at=expires_at,
-        )
 
         try:
             send_verification_email(email, code, request=request)
@@ -474,8 +466,8 @@ class EmailVerifyView(APIView):
     """POST /api/v1/auth/email/verify/ — verify email with code."""
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
-        user = cast(User, request.user)
         data = cast(dict[str, Any], request.data)
         code = data.get('code', '').strip()
         email_updates_opt_in = parse_checkbox_value(data.get('email_updates_opt_in'))
@@ -485,8 +477,10 @@ class EmailVerifyView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
+        user = User.objects.select_for_update().get(pk=cast(User, request.user).pk)
         verification = EmailVerification.objects.filter(
             user=user,
+            email=user.email,
             code=code,
             is_used=False,
             expires_at__gte=timezone.now(),
@@ -650,9 +644,18 @@ class ProfilePreferencesView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if profile.email_updates_opt_in != serializer.validated_data['email_updates_opt_in']:
-            profile.email_updates_opt_in = serializer.validated_data['email_updates_opt_in']
-            profile.save(update_fields=['email_updates_opt_in', 'updated_at'])
+        # Older clients submit only the master switch. Preserve their saved choices.
+        had_changes = profile.email_updates_opt_in and profile.email_race_changes
+        changed = []
+        for field, value in serializer.validated_data.items():
+            if getattr(profile, field) != value:
+                setattr(profile, field, value)
+                changed.append(field)
+        if not had_changes and profile.email_updates_opt_in and profile.email_race_changes:
+            profile.email_changes_since = timezone.now()
+            changed.append('email_changes_since')
+        if changed:
+            profile.save(update_fields=[*changed, 'updated_at'])
 
         return Response({
             'success': True,

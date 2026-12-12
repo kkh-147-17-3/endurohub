@@ -95,6 +95,8 @@ api/
 | `SocialAccount` | `social_accounts` | OAuth 연동 (provider+uid 유니크) |
 | `PendingSocialLogin` | `pending_social_logins` | OAuth 진행 중 임시 상태 (이메일 인증 코드 포함) |
 | `EmailVerification` | `email_verifications` | 6자리 이메일 인증 코드 |
+| `RaceEmailChange` | `accounts_raceemailchange` | 운영자가 확정한 변경 전후 값과 알림 처리 시각 |
+| `EmailDelivery` | `accounts_emaildelivery` | 회원과 알림별 중복 발송 방지 및 발송 시각 |
 | `RaceRecord` | `race_records` | 사용자의 과거 대회 기록 (온보딩 시 수집, 기본 비공개) |
 
 > `User`는 Django 기본 모델을 사용하며, 어드민 접근용 staff 계정으로만 쓰인다.
@@ -220,9 +222,28 @@ GET  /api/v1/sitemap/                   사이트맵 데이터
 | `crawl_marathon_task` | 매시 정각 (`with_details=True`) | 대회 크롤링 + 결과 이메일 리포트 |
 | `send_weekly_digest_task` | 매주 월 09:00 KST | 옵트인 사용자에게 주간 다이제스트 |
 | `send_new_races_alert_task` | 매시 05분 (크롤 직후) | 신규 추가 대회 알림 |
+| `send_scheduled_notifications_task` | 매일 09시와 18시, 각 00·15·30·45분 KST | 접수 시작·마감, 대회 준비, 기록 입력, 연말 결산 |
+| `send_change_notifications_task` | 매분 | 운영자가 확정한 취소 및 주요 일정·장소 변경 |
 | `fetch_weather_task` | 매일 06:30 KST | 다가오는 대회 날씨 예보 수집 |
 
 `races/tasks.py`·`accounts/tasks.py`에 실제 태스크가 정의되어 있다.
+
+### 회원이 선택하는 대회 알림
+
+`/mypage#email-settings`에서 전체 수신과 알림별 수신을 관리한다. 신규 6종은 기본적으로 꺼져 있다. 전체 수신을 잠시 꺼도 개별 선택은 보존한다. `POST /api/v1/auth/preferences/`에서 기존 클라이언트가 생략한 항목은 변경하지 않는다. 발송할 때 계정 활성 상태와 이메일 주소, 인증 여부, 전체 수신 동의, 해당 알림 동의를 모두 확인한다.
+
+| 알림 | 대상 및 발송 시점 (한국 시간) |
+|---|---|
+| 접수 시작 | 관심 대회 접수 전날 오전 9시. 전날 발송 이력이 없고 대회 상태가 접수 중이면 당일 오전 9시에 한 번 더 확인 |
+| 마감 임박 | 관심 대회 접수 마감 3일 전 오전 9시. 접수 중인 대회만 포함 |
+| 중요 변경 | 관심 또는 참가 예정인 대회의 취소·취소 해제, 대회일·종료일·출발 시간·장소·주소·접수일 변경을 운영자가 저장하거나 승인한 뒤 다음 분부터 처리 |
+| 대회 준비 | 참가 예정 대회 전날 오후 6시. 확인 가능한 코스, 당일 갱신한 예보, 최근 7일간의 변경 사항을 함께 표시 |
+| 기록 입력 | 참가 예정 대회 종료 다음 날 오전 9시. 기록을 남긴 회원은 제외 |
+| 연말 결산 | 12월 31일 오후 6시. 해당 연도 대회에 연결한 기록과 직접 표시한 개인 최고 기록 건수만 집계. 대회 병합으로 보존된 중복 기록은 제외 |
+
+관심 대회는 즐겨찾기와 내 시즌의 관심 상태를 포함한다. 참가 예정으로 바꾸면 접수 시작·마감 알림은 중단한다. 취소된 대회의 접수·준비·기록 알림은 보내지 않는다. 변경 후보 및 크롤러의 일반 업데이트는 변경 알림을 만들지 않는다. 대회별로 변경 내용을 합치고 각 회원이 이미 받은 내용과 원래대로 되돌린 항목은 제외한다. 생성 후 24시간이 지난 미처리 변경은 발송하지 않는다.
+
+배포 시 `accounts.0011_race_email_notifications` 마이그레이션을 적용하고 API, 웹, Celery Worker와 Beat를 함께 갱신한다. `accounts/notification_dispatch.py`는 발송 직전 회원과 이벤트 조합을 선점한다. 발송에 실패하면 선점을 해제하고 다음 실행에서 조건을 다시 확인한다. 워커가 중단되어 발송 결과를 알 수 없는 경우에는 중복을 피하기 위해 재전송하지 않는다. 오래된 `sent_at IS NULL` 행을 발견하면 메일 서비스의 발송 기록과 대조한다.
 
 ---
 

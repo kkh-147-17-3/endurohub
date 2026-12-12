@@ -20,6 +20,12 @@ class UserMeSerializer(serializers.Serializer[UserProfile]):
     profile_image = serializers.URLField(allow_blank=True)
     email_verified = serializers.BooleanField()
     email_updates_opt_in = serializers.BooleanField()
+    email_registration_open = serializers.BooleanField()
+    email_race_changes = serializers.BooleanField()
+    email_race_eve = serializers.BooleanField()
+    email_registration_closing = serializers.BooleanField()
+    email_record_reminder = serializers.BooleanField()
+    email_season_recap = serializers.BooleanField()
     preferred_sports = serializers.JSONField(default=None)
     preferred_regions = serializers.JSONField(default=None)
     onboarding_completed = serializers.BooleanField()
@@ -85,6 +91,12 @@ class EmailSendSerializer(serializers.Serializer[dict[str, Any]]):
 
 class ProfilePreferencesSerializer(serializers.Serializer[dict[str, Any]]):
     email_updates_opt_in = serializers.BooleanField()
+    email_registration_open = serializers.BooleanField(required=False)
+    email_race_changes = serializers.BooleanField(required=False)
+    email_race_eve = serializers.BooleanField(required=False)
+    email_registration_closing = serializers.BooleanField(required=False)
+    email_record_reminder = serializers.BooleanField(required=False)
+    email_season_recap = serializers.BooleanField(required=False)
 
 
 class OnboardingSerializer(serializers.Serializer[dict[str, Any]]):

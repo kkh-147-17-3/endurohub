@@ -1,15 +1,11 @@
 <tr>
-    <td class="header" style="padding: 18px 32px; border-bottom: 1px solid #1A2520; background: #F4F4EE;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
+    <td class="eh-pad eh-rule" style="padding:18px 32px;border-bottom:1px solid #dfe7e3;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
             <tr>
-                <td align="left" valign="middle" style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif;">
-                    <span style="font-family: 'Space Grotesk', 'Helvetica Neue', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: -0.5px; color: #1A2520;">
-                        <span style="display: inline-block; width: 8px; height: 8px; background: #5FB37A; margin-right: 8px; vertical-align: 1px;"></span>endurohub
-                    </span>
+                <td class="eh-brand eh-ink" style="font-size:24px;font-weight:900;line-height:1.25;letter-spacing:-0.055em;white-space:nowrap;color:#202824;">
+                    {% if app_url %}<a class="eh-ink" href="{{ app_url }}/" style="color:#202824;text-decoration:none;">{% endif %}ENDURO<span class="eh-slash" style="color:#16a779;">/</span>HUB{% if app_url %}</a>{% endif %}
                 </td>
-                <td align="right" valign="middle">
-                    <span style="font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #5A6661;">{% if header_meta %}{{ header_meta }}{% else %}{% now "Y.m.d" %}{% endif %}</span>
-                </td>
+                <td align="right" class="eh-muted" style="font-size:13px;color:#52615b;">{% if header_meta %}{{ header_meta }}{% else %}{% now "Y.m.d" %}{% endif %}</td>
             </tr>
         </table>
     </td>
