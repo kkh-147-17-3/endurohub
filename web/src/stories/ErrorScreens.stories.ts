@@ -62,3 +62,6 @@ export const ServerError: Story = {
 export const Unavailable: Story = {
 	name: '503 · 서비스 이용 불가', parameters: errorParameters(503, '/races/fixture-503')
 };
+export const BadRequest: Story = {
+	name: '400 · 요청 오류', parameters: errorParameters(400, '/races/fixture-400')
+};

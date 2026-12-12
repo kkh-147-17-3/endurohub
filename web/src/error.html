@@ -40,13 +40,33 @@
             overflow-wrap: anywhere;
         }
         main {
+            --illustration: url('/images/error-request.webp');
             width: min(100%, 36rem);
             padding: clamp(28px, 6vw, 48px);
             background: var(--surface);
             border-radius: 12px;
         }
         p { margin: 0; color: var(--muted); line-height: 1.6; }
-        .status { font-size: 14px; font-weight: 600; }
+        main[data-status^="5"] { --illustration: url('/images/error-server.webp'); }
+        main[data-status="401"] { --illustration: url('/images/error-login.webp'); }
+        main[data-status="403"] { --illustration: url('/images/error-access.webp'); }
+        main[data-status="404"] { --illustration: url('/images/error-trail.webp'); }
+        main[data-status="429"] { --illustration: url('/images/error-rate.webp'); }
+        main[data-status="503"] { --illustration: url('/images/error-unavailable.webp'); }
+        .status {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .status::after {
+            content: '';
+            flex: 0 1 112px;
+            aspect-ratio: 640 / 327;
+            background: var(--illustration) center / contain no-repeat;
+        }
         h1 {
             margin: 12px 0;
             font-size: clamp(26px, 4vw, 34px);
@@ -71,7 +91,7 @@
     </style>
 </head>
 <body>
-    <main>
+    <main data-status="%sveltekit.status%">
         <p class="status">오류 %sveltekit.status%</p>
         <h1>페이지를 열 수 없습니다</h1>
         <p>주소를 확인하거나 홈에서 다시 찾아보세요.</p>

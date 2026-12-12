@@ -7,6 +7,15 @@
 		onRetry?: () => void;
 	} = $props();
 
+	const illustrations: Partial<Record<number, string>> = {
+		401: 'login',
+		403: 'access',
+		404: 'trail',
+		429: 'rate',
+		503: 'unavailable'
+	};
+	const illustration = $derived(illustrations[status] ?? (status >= 500 ? 'server' : 'request'));
+
 	function retry(event: MouseEvent) {
 		if (!onRetry || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		event.preventDefault();
@@ -15,7 +24,7 @@
 </script>
 
 <section class="error-page" aria-labelledby="error-title">
-	<div class="error-panel" class:with-illustration={status === 404}>
+	<div class="error-panel">
 		<div class="error-copy">
 			<p class="error-status">오류 {status}</p>
 			<h1 id="error-title">{screen.title}</h1>
@@ -27,9 +36,7 @@
 				<a class="eh-btn eh-btn--md eh-btn--secondary" href={screen.secondary.href}>{screen.secondary.label}</a>
 			</div>
 		</div>
-		{#if status === 404}
-			<img class="error-illustration" src="/images/error-trail.webp" alt="" width="640" height="327" />
-		{/if}
+		<img class="error-illustration" src="/images/error-{illustration}.webp" alt="" width="640" height="327" />
 	</div>
 </section>
 
@@ -43,7 +50,8 @@
 	}
 	.error-panel {
 		display: grid;
-		width: min(100%, 640px);
+		width: min(100%, 864px);
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		margin-inline: auto;
 		overflow: hidden;
 		border: var(--border-hair);
@@ -79,31 +87,28 @@
 		line-height: var(--leading-body);
 	}
 	.error-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-8); }
-	.with-illustration {
-		width: min(100%, 864px);
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-	}
 	.error-illustration {
 		align-self: center;
 		justify-self: start;
 		width: min(90%, 280px);
 		height: auto;
+		aspect-ratio: 640 / 327;
+		object-fit: contain;
 	}
 	@media (max-width: 700px) {
 		.error-page { padding: var(--sp-8) var(--container-pad-mobile) var(--sp-12); min-height: min(52svh, 430px); }
-		.error-copy { padding: var(--sp-8) var(--sp-5); }
 		h1 { font-size: 26px; }
 		.error-description { font-size: 15px; }
 		.error-actions { margin-top: var(--sp-6); }
-		.with-illustration {
+		.error-panel {
 			width: min(100%, 640px);
 			grid-template-columns: 1fr auto;
 			padding: var(--sp-5) var(--sp-5) var(--sp-8);
 			word-break: keep-all;
 		}
-		.with-illustration .error-copy { display: contents; }
-		.with-illustration .error-status { grid-area: 1 / 1; align-self: center; }
-		.with-illustration h1, .with-illustration .error-description, .with-illustration .error-actions { grid-column: 1 / -1; }
+		.error-copy { display: contents; }
+		.error-status { grid-area: 1 / 1; align-self: center; }
+		h1, .error-description, .error-actions { grid-column: 1 / -1; }
 		.error-illustration { grid-area: 1 / 2; width: 112px; }
 	}
 </style>
