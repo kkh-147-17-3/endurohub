@@ -32,6 +32,15 @@ test('month navigation, refresh and clearing filters retain the selected calenda
 	assert.equal(readCalendarFilters(changed, sports).view, 'list');
 });
 
+test('the list-first calendar can switch to the calendar and back without losing its day', () => {
+	const current = new URLSearchParams('day=13');
+	const calendar = calendarFilterParams(current, { ...empty, view: 'cal' }, 'list');
+	assert.equal(readCalendarFilters(calendar, sports, 'list').view, 'cal');
+	const list = calendarFilterParams(calendar, { ...empty, view: 'list' }, 'list');
+	assert.equal(readCalendarFilters(list, sports, 'list').view, 'list');
+	assert.equal(list.get('day'), '13');
+});
+
 test('advanced search carries discovery conditions without restricting to a calendar month or view', () => {
 	const href = raceSearchHref({ ...empty, name: '한강 & 서울', regions: ['서울'], openOnly: true, view: 'list' });
 	const url = new URL(href, 'https://example.com');

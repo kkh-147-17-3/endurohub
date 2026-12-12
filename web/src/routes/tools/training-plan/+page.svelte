@@ -4,6 +4,7 @@
 	import ToolsShell from '$lib/components/arena/ToolsShell.svelte';
 	import StatBlock from '$lib/components/eh/StatBlock.svelte';
 	import Select from '$lib/components/eh/Select.svelte';
+	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import FilterChip from '$lib/components/eh/FilterChip.svelte';
 	import { buildPlan, vdot, PHASE_DEFS, type PlanZone, type RunDays } from '$lib/tools';
 	import {
@@ -68,10 +69,8 @@
 				<p class="tool-note">{isExample ? '가상의 목표 대회와 예시 완주 기록으로 주차별 구성을 확인할 수 있습니다.' : '선택한 풀코스 도로 마라톤의 날짜에 맞춰 주차를 배치합니다.'}</p>
 			</div>
 			{#if hasGoals}
-				<div class="tool-options" role="group" aria-label="플랜 보기 선택">
-					<FilterChip selected={!isExample} onclick={() => chooseMode('personal')}>내 관심 대회</FilterChip>
-					<FilterChip selected={isExample} onclick={() => chooseMode('example')}>공개 예시</FilterChip>
-				</div>
+				<Tabs mode="group" label="플랜 보기 선택" activeId={isExample ? 'example' : 'personal'} onchange={chooseMode}
+					items={[{ id: 'personal', label: '내 관심 대회' }, { id: 'example', label: '공개 예시' }]} />
 			{/if}
 			<dl class="basis-note">
 				<dt>{usesSampleRecord ? '예시 기록 기준' : '내 최근 기록 기준'}</dt>

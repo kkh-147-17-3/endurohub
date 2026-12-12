@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { appSportToDs, SPORT_META } from '$lib/components/eh/meta';
+	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import Button from '$lib/components/eh/Button.svelte';
 	import Select from '$lib/components/eh/Select.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
@@ -185,10 +186,11 @@
 		<a href="/races">전체 대회 검색</a>
 	</div>
 
-	<div class="period-switch" role="group" aria-label="대회 기간">
-		<button type="button" aria-pressed={period === 'upcoming'} aria-controls="year-results" onclick={() => setPeriod('upcoming')}>다가오는 대회 <strong>{groups.upcoming.length.toLocaleString()}개</strong></button>
-		<button type="button" aria-pressed={period === 'past'} aria-controls="year-results" onclick={() => setPeriod('past')}>지난 대회 <strong>{groups.past.length.toLocaleString()}개</strong></button>
-	</div>
+	<Tabs mode="group" label="대회 기간" controls="year-results" activeId={period} onchange={setPeriod}
+		items={[
+			{ id: 'upcoming', label: '다가오는 대회', count: groups.upcoming.length.toLocaleString('ko-KR') + '개' },
+			{ id: 'past', label: '지난 대회', count: groups.past.length.toLocaleString('ko-KR') + '개' }
+		]} />
 	<p class="status-note">접수 상태는 수집 당시 기준입니다.</p>
 
 	<section id="year-results" aria-labelledby="year-results-title">
@@ -224,13 +226,6 @@
 	.results-heading p { margin-top: var(--value-gap); color: var(--text-muted); font-size: 13px; }
 	.results-heading a { color: var(--text-accent); font-weight: 700; font-size: 13px; text-decoration: none; }
 	.results-heading a:hover { text-decoration: underline; }
-	.period-switch { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-	.period-switch button {
-		min-height: 44px; padding: 0 12px; background: var(--surface-card); border: 1px solid var(--line-control);
-		border-radius: var(--r-2); color: var(--text-strong); font-size: 14px; font-weight: 700;
-	}
-	.period-switch strong { margin-left: 4px; }
-	.period-switch button[aria-pressed=true] { border-color: var(--accent-border); background: var(--accent-tint); color: var(--text-accent); }
 	.status-note { margin: 8px 0 12px; color: var(--text-muted); font-size: 13px; }
 	.period-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--caption-gap); margin-bottom: var(--sp-3); }
 	.period-heading h3 { color: var(--text-strong); font-size: 17px; font-weight: 700; }
@@ -268,6 +263,5 @@
 	@media (max-width: 360px) {
 		.month-tools :global(.eh-select) { width: 115px; font-size: 14px; }
 		.month-tools :global(.eh-iconbtn) { width: 28px; }
-		.period-switch button { font-size: 13px; padding-inline: 9px; }
 	}
 </style>

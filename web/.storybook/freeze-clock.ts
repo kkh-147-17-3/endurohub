@@ -1,5 +1,5 @@
 /** Same clock for both versions; multi-argument Date constructors still work. */
-const fixedTime = Date.parse('2026-11-07T03:00:00Z');
+let fixedTime = Date.parse('2026-11-07T03:00:00Z');
 const NativeDate = Date;
 globalThis.Date = new Proxy(NativeDate, {
     construct(target, argumentsList) {
@@ -10,3 +10,9 @@ globalThis.Date = new Proxy(NativeDate, {
         return property === 'now' ? () => fixedTime : Reflect.get(target, property, receiver);
     },
 });
+
+export function usePreviewClock(isoDate: string) {
+    const previous = fixedTime;
+    fixedTime = Date.parse(isoDate);
+    return () => { fixedTime = previous; };
+}

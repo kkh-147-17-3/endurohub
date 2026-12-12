@@ -215,17 +215,29 @@
 .eh-nav__link--on::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: var(--accent-indicator); }
 .eh-nav__right { display: flex; align-items: center; gap: 12px; }
 
-/* ---- Tabs ---- */
-.eh-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); font-family: var(--font-sans); overflow-x: auto; }
-.eh-tab {
-  padding: 12px 18px; font-size: 14px; font-weight: 600; color: var(--ink-500);
-  background: transparent; border: none; border-bottom: 2px solid transparent;
-  margin-bottom: -1px; cursor: pointer; font-family: var(--font-sans); white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease-out);
+/* ---- Capsule tabs ---- */
+.eh-tabs {
+  display: flex; align-items: center; gap: 2px;
+  width: max-content; max-width: 100%; min-width: 0; box-sizing: border-box;
+  padding: var(--sp-1); border-radius: var(--r-pill); background: var(--paper-100);
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  scroll-padding-inline: var(--sp-1); font-family: var(--font-sans);
 }
-.eh-tab:hover { color: var(--ink-900); }
-.eh-tab--on { color: var(--text-accent); border-bottom-color: var(--accent-indicator); }
-.eh-tab__count { margin-left: 6px; font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.eh-tabs::-webkit-scrollbar { display: none; }
+.eh-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
+  flex: 0 0 auto; min-height: 44px; padding: 0 var(--sp-4);
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-muted);
+  font: inherit; font-size: var(--text-body-sm); font-weight: var(--w-strong); line-height: var(--leading-tight);
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+}
+.eh-tab:hover { color: var(--text-strong); background: var(--surface-card); }
+.eh-tab--on, .eh-tab--on:hover { color: #fff; background: var(--accent); font-weight: var(--w-heading); }
+.eh-tab:focus-visible { position: relative; z-index: 1; box-shadow: var(--focus-ring); }
+.eh-tab__count { font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .eh-tab { padding-inline: var(--sp-3); }
+}
 
 /* ============================================================
    Page-shell helpers (.v-*) — ported from v2/eh.css.

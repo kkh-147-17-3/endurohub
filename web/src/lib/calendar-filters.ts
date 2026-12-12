@@ -29,7 +29,8 @@ export function readCalendarFilters(
 /** Keep the date and other navigation parameters when changing discovery controls. */
 export function calendarFilterParams(
 	current: URLSearchParams,
-	filters: CalendarFilters
+	filters: CalendarFilters,
+	defaultView: CalendarView = 'cal'
 ): URLSearchParams {
 	const params = new URLSearchParams(current);
 	for (const key of ['sport', 'region', 'name', 'status', 'view']) params.delete(key);
@@ -37,7 +38,7 @@ export function calendarFilterParams(
 	for (const region of filters.regions) params.append('region', region);
 	if (filters.name.trim()) params.set('name', filters.name.trim());
 	if (filters.openOnly) params.set('status', 'registration_open');
-	if (filters.view !== 'cal') params.set('view', filters.view);
+	if (filters.view !== defaultView) params.set('view', filters.view);
 	return params;
 }
 

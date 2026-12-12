@@ -1,24 +1,22 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import FilterChip from '$lib/components/eh/FilterChip.svelte';
-	import type { NoticeListItem, NoticeCategory } from './notices';
+	import { page } from '$app/state';
+	import Tabs from '$lib/components/eh/Tabs.svelte';
+	import type { NoticeListItem } from './notices';
 	import { CAT_LABEL } from './notices';
 
 	let { data } = $props();
 
-	// Tabs definition
-	// Tabs mirror the design: 전체 / 공지 / 대회소식 / 이벤트 (urgent items surface
-	// in the pinned block and under 전체, so no separate 긴급 tab).
-	const tabDefs: { id: string; label: string }[] = [
-		{ id: 'all',      label: '전체' },
-		{ id: 'notice',   label: '공지' },
+	const categories = [
+		{ id: 'all', label: '전체' },
+		{ id: 'notice', label: '공지' },
 		{ id: 'racenews', label: '대회소식' },
-		{ id: 'event',    label: '이벤트' },
-	];
+		{ id: 'event', label: '이벤트' }
+	] as const;
+	const tabItems = $derived(categories.map((item) => ({ ...item, count: data.counts[item.id] })));
 
 	function setTab(id: string) {
-		const params = new URLSearchParams($page.url.searchParams);
+		const params = new URLSearchParams(page.url.searchParams);
 		if (id === 'all') {
 			params.delete('tab');
 		} else {
@@ -65,10 +63,8 @@
 		<p>엔듀로허브 운영 안내와 이벤트를 확인하세요.</p>
 	</header>
 
-	<div class="categories" role="group" aria-label="공지 분류">
-		{#each tabDefs as tab (tab.id)}
-			<FilterChip selected={data.activeTab === tab.id} count={data.counts[tab.id as keyof typeof data.counts]} onclick={() => setTab(tab.id)}>{tab.label}</FilterChip>
-		{/each}
+	<div class="categories">
+		<Tabs mode="group" label="공지 분류" items={tabItems} activeId={data.activeTab} onchange={setTab} />
 	</div>
 
 	{#if pinned.length || list.length}
@@ -82,8 +78,7 @@
 </div>
 
 <style>
-	.categories { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-4); }
-	.categories :global(.eh-chip) { height: 38px; }
+	.categories { margin-bottom: var(--sp-4); }
 	.notice-list { padding-inline: var(--sp-6); }
 	.notice-row {
 		display: grid; grid-template-columns: minmax(0, 1fr) auto 16px;
@@ -102,8 +97,6 @@
 	.notice-row svg { color: var(--text-accent); }
 	.empty-state { text-align: center; padding: var(--sp-8) var(--sp-3); color: var(--text-muted); font-size: 14px; }
 	@media (max-width: 600px) {
-		.categories { gap: 5px; }
-		.categories :global(.eh-chip) { height: 34px; padding-inline: 9px; }
 		.notice-list { padding-inline: 14px; }
 		.notice-row { grid-template-columns: minmax(0, 1fr) 16px; gap: 6px 8px; padding-block: 14px; }
 		.notice-meta { grid-column: 1; }

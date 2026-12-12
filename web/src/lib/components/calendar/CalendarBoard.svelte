@@ -6,6 +6,7 @@
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import type { Race, SportOption } from '$lib/types';
 	import FilterChip from '$lib/components/eh/FilterChip.svelte';
+	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from './CalendarRaceList.svelte';
 	import CalendarDiscovery from './CalendarDiscovery.svelte';
@@ -24,6 +25,12 @@
 		basePath?: '/' | '/calendar';
 		initialView?: Exclude<CalendarView, 'map'>;
 	} = $props();
+
+	const viewId = $props.id();
+	const viewTabs = [
+		{ id: 'cal', label: '캘린더', panelId: viewId + '-cal' },
+		{ id: 'list', label: '리스트', panelId: viewId + '-list' }
+	] as const;
 
 	const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 	const today = kstTodayStr();
@@ -64,7 +71,7 @@
 	}
 
 	function applyFilters(changes: Partial<CalendarFilters>) {
-		const params = calendarFilterParams(page.url.searchParams, { ...filters, ...changes });
+		const params = calendarFilterParams(page.url.searchParams, { ...filters, ...changes }, initialView);
 		return goto(calendarUrl(params), { noScroll: true, keepFocus: true });
 	}
 
@@ -75,7 +82,7 @@
 	}
 
 	function buildMonthUrl(target: { year: number; month: number }): string {
-		const params = calendarFilterParams(page.url.searchParams, filters);
+		const params = calendarFilterParams(page.url.searchParams, filters, initialView);
 		params.set('year', String(target.year));
 		params.set('month', String(target.month));
 		params.delete('day');
@@ -124,10 +131,8 @@
 	</div>
 
 	<div class="toolbar">
-		<div class="view-switch" role="group" aria-label="대회 보기 방식">
-			<button type="button" aria-pressed={filters.view === 'cal'} onclick={() => applyFilters({ view: 'cal' })}>캘린더</button>
-			<button type="button" aria-pressed={filters.view === 'list'} onclick={() => applyFilters({ view: 'list' })}>리스트</button>
-		</div>
+		<Tabs label="대회 보기 방식" items={viewTabs} activeId={filters.view === 'list' ? 'list' : 'cal'}
+			onchange={(view) => applyFilters({ view })} />
 		<div class="sport-filters" role="group" aria-label="종목">
 			<FilterChip selected={filters.sports.length === 0} onclick={() => applyFilters({ sports: [] })}>전체 종목</FilterChip>
 			{#each sportChips as sport (sport.value)}
@@ -142,66 +147,71 @@
 		</div>
 	{/if}
 
-	{#if filters.view === 'cal'}
-		<div class="calendar-layout">
-			<div class="eh-panel calendar" aria-label={year + '년 ' + month + '월 달력'} role="group">
-				{#each weekdays as day (day)}
-					<div class="weekday">{day}</div>
-				{/each}
-				{#each cells as day, index (index)}
-					{#if day >= 1 && day <= daysInMonth}
-						{@const races = racesByDay.get(day) ?? []}
-						<button type="button" class="day" class:sunday={index % 7 === 0} class:today={day === todayDay}
-							aria-pressed={day === selected} aria-controls="calendar-day"
-							aria-label={month + '월 ' + day + '일 대회 ' + races.length + '개' + (day === todayDay ? ', 오늘' : '')}
-							onclick={() => selectDay(day)}>
-							<span class="day-top">
-								<span class="day-number eh-data">{day}</span>
-								{#if races.length}<span class="day-count eh-data">{races.length}개</span>{/if}
-								{#if day === todayDay && !races.length}<span class="day-count">오늘</span>{/if}
-							</span>
-							{#if races.length}<span class="day-preview" title={races[0].title}>{races[0].title}</span>{/if}
-						</button>
+	<div id={viewTabs[0].panelId} role="tabpanel" aria-labelledby={viewTabs[0].panelId + '-tab'} tabindex="0" hidden={filters.view !== 'cal'}>
+		{#if filters.view === 'cal'}
+			<div class="calendar-layout">
+				<div class="eh-panel calendar" aria-label={year + '년 ' + month + '월 달력'} role="group">
+					{#each weekdays as day (day)}
+						<div class="weekday">{day}</div>
+					{/each}
+					{#each cells as day, index (index)}
+						{#if day >= 1 && day <= daysInMonth}
+							{@const races = racesByDay.get(day) ?? []}
+							<button type="button" class="day" class:sunday={index % 7 === 0} class:today={day === todayDay}
+								aria-pressed={day === selected} aria-controls="calendar-day"
+								aria-label={month + '월 ' + day + '일 대회 ' + races.length + '개' + (day === todayDay ? ', 오늘' : '')}
+								onclick={() => selectDay(day)}>
+								<span class="day-top">
+									<span class="day-number eh-data">{day}</span>
+									{#if races.length}<span class="day-count eh-data">{races.length}개</span>{/if}
+									{#if day === todayDay && !races.length}<span class="day-count">오늘</span>{/if}
+								</span>
+								{#if races.length}<span class="day-preview" title={races[0].title}>{races[0].title}</span>{/if}
+							</button>
+						{:else}
+							<div class="out" aria-hidden="true"></div>
+						{/if}
+					{/each}
+				</div>
+
+				<section class="eh-panel day-agenda" id="calendar-day" aria-labelledby="calendar-day-title">
+					<div class="day-heading" bind:this={dayHeading} aria-live="polite">
+						<h2 id="calendar-day-title">{month}월 {selected}일 대회</h2>
+						<span>{dayRaces.length}개 대회</span>
+					</div>
+					{#if dayRaces.length}
+						<CalendarRaceList rows={dayRaces} noHead {showSport} showRegistrationStatus={!filters.openOnly} getRaceHref={raceHref} />
 					{:else}
-						<div class="out" aria-hidden="true"></div>
+						<p class="empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 날짜에 등록된 대회가 없습니다.'}</p>
 					{/if}
-				{/each}
+				</section>
 			</div>
 
-			<section class="eh-panel day-agenda" id="calendar-day" aria-labelledby="calendar-day-title">
-				<div class="day-heading" bind:this={dayHeading} aria-live="polite">
-					<h2 id="calendar-day-title">{month}월 {selected}일 대회</h2>
-					<span>{dayRaces.length}개 대회</span>
-				</div>
-				{#if dayRaces.length}
-					<CalendarRaceList rows={dayRaces} noHead {showSport} showRegistrationStatus={!filters.openOnly} getRaceHref={raceHref} />
+			{#if listRaces.length}
+				<details class="month-list" id="calendar-list">
+					<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
+					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} />
+				</details>
+			{/if}
+		{/if}
+	</div>
+	<div id={viewTabs[1].panelId} role="tabpanel" aria-labelledby={viewTabs[1].panelId + '-tab'} tabindex="0" hidden={filters.view !== 'list'}>
+		{#if filters.view === 'list'}
+			<section id="calendar-list" aria-label={month + '월 대회 목록'}>
+				{#if listRaces.length}
+					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} getRaceHref={raceHref} />
 				{:else}
-					<p class="empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 날짜에 등록된 대회가 없습니다.'}</p>
+					<p class="eh-panel empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 달에 등록된 대회가 없습니다.'}</p>
 				{/if}
 			</section>
-		</div>
-
-		{#if listRaces.length}
-			<details class="month-list" id="calendar-list">
-				<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-				<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} />
-			</details>
 		{/if}
-	{:else}
-		<section id="calendar-list" aria-label={month + '월 대회 목록'}>
-			{#if listRaces.length}
-				<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} getRaceHref={raceHref} />
-			{:else}
-				<p class="eh-panel empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 달에 등록된 대회가 없습니다.'}</p>
-			{/if}
-		</section>
-	{/if}
+	</div>
 </div>
 
 <style>
 	.calendar-page { padding-block: 28px var(--sp-8); }
 	.calendar-page .eh-page-head { margin-bottom: 18px; }
-	.month-header, .month-label, .month-nav, .month-arrows, .toolbar, .view-switch, .sport-filters {
+	.month-header, .month-label, .month-nav, .month-arrows, .toolbar, .sport-filters {
 		display: flex; align-items: center;
 	}
 	.month-header { flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-block: 24px 8px; }
@@ -214,11 +224,6 @@
 	}
 	.month-nav a:hover { text-decoration: underline; }
 	.toolbar { justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; }
-	.view-switch { gap: var(--sp-4); }
-	.view-switch button {
-		min-height: 40px; border-bottom: 2px solid transparent; color: var(--text-muted); font-size: 14px; font-weight: 700;
-	}
-	.view-switch button[aria-pressed=true] { border-bottom-color: var(--accent-indicator); color: var(--text-strong); }
 	.sport-filters { gap: 5px; flex-wrap: wrap; }
 	.sport-filters :global(.eh-chip) { padding-inline: 10px; height: 30px; font-size: 12px; }
 	.applied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin: -4px 0 10px; font-size: 13px; color: var(--text-muted); }
@@ -269,7 +274,7 @@
 		.calendar-page .eh-page-head { margin-bottom: var(--sp-3); }
 		.month-header { margin-block: 20px 4px; }
 		.month-nav > a { font-size: 12px; }
-		.toolbar { gap: 6px; align-items: flex-start; flex-direction: column; margin-bottom: 12px; }
+		.toolbar { gap: var(--sp-3); align-items: flex-start; flex-direction: column; margin-bottom: 12px; }
 		.sport-filters :global(.eh-chip) { height: 28px; padding-inline: 8px; }
 		.day-agenda { padding-inline: 14px; }
 	}

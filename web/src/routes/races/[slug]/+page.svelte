@@ -9,7 +9,7 @@
     import { tick } from 'svelte';
     import { readCalendarReturn } from '$lib/calendar-filters';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
-    import { Badge, Button, FilterChip, Select } from '$lib/components/eh';
+    import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
     import type { Race, Review, ReviewStats, Distance, FavoriteToggleResponse, LikeToggleResponse, SeasonRecord } from '$lib/types';
     import { formatDate, formatDateFull, formatDateDay, formatDateShort, formatDistanceToNow } from '$lib/date';
@@ -110,6 +110,12 @@
 
     type DetailTab = 'information' | 'start-time' | 'location';
     let detailTab = $state<DetailTab>('information');
+    const detailTabs = $derived.by(() => {
+        const items: TabItem<DetailTab>[] = [{ id: 'information', label: '대회 정보', panelId: 'race-info' }];
+        if (hasStartTime) items.push({ id: 'start-time', label: '출발 시간', panelId: 'start-time' });
+        if (hasVenue) items.push({ id: 'location', label: '대회장 안내', panelId: 'location' });
+        return items;
+    });
 
     const calendarReturn = $derived(readCalendarReturn(page.url.searchParams.get('calendar')));
     const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
@@ -124,19 +130,24 @@
             : '월간 캘린더로';
     });
 
-    afterNavigate(async ({ from, type, delta }) => {
+    async function showLinkedPanel(hash: string) {
+        const anchor = hash.slice(1);
+        const previousTab = detailTab;
+        if (anchor === 'location' || anchor === 'course-map') detailTab = hasVenue ? 'location' : 'information';
+        else if (anchor === 'start-time') detailTab = hasStartTime ? 'start-time' : 'information';
+        else detailTab = 'information';
+        if (anchor && (previousTab !== detailTab || detailTab !== 'information')) {
+            await tick();
+            document.getElementById(anchor)?.scrollIntoView();
+        }
+    }
+
+    afterNavigate(({ from, type, delta }) => {
         const source = from ? from.url.pathname + from.url.search : null;
         if (calendarReturn && source === calendarReturn && (type === 'link' || (type === 'popstate' && (delta ?? 0) > 0))) {
             replaceState('', { ...page.state, calendarReturn });
         }
-        const anchor = page.url.hash.slice(1);
-        if (anchor === 'location' || anchor === 'course-map') detailTab = hasVenue ? 'location' : 'information';
-        else if (anchor === 'start-time') detailTab = hasStartTime ? 'start-time' : 'information';
-        else detailTab = 'information';
-        if (anchor && detailTab !== 'information') {
-            await tick();
-            document.getElementById(anchor)?.scrollIntoView();
-        }
+        void showLinkedPanel(page.url.hash);
     });
 
     function returnToCalendar(event: MouseEvent) {
@@ -628,7 +639,7 @@
 
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onhashchange={() => showLinkedPanel(window.location.hash)} />
 
 <svelte:head>
     <title
@@ -697,15 +708,16 @@
     </div>
 </section>
 
-<div class="rd-tabs">
-    <div class="v-container rd-tabs__inner" role="group" aria-label="대회 상세 메뉴">
-        <button type="button" aria-pressed={detailTab === 'information'} aria-controls="race-info" onclick={() => (detailTab = 'information')}>대회 정보</button>
-        {#if hasStartTime}<button type="button" aria-pressed={detailTab === 'start-time'} aria-controls="start-time" onclick={() => (detailTab = 'start-time')}>출발 시간</button>{/if}
-        {#if hasVenue}<button type="button" aria-pressed={detailTab === 'location'} aria-controls="location" onclick={() => (detailTab = 'location')}>대회장 안내</button>{/if}
+{#if detailTabs.length > 1}
+    <div class="rd-tabs">
+        <div class="v-container rd-tabs__inner">
+            <Tabs label="대회 상세 메뉴" items={detailTabs} activeId={detailTab} onchange={(id) => (detailTab = id)} />
+        </div>
     </div>
-</div>
+{/if}
 
-<div id="race-info" hidden={detailTab !== 'information'}>
+<div id="race-info" hidden={detailTab !== 'information'}
+    {...detailTabs.length > 1 ? { role: 'tabpanel', 'aria-labelledby': 'race-info-tab', tabindex: 0 } : {}}>
     <div class="v-container rd-grid">
         <section id="overview" class="rd-sec rd-basics">
             {@render sechead('대회 기본정보')}
@@ -1073,7 +1085,7 @@
 </div>
 
 {#if hasStartTime}
-    <section class="v-container rd-supplement" id="start-time" hidden={detailTab !== 'start-time'}>
+    <div class="v-container rd-supplement" id="start-time" role="tabpanel" aria-labelledby="start-time-tab" tabindex="0" hidden={detailTab !== 'start-time'}>
         <div class="rd-sec">
             {@render sechead('출발 시간')}
             <dl class="rd-facts">
@@ -1083,11 +1095,11 @@
                 {/each}
             </dl>
         </div>
-    </section>
+    </div>
 {/if}
 
 {#if hasVenue}
-    <section class="v-container rd-supplement" id="location" hidden={detailTab !== 'location'}>
+    <div class="v-container rd-supplement" id="location" role="tabpanel" aria-labelledby="location-tab" tabindex="0" hidden={detailTab !== 'location'}>
         <div class="rd-sec">
             {@render sechead('대회장 안내')}
             <dl class="rd-facts">
@@ -1121,7 +1133,7 @@
             {/if}
 
 
-    </section>
+    </div>
 {/if}
 
 <!-- Review form modal -->
@@ -1242,12 +1254,7 @@
         border-radius: var(--r-2); font-size: 13px;
     }
     .rd-tabs { position: sticky; top: var(--header-height); z-index: 20; border-bottom: var(--border-hair); }
-    .rd-tabs__inner { display: flex; gap: var(--sp-5); flex-wrap: wrap; }
-    .rd-tabs button {
-        min-height: 44px; padding-inline: 1px; color: var(--text-muted); font-size: 14px; font-weight: 700;
-        border-bottom: 2px solid transparent;
-    }
-    .rd-tabs button[aria-pressed=true] { color: var(--text-accent); border-color: var(--accent-indicator); }
+    .rd-tabs__inner { padding-block: var(--sp-1); }
 
     .rd-grid {
         display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -1262,7 +1269,7 @@
         min-width: 0; padding: var(--sp-5); background: var(--surface-card);
         border: var(--border-hair); border-radius: var(--r-panel);
     }
-    .rd-sec, .rd-supplement { scroll-margin-top: calc(var(--header-height) + 56px); }
+    .rd-sec, .rd-supplement { scroll-margin-top: calc(var(--header-height) + 68px); }
     .rd-supplement { padding-block: var(--sp-5) var(--sp-8); }
     .rd-supplement .rd-sec + .rd-sec { margin-top: var(--sp-3); }
     .rd-sh {
@@ -1285,7 +1292,6 @@
         .rd-profile img { width: 52px; height: 52px; }
         .rd-grid, .rd-supplement { padding-block-start: var(--sp-3); }
         .rd-sec { padding: var(--sp-4); }
-        .rd-tabs__inner { gap: var(--sp-4); }
     }
 
     /* overview prose */
