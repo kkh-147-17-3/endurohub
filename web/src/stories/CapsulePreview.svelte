@@ -43,7 +43,15 @@
 			{@const data = { ...layout, ...calendarData(page.url), ...activity }}
 			<CalendarLayout {data}>
 				{#if path === '/'}
-					<Home data={{ ...data, registrations: null }} />
+					<Home data={{
+						...data, registrations: null,
+						recommendations: {
+							type: 'popular', reason: null,
+							races: Object.values(data.racesGrouped).flat().filter(race =>
+								race.status === 'registration_open' && (race.raceDate ?? '') > referenceDate
+							).slice(0, 6)
+						}
+					}} />
 				{:else}
 					<Calendar data={{
 						...data,

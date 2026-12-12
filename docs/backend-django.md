@@ -134,6 +134,8 @@ GET  /api/v1/sitemap/                   사이트맵 데이터
 *    /api/v1/devices/ ...               푸시 토큰 등록/수정/삭제
 ```
 
+[추천 순위와 재방문 집계 방법](race-recommendations.md)
+
 **커뮤니티 (`posts/urls.py`)** — 게시글 CRUD, 비밀번호 검증, 댓글 CRUD, 좋아요 토글, 인라인 이미지 업로드
 
 **인증·내정보 (`accounts/urls.py`)** — OAuth login/callback, 닉네임·이메일 인증, `me/`, 선호도, 온보딩, 로그아웃, 즐겨찾기·내 기록

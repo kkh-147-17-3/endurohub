@@ -14,16 +14,14 @@
     import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
     import { raceListLabel, raceListReturn } from '$lib/race-return';
     import RaceCourses from '$lib/components/races/RaceCourses.svelte';
+    import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
     import type { Race, Review, ReviewStats, Distance, FavoriteToggleResponse, LikeToggleResponse, SeasonRecord } from '$lib/types';
     import { formatDate, formatDateFull, formatDateDay, formatDateShort, formatDistanceToNow } from '$lib/date';
     import {
-        arenaDdayLabel,
-        arenaDistLabel,
         arenaFeeRange,
-        arenaFeeShort,
         arenaMinFee,
         arenaShortDate,
     } from '$lib/arena';
@@ -36,11 +34,6 @@
     import { clientApiFetch } from '$lib/api.client';
 
     let { data, form } = $props();
-
-    interface RaceSlot {
-        label: string;
-        races: Race[];
-    }
 
     type ReviewFormErrors = Record<string, string[]>;
 
@@ -87,7 +80,6 @@
     const deadline = $derived(!underReview && race.status === 'registration_open' ? race.daysUntilRegistrationEnd : null);
     const registrationHint = $derived(deadline != null && deadline >= 0
         ? (deadline === 0 ? '오늘 마감' : '마감 D-' + deadline) : '');
-    const relatedRaceSlots: RaceSlot[] = $derived((data.relatedRaces as unknown as RaceSlot[]) || []);
     const reviews: Review[] = $derived(data.reviews);
     const reviewStats: ReviewStats = $derived(data.reviewStats);
     const hasReviewed: boolean = $derived(data.hasReviewed);
@@ -133,6 +125,7 @@
     const listReturn = $derived(raceListReturn(page.state.raceListReturn));
     const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
     const returnLabel = $derived.by(() => {
+        if (page.state.fromRecommendations) return '추천 대회로';
         if (calendarView === 'list' || !race.raceDate) return '월간 대회 목록으로';
         const params = new URLSearchParams(calendarReturn?.split('?')[1]);
         const [, dateMonth, dateDay] = race.raceDate.split('-');
@@ -609,9 +602,10 @@
     const relatedFlat = $derived.by<Race[]>(() => {
         const seen = new Set<number>();
         const out: Race[] = [];
-        for (const s of relatedRaceSlots) {
+        for (const s of data.relatedRaces ?? []) {
             for (const r of s.races) {
-                if (!seen.has(r.id)) {
+                if (!seen.has(r.id) && !r.scheduleUnderReview && r.id !== race.id && r.sport === race.sport &&
+                    (r.status === 'upcoming' || r.status === 'registration_open')) {
                     seen.add(r.id);
                     out.push(r);
                 }
@@ -655,7 +649,7 @@
             {#if listReturn}
                 <a class="rd-back" href={listReturn} onclick={returnToList}>‹ {raceListLabel(listReturn)}</a>
             {:else if calendarReturn}
-                <a class="rd-back" href={calendarReturn + (calendarView === 'list' ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
+                <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : calendarView === 'list' ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
             {:else}
                 <a class="rd-back" href="/races">‹ 대회 검색</a>
             {/if}
@@ -702,6 +696,11 @@
                 <p>참가를 결정하기 전에 주최 측에서 대회명, 일정과 집결지를 확인해 주세요.</p>
                 {#if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">대회 정보 출처 보기 ↗</a>{/if}
             </div>
+        {/if}
+        {#if relatedFlat.length && ['finished', 'cancelled', 'registration_closed'].includes(race.status)}
+            <a class="rd-next-races" href="#related">
+                {relatedFlat.some(r => r.status === 'registration_open') ? '접수 중인 ' : '다음 '}{race.sportLabel} 대회 보기
+            </a>
         {/if}
     </div>
 </section>
@@ -922,31 +921,9 @@
                 </section>
             {/if}
 
-            <!-- 연관 대회 -->
-            {#if relatedFlat.length > 0}
-                <section id="related" class="rd-sec">
-                    {@render sechead('연관 대회', relatedFlat.length + '개')}
-                    <div class="rd-rel-grid">
-                        {#each relatedFlat as r (r.id)}
-                            <a class="v-card rd-relcard" href={`/races/${r.slug}`}>
-                                <div class="rd-relcard__top">
-                                    <span class="rd-relcard__sport">{r.sportLabel}</span>
-                                    <Badge status={dsBadgeStatus(r.status, r.daysUntilRegistrationEnd)}>
-                                        <span class="eh-data">{arenaDdayLabel(r)}</span>
-                                    </Badge>
-                                </div>
-                                <div class="rd-relcard__nm">{r.title}</div>
-                                <div class="rd-relcard__meta eh-data">
-                                    <span>{r.raceDate ? formatDateShort(r.raceDate) : '—'}</span>
-                                    <span>{arenaDistLabel(r)}</span>
-                                    <span>{arenaFeeShort(arenaMinFee(r))}</span>
-                                </div>
-                            </a>
-                        {/each}
-                    </div>
-                </section>
-            {/if}
-
+            {#key race.id}
+                <RaceRecommendations races={relatedFlat} strategy="related" />
+            {/key}
         </div>
     </div>
 
@@ -1156,6 +1133,10 @@
 <ShareDialog bind:open={shareModalOpen} title={race.title} onkakao={shareKakao} oncopy={copyLink} />
 
 <style>
+    .rd-next-races {
+        display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px;
+        color: var(--text-accent); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px;
+    }
     .rd-cancel-notice {
         margin-top: 20px;
         padding: 16px 18px;
@@ -1399,40 +1380,6 @@
     @media (max-width: 380px) {
         .rd-community .rd-sh { row-gap: var(--sp-2); }
     }
-
-    /* related races grid */
-    .rd-rel-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px;
-    }
-    @media (max-width: 560px) {
-        .rd-rel-grid { grid-template-columns: 1fr; }
-    }
-    .rd-relcard {
-        padding: 16px 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-    }
-    .rd-relcard__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .rd-relcard__sport { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
-    .rd-relcard__nm {
-        font-weight: 600;
-        font-size: 14px;
-        color: var(--text-strong);
-        line-height: 1.35;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-    }
-    @media (hover: hover) and (pointer: fine) {
-        .rd-relcard:hover { border-color: var(--accent-border); }
-        .rd-relcard:hover .rd-relcard__nm { color: var(--text-accent); }
-    }
-    .rd-relcard__meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-muted); }
 
     /* ══════════════════════════════════════════
        RAIL

@@ -43,6 +43,8 @@ declare global {
 		}
 		interface PageState {
 			calendarReturn?: string;
+			fromRecommendations?: boolean;
+			recommendationsExpanded?: boolean;
 			raceListReturn?: string;
 			paceTarget?: import('$lib/tools').PaceTarget;
 		}

@@ -119,3 +119,14 @@ if (typeof window !== 'undefined') {
 		}
 	});
 }
+
+/** Keep placement analytics first-party and separate from search/profile data. */
+export function trackRecommendation(
+	kind: 'impression' | 'click', id: number, position: number,
+	strategy: 'personalized' | 'popular' | 'related'
+) {
+	sendToAPI('recommendation_' + kind, {
+		item_type: 'race', item_id: String(id), position, strategy,
+		surface: strategy === 'related' ? 'detail' : 'home'
+	});
+}

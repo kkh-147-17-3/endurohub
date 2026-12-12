@@ -1,3 +1,8 @@
+SCHEDULE_FIELDS = (
+    'race_date', 'race_end_date', 'registration_start', 'registration_end',
+    'registration_phases', 'status',
+)
+
 TRAIL_RUNNING_KEYWORDS = (
     '트레일러닝', '트레일런', '트레일 러닝', '트레일 런',
     'trail running', 'trail run', 'trailrunning', 'trailrun',

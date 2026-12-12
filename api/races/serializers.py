@@ -201,6 +201,16 @@ class HomeRegistrationSerializer(RaceSerializer):
         ]
 
 
+class RecommendationPreviewSerializer(RaceSerializer):
+    """The home page only needs dates, course options and public listing fields."""
+
+    class Meta(RaceSerializer.Meta):
+        fields = [
+            'id', 'slug', 'title', 'sport', 'sport_label', 'region', 'distances', 'race_date',
+            'registration_start', 'registration_end', 'status', 'days_until_registration_end',
+        ]
+
+
 class RaceListSerializer(PublicRaceSerializer):
     """Slim serializer for list/card views.
 

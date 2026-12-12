@@ -1,163 +1,201 @@
-"""추천 로직.
+"""Rank races that a visitor can still enter or plan for."""
 
-request 객체를 받지 않는다 — queryset이나 평범한 값만 받아서 결과를 반환한다.
-직렬화·캐싱·즐겨찾기 주입은 view 계층의 책임.
-"""
-from collections import defaultdict
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import groupby
+from typing import Any, Collection
 
 from django.contrib.auth.models import User
-from django.db.models import Count, Q, QuerySet
+from django.core.exceptions import ValidationError
+from django.db.models import Case, F, Q, QuerySet, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from core.models import AnalyticsEvent
-from ..models import Race
-from ..status import cancellation_query
 
-EVENT_WEIGHTS = {
-    'review_submit': 3,
-    'race_view': 2,
-    'race_search': 1,
-}
-MIN_EVENTS = 5
-MIN_UNIQUE_RACES = 3
+from ..constants import REGIONS, SCHEDULE_FIELDS, SPORT_LABELS
+from ..models import Race, RaceFavorite, RaceParticipation, RacePendingChange
+
 LOOKBACK_DAYS = 30
-TOP_COUNT = 4
-RANDOM_COUNT = 2
-
-_RECOMMENDATION_EVENT_TYPES = ['race_view', 'race_search', 'review_submit']
+MAX_EVENTS = 100
+RESULT_COUNT = 6
+EVENT_WEIGHTS = {'review_submit': 4, 'race_view': 2, 'race_search': 3, 'race_search_nl': 3}
 
 
 def build_event_filter(user: User | None = None, session_id: str = '', since: datetime | None = None) -> Q:
-    """개인화에 쓸 AnalyticsEvent 필터. user가 있으면 user 기준, 없으면 session 기준."""
-    if since is None:
-        since = timezone.now() - timedelta(days=LOOKBACK_DAYS)
-    event_filter = Q(
-        event_type__in=_RECOMMENDATION_EVENT_TYPES,
-        created_at__gte=since,
-    )
-    if user:
-        event_filter &= Q(user=user)
-    elif session_id:
-        event_filter &= Q(session_id=session_id)
-    return event_filter
-
-
-def has_sufficient_events(events: QuerySet[AnalyticsEvent]) -> bool:
-    """개인화할 만큼 이벤트가 쌓였는지 (조회 수 + 고유 대회 수 기준)."""
-    stats = events.filter(event_type='race_view').aggregate(
-        total=Count('id'),
-        unique_races=Count('item_id', distinct=True),
-    )
-    return bool(stats['total'] >= MIN_EVENTS and stats['unique_races'] >= MIN_UNIQUE_RACES)
-
-
-def build_recommendations(events: QuerySet[AnalyticsEvent]) -> dict:
-    """이벤트 이력이 충분하면 개인화 추천, 아니면 인기 대체 추천.
-
-    Returns {'type', 'races' (Race 인스턴스 목록), 'reason'}.
-    """
-    if has_sufficient_events(events):
-        return _personalized(events)
-    return popular_recommendations()
-
-
-def popular_recommendations() -> dict:
-    """조회수 상위 + 랜덤 보충. 이벤트가 없는 사용자의 대체 추천."""
-    qs = Race.objects.upcoming().exclude(cancellation_query())
-
-    top_races = list(qs.order_by('-view_count')[:TOP_COUNT])
-    top_ids = {r.id for r in top_races}
-
-    remaining = list(
-        qs.exclude(id__in=top_ids).order_by('?')[:RANDOM_COUNT]
+    if not user and not session_id:
+        return Q(pk__in=[])
+    owner = Q(user=user) if user else Q(session_id=session_id, user__isnull=True)
+    return owner & Q(
+        event_type__in=EVENT_WEIGHTS.keys(),
+        created_at__gte=since or timezone.now() - timedelta(days=LOOKBACK_DAYS),
     )
 
-    return {
-        'type': 'popular',
-        'races': top_races + remaining,
-        'reason': None,
-    }
+
+def _valid(values: object, choices: Collection[str]) -> list[str]:
+    items = values if isinstance(values, list) else [values]
+    return list(dict.fromkeys(item for item in items if isinstance(item, str) and item in choices))
 
 
-def _personalized(events: QuerySet[AnalyticsEvent]) -> dict:
-    """이벤트 이력에서 선호 종목·지역을 추출해 맞는 예정 대회를 고른다."""
-    sport_scores: defaultdict[str, float] = defaultdict(float)
-    region_scores: defaultdict[str, float] = defaultdict(float)
-    viewed_race_ids = set()
+@dataclass
+class Interests:
+    sports: Counter[str] = field(default_factory=Counter)
+    regions: Counter[str] = field(default_factory=Counter)
+    excluded: set[int] = field(default_factory=set)
 
-    for event in events.filter(
-        event_type__in=['race_view', 'review_submit'],
-        item_type='race',
-    ).values('event_type', 'item_id', 'properties'):
-        weight = EVENT_WEIGHTS.get(event['event_type'], 1)
-        props = event['properties'] or {}
-        if props.get('sport'):
-            sport_scores[props['sport']] += weight
-        if props.get('region'):
-            region_scores[props['region']] += weight
-        if event['item_id']:
-            viewed_race_ids.add(event['item_id'])
+    def add(self, sports: object, regions: object, weight: int) -> None:
+        for sport in _valid(sports, SPORT_LABELS):
+            self.sports[sport] += weight
+        for region in _valid(regions, REGIONS):
+            self.regions[region] += weight
 
-    # 검색 이벤트도 점수에 반영
-    for search_event in events.filter(event_type='race_search').values('properties'):
-        props = search_event['properties'] or {}
-        for sport in (props.get('sport') or []):
-            sport_scores[sport] += EVENT_WEIGHTS['race_search']
-        for region in (props.get('region') or []):
-            region_scores[region] += EVENT_WEIGHTS['race_search']
+    def load_member(self, user: User) -> None:
+        profile = getattr(user, 'profile', None)
+        if profile:
+            self.add(profile.preferred_sports, profile.preferred_regions, 12)
 
-    top_sports = [s for s, _ in sorted(sport_scores.items(), key=lambda x: -x[1])][:3]
-    top_regions = [r for r, _ in sorted(region_scores.items(), key=lambda x: -x[1])][:3]
+        # A plan and a bookmark on the same race express one choice.
+        planned = RaceParticipation.objects.filter(user=user).values_list('race_id', 'race__sport', 'race__region')
+        saved = RaceFavorite.objects.filter(user=user).values_list('race_id', 'race__sport', 'race__region')
+        for race_id, sport, region in planned.union(saved).order_by('-race_id'):
+            self.excluded.add(race_id)
+            self.add(sport, region, 6)
 
-    qs = Race.objects.upcoming().exclude(cancellation_query())
+    def load_events(self, events: QuerySet[AnalyticsEvent]) -> None:
+        recent = timezone.now() - timedelta(days=7)
+        seen: set[tuple[str, str]] = set()
+        history = events.order_by('-created_at', '-pk').values_list(
+            'event_type', 'item_type', 'item_id', 'properties', 'created_at',
+        )[:MAX_EVENTS]
+        for kind, item_type, item_id, props, created in history:
+            if not isinstance(props, dict) or kind not in EVENT_WEIGHTS:
+                continue
+            weight = EVENT_WEIGHTS[kind] * (2 if created >= recent else 1)
+            if kind in ('race_search', 'race_search_nl'):
+                # Ignore free text and repeated requests for a filter (e.g. pagination).
+                for key, choices, scores in (
+                    ('sport', SPORT_LABELS, self.sports), ('region', REGIONS, self.regions),
+                ):
+                    for value in _valid(props.get(key), choices):
+                        if (key, value) not in seen:
+                            scores[value] += weight
+                            seen.add((key, value))
+            elif item_type == 'race' and item_id.isascii() and item_id.isdigit():
+                race_id = int(item_id)
+                if 0 < race_id < 2**63 and race_id not in self.excluded:
+                    self.excluded.add(race_id)
+                    self.add(props.get('sport'), props.get('region'), weight)
 
-    # 이미 본 대회는 제외 (item_id는 race.id의 문자열)
-    viewed_int_ids = set()
-    for rid in viewed_race_ids:
-        try:
-            viewed_int_ids.add(int(rid))
-        except (ValueError, TypeError):
-            pass
-    if viewed_int_ids:
-        qs = qs.exclude(id__in=viewed_int_ids)
 
-    # 선호 종목 또는 지역에 해당하는 대회만
-    sport_region_q = Q()
-    if top_sports:
-        sport_region_q |= Q(sport__in=top_sports)
-    if top_regions:
-        sport_region_q |= Q(region__in=top_regions)
+def _affinity(field_name: str, preferences: list[str]) -> Case:
+    # Favor sport over region. Stronger signals determine order within each list.
+    return Case(*(
+        When(**{field_name: value}, then=Value(3 - index))
+        for index, value in enumerate(preferences)
+    ), default=Value(0))
 
-    if sport_region_q:
-        matched_qs = qs.filter(sport_region_q)
-    else:
-        matched_qs = qs
 
-    # 조회수 상위
-    top_races = list(matched_qs.order_by('-view_count')[:TOP_COUNT])
-    top_ids = {r.id for r in top_races}
-
-    # 나머지 중 랜덤
-    remaining = list(
-        matched_qs.exclude(id__in=top_ids).order_by('?')[:RANDOM_COUNT]
-    )
-
-    # 부족하면 일반 예정 대회로 채움
-    total = top_races + remaining
-    if len(total) < TOP_COUNT + RANDOM_COUNT:
-        fill_count = (TOP_COUNT + RANDOM_COUNT) - len(total)
-        fill_ids = {r.id for r in total}
-        fill = list(
-            qs.exclude(id__in=fill_ids).order_by('-view_count')[:fill_count]
+def _rank(
+    interests: Interests, sports: list[str], regions: list[str], *, related_to: Race | None = None,
+) -> list[Race]:
+    today = timezone.localdate()
+    # Use the same status rules as search. Also reject contradictory legacy
+    # imports and stale manual overrides, even if they still say "open".
+    candidates = (
+        Race.objects.upcoming().by_status(['registration_open', 'upcoming'])
+        .filter(schedule_under_review=False)
+        .exclude(pk__in=interests.excluded)
+        .exclude(pk__in=RacePendingChange.objects.filter(
+            status='pending', field_name__in=SCHEDULE_FIELDS,
+        ).values('race_id'))
+        .exclude(title__in=['', '0'])
+        .alias(last_day=Coalesce('race_end_date', 'race_date'))
+        .exclude(
+            Q(race_end_date__lt=F('race_date')) | Q(registration_end__lt=today)
+            | Q(registration_start__gt=F('registration_end'))
+            | Q(registration_end__gt=F('last_day')) | Q(registration_start__gt=F('last_day'))
+            | Q(status='registration_open', registration_start__gt=today)
+            | Q(status='upcoming', registration_start__lte=today, registration_end__gte=today)
         )
-        total += fill
+    )
+    if related_to:
+        candidates = candidates.filter(sport=related_to.sport)
 
+    is_open = Q(status='registration_open') | (
+        (Q(status='') | Q(status__isnull=True)) & Q(registration_start__lte=today, registration_end__gte=today)
+    )
+    closing = is_open & Q(registration_end__lte=today + timedelta(days=7))
+    # Details already require a sport match. Keep open alternatives visible
+    # even if the entire local calendar is still awaiting registration dates.
+    priority = ('-availability', '-affinity') if related_to else ('-affinity', '-availability')
+    # Fetch only ranking fields for a bounded shortlist, then hydrate the winners.
+    rows = candidates.annotate(
+        is_checked=Case(When(verified_at__isnull=False, then=Value(1)), default=Value(0)),
+        affinity=_affinity('sport', sports) * 2 + _affinity('region', regions),
+        availability=Case(
+            When(closing, then=Value(3)), When(is_open, then=Value(2)),
+            When(registration_start__gt=today, then=Value(1)), default=Value(0),
+        ),
+    ).order_by(
+        *priority, Case(When(closing, then='registration_end')),
+        '-is_checked', '-view_count', 'race_date', 'pk',
+    ).values_list('affinity', 'availability', 'sport', 'region', 'pk', 'slug', 'title')[:RESULT_COUNT * 6]
+
+    selected: list[int] = []
+    # Avoid filling the first screen with a single discipline and region.
+    # Diversity never promotes a weaker match or an unknown registration period.
+    for _, group in groupby(rows, key=lambda row: row[:2]):
+        pairs: set[tuple[str, str]] = set()
+        repeats: list[int] = []
+        for _, _, sport, region, pk, slug, title in group:
+            if title.strip() in ('', '0') or not slug.strip():
+                continue
+            try:
+                Race.validate_public_slug(slug)
+            except ValidationError:
+                continue
+            pair = (sport, region)
+            if pair in pairs:
+                repeats.append(pk)
+            else:
+                selected.append(pk)
+                pairs.add(pair)
+        selected.extend(repeats)
+        if len(selected) >= RESULT_COUNT:
+            break
+    ids = selected[:RESULT_COUNT]
+    races = Race.objects.in_bulk(ids)
+    return [races[pk] for pk in ids if pk in races]
+
+
+def build_recommendations(events: QuerySet[AnalyticsEvent], user: User | None = None) -> dict[str, Any]:
+    interests = Interests()
+    if user:
+        interests.load_member(user)
+    interests.load_events(events)
+    sports = [value for value, _ in interests.sports.most_common(3)]
+    regions = [value for value, _ in interests.regions.most_common(3)]
+    races = _rank(interests, sports, regions)
+    matched = any(r.sport in sports or r.region in regions for r in races)
     return {
-        'type': 'personalized',
-        'races': total,
-        'reason': {
-            'topSports': top_sports,
-            'topRegions': top_regions,
-        },
+        'type': 'personalized' if matched else 'popular',
+        'races': races,
+        'reason': {'topSports': sports, 'topRegions': regions} if matched else None,
     }
+
+
+def popular_recommendations() -> dict[str, Any]:
+    return build_recommendations(AnalyticsEvent.objects.none())
+
+
+def related_recommendations(race: Race) -> list[dict[str, Any]]:
+    """Anonymous, contextual alternatives even on old search-engine landings."""
+    interests = Interests(excluded={race.pk})
+    races = _rank(interests, [], [race.region] if race.region else [], related_to=race)
+    slots = []
+    for is_open, label in ((True, '지금 접수 가능한 대회'), (False, '같은 종목의 예정 대회')):
+        matches = [r for r in races if r.is_registration_open == is_open]
+        if matches:
+            slots.append({'label': label, 'races': matches})
+    return slots

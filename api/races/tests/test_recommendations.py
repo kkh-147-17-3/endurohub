@@ -14,10 +14,8 @@ from core.models import AnalyticsEvent
 from races.models import Race
 from races.services.recommendations import (
     LOOKBACK_DAYS,
-    MIN_EVENTS,
     build_event_filter,
     build_recommendations,
-    has_sufficient_events,
     popular_recommendations,
 )
 
@@ -27,7 +25,7 @@ def make_race(title: str, sport: str = 'running', region: str = '서울', view_c
         title=title,
         slug=Race.generate_unique_slug(title),
         sport=sport,
-        race_date=timezone.now().date() + timedelta(days=days_until),
+        race_date=timezone.localdate() + timedelta(days=days_until),
         location='테스트 장소',
         region=region,
         view_count=view_count,
@@ -47,10 +45,9 @@ def make_view_event(race: Race, session_id: str = '', user: User | None = None, 
     )
 
 
-def make_sufficient_views(races: list[Race], session_id: str = 'sess') -> None:
-    """MIN_EVENTS 건을 첫 3개 대회에 분산 (충분성 통과 + 첫 3개는 '본 대회')."""
-    for i in range(MIN_EVENTS):
-        make_view_event(races[i % 3], session_id=session_id)
+def make_views(races: list[Race], session_id: str = 'sess') -> None:
+    for race in races:
+        make_view_event(race, session_id=session_id)
 
 
 def events_for(**filter_kwargs: Any) -> QuerySet[AnalyticsEvent]:
@@ -61,7 +58,7 @@ def events_for(**filter_kwargs: Any) -> QuerySet[AnalyticsEvent]:
 
 
 @pytest.mark.django_db
-def test_popular_조회수_상위_4개를_먼저_선정() -> None:
+def test_popular_조건이_같으면_조회수_순서로_선정() -> None:
     races = [make_race(f'대회{i}', view_count=i * 10) for i in range(6)]
 
     result = popular_recommendations()
@@ -69,8 +66,7 @@ def test_popular_조회수_상위_4개를_먼저_선정() -> None:
     assert result['type'] == 'popular'
     assert result['reason'] is None
     assert [r.id for r in result['races'][:4]] == [races[i].id for i in (5, 4, 3, 2)]
-    # 나머지 2개는 하위 2개 중 랜덤
-    assert {r.id for r in result['races'][4:]} == {races[0].id, races[1].id}
+    assert result['races'] == races[::-1]
 
 
 @pytest.mark.django_db
@@ -101,7 +97,7 @@ def test_popular_지난_대회는_제외() -> None:
 def test_personalized_본_대회는_제외() -> None:
     viewed = [make_race(f'본대회{i}', sport='trail_running', view_count=100 + i) for i in range(3)]
     candidates = [make_race(f'후보{i}', sport='trail_running', view_count=i) for i in range(6)]
-    make_sufficient_views(viewed)
+    make_views(viewed)
 
     result = build_recommendations(events_for(session_id='sess'))
 
@@ -115,7 +111,7 @@ def test_personalized_선호_종목의_대회만_선정() -> None:
     seed = [make_race(f'시드{i}', sport='trail_running', region='강원') for i in range(3)]
     preferred = [make_race(f'트레일{i}', sport='trail_running', view_count=10 * i) for i in range(6)]
     other_sport = [make_race(f'마라톤{i}', view_count=999, region='부산') for i in range(4)]
-    make_sufficient_views(seed)
+    make_views(seed)
 
     result = build_recommendations(events_for(session_id='sess'))
 
@@ -126,11 +122,7 @@ def test_personalized_선호_종목의_대회만_선정() -> None:
 
 @pytest.mark.django_db
 def test_personalized_검색_이벤트도_선호에_반영() -> None:
-    seed = [make_race(f'시드{i}', sport='running', region='서울') for i in range(3)]
     races = [make_race(f'대회{i}', sport='trail_running', view_count=10 * i) for i in range(8)]
-    # 조회 이벤트로 충분성만 채우고, 종목 선호는 검색 이벤트로 유도
-    for i in range(MIN_EVENTS):
-        make_view_event(seed[i % 3], session_id='sess', sport=None)
     AnalyticsEvent.objects.create(
         event_type='race_search',
         properties={'sport': ['trail_running'], 'region': []},
@@ -150,7 +142,7 @@ def test_personalized_매칭_부족시_일반_예정_대회로_채움() -> None:
     seed = [make_race(f'시드{i}', sport='trail_running', region='강원') for i in range(3)]
     preferred = [make_race(f'트레일{i}', sport='trail_running', view_count=10 * i) for i in range(2)]
     others = [make_race(f'러닝{i}', sport='running', region='부산', view_count=100 * i) for i in range(4)]
-    make_sufficient_views(seed)
+    make_views(seed)
 
     result = build_recommendations(events_for(session_id='sess'))
 
@@ -161,37 +153,48 @@ def test_personalized_매칭_부족시_일반_예정_대회로_채움() -> None:
     assert all(r.id not in ids for r in seed)
 
 
-# ── 충분성 판정 ────────────────────────────────────────────────────────────
-
-
 @pytest.mark.django_db
-def test_충분성_만족() -> None:
-    races = [make_race(f'대회{i}') for i in range(3)]
-    for i in range(MIN_EVENTS):
-        make_view_event(races[i % 3], session_id='sess')
-
-    assert has_sufficient_events(events_for(session_id='sess'))
-
-
-@pytest.mark.django_db
-def test_충분성_고유_대회_부족하면_불만족() -> None:
-    race = make_race('대회')
-    for _ in range(MIN_EVENTS):
-        make_view_event(race, session_id='sess')
-
-    assert not has_sufficient_events(events_for(session_id='sess'))
-
-
-@pytest.mark.django_db
-def test_이벤트_부족하면_인기_대체_추천으로_폴리백() -> None:
-    races = [make_race(f'대회{i}', view_count=10 * i) for i in range(6)]
-    make_view_event(races[0], session_id='sess')
-    make_view_event(races[0], session_id='sess')
-
+def test_recent_unique_views_outweigh_reloads_of_an_older_race() -> None:
+    old = make_race('예전 조회')
+    for _ in range(8):
+        make_view_event(old, session_id='sess')
+    AnalyticsEvent.objects.update(created_at=timezone.now() - timedelta(days=15))
+    make_view_event(make_race('최근 조회', sport='cycling'), session_id='sess')
+    preferred = make_race('선호 대회', sport='cycling')
+    make_race('다른 대회', view_count=999)
     result = build_recommendations(events_for(session_id='sess'))
+    assert result['races'][0] == preferred
+    assert result['reason']['topSports'] == ['cycling', 'running']
 
-    assert result['type'] == 'popular'
-    assert [r.id for r in result['races'][:4]] == [races[i].id for i in (5, 4, 3, 2)]
+
+@pytest.mark.django_db
+def test_search_ignores_unknown_values_and_free_text() -> None:
+    for props in ({'name': '한강'}, {'sport': ['invalid', {}], 'region': '비공개'}, 'broken'):
+        AnalyticsEvent.objects.create(event_type='race_search', session_id='sess', properties=props)
+    make_race('대회')
+    assert build_recommendations(events_for(session_id='sess'))['type'] == 'popular'
+    AnalyticsEvent.objects.create(
+        event_type='race_search', session_id='sess', properties={'sport': 'running', 'region': '서울'},
+    )
+    assert build_recommendations(events_for(session_id='sess'))['reason'] == {
+        'topSports': ['running'], 'topRegions': ['서울'],
+    }
+
+
+@pytest.mark.django_db
+def test_popular_diversifies_equal_matches_without_sacrificing_open_registration() -> None:
+    first = make_race('서울 1', view_count=10)
+    repeat = make_race('서울 2', view_count=9)
+    other = make_race('부산', region='부산')
+    assert popular_recommendations()['races'] == [first, other, repeat]
+    Race.objects.filter(pk=repeat.pk).update(status='registration_open')
+    assert popular_recommendations()['races'] == [repeat, first, other]
+
+
+@pytest.mark.django_db
+def test_missing_identity_never_uses_other_browsers() -> None:
+    make_view_event(make_race('비회원 조회'), session_id='sess')
+    assert not events_for().exists()
 
 
 # ── 이벤트 필터 ────────────────────────────────────────────────────────────

@@ -1,10 +1,9 @@
 import copy
 import os
-import random
 import re
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any, Iterable, cast
 
 from django.conf import settings
@@ -21,7 +20,6 @@ from django.db.models import (
     Min,
     OuterRef,
     Q,
-    QuerySet,
     Subquery,
     Value,
 )
@@ -45,9 +43,10 @@ from notices.models import Notice
 from posts.models import Post
 from posts.serializers import PostListSerializer
 
-from .constants import DISTANCE_CATEGORIES, REGIONS, SPORTS
+from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
 from .models import DeviceToken, Race, RaceFavorite, RacePendingChange, Review, ReviewLike
 from .resolution import resolve_race, resolve_race_ids
+from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
 from .status import cancellation_query
 
 
@@ -89,6 +88,7 @@ from .serializers import (
     RaceFavoriteIdsSerializer,
     RaceListSerializer,
     RaceSerializer,
+    RecommendationPreviewSerializer,
     ReviewCreateSerializer,
     ReviewSerializer,
     UpcomingRaceSerializer,
@@ -185,10 +185,7 @@ class HomeTodayView(APIView):
         until = today + timedelta(days=7)
         pending = RacePendingChange.objects.filter(
             status='pending',
-            field_name__in=[
-                'race_date', 'race_end_date', 'registration_start', 'registration_end',
-                'registration_phases', 'status',
-            ],
+            field_name__in=SCHEDULE_FIELDS,
         ).values('race_id')
         candidates = Race.objects.filter(
             Q(registration_start__range=(today, until)) | Q(registration_end__range=(today, until)),
@@ -302,178 +299,18 @@ class HomeCommunityView(APIView):
 class RecommendationsView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
-    CACHE_TTL = 300  # 5 minutes
-    EVENT_WEIGHTS = {
-        'review_submit': 3,
-        'race_view': 2,
-        'race_search': 1,
-    }
-    MIN_EVENTS = 5
-    MIN_UNIQUE_RACES = 3
-    LOOKBACK_DAYS = 30
-    TOP_COUNT = 4
-    RANDOM_COUNT = 2
 
     def get(self, request: Request) -> Response:
-        user = request.user if request.user and request.user.is_authenticated else None
-        session_id = request.META.get('HTTP_X_SESSION_ID', '') or request.COOKIES.get('ehub_sid', '')
-
-        # Cache key: per-user or per-session
-        if user:
-            cache_key = f'recommendations_status_v2_user_{user.pk}'
-        elif session_id:
-            cache_key = f'recommendations_status_v2_session_{session_id}'
-        else:
-            cache_key = 'recommendations_status_v2_anonymous'
-
-        cached = cache.get(cache_key)
-        if cached:
-            import copy
-            data = copy.deepcopy(cached)
-            _inject_is_favorited(request, data.get('races') or [])
-            return Response(data)
-
-        cutoff = timezone.now() - timedelta(days=self.LOOKBACK_DAYS)
-
-        # Build event filter
-        event_filter = Q(
-            event_type__in=['race_view', 'race_search', 'review_submit'],
-            created_at__gte=cutoff,
-        )
-        if user:
-            event_filter &= Q(user=user)
-        elif session_id:
-            event_filter &= Q(session_id=session_id)
-        else:
-            data = self._popular_fallback()
-            cache.set(cache_key, data, self.CACHE_TTL)
-            import copy
-            response_data = copy.deepcopy(data)
-            _inject_is_favorited(request, response_data.get('races') or [])
-            return Response(response_data)
-
-        events = AnalyticsEvent.objects.filter(event_filter)
-
-        # Check data sufficiency
-        stats = events.filter(event_type='race_view').aggregate(
-            total=Count('id'),
-            unique_races=Count('item_id', distinct=True),
-        )
-
-        if stats['total'] >= self.MIN_EVENTS and stats['unique_races'] >= self.MIN_UNIQUE_RACES:
-            data = self._personalized(events)
-        else:
-            data = self._popular_fallback()
-
-        cache.set(cache_key, data, self.CACHE_TTL)
-
-        import copy
-        response_data = copy.deepcopy(data)
-        _inject_is_favorited(request, response_data.get('races') or [])
-        return Response(response_data)
-
-    def _personalized(self, events: QuerySet[AnalyticsEvent]) -> dict[str, Any]:
-        """Generate personalized recommendations based on user event history."""
-        sport_scores: defaultdict[str, float] = defaultdict(float)
-        region_scores: defaultdict[str, float] = defaultdict(float)
-        viewed_race_ids = set()
-
-        for event in events.filter(
-            event_type__in=['race_view', 'review_submit'],
-            item_type='race',
-        ).values('event_type', 'item_id', 'properties'):
-            weight = self.EVENT_WEIGHTS.get(event['event_type'], 1)
-            props = event['properties'] or {}
-            if props.get('sport'):
-                sport_scores[props['sport']] += weight
-            if props.get('region'):
-                region_scores[props['region']] += weight
-            if event['item_id']:
-                viewed_race_ids.add(event['item_id'])
-
-        # Also aggregate race_search events
-        for search_event in events.filter(event_type='race_search').values('properties'):
-            props = search_event['properties'] or {}
-            for sport in (props.get('sport') or []):
-                sport_scores[sport] += self.EVENT_WEIGHTS['race_search']
-            for region in (props.get('region') or []):
-                region_scores[region] += self.EVENT_WEIGHTS['race_search']
-
-        # Sort by score descending
-        top_sports = [s for s, _ in sorted(sport_scores.items(), key=lambda x: -x[1])][:3]
-        top_regions = [r for r, _ in sorted(region_scores.items(), key=lambda x: -x[1])][:3]
-
-        # Build query: upcoming races matching preferred sports/regions, exclude already viewed
-        qs = Race.objects.upcoming().exclude(
-            cancellation_query()
-        )
-
-        # Exclude viewed race IDs (item_id is stored as string of race.id)
-        viewed_int_ids = set()
-        for rid in viewed_race_ids:
-            try:
-                viewed_int_ids.add(int(rid))
-            except (ValueError, TypeError):
-                pass
-        if viewed_int_ids:
-            qs = qs.exclude(id__in=viewed_int_ids)
-
-        # Filter by preferred sports or regions
-        sport_region_q = Q()
-        if top_sports:
-            sport_region_q |= Q(sport__in=top_sports)
-        if top_regions:
-            sport_region_q |= Q(region__in=top_regions)
-
-        if sport_region_q:
-            matched_qs = qs.filter(sport_region_q)
-        else:
-            matched_qs = qs
-
-        # Top 4 by view_count
-        top_races = list(matched_qs.order_by('-view_count')[:self.TOP_COUNT])
-        top_ids = {r.id for r in top_races}
-
-        # Random 2 from remaining matched races
-        remaining = list(
-            matched_qs.exclude(id__in=top_ids).order_by('?')[:self.RANDOM_COUNT]
-        )
-
-        # If not enough, fill from general upcoming
-        total = top_races + remaining
-        if len(total) < self.TOP_COUNT + self.RANDOM_COUNT:
-            fill_count = (self.TOP_COUNT + self.RANDOM_COUNT) - len(total)
-            fill_ids = {r.id for r in total}
-            fill = list(
-                qs.exclude(id__in=fill_ids).order_by('-view_count')[:fill_count]
-            )
-            total += fill
-
-        return {
-            'type': 'personalized',
-            'races': RaceSerializer(total, many=True).data,
-            'reason': {
-                'topSports': top_sports,
-                'topRegions': top_regions,
-            },
-        }
-
-    def _popular_fallback(self) -> dict[str, Any]:
-        """Return popular races based on view_count."""
-        qs = Race.objects.upcoming().exclude(cancellation_query())
-
-        top_races = list(qs.order_by('-view_count')[:self.TOP_COUNT])
-        top_ids = {r.id for r in top_races}
-
-        remaining = list(
-            qs.exclude(id__in=top_ids).order_by('?')[:self.RANDOM_COUNT]
-        )
-
-        return {
-            'type': 'popular',
-            'races': RaceSerializer(top_races + remaining, many=True).data,
-            'reason': None,
-        }
+        user = request.user if request.user.is_authenticated else None
+        session_id = request.COOKIES.get('ehub_sid') or request.META.get('HTTP_X_SESSION_ID', '')
+        events = AnalyticsEvent.objects.filter(build_event_filter(user=user, session_id=session_id))
+        result = build_recommendations(events, user)
+        serializer = RecommendationPreviewSerializer if request.query_params.get('compact') == '1' else RaceSerializer
+        # Never reuse a personal ranking across accounts or after a new save.
+        return Response({
+            **result,
+            'races': serializer(result['races'], many=True).data,
+        }, headers={'Cache-Control': 'private, no-store'})
 
 
 class RaceListView(APIView):
@@ -703,12 +540,7 @@ class RaceDetailView(APIView):
             'region': race.region,
         }, item_id=str(race.id), item_type='race')
 
-        # Related races (slot-based, cached 10min)
-        cache_key = f'related_races_status_v2_{race.id}'
-        related_race_slots = cache.get(cache_key)
-        if related_race_slots is None:
-            related_race_slots = self._get_related_races(race, request)
-            cache.set(cache_key, related_race_slots, 600)
+        related_race_slots = related_recommendations(race)
 
         # Related posts
         comment_count_sq, like_count_sq = post_count_subqueries()
@@ -842,67 +674,6 @@ class RaceDetailView(APIView):
                     km: float = meters / 1000
                     return km
         return None
-
-    def _get_related_races(self, race: Race, request: Request | None = None) -> list[dict[str, Any]]:
-        from datetime import timedelta
-
-        slots: list[dict[str, Any]] = []
-        exclude_ids = {race.id}
-        now = timezone.localdate()
-
-        # Slot 1: 지금 접수 가능한 대회 (same sport, registration open by date)
-        slot1_qs = Race.objects.registration_open().filter(
-            sport=race.sport,
-            registration_start__lte=now,
-            registration_end__gte=now,
-        ).exclude(id__in=exclude_ids).order_by('registration_end')[:4]
-        slot1_races = list(slot1_qs)
-        exclude_ids.update(r.id for r in slot1_races)
-        if slot1_races:
-            slots.append({'label': '지금 접수 가능한 대회', 'races': slot1_races})
-
-        # Slot 2: same region, 1-3 months later
-        if race.region and race.race_date:
-            slot2_qs = Race.objects.filter(
-                region=race.region,
-                race_date__gte=race.race_date + timedelta(days=30),
-                race_date__lte=race.race_date + timedelta(days=90),
-            ).exclude(id__in=exclude_ids).order_by('race_date')[:4]
-            slot2_races = list(slot2_qs)
-            exclude_ids.update(r.id for r in slot2_races)
-            if slot2_races:
-                slots.append({'label': f'{race.region}의 다른 대회', 'races': slot2_races})
-
-        # Slot 3: same timeframe (+-2 weeks), different region
-        if race.race_date:
-            slot3_qs = Race.objects.filter(
-                race_date__gte=race.race_date - timedelta(days=14),
-                race_date__lte=race.race_date + timedelta(days=14),
-            ).exclude(id__in=exclude_ids).exclude(
-                region=race.region,
-            ).order_by('race_date')[:4]
-            slot3_races = list(slot3_qs)
-            exclude_ids.update(r.id for r in slot3_races)
-            if slot3_races:
-                slots.append({'label': '비슷한 시기에 열리는 대회', 'races': slot3_races})
-
-        # Slot 4: next distance category
-        if race.distances and race.sport:
-            next_cat = Race.get_next_distance_category(race.distances, race.sport)
-            if next_cat:
-                label = Race.get_distance_category_label(next_cat, race.sport)
-                slot4_qs = Race.objects.filter(
-                    sport=race.sport,
-                ).exclude(id__in=exclude_ids)
-                if hasattr(slot4_qs, 'by_distance_category'):
-                    slot4_qs = slot4_qs.by_distance_category(race.sport, next_cat)[:4]
-                else:
-                    slot4_qs = slot4_qs.none()
-                slot4_races = list(slot4_qs)
-                if slot4_races and label:
-                    slots.append({'label': f'{label} 대회에 도전해보세요', 'races': slot4_races})
-
-        return slots
 
 
 class RaceYearlyView(APIView):
