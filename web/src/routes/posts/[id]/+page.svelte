@@ -584,19 +584,23 @@
         padding: 14px;
     }
     .race-line {
+        --tagged-race-line: calc(17px * var(--leading-tight));
         display: flex;
-        align-items: baseline;
+        align-items: flex-start;
         gap: 12px;
-        flex-wrap: wrap;
         margin-top: 8px;
     }
     .race-line a {
+        min-width: 0;
         font-size: 17px;
         font-weight: 700;
+        line-height: var(--tagged-race-line);
         color: var(--text-strong);
         text-decoration: none;
         letter-spacing: var(--track-heading);
+        overflow-wrap: anywhere;
     }
+    .race-line :global(.eh-sport) { flex: none; min-height: var(--tagged-race-line); }
     .race-line a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
     /* ── Body prose (matches design `.md`) ─────── */

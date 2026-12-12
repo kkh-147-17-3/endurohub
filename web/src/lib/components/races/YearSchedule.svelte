@@ -232,7 +232,7 @@
 	.results-heading a { color: var(--text-accent); font-weight: 700; font-size: 13px; text-decoration: none; }
 	.results-heading a:hover { text-decoration: underline; }
 	.status-note { margin: var(--sp-3) 0; color: var(--text-muted); font-size: 13px; }
-	.period-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--caption-gap); margin-bottom: var(--sp-3); }
+	.period-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--caption-gap); margin-bottom: var(--sp-3); }
 	.period-heading h3 { color: var(--text-strong); font-size: 17px; font-weight: 700; }
 	.period-heading p { color: var(--text-muted); font-size: 13px; }
 	.empty { padding: var(--sp-6) var(--sp-3); text-align: center; color: var(--text-muted); font-size: 14px; }

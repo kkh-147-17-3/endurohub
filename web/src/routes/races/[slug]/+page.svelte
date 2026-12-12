@@ -1275,7 +1275,7 @@
     .rd-supplement { padding-block: var(--sp-5) var(--sp-8); }
     .rd-supplement .rd-sec + .rd-sec { margin-top: var(--sp-3); }
     .rd-sh {
-        display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
         gap: 4px var(--caption-gap); margin-bottom: var(--sp-4);
     }
     .rd-sh__t { font-size: var(--text-h2); line-height: var(--leading-heading); font-weight: 700; color: var(--text-strong); }
@@ -1417,9 +1417,7 @@
     }
 
     .rd-community { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-8); }
-    .rd-community-title, .rd-review__person {
-        display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--caption-gap);
-    }
+    .rd-community-title, .rd-review__person { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--caption-gap); }
     .rd-community-empty {
         display: grid; gap: var(--value-gap); padding: var(--sp-4);
         background: var(--bg-section); border-radius: var(--r-2); color: var(--text-muted); font-size: var(--text-body-sm);
@@ -1428,7 +1426,7 @@
     .rd-review { display: grid; gap: var(--sp-2); padding-block: var(--sp-3); }
     .rd-review + .rd-review, .rd-record + .rd-record { border-top: var(--border-hair); }
     .rd-review__head {
-        display: flex; justify-content: space-between; align-items: baseline; gap: 4px var(--caption-gap); flex-wrap: wrap;
+        display: flex; justify-content: space-between; align-items: center; gap: 4px var(--caption-gap); flex-wrap: wrap;
     }
     .rd-review__person strong, .rd-record__person strong { color: var(--text-strong); font-weight: var(--w-heading); overflow-wrap: anywhere; }
     .rd-review__person time, .rd-review__rating, .rd-record-note { color: var(--text-muted); font-size: var(--text-caption); }
@@ -1485,7 +1483,6 @@
         flex-direction: column;
         gap: 8px;
     }
-    .rd-relcard:hover { border-color: var(--ink-900); }
     .rd-relcard__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .rd-relcard__sport { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
     .rd-relcard__nm {
@@ -1499,7 +1496,10 @@
         -webkit-box-orient: vertical;
         overflow: hidden;
     }
-    .rd-relcard:hover .rd-relcard__nm { text-decoration: underline; text-underline-offset: 3px; }
+    @media (hover: hover) and (pointer: fine) {
+        .rd-relcard:hover { border-color: var(--accent-border); }
+        .rd-relcard:hover .rd-relcard__nm { color: var(--text-accent); }
+    }
     .rd-relcard__meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-muted); }
 
     /* ══════════════════════════════════════════

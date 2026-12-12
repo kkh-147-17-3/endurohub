@@ -88,7 +88,9 @@
 		gap: var(--sp-3); align-items: center; padding-block: var(--sp-5); color: var(--text-strong); text-decoration: none;
 	}
 	.notice-row + .notice-row { border-top: var(--border-hair); }
-	.notice-row:hover h2 { color: var(--text-accent); }
+	@media (hover: hover) and (pointer: fine) {
+		.notice-row:hover h2 { color: var(--text-accent); }
+	}
 	.notice-copy { display: grid; gap: var(--caption-gap); }
 	.notice-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 	.tag { padding: 3px 8px; border-radius: var(--r-pill); background: var(--paper-100); color: var(--text-muted); font-size: 12px; font-weight: 600; }

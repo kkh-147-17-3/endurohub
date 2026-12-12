@@ -218,7 +218,7 @@
 		display: flex; align-items: center;
 	}
 	.month-header { flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-block: var(--sp-6) var(--sp-4); }
-	.month-label { align-items: baseline; flex-wrap: wrap; gap: 4px var(--caption-gap); }
+	.month-label { align-items: center; flex-wrap: wrap; gap: 4px var(--caption-gap); }
 	.month-count, .day-heading span { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 	.month-nav, .month-arrows { gap: 6px; }
 	.month-nav > a {
@@ -241,7 +241,9 @@
 		display: flex; flex-direction: column; align-items: stretch; padding: 8px 7px; gap: 4px;
 		text-align: left; color: var(--text-strong);
 	}
-	.day:hover { background: var(--bg-section); }
+	@media (hover: hover) and (pointer: fine) {
+		.day:hover { background: var(--paper-100); }
+	}
 	.day:focus-visible { outline: 2px solid var(--text-accent); outline-offset: -2px; box-shadow: none; }
 	.day[aria-pressed=true] { background: var(--accent-tint); }
 	.day-top { display: flex; align-items: center; gap: 4px; }
@@ -252,7 +254,7 @@
 	.day-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
 	.day-agenda { min-width: 0; padding: 14px 16px 4px; }
 	.day-heading {
-		display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--caption-gap);
+		display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--caption-gap);
 		border-bottom: var(--border-hair); padding-bottom: var(--sp-3);
 		scroll-margin-top: calc(var(--header-height) + 8px);
 		scroll-margin-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + 24px);

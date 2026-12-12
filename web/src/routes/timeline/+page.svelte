@@ -1148,9 +1148,6 @@
         cursor: pointer;
         transition: background var(--dur-fast) var(--ease-out);
     }
-    .rrow:hover {
-        background: var(--paper-50);
-    }
     .rrow.sel {
         background: var(--accent-tint);
     }
@@ -1268,8 +1265,8 @@
         align-items: stretch;
         transition: background var(--dur-fast) var(--ease-out);
     }
-    .mnode:hover {
-        background: var(--paper-50);
+    @media (hover: hover) and (pointer: fine) {
+        .rrow:not(.sel):hover, .mnode:not(.sel):hover { background: var(--paper-100); }
     }
     .mnode.sel {
         background: var(--accent-tint);

@@ -238,7 +238,6 @@
         border-radius: var(--r-1); color: var(--text-accent);
         font-size: var(--text-caption); font-weight: var(--w-strong); text-decoration: none;
     }
-    .activity-action:hover, .activity-race a:hover { text-decoration: underline; text-underline-offset: 3px; }
     .activity-action svg { flex: none; }
     .activity-race {
         min-width: 0; font-size: var(--text-body-sm); font-weight: var(--w-heading);
@@ -262,7 +261,8 @@
         padding: var(--sp-4) var(--sp-5) var(--sp-2);
     }
     .review-card__heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; }
-    .review-card__heading .activity-race { font-size: var(--text-body); }
+    .review-card__heading .activity-race { font-size: 1rem; }
+    .review-card__heading .activity-race, .review-rating { line-height: 1.3rem; }
     .review-rating {
         display: inline-flex; align-items: baseline; gap: var(--sp-1); white-space: nowrap;
         color: var(--text-strong); font-size: var(--text-caption); font-weight: var(--w-heading);
@@ -287,7 +287,6 @@
         border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-muted);
         font-size: var(--text-caption); font-weight: var(--w-strong); cursor: pointer;
     }
-    .review-like:hover { background: var(--paper-100); color: var(--text-strong); }
     .review-like[aria-pressed="true"] { color: var(--text-accent); }
     .review-like[aria-pressed="true"] svg { fill: currentColor; }
     .review-like[aria-disabled="true"] { cursor: wait; }
@@ -297,8 +296,6 @@
         gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-2); text-decoration: none;
     }
     .record-row--mine { background: var(--accent-tint); }
-    .record-row:hover { background: var(--paper-100); }
-    .record-row:hover .activity-race { color: var(--text-accent); }
     .record-row__race { display: grid; gap: var(--sp-1); min-width: 0; }
     .record-owner { color: var(--text-accent); font-weight: var(--w-strong); }
     .record-course { font-size: var(--text-micro); }
@@ -322,7 +319,14 @@
         color: var(--text-accent); font-size: var(--text-caption); font-weight: var(--w-heading); cursor: pointer;
     }
     .show-more summary::-webkit-details-marker { display: none; }
-    .show-more summary:hover { background: var(--paper-100); }
+    @media (hover: hover) and (pointer: fine) {
+        .activity-action:hover, .activity-race a:hover { text-decoration: underline; text-underline-offset: 3px; }
+        .review-like:hover { background: var(--paper-100); }
+        .record-row:hover { background: var(--paper-100); }
+        .record-row--mine:hover { background: color-mix(in srgb, var(--text-accent) 8%, var(--accent-tint)); }
+        .record-row:hover .activity-race { color: var(--text-accent); }
+        .show-more summary:hover { background: var(--paper-100); }
+    }
     .show-more[open] .show-more__open, .show-more:not([open]) .show-more__close { display: none; }
     .show-more[open] summary svg { transform: rotate(180deg); }
     .show-more .review-list { margin-top: var(--sp-2); }

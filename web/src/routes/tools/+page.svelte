@@ -41,7 +41,9 @@
 	.tool-list { margin-top: var(--sp-3); padding-inline: var(--sp-5); }
 	.tool-list a { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding-block: 13px; color: var(--text-strong); text-decoration: none; }
 	.tool-list a + a { border-top: var(--border-hair); }
-	.tool-list a:hover h3 { color: var(--text-accent); }
+	@media (hover: hover) and (pointer: fine) {
+		.tool-list a:hover :is(h3, svg) { color: var(--text-accent); }
+	}
 	.tool-list h3 { font-size: 16px; font-weight: 700; }
 	.tool-list p { margin-top: var(--value-gap); color: var(--text-muted); font-size: 14px; }
 	.tool-list svg { flex: none; color: var(--text-muted); }

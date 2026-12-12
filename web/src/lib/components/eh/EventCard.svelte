@@ -34,7 +34,7 @@
 		onclick?: (e: MouseEvent) => void;
 	} = $props();
 
-	const tag = $derived(href ? 'a' : 'button');
+	const tag = $derived(href ? 'a' : onclick ? 'button' : 'article');
 	const cardImage = $derived(variant === 'tile' ? image : null);
 </script>
 
@@ -50,7 +50,7 @@
 	this={tag}
 	class="eh-event {variant === 'row' ? 'eh-event--row' : ''}"
 	href={href}
-	type={href ? undefined : 'button'}
+	type={tag === 'button' ? 'button' : undefined}
 	{onclick}
 >
 	{#if cardImage}

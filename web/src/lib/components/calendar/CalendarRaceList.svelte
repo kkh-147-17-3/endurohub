@@ -92,22 +92,24 @@
 			<li class:selectable={!!action}>
 				{@render action?.(race)}
 				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
-					{#if showDate}
-						<span class="row-date eh-data">
+					<span class="row-copy" class:row-copy--dated={showDate}>
+						{#if showDate}
 							{#if race.raceDate}
-								<time datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>
-								<span>{formatDateDay(race.raceDate)}</span>
+								<time class="row-date eh-data" datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>
 							{:else}
-								<span>미정</span>
+								<span class="row-date row-date--unknown">미정</span>
 							{/if}
-						</span>
-					{/if}
-					<span class="row-main">
+						{/if}
 						<span class="row-name">{race.title}</span>
+						{#if showDate && race.raceDate}
+							<span class="row-weekday">{formatDateDay(race.raceDate)}</span>
+						{/if}
 						{#if details.length}
 							<span class="row-details">{details.join(' · ')}</span>
 						{/if}
-						{#if fee}<span class="row-details row-fee">참가비 {fee}</span>{/if}
+						{#if fee}
+							<span class="row-details row-fee" class:row-fee--separate={details.length > 0}>참가비 {fee}</span>
+						{/if}
 					</span>
 					{#if showRegistrationStatus || registration.status !== 'open' || (deadline != null && deadline >= 0)}
 						<span class="row-status">
@@ -158,7 +160,7 @@
 	.rows li + li,
 	.day-group + .day-group { border-top: var(--border-hair); }
 	.day-heading {
-		display: flex; justify-content: space-between; align-items: baseline; gap: var(--caption-gap);
+		display: flex; justify-content: space-between; align-items: center; gap: var(--caption-gap);
 		padding-block: 11px 8px; border-bottom: var(--border-hair);
 	}
 	.day-heading h3 { font-size: 17px; color: var(--text-strong); font-weight: 700; }
@@ -166,23 +168,34 @@
 	.selectable { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 	.race-row {
 		display: flex; align-items: center; gap: var(--sp-2); min-height: 52px;
-		padding-block: 10px; border-radius: var(--r-1); color: var(--text-muted); text-decoration: none;
+		margin-inline: calc(-1 * var(--sp-2)); padding: 10px var(--sp-2);
+		border-radius: var(--r-2); color: var(--text-muted); text-decoration: none;
 	}
-	.race-row:hover { background: var(--bg-section); }
-	.race-row:hover .row-name { color: var(--text-accent); }
+	.selectable .race-row { margin-inline-start: 0; }
+	@media (hover: hover) and (pointer: fine) {
+		.race-row:hover { background: var(--paper-100); }
+		.race-row:hover .row-name { color: var(--text-accent); }
+	}
 	.race-row svg { flex: none; }
-	.row-date { display: grid; gap: 4px; align-self: start; min-width: 40px; font-size: 12px; }
-	.row-date time { color: var(--text-strong); font-size: 14px; font-weight: 700; }
-	.row-main { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
-	.row-name { color: var(--text-strong); font-size: 15px; font-weight: 700; line-height: 1.35; }
-	.row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+	.row-copy {
+		flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr);
+		align-items: baseline; column-gap: var(--sp-2); row-gap: var(--sp-1); overflow-wrap: anywhere;
+	}
+	.row-copy--dated { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr); }
+	.row-copy--dated > :is(.row-name, .row-details) { grid-column: 2; }
+	.row-date, .row-name { grid-row: 1; color: var(--text-strong); font-size: 15px; font-weight: 700; line-height: 1.35; }
+	.row-date, .row-weekday { grid-column: 1; white-space: nowrap; }
+	.row-date--unknown, .row-weekday, .row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+	.row-weekday, .row-details { grid-row: 2; }
 	.row-fee { font-variant-numeric: tabular-nums; }
+	.row-fee--separate { grid-row: 3; }
 	.row-status { flex: none; display: grid; justify-items: end; gap: 4px; }
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
 	.row-deadline { color: var(--text-accent); font-size: 11px; }
 	@media (max-width: 480px) {
 		.race-list { padding-inline: 14px; }
-		.row-date { min-width: 36px; }
+		.row-copy { column-gap: 6px; }
+		.row-copy--dated { grid-template-columns: minmax(36px, max-content) minmax(0, 1fr); }
 		.race-row { gap: 6px; }
 	}
 </style>

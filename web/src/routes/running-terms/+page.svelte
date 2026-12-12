@@ -235,14 +235,14 @@
 
 <style>
     .glossary, .grouplist { display: grid; gap: var(--sp-3); }
-    .catrow, .alpha, .resmeta, .summary, .grp-hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--caption-gap); }
+    .catrow, .alpha, .resmeta, .summary, .grp-hd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--caption-gap); }
     .resmeta { justify-content: space-between; align-items: center; }
     .alpha button {
         min-width: 34px; min-height: 34px; border: var(--border-hair); border-radius: var(--r-2);
         color: var(--text-body); background: var(--surface-card); font-size: var(--text-caption);
     }
     .alpha button:disabled { opacity: 0.45; }
-    .alpha button:is(.on, :hover:not(:disabled)) { color: var(--text-accent); border-color: var(--accent-border); background: var(--accent-tint); }
+    .alpha button.on { color: var(--text-accent); border-color: var(--accent-border); background: var(--accent-tint); }
     .grp { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); gap: var(--sp-2); }
     .gc, .cat, .en, .od { color: var(--text-muted); font-size: var(--text-caption); }
     .term + .term { border-top: var(--border-hair); }
@@ -251,17 +251,21 @@
         grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--value-gap) var(--sp-3);
         text-align: left; font-size: var(--text-body-sm);
     }
-    .term-row:hover .ko, .term.open .ko { color: var(--text-accent); }
+    .term.open .ko { color: var(--text-accent); }
     .cat { grid-column: 1; }
     .name { grid-column: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--caption-gap); }
     .ko { font-weight: var(--w-heading); color: var(--text-strong); }
     .short { grid-column: 1; color: var(--text-muted); }
     .tog { grid-column: 2; grid-row: 1 / span 2; color: var(--text-muted); align-self: center; }
+    .term-row:has(.cat) .tog { grid-row-end: 4; }
     .term.open .tog { color: var(--text-accent); transform: rotate(45deg); }
     .definition { margin-bottom: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-2); background: var(--bg-section); font-size: var(--text-body-sm); color: var(--text-body); }
     .empty { color: var(--text-muted); font-size: var(--text-body-sm); }
     .other-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
     .other-grid a { display: grid; gap: var(--value-gap); padding: var(--sp-3); background: var(--bg-section); border-radius: var(--r-2); }
-    .other-grid a:hover strong { color: var(--text-accent); }
+    @media (hover: hover) and (pointer: fine) {
+        .alpha button:not(.on, :disabled):hover { color: var(--text-strong); background: var(--paper-100); }
+        .term-row:hover :is(.ko, .tog), .other-grid a:hover strong { color: var(--text-accent); }
+    }
     @media (max-width: 480px) { .other-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
