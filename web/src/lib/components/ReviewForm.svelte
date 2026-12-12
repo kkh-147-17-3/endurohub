@@ -11,8 +11,7 @@
         raceTitle: string;
         raceMeta?: string;
         hasReviewed: boolean;
-        raceDate: string | null;
-        raceEndDate?: string | null;
+        canLog: boolean;
         distances?: Distance[] | null;
         sport: Sport;
         sportLabel: string;
@@ -28,8 +27,7 @@
         raceTitle,
         raceMeta = '',
         hasReviewed,
-        raceDate,
-        raceEndDate,
+        canLog,
         distances = [],
         sport,
         sportLabel,
@@ -39,14 +37,6 @@
         onsubmitted,
         errors = {},
     }: Props = $props();
-
-    const isFinished = $derived.by(() => {
-        const endDate = raceEndDate || raceDate;
-        if (!endDate) return false;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        return new Date(endDate + 'T00:00:00') <= today;
-    });
 
     const STAR_PATH =
         'M12 2.2l2.95 6.32 6.85.74-5.1 4.63 1.42 6.75L12 17.6l-6.12 3.84 1.42-6.75-5.1-4.63 6.85-.74z';
@@ -79,7 +69,7 @@
 
     const courseOptions = $derived(raceCourseOptions(distances, sport, sportLabel));
     const formId = $props.id();
-    const writable = $derived(isFinished && !hasReviewed);
+    const writable = $derived(canLog && !hasReviewed);
     const over = $derived(comment.length > RV_MAX);
     const recordTimeValid = $derived(!finishTimeError(recordHours, recordMinutes, recordSeconds));
     let serverErrors = $derived(errors);
@@ -190,7 +180,7 @@
     busy={isSubmitting}
     onclose={close}
 >
-    {#if !isFinished}
+    {#if !canLog}
         <p class="state-message">대회가 끝난 뒤에 리뷰를 작성할 수 있어요.</p>
     {:else if hasReviewed}
         <p class="state-message">이미 이 대회의 리뷰를 작성하셨어요. 소중한 후기 감사합니다.</p>

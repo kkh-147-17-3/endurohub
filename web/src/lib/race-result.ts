@@ -1,5 +1,10 @@
 import { arenaSportCode } from '$lib/arena';
-import type { Distance, Sport } from '$lib/types';
+import type { Distance, Sport, Race } from '$lib/types';
+
+export function finishAllowed(race: Pick<Race, 'raceDate' | 'raceEndDate' | 'status' | 'scheduleUnderReview'>, today: string) {
+    return !!race.raceDate && race.raceDate <= today && (!race.raceEndDate || race.raceEndDate <= today)
+        && !race.scheduleUnderReview && race.status !== 'cancelled';
+}
 
 export interface RaceCourseOption {
     code: string;
@@ -7,21 +12,29 @@ export interface RaceCourseOption {
     distanceKm: number;
 }
 
-/** Keep this in sync with accounts.serializers.course_code_for. */
+/** Keep identifiers in sync with accounts/courses.py. */
 export function courseCodeForDistance(distance: Distance): string {
-    if (distance.distanceMeter && distance.distanceMeter > 0) {
-        const km = distance.distanceMeter / 1000;
-        return Number.isInteger(km) ? `${km}K` : `${km.toFixed(1)}K`;
+    const meters = distance.distanceMeter;
+    if (meters && Number.isFinite(meters) && meters > 0) {
+        return meters < 1000 || meters % 100 ? `${meters}M` : `${meters / 1000}K`;
     }
-    return (distance.name || '').slice(0, 4).toUpperCase();
+    return Array.from((distance.name || '').trim()).slice(0, 4).join('').toUpperCase();
+}
+
+function divisionId(name: string, start: string, occurrence: number): string {
+    let value = 2166136261;
+    for (const byte of new TextEncoder().encode([name, start, occurrence].join('\n'))) {
+        value = Math.imul(value ^ byte, 16777619);
+    }
+    return (value >>> 0).toString(16).padStart(8, '0');
 }
 
 export function distanceKm(distance: Distance): number {
     if (distance.distanceMeter && distance.distanceMeter > 0) {
         return distance.distanceMeter / 1000;
     }
-    const matched = (distance.name || '').match(/(\d+(?:\.\d+)?)/);
-    return matched ? Number(matched[1]) : 0;
+    const matched = (distance.name || '').replaceAll(',', '').match(/(\d+(?:\.\d+)?)\s*(km|m)?/i);
+    return matched ? Number(matched[1]) / (matched[2]?.toLowerCase() === 'm' ? 1000 : 1) : 0;
 }
 
 export function raceCourseOptions(
@@ -29,22 +42,30 @@ export function raceCourseOptions(
     sport: Sport,
     sportLabel: string,
 ): RaceCourseOption[] {
-    const seenCodes = new Set<string>();
-    const courses = (distances ?? [])
-        .map((distance) => {
-            const code = courseCodeForDistance(distance);
-            return {
-                code,
-                label: distance.name || code,
-                distanceKm: distanceKm(distance),
-            };
-        })
-        .filter((course) => {
-            if (!course.code || seenCodes.has(course.code)) return false;
-            seenCodes.add(course.code);
-            return true;
-        });
+    const rows = (distances ?? []).filter(d => d && typeof d === 'object');
+    const counts = new Map<string, number>();
+    const occurrences = new Map<string, number>();
+    for (const distance of rows) {
+        const code = courseCodeForDistance(distance);
+        counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
 
-    if (courses.length > 0) return courses;
-    return [{ code: arenaSportCode[sport], label: sportLabel, distanceKm: 0 }];
+    const courses: RaceCourseOption[] = [];
+    for (const distance of rows) {
+        let code = courseCodeForDistance(distance);
+        if (!code) continue;
+        const name = distance.name?.trim() || code;
+        let label = name;
+        if ((counts.get(code) ?? 0) > 1 || code.length > 20) {
+            const start = (distance.startTime || '').trim();
+            const key = JSON.stringify([code, name, start]);
+            const occurrence = (occurrences.get(key) ?? 0) + 1;
+            occurrences.set(key, occurrence);
+            code = code.slice(0, 11) + '@' + divisionId(name, start, occurrence);
+            if (start) label += ` (${start} 출발)`;
+            if (occurrence > 1) label += ` (${occurrence})`;
+        }
+        courses.push({ code, label, distanceKm: distanceKm(distance) });
+    }
+    return courses.length ? courses : [{ code: arenaSportCode[sport], label: sportLabel, distanceKm: 0 }];
 }

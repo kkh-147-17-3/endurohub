@@ -1,6 +1,8 @@
 import os
 import secrets
 import uuid
+from functools import partial
+from pathlib import Path
 from typing import Any, cast
 
 from django.conf import settings
@@ -8,7 +10,9 @@ from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.files.uploadedfile import UploadedFile
-from django.db.models import Count, F, Q
+from django.db import transaction
+from django.db.models import Q, Value
+from django.db.models.functions import Coalesce, NullIf
 from core.utils import post_count_subqueries
 from django.utils import timezone
 from rest_framework import status
@@ -43,14 +47,21 @@ class PostListCreateView(APIView):
         category = request.query_params.get('category')
         sort = request.query_params.get('sort', 'latest')
         comment_count_sq, like_count_sq = post_count_subqueries()
-        qs = Post.objects.prefetch_related('races').annotate(
+        qs = Post.objects.select_related('user__profile').prefetch_related('races').annotate(
             _comment_count=comment_count_sq,
             _like_count=like_count_sq,
         )
 
         if search:
-            qs = qs.filter(
-                Q(title__icontains=search) | Q(content__icontains=search)
+            # Match the visible name, including guests and profiles with no nickname.
+            qs = qs.alias(
+                author_name=Coalesce(
+                    NullIf('user__profile__nickname', Value('')),
+                    NullIf('nickname', Value('')),
+                    Value('익명'),
+                )
+            ).filter(
+                Q(title__icontains=search) | Q(content__icontains=search) | Q(author_name__icontains=search)
             )
 
         if category:
@@ -108,7 +119,10 @@ class PostListCreateView(APIView):
         user: User | None = None
         if request.user.is_authenticated:
             user = request.user
-        serializer = PostCreateSerializer(data=request.data, context={'request': request})
+        images_files = request.FILES.getlist('images')
+        serializer = PostCreateSerializer(
+            data=request.data, context={'request': request, 'new_files': images_files},
+        )
         if not serializer.is_valid():
             return Response(
                 {'errors': serializer.errors},
@@ -118,9 +132,8 @@ class PostListCreateView(APIView):
         data = serializer.validated_data
 
         # Validate image uploads
-        images_files = request.FILES.getlist('images')
         if images_files:
-            error = self._validate_images(images_files)
+            error = _validate_images(images_files)
             if error:
                 return Response(
                     {'errors': {'images': [error]}},
@@ -141,7 +154,7 @@ class PostListCreateView(APIView):
 
         # Save images with post_id directory
         if images_files:
-            image_paths = self._save_images(images_files, post.id)
+            image_paths = _save_images(images_files, post.id)
             Post.objects.filter(pk=post.pk).update(images=image_paths)
             post.images = image_paths
 
@@ -165,31 +178,33 @@ class PostListCreateView(APIView):
             'redirect': f'/posts/{post.id}',
         }, status=status.HTTP_201_CREATED)
 
-    def _validate_images(self, files: list[UploadedFile]) -> str | None:
-        if len(files) > 5:
-            return '이미지는 최대 5개까지 첨부 가능합니다.'
-        allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
-        max_size = 5 * 1024 * 1024  # 5MB
-        for f in files:
-            if f.content_type not in allowed_types:
-                return '지원되는 이미지 형식: jpeg, png, gif, webp'
-            if f.size is not None and f.size > max_size:
-                return '이미지 크기는 최대 5MB까지 가능합니다.'
-        return None
 
-    def _save_images(self, files: list[UploadedFile], post_id: int) -> list[str]:
-        save_dir = os.path.join(str(settings.MEDIA_ROOT), 'posts', str(post_id))
-        os.makedirs(save_dir, exist_ok=True)
-        paths = []
-        for f in files:
-            ext = os.path.splitext(f.name or '')[1] or '.jpg'
-            filename = f'{uuid.uuid4().hex[:12]}{ext}'
-            filepath = os.path.join(save_dir, filename)
-            with open(filepath, 'wb') as dest:
-                for chunk in f.chunks():
-                    dest.write(chunk)
-            paths.append(f'posts/{post_id}/{filename}')
-        return paths
+def _validate_images(files: list[UploadedFile]) -> str | None:
+    if len(files) > 5:
+        return '이미지는 최대 5개까지 첨부 가능합니다.'
+    allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+    max_size = 5 * 1024 * 1024  # 5MB
+    for f in files:
+        if f.content_type not in allowed_types:
+            return '지원되는 이미지 형식: jpeg, png, gif, webp'
+        if not f.size or f.size > max_size:
+            return '이미지 크기는 최대 5MB까지 가능합니다.'
+    return None
+
+
+def _save_images(files: list[UploadedFile], post_id: int) -> list[str]:
+    save_dir = os.path.join(str(settings.MEDIA_ROOT), 'posts', str(post_id))
+    os.makedirs(save_dir, exist_ok=True)
+    paths = []
+    for f in files:
+        ext = os.path.splitext(f.name or '')[1] or '.jpg'
+        filename = f'{uuid.uuid4().hex[:12]}{ext}'
+        filepath = os.path.join(save_dir, filename)
+        with open(filepath, 'wb') as dest:
+            for chunk in f.chunks():
+                dest.write(chunk)
+        paths.append(f'posts/{post_id}/{filename}')
+    return paths
 
 
 class PostInlineImageUploadView(APIView):
@@ -257,7 +272,15 @@ class PostAvailableRacesView(APIView):
     """GET /api/v1/posts/races/"""
 
     def get(self, request: Request) -> Response:
-        races = Race.objects.upcoming()[:100]
+        search = request.query_params.get('search', '').strip()
+        candidates = Race.objects.all()
+        if search:
+            candidates = candidates.by_name(search)
+        # Include both past and future races even during busy seasons.
+        today = timezone.localdate()
+        recent = candidates.filter(race_date__lt=today).order_by('-race_date', '-pk')[:50]
+        upcoming = candidates.filter(race_date__gte=today).order_by('race_date', 'pk')[:50]
+        races = [*recent, *upcoming]
         return Response({
             'races': UpcomingRaceSerializer(races, many=True).data,
         })
@@ -340,9 +363,10 @@ class PostDetailUpdateDeleteView(APIView):
             }
         })
 
+    @transaction.atomic
     def put(self, request: Request, pk: int) -> Response:
         try:
-            post = Post.objects.get(pk=pk)
+            post = Post.objects.select_for_update().get(pk=pk)
         except Post.DoesNotExist:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -352,7 +376,10 @@ class PostDetailUpdateDeleteView(APIView):
             and post.user_id and post.user_id == request.user.id
         )
 
-        serializer = PostUpdateSerializer(data=request.data)
+        new_files = request.FILES.getlist('images')
+        serializer = PostUpdateSerializer(
+            data=request.data, context={'images': post.images, 'new_files': new_files},
+        )
         if not serializer.is_valid():
             return Response(
                 {'errors': serializer.errors},
@@ -377,56 +404,36 @@ class PostDetailUpdateDeleteView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-        # Handle images
-        existing_images = data.get('existing_images') or []
-        new_files = request.FILES.getlist('images')
-        total_images = len(existing_images) + len(new_files)
-        if total_images > 5:
+        existing_images = data['existing_images']
+        error = _validate_images(new_files)
+        if len(existing_images) + len(new_files) > 5:
+            error = '이미지는 최대 5개까지 첨부 가능합니다.'
+        if error:
             return Response(
-                {'errors': {'images': ['이미지는 최대 5개까지 첨부 가능합니다.']}},
+                {'errors': {'images': [error]}},
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        # Remove old images not in existing_images
-        if post.images:
-            for old_path in post.images:
-                if old_path not in existing_images:
-                    full_path = os.path.join(str(settings.MEDIA_ROOT), old_path)
-                    if os.path.exists(full_path):
-                        os.remove(full_path)
+        # Omitted attachment lists mean no change. Only remove files already
+        # owned by this post, and only once the database update is committed.
+        removed = set(post.images or []) - set(existing_images)
+        new_paths = _save_images(new_files, post.pk) if new_files else []
+        post.nickname = data.get('nickname') or None
+        post.title = data['title']
+        post.content = data['content']
+        post.category = data.get('category') or None
+        post.images = existing_images + new_paths or None
+        post.save(update_fields=['nickname', 'title', 'content', 'category', 'images', 'updated_at'])
+        post.races.set(data.get('race_ids') or [])
 
-        # Save new images
-        new_paths = []
-        if new_files:
-            save_dir = os.path.join(str(settings.MEDIA_ROOT), 'posts', str(post.pk))
-            os.makedirs(save_dir, exist_ok=True)
-            for f in new_files:
-                ext = os.path.splitext(f.name or '')[1] or '.jpg'
-                filename = f'{uuid.uuid4().hex[:12]}{ext}'
-                filepath = os.path.join(save_dir, filename)
-                with open(filepath, 'wb') as dest:
-                    for chunk in f.chunks():
-                        dest.write(chunk)
-                new_paths.append(f'posts/{post.pk}/{filename}')
+        post_dir = Path(settings.MEDIA_ROOT) / 'posts' / str(post.pk)
+        for old_path in removed:
+            path = Path(settings.MEDIA_ROOT) / old_path
+            if path.parent == post_dir:
+                transaction.on_commit(partial(path.unlink, missing_ok=True), robust=True)
 
-        all_images = existing_images + new_paths
-
-        # Update post
-        Post.objects.filter(pk=post.pk).update(
-            nickname=data.get('nickname') or None,
-            title=data['title'],
-            content=data['content'],
-            category=data.get('category') or None,
-            images=all_images or None,
-        )
-
-        # Sync races
-        race_ids = data.get('race_ids') or []
-        post.races.set(race_ids)
-
-        # Invalidate edit token after successful update
         if not is_owner and edit_token:
-            cache.delete(f'edit_token:{post.pk}:{edit_token}')
+            transaction.on_commit(partial(cache.delete, f'edit_token:{post.pk}:{edit_token}'))
 
         post.refresh_from_db()
         return Response({

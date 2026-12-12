@@ -2,7 +2,7 @@
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import type { Race } from '$lib/types';
     import { raceCanonicalPath } from '$lib/seo/race-url';
-    import { raceCourseOptions } from '$lib/race-result';
+    import { finishAllowed, raceCourseOptions } from '$lib/race-result';
     import { kstTodayStr } from '$lib/date';
     import { StatBlock, Badge, Button, Modal } from '$lib/components/eh';
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
@@ -36,15 +36,18 @@
         url: string;
         region: string;
         date: string;
+        lastDay: string;
+        canLog: boolean;
         month: number;
         day: number;
         sport: string;
         courses: SeasonCourse[];
-        deadline: { m: number; day: number } | null;
+        deadline: { m: number; day: number; year: number } | null;
         scheduleIssue: 'cancelled' | 'under_review' | null;
         userStatus: SeasonStatus;
         plannedCodes?: string[];
         loggedCode?: string;
+        loggedLabel?: string;
         result?: SeasonResult;
         recentlyPassed?: boolean;
         mainGoal?: boolean;
@@ -62,6 +65,7 @@
         userStatus?: SeasonStatus;
         plannedCodes?: string[];
         loggedCode?: string;
+        loggedLabel?: string;
         result?: SeasonResult;
         mainGoal?: boolean;
         note?: string;
@@ -130,12 +134,11 @@
     }
 
     /** Derive an honest user status from the race date when the API gives none. */
-    function deriveStatus(rd: { m: number; day: number }): {
+    function deriveStatus(rd: { m: number; day: number; year: number }): {
         status: SeasonStatus;
         recentlyPassed: boolean;
     } {
-        const doy = dayOfYear(rd.m, rd.day);
-        const diff = doy - todayDoy;
+        const diff = daysFromToday(rd);
         if (diff < -14) return { status: 'unknown', recentlyPassed: false };
         if (diff < 0) return { status: 'unknown', recentlyPassed: true };
         // Favourited but no participation declared yet → 관심.
@@ -165,7 +168,8 @@
                     courses.unshift({ code: race.loggedCode, label: race.loggedCode, distKm: 0 });
                 }
 
-                const derived = deriveStatus(rd);
+                const lastDay = race.raceEndDate || race.raceDate || '';
+                const derived = deriveStatus(parseDate(lastDay) ?? rd);
                 const userStatus = race.userStatus ?? derived.status;
 
                 return {
@@ -175,15 +179,18 @@
                     url: race.url,
                     region: race.region ?? race.location ?? '',
                     date: race.raceDate ?? '',
+                    lastDay,
+                    canLog: finishAllowed(race, todayIso),
                     month: rd.m,
                     day: rd.day,
                     sport: race.sport,
                     courses,
-                    deadline: reg ? { m: reg.m, day: reg.day } : null,
+                    deadline: reg,
                     scheduleIssue,
                     userStatus,
                     plannedCodes: race.plannedCodes,
                     loggedCode: race.loggedCode,
+                    loggedLabel: race.loggedLabel,
                     result: race.result,
                     recentlyPassed: isCurrentSeason && userStatus === 'unknown' ? derived.recentlyPassed : false,
                     mainGoal: !scheduleIssue && !!race.mainGoal,
@@ -238,7 +245,7 @@
                 0,
                 Math.round((new Date(`${d}T00:00:00+09:00`).getTime() - nowMs) / 86400000),
             );
-            const goal = isCurrentSeason
+            const goal = year >= currentYear
                 ? upcoming.find((r) => r.mainGoal) ?? upcoming[upcoming.length - 1]
                 : undefined;
             return {
@@ -257,16 +264,19 @@
         sel = sel === id ? null : id;
     }
 
-    /** Every prior-season race is ended; the current season compares ISO dates. */
+    function daysFromToday(day: { year: number; m: number; day: number }) {
+        return (Date.UTC(day.year, day.m - 1, day.day) - Date.UTC(currentYear, todayMonth - 1, todayDay)) / 86_400_000;
+    }
+
     function isPast(r: SeasonRace): boolean {
-        return !isCurrentSeason || r.date < todayIso;
+        return r.lastDay < todayIso;
     }
 
     /** Human label for the logged course, derived from its code. */
     function loggedCourseLabel(r: SeasonRace): string {
         if (!r.loggedCode) return '';
         const c = r.courses.find((c) => c.code === r.loggedCode);
-        return c?.label ?? r.loggedCode;
+        return c?.label ?? r.loggedLabel ?? r.loggedCode;
     }
 
     // ── Participation toggle (관심 ↔ 참가 예정) ──────────────────────────────
@@ -302,7 +312,9 @@
     let logError = $state('');
     let confirmDelete = $state(false);
     let deleteError = $state('');
-    const canSave = $derived(!!logCode && !finishTimeError(logH, logM, logS));
+    const canSave = $derived(logRace?.canLog
+        ? !!logCode && !finishTimeError(logH, logM, logS)
+        : !!logRace?.result?.public && !logPublic);
     const isEditing = $derived(logRace?.userStatus === 'logged');
 
     // Query-only year navigation reuses this component. Never leave an old
@@ -314,14 +326,14 @@
     });
 
     function openLog(r: SeasonRace) {
-        if (r.scheduleIssue && r.userStatus !== 'logged') return;
+        if (!r.canLog && r.userStatus !== 'logged') return;
         logRace = r;
         logError = '';
         if (r.userStatus === 'logged') {
             const savedCode = r.loggedCode ?? '';
             logCode = r.courses.some((course) => course.code === savedCode)
                 ? savedCode
-                : r.courses[0]?.code ?? '';
+                : '';
             const parts = (r.result?.time ?? '').split(':').map((n) => Number(n) || 0);
             if (parts.length === 3) {
                 [logH, logM, logS] = parts;
@@ -391,8 +403,8 @@
             const res = await clientApiFetch<{ success?: boolean }>(
                 `/me/races/${logRace.slug}/result/`,
                 {
-                    method: 'POST',
-                    body: {
+                    method: logRace.canLog ? 'POST' : 'PATCH',
+                    body: !logRace.canLog ? { is_public: false } : {
                         course_code: logCode,
                         hours: logH,
                         minutes: logM,
@@ -450,9 +462,9 @@
     };
 
     function deadlineInfo(r: SeasonRace): { text: string; countdown?: string; warn: boolean } | null {
-        if (!isCurrentSeason || r.scheduleIssue || !r.deadline) return null;
+        if (isPast(r) || r.scheduleIssue || !r.deadline) return null;
         if (r.userStatus === 'logged' || r.userStatus === 'unknown') return null;
-        const left = dayOfYear(r.deadline.m, r.deadline.day) - todayDoy;
+        const left = daysFromToday(r.deadline);
         if (left < 0) return { text: `접수 마감됨 ${r.deadline.m}.${r.deadline.day}`, warn: false };
         return { text: `접수 마감 ${r.deadline.m}.${r.deadline.day}`, countdown: `D-${left}`, warn: left <= 14 };
     }
@@ -514,7 +526,7 @@
                     <a href={`/timeline?year=${year - 1}`} aria-label={`${year - 1}년 시즌 보기`}>← {year - 1}</a>
                 {/if}
                 <strong>{year}</strong>
-                {#if year < currentYear}
+                {#if year < data.latestYear}
                     <a href={year + 1 === currentYear ? '/timeline' : `/timeline?year=${year + 1}`} aria-label={`${year + 1}년 시즌 보기`}>
                         {year + 1} →
                     </a>
@@ -551,7 +563,7 @@
         <div class="pending">
             <Badge status="closing">기록 대기</Badge>
             <span style="font-size: 14px;">
-                <b>{p.name}</b>이(가) 끝난 지 {todayDoy - dayOfYear(p.month, p.day)}일 — 완주 기록을 남겨두면
+                <b>{p.name}</b>이(가) 끝난 지 {-daysFromToday(parseDate(p.lastDay)!)}일 — 완주 기록을 남겨두면
                 도구·예측에 반영됩니다.
             </span>
             <span style="margin-left: auto;">
@@ -750,7 +762,7 @@
             {/if}
             {#if r.userStatus === 'logged'}
                 <Button id="{logFormId}-action-{r.id}" variant="ghost" size="sm" onclick={() => openLog(r)}>기록 수정</Button>
-            {:else if isPast(r) && !r.scheduleIssue}
+            {:else if r.canLog}
                 <Button id="{logFormId}-action-{r.id}" variant="secondary" size="sm" onclick={() => openLog(r)}>기록 입력</Button>
             {/if}
         </div>
@@ -802,6 +814,12 @@
     {#if logRace}
         <form id={logFormId} onsubmit={submitLog} oninput={() => (logError = '')}>
             <fieldset class="log-fields" disabled={logBusy}>
+                {#if !logRace.canLog}
+                    <p>현재 이 대회에는 기록을 새로 남기거나 수정할 수 없습니다. 공개한 기록은 숨기거나 삭제할 수 있습니다.</p>
+                    {#if logRace.result?.public}
+                        <label><input type="checkbox" bind:checked={logPublic} /> 닉네임과 완주 기록 공개</label>
+                    {/if}
+                {:else}
                 <RaceRecordFields
                     courses={logRace.courses}
                     bind:course={logCode}
@@ -811,6 +829,7 @@
                     bind:personalBest={logPb}
                     bind:publish={logPublic}
                 />
+                {/if}
             </fieldset>
             {#if logError}<p class="log-error" role="alert" tabindex="-1" use:focusLogError>{logError}</p>{/if}
         </form>
@@ -830,7 +849,7 @@
 <ConfirmDialog
     bind:open={confirmDelete}
     title="완주 기록을 삭제할까요?"
-    description={logRace ? [logRace.name, loggedCourseLabel(logRace), logRace.result?.time].filter(Boolean).join(' ') + ' 기록을 삭제하면 복구할 수 없습니다.' : ''}
+    description={logRace ? [logRace.name, loggedCourseLabel(logRace), logRace.result?.time].filter(Boolean).join(' ') + ' 기록을 삭제하면 복구할 수 없습니다. 작성한 리뷰와 닉네임은 남고 완주 시간은 사라집니다.' : ''}
     confirmLabel="기록 삭제"
     busy={logBusy}
     error={deleteError}

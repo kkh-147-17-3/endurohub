@@ -39,6 +39,10 @@ class Notice(models.Model):
     def is_urgent(self) -> bool:
         return self.category == 'urgent'
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        super().save(*args, **kwargs)
+        invalidate_popup_cache()
+
     def increment_view_count(self) -> None:
         Notice.objects.filter(pk=self.pk).update(
             view_count=models.F('view_count') + 1
@@ -211,6 +215,7 @@ class Popup(models.Model):
             cls.objects
             .filter(active=True, starts_at__lte=now)
             .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gte=now))
+            .exclude(notice__published_at__gt=now)
             .exclude(image='')
             .first()
         )

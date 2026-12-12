@@ -1,25 +1,16 @@
 <script lang="ts">
-    interface Distance {
-        name: string;
-        distance_meter?: number | null;
-        fee?: number | null;
-        cutoff?: string | null;
-        start_time?: string | null;
-    }
+    import { untrack } from 'svelte';
+    import { courseRows, type CourseRow, type CourseInput } from './race-edit';
 
     let {
         value,
         save,
     }: {
-        value: Distance[] | null;
-        save: (field: string, val: Distance[]) => Promise<void>;
+        value: CourseInput[] | null;
+        save: (field: string, val: CourseRow[]) => Promise<void>;
     } = $props();
 
-    function cloneRows(src: Distance[] | null): Distance[] {
-        return (src ?? []).map((d) => ({ ...d }));
-    }
-
-    let rows = $state<Distance[]>(cloneRows(value));
+    let rows = $state<CourseRow[]>(untrack(() => courseRows(value)));
     let saving = $state(false);
     let error = $state('');
     let dirty = $state(false);
@@ -34,7 +25,7 @@
         dirty = true;
     }
 
-    function update(i: number, key: keyof Distance, raw: string) {
+    function update(i: number, key: keyof CourseRow, raw: string) {
         const next = [...rows];
         const trimmed = raw.trim();
         if (key === 'fee' || key === 'distance_meter') {
@@ -51,18 +42,12 @@
         saving = true;
         error = '';
         try {
-            // Strip empty rows (no name) before saving.
-            const clean = rows
-                .filter((r) => r.name && r.name.trim())
-                .map((r) => ({
-                    name: r.name.trim(),
-                    distance_meter: r.distance_meter ?? null,
-                    fee: r.fee ?? null,
-                    cutoff: r.cutoff ?? null,
-                    start_time: r.start_time ?? null,
-                }));
+            if (rows.some((row) => !row.name?.trim())) {
+                throw new Error('코스 이름을 입력하거나 빈 행을 삭제해 주세요.');
+            }
+            const clean = rows.map((row) => ({ ...row, name: row.name.trim() }));
             await save('distances', clean);
-            rows = cloneRows(clean);
+            rows = courseRows(clean);
             dirty = false;
         } catch (e) {
             error = e instanceof Error ? e.message : '저장 실패';
@@ -72,7 +57,7 @@
     }
 
     function reset() {
-        rows = cloneRows(value);
+        rows = courseRows(value);
         dirty = false;
         error = '';
     }
@@ -101,6 +86,7 @@
                     <tr>
                         <td>
                             <input
+                                disabled={saving}
                                 value={row.name}
                                 placeholder="예: 10km"
                                 oninput={(e) => update(i, 'name', (e.target as HTMLInputElement).value)}
@@ -108,6 +94,7 @@
                         </td>
                         <td class="num">
                             <input
+                                disabled={saving}
                                 type="number"
                                 value={row.distance_meter ?? ''}
                                 placeholder="자동"
@@ -116,6 +103,7 @@
                         </td>
                         <td class="num">
                             <input
+                                disabled={saving}
                                 type="number"
                                 value={row.fee ?? ''}
                                 placeholder="원"
@@ -124,6 +112,7 @@
                         </td>
                         <td>
                             <input
+                                disabled={saving}
                                 value={row.cutoff ?? ''}
                                 placeholder="예: 1시간 20분"
                                 oninput={(e) => update(i, 'cutoff', (e.target as HTMLInputElement).value)}
@@ -131,6 +120,7 @@
                         </td>
                         <td class="time">
                             <input
+                                disabled={saving}
                                 value={row.start_time ?? ''}
                                 placeholder="HH:MM"
                                 oninput={(e) => update(i, 'start_time', (e.target as HTMLInputElement).value)}
@@ -140,6 +130,7 @@
                             <button
                                 type="button"
                                 class="del"
+                                disabled={saving}
                                 onclick={() => removeRow(i)}
                                 aria-label="행 삭제"
                             >×</button>
@@ -154,7 +145,7 @@
     </div>
 
     <div class="actions">
-        <button type="button" class="add" onclick={addRow}>+ 행 추가</button>
+        <button type="button" class="add" onclick={addRow} disabled={saving}>+ 행 추가</button>
         <div class="spacer"></div>
         {#if dirty}
             <span class="dirty-tag">미저장 변경</span>
@@ -165,7 +156,7 @@
         {/if}
     </div>
 
-    {#if error}<div class="error">{error}</div>{/if}
+    {#if error}<div class="error" role="alert">{error}</div>{/if}
 </div>
 
 <style>

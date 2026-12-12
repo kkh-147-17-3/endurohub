@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone as dt_timezone
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings
@@ -34,6 +36,34 @@ class NoticeSlugDetailTests(APITestCase):
                 'view_count': 0,
             },
         )
+
+    def test_future_notices_are_not_public_until_their_timestamp(self) -> None:
+        future = Notice.objects.create(
+            title='예약', slug='future', pinned=True, published_at=timezone.now() + timedelta(days=7),
+        )
+        url = f'/api/v1/notices/{future.pk}/'
+        listing = self.client.get('/api/v1/notices/').json()
+        self.assertNotIn(future.pk, [n['id'] for n in listing['data']])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get('/api/v1/notices/by-slug/future/').status_code, 404)
+        self.assertEqual(self.client.post(url + 'comments/', {'content': '댓글'}).status_code, 404)
+        sitemap = self.client.get('/api/v1/sitemap/').json()['notices']
+        self.assertNotIn(future.pk, [n['id'] for n in sitemap])
+        future.refresh_from_db()
+        self.assertEqual(future.view_count, 0)
+        future.published_at = timezone.now()
+        future.save()
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_local_date_for_notices_and_comments(self) -> None:
+        stamp = datetime(2026, 1, 1, 16, 15, tzinfo=dt_timezone.utc)
+        self.notice.published_at = stamp
+        self.notice.save()
+        comment = NoticeComment.objects.create(notice=self.notice, content='댓글')
+        NoticeComment.objects.filter(pk=comment.pk).update(created_at=stamp)
+        notice = self.client.get(f'/api/v1/notices/{self.notice.pk}/').json()['notice']
+        self.assertEqual(notice['date'], '2026·01·02')
+        self.assertEqual(notice['comments'][0]['createdAtFormatted'], '2026.01.02 01:15')
 
     def test_slug_detail_increments_view_count(self) -> None:
         response = self.client.get('/api/v1/notices/by-slug/coffee-coupon-event/')

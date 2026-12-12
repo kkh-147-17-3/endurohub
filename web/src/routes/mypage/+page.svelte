@@ -1,6 +1,11 @@
 <script lang="ts">
     import { enhance } from '$app/forms';
     import type { PageProps } from './$types';
+    import { invalidate } from '$app/navigation';
+    import { clientApiFetch, isApiError } from '$lib/api.client';
+    import { Button, Field } from '$lib/components/eh';
+    import type { ApiErrors, NicknameSetupResponse } from '$lib/types';
+    import PersonalRecords from './PersonalRecords.svelte';
     import { emailOptions } from './email-settings';
 
     let { data, form }: PageProps = $props();
@@ -11,8 +16,39 @@
     let edited = $state(false);
     let errorMessage = $derived(Object.values(form?.errors ?? {}).flat()[0]);
 
+    let savedNickname = $state('');
+    let nextNickname = $state('');
+    let editingNickname = $state(false);
+    let nicknameBusy = $state(false);
+    let nicknameError = $state('');
+    const nickname = $derived(savedNickname || user.nickname || '');
+
+    async function saveNickname(event: SubmitEvent) {
+        event.preventDefault();
+        if (nicknameBusy) return;
+        nicknameBusy = true;
+        nicknameError = '';
+        try {
+            const result = await clientApiFetch<NicknameSetupResponse | ApiErrors>('/auth/nickname/', {
+                method: 'POST', body: { nickname: nextNickname.trim() }
+            });
+            if (isApiError(result)) {
+                nicknameError = result.errors.nickname?.[0] || '닉네임을 확인해 주세요.';
+                return;
+            }
+            if (!result.user?.nickname) throw new Error();
+            savedNickname = result.user.nickname;
+            editingNickname = false;
+            await invalidate('app:auth');
+        } catch {
+            nicknameError = '닉네임을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        } finally {
+            nicknameBusy = false;
+        }
+    }
+
     let initials = $derived(
-        (user.nickname || user.email || '?').slice(0, 1).toUpperCase()
+        (nickname || user.email || '?').slice(0, 1).toUpperCase()
     );
 </script>
 
@@ -36,12 +72,12 @@
             <div class="id-main">
                 <div class="id-row">
                     {#if user.profileImage}
-                        <img src={user.profileImage} alt={user.nickname || '프로필'} class="id-avatar id-avatar--img" />
+                        <img src={user.profileImage} alt={nickname || '프로필'} class="id-avatar id-avatar--img" />
                     {:else}
                         <span class="id-avatar">{initials}</span>
                     {/if}
                     <span>
-                        <span class="id-name">{user.nickname || '닉네임 미설정'}</span>
+                        <span class="id-name">{nickname || '닉네임 미설정'}</span>
                         <span class="id-email">{user.email || '이메일 미등록'}</span>
                     </span>
                 </div>
@@ -80,11 +116,27 @@
                 <div class="info-row">
                     <span class="eh-micro info-key">NICKNAME</span>
                     <span class="info-val">
-                        {user.nickname || '미설정'}
+                        {nickname || '미설정'}
                         <span class="info-note">커뮤니티 표시 이름</span>
                     </span>
-                    <span></span>
+                    <Button variant="secondary" size="sm" disabled={editingNickname}
+                        onclick={() => { nextNickname = nickname; nicknameError = ''; editingNickname = true; }}>닉네임 변경</Button>
                 </div>
+                {#if editingNickname}
+                    <form class="nickname-edit" onsubmit={saveNickname}>
+                        <Field label="새 닉네임" bind:value={nextNickname} autocomplete="nickname" required
+                            minlength="2" maxlength="50" disabled={nicknameBusy} hint="한글, 영문, 숫자, 밑줄과 하이픈을 사용할 수 있습니다." />
+                        {#if nicknameError}<p class="status-bar err" role="alert">{nicknameError}</p>{/if}
+                        <div>
+                            <Button variant="ghost" disabled={nicknameBusy} onclick={() => editingNickname = false}>취소</Button>
+                            <Button type="submit" variant="signal" disabled={nicknameBusy || nextNickname.trim().length < 2}>
+                                {nicknameBusy ? '저장 중…' : '변경 저장'}
+                            </Button>
+                        </div>
+                    </form>
+                {:else if savedNickname}
+                    <p class="status-bar ok" role="status">닉네임을 변경했습니다.</p>
+                {/if}
                 <div class="info-row info-row--last">
                     <span class="eh-micro info-key">PASSWORD</span>
                     <span class="info-val">
@@ -93,6 +145,12 @@
                     <span></span>
                 </div>
             </div>
+        </section>
+
+        <section class="mp-section" id="personal-records">
+            {#key data.user.id}
+                <PersonalRecords initial={data.records} />
+            {/key}
         </section>
 
         <!-- ── 02 · 바로가기 ── -->
@@ -239,6 +297,8 @@
 </div>
 
 <style>
+    .nickname-edit { display: grid; gap: var(--sp-3); max-width: 480px; padding-block: var(--sp-3); }
+    .nickname-edit > div { display: flex; gap: var(--sp-2); }
     .mp-wrap {
         padding-top: var(--sp-10);
         padding-bottom: var(--sp-20);
@@ -315,13 +375,6 @@
         color: var(--text-muted);
         margin-top: 4px;
     }
-    .id-badges {
-        display: flex;
-        align-items: center;
-        gap: var(--sp-2);
-        flex-wrap: wrap;
-    }
-
     /* Badges */
     .badge {
         display: inline-flex;
@@ -335,7 +388,6 @@
         border-radius: var(--r-2);
     }
     .badge.ok { color: var(--positive); background: var(--positive-bg); }
-    .badge.warn { color: var(--danger); background: var(--danger-bg); }
 
     /* ── Alert bar ── */
     .alert-bar {
@@ -613,7 +665,9 @@
     }
     @media (max-width: 768px) {
         .mp-wrap { padding-top: var(--sp-6); }
-        .info-row { grid-template-columns: 1fr auto; }
+        .info-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); padding-inline: var(--sp-2); }
+        .info-val, .id-name, .id-email { overflow-wrap: anywhere; }
+        .id-row > span { min-width: 0; }
         .info-key { display: none; }
     }
     @media (max-width: 540px) {

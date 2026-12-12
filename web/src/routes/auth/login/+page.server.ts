@@ -40,7 +40,9 @@ export const actions: Actions = {
 			return fail(502, { error: '소셜 계정에 연결할 수 없습니다. 다시 시도해 주세요.' });
 		}
 
-		const returnTo = returnFrom(url);
+		const path = returnFrom(url);
+		const returnTo = path === '/mypage' && form.get('section') === 'email-settings'
+			? '/mypage#email-settings' : path;
 		if (returnTo === '/') {
 			cookies.delete(AUTH_RETURN_COOKIE, { path: '/auth' });
 		} else {

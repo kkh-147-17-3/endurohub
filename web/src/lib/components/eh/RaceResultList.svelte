@@ -35,15 +35,18 @@
 <div class="v-pc">
 	<div class="v-table rowlist" class:without-sport={!showSport}>
 		{#each races as race (race.slug)}
+			{@const reviewing = race.scheduleUnderReview && race.status !== 'cancelled'}
 			{@const status = dsBadgeStatus(race.status, race.daysUntilRegistrationEnd ?? null)}
 			{@const dday = arenaDday(race).value}
 			<a class="v-trow click" href={`/races/${race.slug}`}>
-				<span class="eh-data trow-date">{rowDate(race.raceDate)}<span class="trow-dow"> {weekdayKo(race.raceDate)}</span></span>
+				<span class="eh-data trow-date">{reviewing ? '미정' : rowDate(race.raceDate)}<span class="trow-dow"> {reviewing ? '' : weekdayKo(race.raceDate)}</span></span>
 				{#if showSport}<span class="trow-sport"><SportTag sport={dsSport(race.sport)} /></span>{/if}
 				<span class="trow-name">{race.title}</span>
-				<span class="eh-data trow-fee">{feeLabel(race)}</span>
+				<span class="eh-data trow-fee">{reviewing ? '—' : feeLabel(race)}</span>
 				<span class="trow-badge">
-					{#if status === 'open'}
+					{#if reviewing}
+						<Badge status="closing">일정 확인 필요</Badge>
+					{:else if status === 'open'}
 						<Badge status="open"><span class="eh-data">접수 중{dday != null && dday >= 0 ? ` D-${dday}` : ''}</span></Badge>
 					{:else if status === 'closing'}
 						<Badge status="closing"><span class="eh-data">마감 임박{dday != null && dday >= 0 ? ` D-${dday}` : ''}</span></Badge>

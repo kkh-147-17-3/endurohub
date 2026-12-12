@@ -68,6 +68,11 @@
 				<h2 class="eh-h2" id="plan-context-title">{isExample ? '가상 풀코스 ' + weeks + '주 공개 예시' : '내 관심 대회로 훈련 플랜 보기'}</h2>
 				<p class="tool-note">{isExample ? '가상의 목표 대회와 예시 완주 기록으로 주차별 구성을 확인할 수 있습니다.' : '선택한 풀코스 도로 마라톤의 날짜에 맞춰 주차를 배치합니다.'}</p>
 			</div>
+			{#if data.unavailable}
+				<p class="tool-note" role="status">관심 대회를 불러오지 못해 공개 예시를 표시합니다. 잠시 후 다시 시도해 주세요.</p>
+			{:else if data.underReview}
+				<p class="tool-note">일정 확인이 필요한 관심 대회는 목표에서 제외했습니다.</p>
+			{/if}
 			{#if hasGoals}
 				<Tabs mode="group" label="플랜 보기 선택" activeId={isExample ? 'example' : 'personal'} onchange={chooseMode}
 					items={[{ id: 'personal', label: '내 관심 대회' }, { id: 'example', label: '공개 예시' }]} />

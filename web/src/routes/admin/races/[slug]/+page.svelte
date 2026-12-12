@@ -1,18 +1,31 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
+    import { onDestroy } from 'svelte';
     import EditableField from '$lib/components/admin/EditableField.svelte';
     import DistancesEditor from '$lib/components/admin/DistancesEditor.svelte';
     import GiveawaysEditor from '$lib/components/admin/GiveawaysEditor.svelte';
     import ImageGalleryAdmin from '$lib/components/admin/ImageGalleryAdmin.svelte';
 
     let { data } = $props();
-    let race = $state<any>(data.race);
+    let race = $derived<any>(data.race);
+    let raceId = $derived(data.race.id);
+    type SaveTarget = { slug: string; locked_fields?: string[]; lockedFields?: string[] };
+    let writes = $derived({
+        id: raceId,
+        pending: Promise.resolve(),
+        saved: undefined as SaveTarget | undefined,
+    });
+    let lastSavedId = $state<number | null>(null);
+    let lastSavedTimer: ReturnType<typeof setTimeout> | undefined;
+    let destroyed = false;
 
-    let lastSaved = $state('');
-    let lastSavedTimer: ReturnType<typeof setTimeout> | null = null;
+    onDestroy(() => {
+        destroyed = true;
+        clearTimeout(lastSavedTimer);
+    });
 
-    async function patchRace(payload: Record<string, unknown>): Promise<any> {
-        const res = await fetch(`/admin/api/races/${race.slug}`, {
+    async function patchRace(slug: string, payload: Record<string, unknown>): Promise<any> {
+        const res = await fetch(`/admin/api/races/${slug}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -29,26 +42,38 @@
         return json;
     }
 
-    async function saveField(field: string, value: any) {
-        const json = await patchRace({ [field]: value });
-        const newSlug = json.slug;
-        race = json;
-        lastSaved = field;
-        if (lastSavedTimer) clearTimeout(lastSavedTimer);
-        lastSavedTimer = setTimeout(() => (lastSaved = ''), 1500);
-        if (field === 'slug' && newSlug && newSlug !== data.race.slug) {
-            await goto(`/admin/races/${newSlug}`, { replaceState: true });
-        }
+    // Each PATCH returns the entire race. Keep edits in order for this race
+    // and ignore late replies after SvelteKit switches to another record.
+    function persist(changes: (locks: string[]) => Record<string, unknown>) {
+        const queue = writes;
+        const original = race;
+        const update = queue.pending.then(async () => {
+            // Finish already requested edits against their original record, even
+            // when an earlier PATCH changed its slug while we were waiting.
+            const target = !destroyed && writes === queue ? race : queue.saved ?? original;
+            const payload = changes(target.locked_fields ?? target.lockedFields ?? []);
+            const json = await patchRace(target.slug, payload);
+            queue.saved = json;
+            if (destroyed || writes !== queue) return;
+            race = json;
+            lastSavedId = queue.id;
+            clearTimeout(lastSavedTimer);
+            lastSavedTimer = setTimeout(() => (lastSavedId = null), 1500);
+            if ('slug' in payload && json.slug && json.slug !== data.race.slug) {
+                await goto(`/admin/races/${json.slug}`, { replaceState: true });
+            }
+        });
+        // The caller displays the error, and subsequent edits can still run.
+        queue.pending = update.catch(() => {});
+        return update;
     }
 
-    async function unlockField(field: string) {
-        const current: string[] = lockedFields;
-        const next = current.filter((f) => f !== field);
-        const json = await patchRace({ locked_fields: next });
-        race = json;
-        lastSaved = `unlock:${field}`;
-        if (lastSavedTimer) clearTimeout(lastSavedTimer);
-        lastSavedTimer = setTimeout(() => (lastSaved = ''), 1500);
+    function saveField(field: string, value: unknown) {
+        return persist(() => ({ [field]: value }));
+    }
+
+    function unlockField(field: string) {
+        return persist((locks) => ({ locked_fields: locks.filter((f) => f !== field) }));
     }
 
     function fieldToCamel(snake: string): string {
@@ -76,7 +101,7 @@
     <div class="page-head">
         <a href="/admin/races" class="back">← 목록</a>
         <h1>{race.title}</h1>
-        {#if lastSaved}
+        {#if lastSavedId === raceId}
             <span class="saved">✓ 저장됨</span>
         {/if}
         {#if lockedFields.length > 0}
@@ -89,6 +114,7 @@
         <a href={`/dj-admin/races/race/${race.id}/change/`} target="_blank" rel="noopener" class="ext">Django Admin ↗</a>
     </div>
 
+    {#key raceId}
     <div class="layout">
         <div class="col-main">
             <h2>기본 정보</h2>
@@ -164,6 +190,7 @@
             />
         </div>
     </div>
+    {/key}
 </div>
 
 <style>

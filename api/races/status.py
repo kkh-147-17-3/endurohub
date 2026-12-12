@@ -12,13 +12,17 @@ from django.db.models import Q
 
 # Keep this narrower than TITLE_CANCELLATION_PATTERN. A named cancellation
 # such as "한강런 (취소)" already identifies the race and should be preserved.
-CANCELLATION_ONLY = re.compile(r'\s*[\[(【]?\s*(?:대회\s*)?취소(?:\s*(?:안내|공지))?\s*[\])】]?\s*')
+_NOTICE = r'\s*(?:대회\s*)?취소(?:\s*(?:안내|공지))?\s*'
+CANCELLATION_ONLY = re.compile(r'[\s\[(【]*' + _NOTICE + r'[\s\])】]*')
 PLACEHOLDER_PHONE = re.compile(r'(?:0\d{1,2}[-. ]?)?0{3,4}[-. ]?0000')
 
 
+_CANCEL_SUFFIX = r'취소(?:\s*(?:안내|공지))?\s*$'
 TITLE_CANCELLATION_PATTERN = (
-    r'(^|[\[(【])\s*(대회\s*)?취소\s*[\])】]'
-    r'|취소(\s*(안내|공지))?\s*$'
+    rf'^{CANCELLATION_ONLY.pattern}$'
+    rf'|[\[(【]{_NOTICE}[\])】]'
+    # Only discount a registration cancellation when it is the trailing notice.
+    rf'|^(?!.*(?:접수|신청|참가|결제|환불|예약|등록)\s*{_CANCEL_SUFFIX}).*{_CANCEL_SUFFIX}'
 )
 _CANCELLATION_DECLARATION = (
     r'(대회|행사|개최)(는|가|를|을)?\s*(전면\s*)?'

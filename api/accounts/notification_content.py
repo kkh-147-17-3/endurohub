@@ -13,7 +13,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from accounts.models import UserProfile
-from accounts.serializers import race_course_options
+from accounts.courses import normalize_course_code, race_course_options
 from races.models import Race
 
 
@@ -55,6 +55,7 @@ def _planned_courses(race: Race, planned_codes: list[str] | None) -> str:
         ):
             return ''
         options = race_course_options(race)
+        planned_codes = [normalize_course_code(race, code) for code in planned_codes if isinstance(code, str)]
     except (TypeError, ValueError, AttributeError, OverflowError):
         return ''  # Unusable imported distances should not suppress the reminder.
     return ', '.join(label for code, label in options if code in planned_codes and isinstance(label, str))
@@ -188,7 +189,7 @@ def build_notification(
     body.extend(['', action_label, action_url])
     if official_url:
         body.extend(['', '주최 측 홈페이지', official_url])
-    body.extend(['', f'이메일 수신 설정 및 수신 거부  {app_url}/mypage#email-settings'])
+    body.extend(['', f'이메일 수신 설정 및 수신 거부  {app_url}/mypage?section=email-settings#email-settings'])
     html = render_to_string('emails/notification.html', {
         'app_url': app_url, 'kind': kind, 'heading': heading, 'intro': intro, 'race_title': title,
         'facts': facts, 'changes': changes, 'action_label': action_label, 'action_url': action_url,

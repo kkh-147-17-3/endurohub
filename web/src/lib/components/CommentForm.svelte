@@ -1,7 +1,7 @@
 <script lang="ts">
     import { invalidateAll } from '$app/navigation';
     import { page } from '$app/stores';
-    import { clientApiFetch } from '$lib/api.client';
+    import { clientApiFetch, ClientApiError } from '$lib/api.client';
     import type { CommentCreateResponse } from '$lib/types';
 
     let {
@@ -24,12 +24,23 @@
     let isSubmitting = $state(false);
     let errors = $state<Record<string, string>>({});
 
+    const draftKey = $derived(`comment:${$page.data.user?.id ?? 'guest'}:${commentEndpoint}:${parentId ?? 'root'}`);
+
     $effect(() => {
-        const savedNickname = localStorage.getItem('nickname');
-        const savedPassword = localStorage.getItem('commentPassword');
-        if (savedNickname) nickname = savedNickname;
-        if (savedPassword) password = savedPassword;
+        const key = draftKey;
+        try {
+            nickname = localStorage.getItem('nickname') ?? '';
+            password = localStorage.getItem('commentPassword') ?? '';
+            content = sessionStorage.getItem(key) ?? '';
+        } catch { /* Storage is optional. */ }
     });
+
+    function saveDraft(key: string, text: string) {
+        try {
+            if (text) sessionStorage.setItem(key, text);
+            else sessionStorage.removeItem(key);
+        } catch { /* Storage is optional. */ }
+    }
 
     async function handleSubmit(e: Event) {
         e.preventDefault();
@@ -38,8 +49,12 @@
         isSubmitting = true;
         errors = {};
 
-        if (nickname) localStorage.setItem('nickname', nickname);
-        if (password) localStorage.setItem('commentPassword', password);
+        const key = draftKey;
+        const submitted = content;
+        try {
+            if (nickname) localStorage.setItem('nickname', nickname);
+            if (password) localStorage.setItem('commentPassword', password);
+        } catch { /* Storage is optional. */ }
 
         try {
             const result = await clientApiFetch<CommentCreateResponse | { errors: Record<string, string[]> }>(
@@ -59,13 +74,21 @@
                 for (const [key, msgs] of Object.entries(result.errors)) {
                     errors[key] = Array.isArray(msgs) ? msgs[0] : msgs;
                 }
+                if (!Object.keys(errors).length) errors.comment = '댓글을 등록하지 못했습니다.';
+            } else if (!result.success || !result.comment) {
+                errors.comment = '댓글을 등록하지 못했습니다.';
             } else {
-                content = '';
-                if (onCancel) onCancel();
-                await invalidateAll();
+                if (draftKey === key && content === submitted) {
+                    content = '';
+                    saveDraft(key, '');
+                    onCancel?.();
+                }
+                await invalidateAll().catch(() => {
+                    errors.comment = '등록된 댓글을 보려면 새로고침해 주세요.';
+                });
             }
-        } catch {
-            errors = { comment: '댓글 등록 중 오류가 발생했습니다.' };
+        } catch (err) {
+            errors = { comment: err instanceof ClientApiError ? err.message : '댓글 등록 중 오류가 발생했습니다.' };
         } finally {
             isSubmitting = false;
         }
@@ -102,6 +125,8 @@
         aria-label={parentId ? '답글' : '댓글 내용'}
         maxlength="1000"
         required
+        disabled={isSubmitting}
+        oninput={(event) => saveDraft(draftKey, event.currentTarget.value)}
         bind:value={content}
     ></textarea>
 
@@ -109,7 +134,7 @@
         <span class="counter">{content.length} / 1000</span>
         <div class="action-buttons">
             {#if onCancel}
-                <button type="button" class="btn ghost" onclick={onCancel}>취소</button>
+                <button type="button" class="btn ghost" onclick={() => { saveDraft(draftKey, ''); onCancel?.(); }}>취소</button>
             {/if}
             <button type="submit" class="btn primary" disabled={isSubmitting || !content.trim()}>
                 {isSubmitting ? '...' : parentId ? '답글 등록' : '댓글 등록'}
@@ -117,11 +142,11 @@
         </div>
     </div>
 
-    {#if errors.content || errors.password || errors.comment}
-        <div class="error-box">
-            {#if errors.content}<p>{errors.content}</p>{/if}
-            {#if errors.password}<p>{errors.password}</p>{/if}
-            {#if errors.comment}<p>{errors.comment}</p>{/if}
+    {#if Object.keys(errors).length}
+        <div class="error-box" role="alert">
+            {#each Object.values(errors) as message}
+                <p>{message}</p>
+            {/each}
         </div>
     {/if}
 </form>

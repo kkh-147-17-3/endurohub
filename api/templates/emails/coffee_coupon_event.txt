@@ -15,4 +15,4 @@ ENDURO/HUB 회원 이벤트
 참가 대회 조회하기: {{ app_url }}/races?utm_source=email&utm_medium=campaign&utm_campaign=coffee_coupon_event
 
 회원 1인당 1회 응모되며, 당첨자는 회원 인증 이메일로 개별 안내합니다.
-이메일 수신 설정: {{ app_url }}/mypage
+이메일 수신 설정: {{ app_url }}/mypage?section=email-settings#email-settings

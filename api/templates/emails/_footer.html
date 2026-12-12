@@ -14,7 +14,7 @@
                 {% if kind == "verification" %}
                     <a href="mailto:contact@endurohub.kr" class="eh-muted" style="color:#52615b;text-decoration:underline;">문의하기</a>
                 {% else %}
-                    <a href="{{ app_url }}/mypage#email-settings" class="eh-muted" style="color:#52615b;text-decoration:underline;">이메일 수신 설정{% if kind != "welcome" %} 및 수신 거부{% endif %}</a>
+                    <a href="{{ app_url }}/mypage?section=email-settings#email-settings" class="eh-muted" style="color:#52615b;text-decoration:underline;">이메일 수신 설정{% if kind != "welcome" %} 및 수신 거부{% endif %}</a>
                 {% endif %}
                 {% if app_url %}&emsp;<a href="{{ app_url }}/privacy" class="eh-muted" style="color:#52615b;text-decoration:underline;">개인정보처리방침</a>{% endif %}
             </div>

@@ -103,6 +103,35 @@ class NotificationDispatchTests(APITestCase):
         send_scheduled_notifications()
         self.assertIn('오늘', mail.outbox[0].subject)
 
+    def test_pending_dates_never_reach_reminders_or_recommendations(self) -> None:
+        from accounts.emails import _get_closing_soon_races, _get_recommended_races, send_weekly_digest_email
+
+        self.race.schedule_under_review = True
+        self.race.race_date = self.today + timedelta(days=1)
+        self.race.registration_end = self.today + timedelta(days=3)
+        self.race.save()
+        send_scheduled_notifications()
+        self.now = self.now.replace(hour=18)
+        self.going()
+        send_scheduled_notifications()
+        self.assertEqual(mail.outbox, [])
+        Race.objects.create(
+            title='봄 마라톤 (대회 취소 안내)', slug='cancelled', sport='running',
+            race_date=self.today + timedelta(days=12), registration_start=self.today,
+            registration_end=self.today + timedelta(days=3),
+        )
+        valid = Race.objects.create(
+            title='신년 달리기', description='우천 시 대회를 취소합니다.', slug='new-year', sport='running',
+            race_date=self.today + timedelta(days=12), registration_start=self.today,
+            registration_end=self.today + timedelta(days=3),
+        )
+        self.assertEqual(_get_recommended_races(self.profile), [valid])
+        self.assertEqual(_get_closing_soon_races(self.profile), [valid])
+        self.assertTrue(send_weekly_digest_email(self.profile))
+        self.assertIn(valid.title, mail.outbox[0].body)
+        self.assertNotIn(self.race.title, mail.outbox[0].body)
+        self.assertNotIn('봄 마라톤', mail.outbox[0].body)
+
     def test_registration_for_maybe_but_not_going_or_closed(self) -> None:
         self.bookmark.delete()
         self.race.registration_start = self.today - timedelta(days=2)

@@ -24,7 +24,7 @@ def _subscribers(kind: str) -> QuerySet[UserProfile]:
 def _audience(kind: str, race: Race, *, as_of: datetime | None = None) -> QuerySet[UserProfile]:
     profiles = _subscribers(kind)
     bookmarks = RaceFavorite.objects.filter(race=race)
-    plans = RaceParticipation.objects.filter(race=race)
+    plans = RaceParticipation.objects.filter(race=race).exclude(status=RaceParticipation.STATUS_ARCHIVED)
     if as_of:
         bookmarks = bookmarks.filter(created_at__lte=as_of)
         plans = plans.filter(created_at__lte=as_of)
@@ -76,7 +76,7 @@ def _deliver(
 def _due(race: Race, kind: str, today: date) -> date | None:
     """Return the date identifying this event, shared by the D-1 and D-day checks."""
     status = race.computed_status
-    if status == 'cancelled':
+    if race.schedule_under_review or status == 'cancelled':
         return None
     end = race.race_end_date or race.race_date
     tomorrow = today + timedelta(days=1)
@@ -158,10 +158,10 @@ def send_scheduled_notifications() -> None:
             'record_reminder': Q(race_end_date=yesterday) | Q(race_end_date__isnull=True, race_date=yesterday),
         }
         for kind, condition in groups.items():
-            for race in Race.objects.filter(condition).iterator():
+            for race in Race.objects.filter(condition, schedule_under_review=False).iterator():
                 _send_for_race(kind, race, today)
     elif now.hour == 18:
-        for race in Race.objects.filter(race_date=tomorrow).iterator():
+        for race in Race.objects.filter(race_date=tomorrow, schedule_under_review=False).iterator():
             _send_for_race('race_eve', race, today)
         if (today.month, today.day) == (12, 31):
             _send_recaps(today)
@@ -203,7 +203,9 @@ def _notify_changes(race: Race, edits: list[RaceEmailChange], today: date) -> bo
             joined = [
                 item for item in (
                     RaceFavorite.objects.filter(race=race, user_id=profile.user_id).values_list('created_at', flat=True).first(),
-                    RaceParticipation.objects.filter(race=race, user_id=profile.user_id).values_list('created_at', flat=True).first(),
+                    RaceParticipation.objects.filter(race=race, user_id=profile.user_id).exclude(
+                        status=RaceParticipation.STATUS_ARCHIVED,
+                    ).values_list('created_at', flat=True).first(),
                 ) if item
             ]
             if not joined:
@@ -227,7 +229,7 @@ def send_change_notifications() -> None:
     for race_id, batch in groupby(rows, key=lambda item: item.race_id):
         edits = list(batch)
         race = Race.objects.filter(pk=race_id).first()
-        if race and (race.race_end_date or race.race_date) >= today:
+        if race and not race.schedule_under_review and (race.race_end_date or race.race_date) >= today:
             if not _notify_changes(race, edits, today):
                 continue
         pending.filter(pk__in=[row.pk for row in edits]).update(processed_at=now)

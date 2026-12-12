@@ -4,7 +4,21 @@ import { TOOL_PAGES } from '../src/lib/seo/tool-pages.ts';
 import { startToolsServer } from './support/tools-server.mjs';
 
 let server;
-before(async () => { server = await startToolsServer(); });
+before(async () => {
+    server = await startToolsServer({ respond(req, res, { path, token }) {
+        if (path !== '/api/v1/me/favorites/races/' || token !== 'many') return false;
+        const query = new URL(req.url, 'http://fixture.local').searchParams;
+        const race = { sport: 'running', status: 'upcoming', daysUntilRace: 112,
+            raceDate: new Date(Date.now() + 112 * 86400000).toISOString().slice(0, 10),
+            distances: [{ distanceMeter: 42195 }] };
+        const first = Array.from({ length: 99 }, () => ({ ...race, sport: 'swimming' }));
+        first.push({ ...race, slug: 'pending', title: '미확정 풀코스', scheduleUnderReview: true });
+        const last = { ...race, slug: 'available', title: '101번째 풀코스' };
+        const second = query.get('page') === '2';
+        res.end(JSON.stringify({ count: 101, results: second ? [last] : first, next: second ? null : '?page=2' }));
+        return true;
+    } });
+});
 after(async () => { await server?.close(); });
 
 async function getPage(path, token) {
@@ -84,4 +98,11 @@ test('a saved record outside the VDOT formula uses an explicitly labeled sample 
     assert.ok(text.includes('예시 기록 기준'));
     assert.ok(text.includes('1:42:15'));
     assert.equal(text.includes('NaN'), false);
+});
+
+test('training checks later pages and excludes schedules pending review', async () => {
+    const text = textOf(await getPage('/tools/training-plan', 'many'));
+    assert.match(text, /101번째 풀코스/);
+    assert.match(text, /일정 확인이 필요한 관심 대회/);
+    assert.doesNotMatch(text, /미확정 풀코스|가상 풀코스 마라톤/);
 });

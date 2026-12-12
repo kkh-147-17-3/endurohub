@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 
 from core.analytics import track
 
+from .courses import finish_metric, normalize_course_code, recorded_course
 from .models import EmailVerification, PendingSocialLogin, RaceRecord, SocialAccount, UserProfile
 from .providers import OAuthError, get_provider
 from .serializers import (
@@ -332,7 +333,7 @@ class NicknameSetupView(APIView):
 
     def post(self, request: Request) -> Response:
         user = cast(User, request.user)
-        serializer = NicknameSetupSerializer(data=request.data)
+        serializer = NicknameSetupSerializer(data=request.data, context={'user': user})
         if not serializer.is_valid():
             return Response(
                 {'errors': serializer.errors},
@@ -755,9 +756,24 @@ class RaceRecordListCreateView(APIView):
 
 
 class RaceRecordDetailView(APIView):
-    """DELETE /api/v1/me/records/{id}/ — remove one of the current user's records."""
+    """Owners can edit free-form records. Linked finishes use the race endpoint."""
 
     permission_classes = [IsAuthenticated]
+
+    def put(self, request: Request, pk: str) -> Response:
+        record = RaceRecord.objects.filter(
+            pk=pk, user=cast(User, request.user), race__isnull=True, merge_source_race_id__isnull=True,
+        ).first()
+        if not record:
+            return Response({'error': '직접 입력한 기록을 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = RaceRecordCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({'errors': serializer.errors}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        fields = ['sport', 'distance', 'name', 'record_date', 'duration_seconds']
+        for field in fields:
+            setattr(record, field, serializer.validated_data[field])
+        record.save(update_fields=[*fields, 'updated_at'])
+        return Response({'record': RaceRecordSerializer(record).data})
 
     def delete(self, request: Request, pk: str) -> Response:
         deleted, _ = RaceRecord.objects.filter(user=cast(User, request.user), pk=pk).delete()
@@ -795,13 +811,19 @@ class MyFavoriteRacesView(APIView):
         races = list(Race.objects.filter(id__in=favorite_ids))
         races.sort(key=lambda r: id_order.get(r.id, 0))
 
-        paginator = StandardPagination()
-        per_page = request.query_params.get('per_page')
-        if per_page:
-            paginator.page_size = min(int(per_page), 100)
-
-        page = paginator.paginate_queryset(races, request)
         favorite_set = set(favorite_ids)
+        if request.query_params.get('all') == '1':
+            # The next deadline and training goal may be on any page.
+            from races.serializers import FavoriteScheduleSerializer
+            data = FavoriteScheduleSerializer(races, many=True).data
+            return Response({'count': len(races), 'results': data})
+
+        paginator = StandardPagination()
+        try:
+            paginator.page_size = max(1, min(int(request.query_params.get('per_page') or 20), 100))
+        except ValueError:
+            pass
+        page = paginator.paginate_queryset(races, request)
         serializer = RaceSerializer(
             page, many=True,
             context={'favorite_race_ids': favorite_set},
@@ -828,13 +850,15 @@ class MySeasonView(APIView):
             year = int(request.query_params.get('year') or today.year)
         except (TypeError, ValueError):
             year = today.year
+        if not 1 <= year <= 9999:
+            year = today.year
 
         user = cast(User, request.user)
         favorite_ids = set(
             RaceFavorite.objects.filter(user=user).values_list('race_id', flat=True)
         )
         parts = {
-            p.race_id: p for p in RaceParticipation.objects.filter(user=user)
+            p.race_id: p for p in RaceParticipation.objects.filter(user=user).exclude(status=RaceParticipation.STATUS_ARCHIVED)
         }
         records = {
             r.race_id: r
@@ -846,9 +870,10 @@ class MySeasonView(APIView):
         race_ids: set[int] = {
             rid for rid in (favorite_ids | set(parts) | set(records)) if rid is not None
         }
-        races = list(
-            Race.objects.filter(id__in=race_ids, race_date__year=year).order_by('race_date')
-        )
+        season = Race.objects.filter(id__in=race_ids)
+        latest_date = season.order_by('-race_date').values_list('race_date', flat=True).first()
+        latest_year = max(today.year, latest_date.year if latest_date else today.year)
+        races = list(season.filter(race_date__year=year).order_by('race_date'))
         payload = RaceSerializer(
             races, many=True, context={'favorite_race_ids': favorite_ids}
         ).data
@@ -858,7 +883,7 @@ class MySeasonView(APIView):
             data.update(self._overlay(race, parts.get(race.id), records.get(race.id), today))
             out.append(data)
 
-        return Response({'year': year, 'races': out, 'stats': self._stats(out, today)})
+        return Response({'year': year, 'latest_year': latest_year, 'races': out, 'stats': self._stats(out, today)})
 
     # ── overlay helpers ──────────────────────────────────────────────────
     def _overlay(
@@ -869,10 +894,13 @@ class MySeasonView(APIView):
         today: date,
     ) -> dict[str, Any]:
         if record is not None:
+            course = recorded_course(race, record)
+            code = course.code if course else record.course_code
             return {
                 'user_status': 'logged',
-                'logged_code': record.course_code,
-                'planned_codes': [record.course_code] if record.course_code else [],
+                'logged_code': code,
+                'logged_label': record.distance,
+                'planned_codes': [code] if code else [],
                 'main_goal': part.main_goal if part else False,
                 'note': part.note if part else '',
                 'result': self._result(race, record),
@@ -880,40 +908,26 @@ class MySeasonView(APIView):
         if part is not None:
             return {
                 'user_status': part.status,  # 'maybe' | 'confirmed_going'
-                'planned_codes': part.planned_codes or [],
+                'planned_codes': [normalize_course_code(race, c) for c in part.planned_codes or [] if isinstance(c, str)],
                 'main_goal': part.main_goal,
                 'note': part.note,
                 'result': None,
             }
         # Favourited only — no declared intent. Future → 관심, past → 미확인.
         return {
-            'user_status': 'maybe' if race.race_date >= today else 'unknown',
+            'user_status': 'maybe' if (race.race_end_date or race.race_date) >= today else 'unknown',
             'planned_codes': [],
             'main_goal': False,
             'note': '',
             'result': None,
         }
 
-    def _course_km(self, race: "Race", code: str) -> float | None:
-        from .serializers import course_code_for
-        for d in race.distances or []:
-            if isinstance(d, dict) and course_code_for(d) == code:
-                meters: int | float | None = d.get('distance_meter')
-                if meters and meters > 0:
-                    return meters / 1000
-        return None
-
     def _result(self, race: "Race", record: RaceRecord) -> dict[str, Any]:
         total = record.duration_seconds or 0
         hours, rem = divmod(total, 3600)
         minutes, seconds = divmod(rem, 60)
         time = f'{hours}:{minutes:02d}:{seconds:02d}' if hours else f'{minutes}:{seconds:02d}'
-        pace = ''
-        km = self._course_km(race, record.course_code)
-        if km and total:
-            per_km = int(round(total / km))
-            pm, ps = divmod(per_km, 60)
-            pace = f'{pm}\'{ps:02d}"/K'
+        pace = finish_metric(race, record)
         return {
             'time': time,
             'pace': pace,
@@ -925,9 +939,13 @@ class MySeasonView(APIView):
         from datetime import date
 
         iso = today.isoformat()
-        upcoming = [r for r in races if r['race_date'] >= iso]
+        upcoming = [
+            r for r in races
+            if (r.get('race_end_date') or r['race_date']) >= iso
+            and not r.get('schedule_under_review') and r.get('status') != 'cancelled'
+        ]
         nxt = upcoming[0] if upcoming else None
-        goal = next((r for r in races if r.get('main_goal')), None) or (
+        goal = next((r for r in upcoming if r.get('main_goal')), None) or (
             upcoming[-1] if upcoming else None
         )
 
@@ -996,9 +1014,27 @@ class RaceParticipationView(APIView):
 
 
 class RaceResultCreateView(APIView):
-    """POST/DELETE /api/v1/me/races/{slug}/result/ — 완주 기록 등록·삭제."""
+    """POST/PATCH/DELETE /api/v1/me/races/{slug}/result/ — 완주 기록 등록·비공개·삭제."""
 
     permission_classes = [IsAuthenticated]
+
+    def patch(self, request: Request, slug: str) -> Response:
+        # Always allow withdrawing visibility, even after a schedule correction.
+        from races.models import Race
+        from races.resolution import resolve_race
+
+        if request.data != {'is_public': False}:
+            return Response({'error': '기록 비공개만 요청할 수 있습니다.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            race = resolve_race(slug)
+        except Race.DoesNotExist:
+            return Response({'error': '대회를 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+        updated = RaceRecord.objects.filter(
+            user=cast(User, request.user), race=race, merge_source_race_id__isnull=True,
+        ).update(is_public=False, updated_at=timezone.now())
+        if not updated:
+            return Response({'error': '기록을 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'success': True})
 
     def post(self, request: Request, slug: str) -> Response:
         from races.models import Race

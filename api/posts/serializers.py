@@ -1,4 +1,8 @@
+import re
+from html import unescape
 from typing import Any
+
+from django.utils import timezone
 
 from rest_framework import serializers
 
@@ -29,7 +33,7 @@ class PostCommentSerializer(serializers.ModelSerializer[PostComment]):
 
     def get_created_at_formatted(self, obj: PostComment) -> str:
         if obj.created_at:
-            return obj.created_at.strftime('%Y.%m.%d %H:%M')
+            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M')
         return ''
 
     def get_is_owner(self, obj: PostComment) -> bool:
@@ -85,7 +89,7 @@ class PostSerializer(serializers.ModelSerializer[Post]):
 
     def get_created_at_formatted(self, obj: Post) -> str:
         if obj.created_at:
-            return obj.created_at.strftime('%Y.%m.%d %H:%M')
+            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M')
         return ''
 
     def get_tagged_races(self, obj: Post) -> Any:
@@ -154,7 +158,7 @@ class PostListSerializer(serializers.ModelSerializer[Post]):
 
     def get_created_at_formatted(self, obj: Post) -> str:
         if obj.created_at:
-            return obj.created_at.strftime('%Y.%m.%d %H:%M')
+            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M')
         return ''
 
     def get_tagged_races(self, obj: Post) -> Any:
@@ -166,11 +170,10 @@ class PostListSerializer(serializers.ModelSerializer[Post]):
         return text[:500]
 
 
-class PostCreateSerializer(serializers.Serializer[dict[str, Any]]):
+class PostBodySerializer(serializers.Serializer[dict[str, Any]]):
     nickname = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=100)
-    content = serializers.CharField()
-    password = serializers.CharField(min_length=4, max_length=50, required=False, allow_blank=True, default='')
+    content = serializers.CharField(allow_blank=True)
     category = serializers.ChoiceField(
         choices=[c[0] for c in Post.CATEGORY_CHOICES],
         required=False, allow_null=True, allow_blank=True,
@@ -189,24 +192,18 @@ class PostCreateSerializer(serializers.Serializer[dict[str, Any]]):
             raise serializers.ValidationError('제목은 최대 100자까지 입력 가능합니다.')
         return value.strip()
 
-    def validate_content(self, value: str) -> str:
-        if not value or not value.strip():
-            raise serializers.ValidationError('내용을 입력해주세요.')
-        # Sanitize HTML
-        sanitized = sanitize_html(value)
-        # Validate text length (excluding HTML tags)
-        text = html_to_text(sanitized)
-        if len(text) > 10000:
-            raise serializers.ValidationError('내용은 최대 10000자까지 입력 가능합니다.')
-        return sanitized
-
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        # Password is required only for unauthenticated users
-        request = self.context.get('request')
-        is_authenticated = request and hasattr(request, 'user') and request.user.is_authenticated
-        password = attrs.get('password', '')
-        if not is_authenticated and (not password or len(password) < 4):
-            raise serializers.ValidationError({'password': ['비밀번호는 최소 4자 이상이어야 합니다.']})
+        sanitized = sanitize_html(attrs['content'])
+        text = unescape(html_to_text(sanitized))
+        if len(text) > 10000:
+            raise serializers.ValidationError({'content': '내용은 최대 10000자까지 입력 가능합니다.'})
+        # An empty Tiptap paragraph, an invisible character or an image whose
+        # source was stripped by the sanitizer cannot stand in for a body.
+        if not re.sub(r'[\s\u200b-\u200d\ufeff]', '', text):
+            has_image = re.search(r'<img\b[^>]*\ssrc="/storage/posts/inline/', sanitized)
+            if not has_image and not (attrs.get('existing_images') or self.context.get('new_files')):
+                raise serializers.ValidationError({'content': '내용을 입력하거나 이미지를 첨부해 주세요.'})
+        attrs['content'] = sanitized
         return attrs
 
     def validate_race_ids(self, value: list[int]) -> list[int]:
@@ -220,42 +217,37 @@ class PostCreateSerializer(serializers.Serializer[dict[str, Any]]):
         return value
 
 
-class PostUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+class PostCreateSerializer(PostBodySerializer):
+    password = serializers.CharField(min_length=4, max_length=50, required=False, allow_blank=True, default='')
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        # Password is required only for unauthenticated users
+        request = self.context.get('request')
+        is_authenticated = request and hasattr(request, 'user') and request.user.is_authenticated
+        password = attrs.get('password', '')
+        if not is_authenticated and (not password or len(password) < 4):
+            raise serializers.ValidationError({'password': ['비밀번호는 최소 4자 이상이어야 합니다.']})
+        return super().validate(attrs)
+
+
+class PostUpdateSerializer(PostBodySerializer):
     edit_token = serializers.CharField(required=False, allow_blank=True, default='')
-    nickname = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
-    title = serializers.CharField(max_length=100)
-    content = serializers.CharField()
-    category = serializers.ChoiceField(
-        choices=[c[0] for c in Post.CATEGORY_CHOICES],
-        required=False, allow_null=True, allow_blank=True,
-    )
-    race_ids = serializers.ListField(
-        child=serializers.IntegerField(),
-        required=False,
-        allow_null=True,
-        max_length=5,
-    )
     existing_images = serializers.ListField(
-        child=serializers.CharField(),
-        required=False,
-        allow_null=True,
+        child=serializers.CharField(), required=False, allow_null=True, max_length=5,
     )
+    remove_images = serializers.ListField(child=serializers.CharField(), required=False, max_length=5)
 
-    def validate_title(self, value: str) -> str:
-        if not value or not value.strip():
-            raise serializers.ValidationError('제목을 입력해주세요.')
-        return value.strip()
-
-    def validate_content(self, value: str) -> str:
-        if not value or not value.strip():
-            raise serializers.ValidationError('내용을 입력해주세요.')
-        # Sanitize HTML
-        sanitized = sanitize_html(value)
-        # Validate text length (excluding HTML tags)
-        text = html_to_text(sanitized)
-        if len(text) > 10000:
-            raise serializers.ValidationError('내용은 최대 10000자까지 입력 가능합니다.')
-        return sanitized
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        old: list[str] = self.context.get('images') or []
+        retained = attrs.get('existing_images')
+        removed = attrs.get('remove_images') or []
+        if retained is None:
+            retained = [path for path in old if path not in removed]
+        if (not set(retained + removed) <= set(old) or len(set(retained)) != len(retained)
+                or set(retained).intersection(removed)):
+            raise serializers.ValidationError({'images': '첨부 목록이 변경됐습니다. 글을 다시 확인해 주세요.'})
+        attrs['existing_images'] = retained
+        return super().validate(attrs)
 
 
 class CommentCreateSerializer(serializers.Serializer[dict[str, Any]]):

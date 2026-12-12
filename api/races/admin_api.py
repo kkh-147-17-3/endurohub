@@ -5,6 +5,8 @@ proxies browser requests through its own server endpoints, validates the
 `admin_token` cookie, then forwards here with the bearer header.
 크롤러(crawler-worker)도 같은 bearer 인증으로 이 API를 사용한다.
 """
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
@@ -69,7 +71,11 @@ class RaceAdminEditSerializer(drf_serializers.ModelSerializer[Race]):
     class Meta:
         model = Race
         fields = EDITABLE_FIELDS
-        extra_kwargs = {f: {'required': False} for f in EDITABLE_FIELDS}
+        extra_kwargs = {
+            **{f: {'required': False} for f in EDITABLE_FIELDS},
+            'latitude': {'required': False, 'min_value': Decimal('-90'), 'max_value': Decimal('90')},
+            'longitude': {'required': False, 'min_value': Decimal('-180'), 'max_value': Decimal('180')},
+        }
 
 
 def _get_race(slug: str) -> Race:

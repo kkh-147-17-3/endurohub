@@ -5,6 +5,8 @@
         glossaryCats,
         glossaryGroups,
         glossaryTerms,
+        glossarySearchKey,
+        glossaryMatches,
         type GlossaryCategory
     } from '$lib/tools/glossary-data';
 
@@ -30,17 +32,14 @@
         return glossaryCats.find((c) => c.id === id)?.ko ?? id;
     }
 
-    function matches(t: { ko: string; en: string; short: string; def: string }, ql: string): boolean {
-        return !ql || (t.ko + ' ' + t.en + ' ' + t.short + ' ' + t.def).toLowerCase().includes(ql);
-    }
+    const query = $derived(glossarySearchKey(q));
 
     // Category counts respect the search, ignore the active category.
     let counts = $derived.by(() => {
-        const ql = q.trim().toLowerCase();
         const c: Record<string, number> = { all: 0 };
         for (const cc of glossaryCats) if (cc.id !== 'all') c[cc.id] = 0;
         for (const t of glossaryTerms) {
-            if (matches(t, ql)) {
+            if (glossaryMatches(t, query)) {
                 c.all++;
                 c[t.cat]++;
             }
@@ -49,13 +48,12 @@
     });
 
     let groups = $derived.by(() => {
-        const ql = q.trim().toLowerCase();
         return glossaryGroups
             .map((g) => ({
                 key: g.key,
                 terms: g.terms.filter((t) => {
                     if (activeCat !== 'all' && t.cat !== activeCat) return false;
-                    return matches(t, ql);
+                    return glossaryMatches(t, query);
                 })
             }))
             .filter((g) => g.terms.length > 0);

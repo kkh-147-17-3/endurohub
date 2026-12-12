@@ -37,9 +37,12 @@ export function raceToEventCard(
 	opts: { compactDate?: boolean; note?: string } = {}
 ): EventCardProps {
 	const daysToClose = race.daysUntilRegistrationEnd;
-	const status = dsBadgeStatus(race.status, daysToClose);
+	const reviewing = race.scheduleUnderReview && race.status !== 'cancelled';
+	const status = reviewing ? 'closing' : dsBadgeStatus(race.status, daysToClose);
 	let statusLabel: string | undefined;
-	if (race.status === 'finished') {
+	if (reviewing) {
+		statusLabel = '일정 확인 필요';
+	} else if (race.status === 'finished') {
 		statusLabel = '종료';
 	} else if (status === 'closing' && daysToClose != null) {
 		statusLabel = daysToClose === 0 ? '오늘 마감' : `마감 D-${daysToClose}`;
@@ -59,11 +62,11 @@ export function raceToEventCard(
 	return {
 		sport: dsSport(race.sport),
 		title: race.title,
-		date: opts.compactDate ? arenaShortDate(race.raceDate) : fullDate(race),
-		location: race.region || race.location || '',
+		date: reviewing ? '' : opts.compactDate ? arenaShortDate(race.raceDate) : fullDate(race),
+		location: reviewing ? '' : race.region || race.location || '',
 		status,
 		statusLabel,
-		specs,
+		specs: reviewing ? [] : specs,
 		href: `/races/${race.slug}`,
 		note: opts.note
 	};

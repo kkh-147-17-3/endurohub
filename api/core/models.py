@@ -20,11 +20,11 @@ class AnalyticsEvent(models.Model):
     class Meta:
         db_table = 'analytics_events'
         indexes = [
-            models.Index(fields=['event_type', 'created_at']),
-            models.Index(fields=['created_at']),
-            models.Index(fields=['user', 'event_type']),
-            models.Index(fields=['item_type', 'item_id']),
-            models.Index(fields=['session_id']),
+            models.Index(fields=['event_type', 'created_at'], name='analytics_e_event_t_idx'),
+            models.Index(fields=['created_at'], name='analytics_e_created_idx'),
+            models.Index(fields=['user', 'event_type'], name='analytics_e_user_id_a1b2c3_idx'),
+            models.Index(fields=['item_type', 'item_id'], name='analytics_e_item_ty_d4e5f6_idx'),
+            models.Index(fields=['session_id'], name='analytics_e_session_g7h8i9_idx'),
         ]
 
     def __str__(self) -> str:

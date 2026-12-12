@@ -227,7 +227,7 @@
     const navItems: NavItem[] = $derived([
         { id: 'home', href: '/', label: '대회', match: (p) => p === '/' || p.startsWith('/calendar') },
         { id: 'search', href: '/races', label: '검색', match: (p) => p.startsWith('/races') && !p.startsWith('/races/year') },
-        { id: 'year', href: scheduleHref, label: `${scheduleYear} 대회`, match: (p) => p.startsWith('/races/year') },
+        { id: 'year', href: scheduleHref, label: `${scheduleYear} 대회`, match: (p) => p === scheduleHref },
         { id: 'season', href: '/timeline', label: '시즌', match: (p) => p.startsWith('/timeline') },
         { id: 'community', href: '/community', label: '커뮤니티', match: (p) => p.startsWith('/community') || p.startsWith('/posts') },
         { id: 'notice', href: '/notice', label: '공지', match: (p) => p.startsWith('/notice') },

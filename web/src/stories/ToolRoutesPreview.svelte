@@ -11,7 +11,7 @@
 	let { path, layout, referenceDate }: { path: string; layout: LayoutData; referenceDate: string } = $props();
 	const calculator = $derived({ ...layout, prefill: null });
 	const training = $derived({
-		...calculator, signedIn: !!layout.user,
+		...calculator, signedIn: !!layout.user, underReview: false, unavailable: false,
 		goalRaces: layout.user ? [{ id: 'spring-goal-marathon', name: '봄빛 풀코스 마라톤', date: '2027-04-03', distKm: 42.195 }] : [],
 		publicExample: createPublicTrainingExample(referenceDate)
 	});

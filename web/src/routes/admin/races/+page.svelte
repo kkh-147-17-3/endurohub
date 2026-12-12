@@ -3,7 +3,8 @@
 
     let { data } = $props();
 
-    let q = $state(data.q);
+    let appliedQuery = $derived(data.q);
+    let q = $derived(appliedQuery);
 
     function submitSearch(e: Event) {
         e.preventDefault();

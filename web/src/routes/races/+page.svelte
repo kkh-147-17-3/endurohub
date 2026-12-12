@@ -51,7 +51,12 @@
         if (comparing) params.set('compare', '1');
         return '/races' + (params.size ? '?' + params : '');
     });
-    let closingSoon = $derived(Array.isArray(data.applied.status) && data.applied.status.includes('closing_soon'));
+    const closingSoon = $derived(data.applied.status.length === 1 && data.applied.status[0] === 'closing_soon');
+    const resetMonths = $derived.by(() => {
+        const params = new URLSearchParams($page.url.search);
+        for (const key of ['month_from', 'month_to', 'page']) params.delete(key);
+        return '/races' + (params.size ? '?' + params : '');
+    });
 
     const period = $derived(searchPeriod(data.applied, $page.url.searchParams));
     const rangeLabel = $derived.by(() => {
@@ -129,10 +134,14 @@
         <h1 class="eh-h1">대회 검색</h1>
     </header>
 
+    {#if data.invalidMonth}
+        <p class="month-warning" role="status">개최월의 형식이나 순서가 맞지 않아 해당 조건을 제외했습니다.
+            <a href={resetMonths}>잘못된 개최월 지우기</a></p>
+    {/if}
     <RaceFilterBar filters={data.filters} applied={data.applied} count={data.count} />
 
     <div class="results-head" id="race-results" tabindex="-1">
-        <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : period === 'upcoming' ? '다가오는 대회' : '검색 결과'}</h2>
+        <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'}</h2>
         <span role="status">{data.count.toLocaleString()}개 대회</span>
         {#if !comparing && results.length}
             <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref($page.url, true)} data-sveltekit-noscroll>대회 비교</a>
@@ -183,6 +192,8 @@
 </div>
 
 <style>
+    .month-warning { margin-bottom: var(--sp-3); color: var(--text-body); }
+    .month-warning a { color: var(--text-accent); text-decoration: underline; }
     .back-link { width: fit-content; color: var(--text-muted); font-size: 13px; font-weight: 600; }
     .back-link:hover { color: var(--text-accent); text-decoration: underline; }
     .compare-link { margin-left: auto; }

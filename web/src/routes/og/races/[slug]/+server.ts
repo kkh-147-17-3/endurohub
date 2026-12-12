@@ -84,9 +84,10 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 	const sportLabel = race.sportLabel || SPORT_LABEL[sport] || sport;
 
 	const isCancelled = race.status === 'cancelled';
-	const dDay = isCancelled ? null : race.daysUntilRegistrationEnd;
+	const reviewing = !isCancelled && race.scheduleUnderReview;
+	const dDay = isCancelled || reviewing ? null : race.daysUntilRegistrationEnd;
 	const ddayValue =
-		isCancelled ? '대회 취소' : dDay === null || dDay === undefined
+		isCancelled ? '대회 취소' : reviewing ? '확인 중' : dDay === null || dDay === undefined
 			? '—'
 			: dDay < 0
 				? '마감'
@@ -95,14 +96,15 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 					: `D-${String(dDay).padStart(2, '0')}`;
 	const ddayUrgent = dDay !== null && dDay !== undefined && dDay >= 0 && dDay <= 3;
 
-	const distanceCount = race.distances?.length ?? 0;
+	const courses = reviewing ? [] : race.distances ?? [];
+	const distanceCount = courses.length;
 	const courseValue = distanceCount > 0 ? `${distanceCount}개 종목` : '—';
 
-	const dateValue = formatRaceDate(race.raceDate);
-	const locationValue = race.location ? truncate(race.location, 14) : '—';
-	const region = race.region || '';
+	const dateValue = reviewing ? '미정' : formatRaceDate(race.raceDate);
+	const locationValue = reviewing ? '미정' : race.location ? truncate(race.location, 14) : '—';
+	const region = reviewing ? '' : race.region || '';
 
-	const distances = (race.distances || [])
+	const distances = courses
 		.slice(0, 4)
 		.map((d) => (typeof d === 'string' ? d : d.name))
 		.filter(Boolean);
@@ -119,9 +121,9 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 			? `<div style="display:flex;padding:8px 14px;border:1px solid ${ARENA.lineSoft};font-size:18px;color:${ARENA.inkSoft};">+${moreCount}</div>`
 			: '';
 
-	const isOpen = race.status === 'registration_open';
-	const statusChip = isCancelled
-		? `<div style="display:flex;padding:4px 10px;background:${ARENA.urgent};color:${ARENA.paper};font-size:14px;font-weight:700;">대회 취소</div>`
+	const isOpen = !reviewing && race.status === 'registration_open';
+	const statusChip = isCancelled || reviewing
+		? `<div style="display:flex;padding:4px 10px;background:${ARENA.urgent};color:${ARENA.paper};font-size:14px;font-weight:700;">${reviewing ? '일정 확인 필요' : '대회 취소'}</div>`
 		: isOpen
 		? `<div style="display:flex;padding:4px 10px;background:${ARENA.ink};color:${ARENA.paper};font-size:14px;font-weight:700;letter-spacing:1px;">접수중</div>`
 		: '';
@@ -130,7 +132,7 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 		{ label: '일자', value: dateValue },
 		{ label: '장소', value: locationValue },
 		{ label: '종목', value: courseValue },
-		{ label: isCancelled ? '대회 상태' : '접수마감', value: ddayValue, urgent: ddayUrgent }
+		{ label: isCancelled || reviewing ? '대회 상태' : '접수마감', value: ddayValue, urgent: ddayUrgent }
 	];
 	const metaGrid = cells
 		.map(
@@ -148,7 +150,6 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 			<div style="display:flex;flex-direction:column;flex:1;padding:64px 64px 56px;justify-content:space-between;">
 				<div style="display:flex;flex-direction:column;">
 					<div style="display:flex;align-items:center;gap:16px;font-size:16px;letter-spacing:2.5px;color:${ARENA.inkSoft};margin-bottom:32px;">
-						<div style="display:flex;width:8px;height:8px;background:${accent};"></div>
 						<div style="display:flex;color:${ARENA.ink};font-weight:700;">${escapeHtml(sportLabel)}</div>
 						${region ? `<div style="display:flex;color:${ARENA.lineSoft};">/</div><div style="display:flex;">${escapeHtml(region)}</div>` : ''}
 						${statusChip ? `<div style="display:flex;color:${ARENA.lineSoft};">/</div>${statusChip}` : ''}
@@ -159,7 +160,6 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 				</div>
 				<div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid ${ARENA.lineSoft};padding-top:20px;">
 					<div style="display:flex;align-items:center;gap:10px;">
-						<div style="display:flex;width:10px;height:10px;background:${ARENA.accent};"></div>
 						<div style="display:flex;font-size:22px;font-weight:700;color:${ARENA.ink};letter-spacing:-0.4px;">endurohub</div>
 					</div>
 					<div style="display:flex;font-size:14px;letter-spacing:2px;color:${ARENA.inkSoft};">엔듀로허브 · 지구력 스포츠 대회 플랫폼</div>
@@ -187,7 +187,7 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 
 	setHeaders({
 		'Content-Type': 'image/png',
-		'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+		'Cache-Control': 'public, max-age=300, s-maxage=300, must-revalidate'
 	});
 
 	return new Response(new Uint8Array(png));

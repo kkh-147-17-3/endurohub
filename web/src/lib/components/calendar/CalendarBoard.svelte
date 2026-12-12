@@ -56,7 +56,8 @@
 	const hasFilters = $derived(hasCalendarFilters(filters));
 	const showSport = $derived(filters.sports.length !== 1);
 	const racesByDay = $derived(filteredCalendarDays(racesGrouped, filters));
-	const listRaces = $derived([...racesByDay.values()].flat());
+	// Keep uncertain entries searchable in the undated group, outside day counts and keyboard jumps.
+	const listRaces = $derived(Object.values(racesGrouped).flat().filter((race) => matchesCalendarFilters(race, filters)));
 	const matchingDay = $derived(calendarListDay(racesByDay.keys(), todayDay ?? 1));
 	const openCount = $derived(listRaces.filter(canRegister).length);
 	const recommended = $derived(
@@ -236,6 +237,8 @@
 							<p>이날은 조건에 맞는 대회가 없습니다.</p>
 							<button type="button" class="matching-day" onclick={() => selectDay(matchingDay)}>{month}월 {matchingDay}일 대회 보기</button>
 						</div>
+					{:else if hasFilters && listRaces.length}
+						<p class="empty">일정 확인이 필요한 대회는 아래 목록에서 볼 수 있습니다.</p>
 					{:else if !hasFilters}
 						<p class="empty">이 날짜에 등록된 대회가 없습니다.</p>
 					{/if}

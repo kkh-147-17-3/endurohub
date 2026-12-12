@@ -22,6 +22,7 @@
     });
 
     let isSubmitting = $state(false);
+    let isUploading = $state(false);
 
     let errors = $derived(flattenErrors(form?.errors));
 
@@ -131,6 +132,7 @@
                 <RichEditor
                     bind:content
                     bind:textLength
+                    bind:isUploading
                     maxLength={10000}
                     placeholder="내용을 입력하세요"
                     error={!!errors.content}
@@ -139,13 +141,29 @@
                 <div class="editor-skeleton"></div>
             {/if}
             <input type="hidden" name="content" value={content} />
-            {#if errors.content}<p class="eh-field__hint">{errors.content}</p>{/if}
+            {#if errors.content}<p class="eh-field__hint" role="alert">{errors.content}</p>{/if}
         </div>
+
+        {#if data.post.images?.length}
+            <fieldset class="attachments">
+                <legend class="eh-field__label">첨부 이미지</legend>
+                {#each data.post.images as path, i (path)}
+                    <label>
+                        <img src={data.post.imageSrcs[i]} alt="첨부 이미지 {i + 1}" width="72" height="72" />
+                        <input type="checkbox" name="remove_images" value={path} />
+                        저장할 때 삭제
+                    </label>
+                {/each}
+            </fieldset>
+        {/if}
+        {#if errors.images || errors.removeImages}
+            <div class="error-box" role="alert">{errors.images || errors.removeImages}</div>
+        {/if}
 
         <!-- Race tags -->
         <div class="eh-field">
             <RaceTagSelector races={data.races} bind:selectedIds={selectedRaceIds} />
-            {#if errors.race_ids}<p class="eh-field__hint">{errors.race_ids}</p>{/if}
+            {#if errors.raceIds || errors.race_ids}<p class="eh-field__hint">{errors.raceIds || errors.race_ids}</p>{/if}
         </div>
 
         {#each selectedRaceIds as raceId}
@@ -158,7 +176,7 @@
 
         <div class="submit-row">
             <a href="/posts/{data.post.id}" class="eh-btn eh-btn--md eh-btn--ghost">취소</a>
-            <button type="submit" class="eh-btn eh-btn--md eh-btn--primary" disabled={isSubmitting}>
+            <button type="submit" class="eh-btn eh-btn--md eh-btn--primary" disabled={isSubmitting || isUploading}>
                 {isSubmitting ? '저장 중...' : '수정 저장'}
             </button>
         </div>
@@ -166,6 +184,9 @@
 </div>
 
 <style>
+    .attachments { display: flex; flex-wrap: wrap; gap: var(--sp-4); border: 0; padding: 0; }
+    .attachments label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-body-sm); }
+    .attachments img { object-fit: contain; }
     .form-page {
         max-width: 760px;
         padding-top: 0;

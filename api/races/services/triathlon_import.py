@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from races.constants import REGIONS
 from races.models import Race, RaceAlias
-from races.services.crawl_policy import can_fill_registration, lock_official_imports
+from races.services.crawl_policy import PROVINCES, can_fill_registration, lock_official_imports, title_year_mismatch
 from races.services.triathlon_preview import PreviewEntry, _similar_titles, compare_events
 from races.services.triathlon_source import (
     BASE_URL, LIST_PATH, PUBLIC_FIELDS, CollectionResult, TriathlonEvent,
@@ -20,24 +20,17 @@ from races.services.triathlon_source import (
 
 logger = logging.getLogger(__name__)
 
-_PROVINCES = {
-    '서울특별시': '서울', '세종특별자치시': '세종', '경기도': '경기',
-    '강원도': '강원', '강원특별자치도': '강원', '충청북도': '충북', '충청남도': '충남',
-    '전라북도': '전북', '전북특별자치도': '전북', '전라남도': '전남',
-    '경상북도': '경북', '경상남도': '경남', '제주도': '제주', '제주특별자치도': '제주',
-    **{city + '광역시': city for city in ('부산', '인천', '대구', '광주', '대전', '울산')},
-}
-
 
 def _region(location: str) -> str:
     first = location.split()[0]
-    return first if first in REGIONS else _PROVINCES.get(first, '기타')
+    return first if first in REGIONS else PROVINCES.get(first, '기타')
 
 
 def _confirmed(event: TriathlonEvent, today: date) -> bool:
     last = event.race_end_date or event.race_date
     start, end = event.registration_start, event.registration_end
     if (last < max(today, event.race_date) or (end and end > last) or (start and start > (end or last))
+            or title_year_mismatch(event.title, event.race_date)
             or not event.title.strip() or not event.location.strip()
             or _UNCONFIRMED_LOCATION.search(event.location) or re.search(r'취소|연기|미정|미확정', event.title)
             or not re.fullmatch(r'[0-9]{1,20}', event.external_id)

@@ -97,6 +97,19 @@ class ComparisonTests(unittest.TestCase):
         result = compare([(candidate, ())], [], rows, TODAY, review)
         return {**result, "review": review}
 
+    def test_changed_fee_is_review_only_and_missing_fee_preserves_existing_data(self):
+        current = {"name": "22km", "fee": 30000, "startTime": "08:15", "distanceMeter": 22000}
+        existing = row(distances=[current, {"name": "10km", "fee": 20000}])
+        changed = {"name": "22 K", "fee": 50000}
+        result = self.compare_one([existing], distances=[changed])
+        item, = result["review"]
+        self.assertEqual(item["changes"]["distances"], {"old": [current], "new": [changed]})
+        self.assertNotIn("approval_id", item)
+        self.assertEqual(result["changes"], [])
+        for fee in (None, 30000):
+            result = self.compare_one([existing], distances=[{"name": "22km", "fee": fee}])
+            self.assertEqual(result["counts"]["unchanged"], 1)
+
     def test_same_title_inside_festival_is_duplicate_without_direct_link(self):
         output = self.compare_one([row(raceDate="2027-04-03", officialUrl=None, sport="running")])
         self.assertEqual(output["counts"]["duplicates"], 1)

@@ -80,3 +80,12 @@ test('December can search the following January even if no annual page exists, r
         month_from: month, month_to: month, sport: 'running', region: '서울'
     });
 });
+
+test('past tab falls back when filters leave future races only, with the right year highlighted', async () => {
+    const future = await schedule(year + 1, '?period=past&sport=running');
+    assert.match(future, /다가오는 대회/);
+    assert.doesNotMatch(future, /조건에 맞는 대회가 없습니다/);
+    const previous = await (await fetch(server.baseUrl + '/races/year/' + (year - 1))).text();
+    const nav = previous.split('</nav>')[0];
+    assert.doesNotMatch(nav, /<a[^>]*(?:aria-current="page"[^>]*href="\/races\/year\/|href="\/races\/year\/[^"]+"[^>]*aria-current="page")/);
+});

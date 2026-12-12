@@ -1,5 +1,6 @@
 <script lang="ts">
     import { tick } from 'svelte';
+    import { numericField } from './race-edit';
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
     type FieldType = 'text' | 'textarea' | 'date' | 'time' | 'number' | 'url';
 
@@ -63,7 +64,11 @@
     }
 
     async function commit() {
-        if (saving) return;
+        if (!editing || saving) return;
+        if (type === 'number' && inputEl?.validity.badInput) {
+            error = '유효한 숫자를 입력해 주세요.';
+            return;
+        }
         const trimmed = type === 'textarea' ? draft : draft.trim();
         const original = value == null ? '' : String(value);
         if (trimmed === original) {
@@ -73,11 +78,7 @@
         saving = true;
         error = '';
         try {
-            const out: string | number | null = trimmed === ''
-                ? null
-                : type === 'number'
-                    ? Number(trimmed)
-                    : trimmed;
+            const out = type === 'number' ? numericField(field, trimmed) : trimmed || null;
             await save(field, out);
             editing = false;
         } catch (e) {
@@ -135,7 +136,11 @@
             <input
                 bind:this={inputEl as any}
                 {type}
-                bind:value={draft}
+                aria-label={label}
+                aria-invalid={!!error}
+                step={type === 'number' ? 'any' : undefined}
+                value={draft}
+                oninput={(event) => { draft = event.currentTarget.value; error = ''; }}
                 onkeydown={onKey}
                 onblur={commit}
                 {placeholder}
@@ -143,7 +148,7 @@
             />
         {/if}
         {#if saving}<div class="hint">저장중…</div>{/if}
-        {#if error}<div class="error">{error}</div>{/if}
+        {#if error}<div class="error" role="alert">{error}</div>{/if}
     {:else}
         <button bind:this={displayButton} class="display" type="button" onclick={startEdit}>
             <span class:empty={value == null || value === ''}>{displayValue}</span>

@@ -1,22 +1,21 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import '$lib/styles/tools.css';
 	import { FilterChip, StatBlock } from '$lib/components/eh';
 	import RunningTimeField from './RunningTimeField.svelte';
 	import Prefill from '$lib/components/eh/Prefill.svelte';
-	import { STD_DISTANCES, fmtPace, fmtTime, readRunningTime, durationLabel, type PaceTarget, type RecordPrefill } from '$lib/tools';
+	import { STD_DISTANCES, fmtPace, fmtTime, readPaceTime, durationLabel, type PaceTarget, type RecordPrefill } from '$lib/tools';
 
-	let { prefill = null, compact = false, target }: {
+	let { prefill = null, compact = false, target, km = $bindable(10), time = $bindable('50:00') }: {
+		km?: number;
+		time?: string;
 		target?: PaceTarget;
 		prefill?: RecordPrefill | null;
 		compact?: boolean;
 	} = $props();
 
-	let km = $state(untrack(() => target?.km ?? prefill?.distKm ?? (compact ? 10 : 21.0975)));
-	let time = $state(untrack(() => target ? fmtTime(target.seconds) : prefill?.timeStr ?? (compact ? '50:00' : '1:42:15')));
 	let submitted = $state(false);
 	const showResult = $derived(!compact || submitted);
-	const reading = $derived(readRunningTime(time, km));
+	const reading = $derived(readPaceTime(time, km, target));
 	const sec = $derived(reading.seconds);
 	const valid = $derived(Number.isFinite(sec));
 	const fromPrediction = $derived(target && target.km === km && target.seconds === sec);

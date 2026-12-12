@@ -39,7 +39,7 @@
 	const dateGroups = $derived.by(() => {
 		const groups = new Map<string, Race[]>();
 		for (const race of rows) {
-			const date = race.raceDate ?? '';
+			const date = race.scheduleUnderReview ? '' : race.raceDate ?? '';
 			const group = groups.get(date);
 			if (group) group.push(race);
 			else groups.set(date, [race]);
@@ -75,6 +75,9 @@
 		if (race.status === 'cancelled') return { status: 'cancelled', label: '대회 취소' };
 		if (race.scheduleUnderReview) return { status: 'closing', label: '정보 확인 필요' };
 		if (race.status === 'finished') return { status: 'closed', label: '종료' };
+		if (race.raceDate && race.raceDate < today && race.raceEndDate && race.raceEndDate >= today) {
+			return { status: 'live', label: '대회 진행 중' };
+		}
 		if (race.raceDate === today && (race.status === 'registration_open' || race.status === 'upcoming')) {
 			return { status: 'live', label: '오늘 개최' };
 		}
@@ -101,15 +104,18 @@
 				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
 					<span class="row-copy" class:row-copy--dated={showDate}>
 						{#if showDate}
-							{#if race.raceDate}
+							{#if race.raceDate && !race.scheduleUnderReview}
 								<time class="row-date eh-data" datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>
 							{:else}
 								<span class="row-date row-date--unknown">미정</span>
 							{/if}
 						{/if}
 						<span class="row-name">{race.title}</span>
-						{#if showDate && race.raceDate}
+						{#if showDate && race.raceDate && !race.scheduleUnderReview}
 							<span class="row-weekday">{formatDateDay(race.raceDate)}</span>
+						{/if}
+						{#if !race.scheduleUnderReview && race.raceDate && race.raceEndDate && race.raceEndDate > race.raceDate}
+							<span class="row-details"><time datetime={race.raceEndDate}>{formatDate(race.raceEndDate)}</time>까지</span>
 						{/if}
 						{#if details.length}
 							<span class="row-details">{details.join(' · ')}</span>

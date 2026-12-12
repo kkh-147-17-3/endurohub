@@ -88,11 +88,17 @@ class ReviewedRaceChangeTests(APITestCase):
             race=self.race, field_name='race_date', old_value='2099-04-01', new_value='2099-04-08',
         )
         Race.objects.filter(pk=self.race.pk).update(race_date=date(2099, 4, 2))
+        self.assertFalse(change.approve())
         self.assertFalse(RaceEmailChange.objects.exists())
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.race_date, date(2099, 4, 2))
+        change = RacePendingChange.objects.create(
+            race=self.race, field_name='race_date', old_value='2099-04-02', new_value='2099-04-08',
+        )
         self.assertTrue(change.approve())
         self.assertFalse(change.approve())
         unchanged = RacePendingChange.objects.create(
-            race=self.race, field_name='start_time', new_value='09:00:00',
+            race=self.race, field_name='start_time', old_value='09:00', new_value='09:00:00',
         )
         self.assertTrue(unchanged.approve())
         self.assertEqual(RaceEmailChange.objects.get().changes, [
@@ -101,7 +107,7 @@ class ReviewedRaceChangeTests(APITestCase):
 
     def test_rejection_and_rollback_do_not_publish(self) -> None:
         proposal = RacePendingChange.objects.create(
-            race=self.race, field_name='location', new_value='잠실',
+            race=self.race, field_name='location', old_value='여의도', new_value='잠실',
         )
         with transaction.atomic():
             self.assertTrue(proposal.approve())

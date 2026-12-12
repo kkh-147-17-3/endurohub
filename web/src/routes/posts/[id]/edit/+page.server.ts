@@ -1,7 +1,7 @@
 import type { PageServerLoad, Actions } from './$types';
 import { apiFetch, isApiError } from '$lib/api';
-import { error, fail, redirect } from '@sveltejs/kit';
-import type { VerifyPasswordResponse, PostUpdateResponse, PostRacesResponse, ApiErrors } from '$lib/types';
+import { fail, redirect } from '@sveltejs/kit';
+import type { PostUpdateResponse, PostRacesResponse, ApiErrors } from '$lib/types';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const editToken = url.searchParams.get('token');
@@ -15,9 +15,14 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		apiFetch<PostRacesResponse>('/posts/races/')
 	]);
 
+	// Keep existing tags visible even if the race is outside the suggestions.
+	const options = new Map(racesData.races.map((race) => [race.id, race]));
+	for (const race of postData.post.taggedRaces ?? []) {
+		if (!options.has(race.id)) options.set(race.id, { ...race, raceDate: '' });
+	}
 	return {
 		post: postData.post,
-		races: racesData.races,
+		races: [...options.values()],
 		editToken
 	};
 };
@@ -42,11 +47,10 @@ export const actions: Actions = {
 			apiFormData.append('race_ids', id as string);
 		});
 
-		// Existing images (repeated key for DRF ListField)
-		const existingImages = formData.getAll('existing_images');
-		existingImages.forEach((path) => {
-			apiFormData.append('existing_images', path as string);
-		});
+		// An unchecked attachment is retained, including when no controls were sent.
+		for (const path of formData.getAll('remove_images')) {
+			if (typeof path === 'string') apiFormData.append('remove_images', path);
+		}
 
 		// New image files (repeated key for DRF getlist)
 		const images = formData.getAll('images');

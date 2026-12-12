@@ -17,10 +17,13 @@ export function isApiError(response: unknown): response is ApiErrors {
  * Use this in Svelte components for client-side interactions (likes, etc.).
  * Routes through nginx proxy at /api.
  */
+export class ClientApiError extends Error {}
+
 export async function clientApiFetch<T>(
 	path: string,
 	options: {
 		method?: string;
+		signal?: AbortSignal;
 		body?: unknown;
 	} = {}
 ): Promise<T> {
@@ -29,6 +32,7 @@ export async function clientApiFetch<T>(
 	};
 
 	const fetchOptions: RequestInit = {
+		signal: options.signal,
 		method: options.method || 'GET',
 		headers
 	};
@@ -45,5 +49,15 @@ export async function clientApiFetch<T>(
 	fetchOptions.credentials = 'include';
 
 	const response = await fetch(`/api/v1${path}`, fetchOptions);
-	return response.json() as Promise<T>;
+	const result = await response.json();
+	// Structured validation errors are handled by the corresponding fields.
+	if (!response.ok && !isApiError(result)) {
+		const detail = result?.error || result?.detail || result?.message;
+		throw new ClientApiError(
+			typeof detail === 'string' && /[가-힣]/.test(detail) ? detail
+			: response.status === 404 ? '요청한 글을 찾을 수 없습니다.'
+			: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+		);
+	}
+	return result as T;
 }

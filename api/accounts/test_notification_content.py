@@ -31,8 +31,8 @@ class NotificationContentTests(SimpleTestCase):
         for value in values:
             self.assertIn(value, message.body)
             self.assertIn(value, doc.get_text(' ', strip=True))
-        self.assertIn('/mypage#email-settings', message.body)
-        self.assertIsNotNone(doc.select_one('a[href="https://example.com/mypage#email-settings"]'))
+        self.assertIn('/mypage?section=email-settings#email-settings', message.body)
+        self.assertIsNotNone(doc.select_one('a[href="https://example.com/mypage?section=email-settings#email-settings"]'))
         return doc
 
     def test_opening_day_and_eve_have_accurate_subjects_and_encoded_links(self) -> None:

@@ -228,6 +228,7 @@ export interface OnboardingResponse {
 export interface RaceRecord {
 	id: number;
 	isMergeHistory?: boolean;
+	isLinked?: boolean;
 	sport: string;
 	sportLabel: string;
 	distance: string;

@@ -175,6 +175,10 @@ test('reviewing a schedule hides its deadline and excludes the race from the act
     assert.match(html, /정보 확인 필요/);
     assert.doesNotMatch(html, /마감 D-2/);
     assert.match(html, /월 처음으로/);
+    const grid = (await calendarHtml(path.replace('view=list', 'view=cal'))).split('</main>')[0];
+    assert.match(grid, /aria-label="12월 26일 대회 1개/);
+    assert.doesNotMatch(grid.split('id="calendar-list"')[0], /href="\/races\/uncertain"/);
+    assert.match(grid, /href="\/races\/uncertain"/);
     const open = (await calendarHtml(path + '&status=registration_open')).split('</main>')[0];
     assert.doesNotMatch(open, /href="\/races\/uncertain"/);
     assert.match(open, /href="\/races\/confirmed"/);

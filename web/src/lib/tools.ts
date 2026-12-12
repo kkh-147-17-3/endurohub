@@ -21,13 +21,16 @@ const RECORD_DIST_KM: Record<string, number> = {
     '5K': 5,
     '10K': 10,
     '하프': 21.0975,
+    '하프코스': 21.0975,
+    'HM': 21.0975,
+    'FM': 42.195,
     '풀코스': 42.195,
 };
 
 export function recordDistanceToKm(distance: string): number {
     if (!distance) return 0;
     const d = distance.trim();
-    if (RECORD_DIST_KM[d] != null) return RECORD_DIST_KM[d];
+    if (Object.hasOwn(RECORD_DIST_KM, d)) return RECORD_DIST_KM[d];
     const match = d.match(/^(\d+(?:\.\d+)?)\s*(km|k|킬로미터|킬로|m|미터|mi|마일)?$/i);
     if (!match) return 0;
     let n = parseFloat(match[0]);
@@ -48,8 +51,23 @@ export interface RecordPrefill {
 interface PrefillRecord {
     sport: string;
     distance: string;
+    distanceMeter?: number | null;
+    courseCode?: string;
     durationSeconds: number;
     time: string;
+}
+
+// Older course codes used one decimal place (21.1K, 42.2K), while new
+// ones use metres for precision and an optional @suffix for duplicate courses.
+function prefillDistance(record: PrefillRecord): number {
+    const meters = record.distanceMeter;
+    const code = record.courseCode?.split('@')[0] ?? '';
+    const km = meters && Number.isFinite(meters) && meters > 0
+        ? meters / 1000
+        : recordDistanceToKm(code) || recordDistanceToKm(record.distance);
+    if (km === 21.1 || Math.abs(km - 21.0975) <= 0.00051) return 21.0975;
+    if (km === 42.2) return 42.195;
+    return km;
 }
 
 // Pick the most recent running/trail record that maps to a usable distance + time.
@@ -58,7 +76,7 @@ export function pickRunningRecordPrefill(records: PrefillRecord[] | null | undef
     if (!records) return null;
     for (const r of records) {
         if (r.sport !== 'running' && r.sport !== 'trail_running') continue;
-        const km = recordDistanceToKm(r.distance);
+        const km = prefillDistance(r);
         if (km > 0 && Number.isFinite(r.durationSeconds) && r.durationSeconds > 0) {
             const timeStr = fmtTime(r.durationSeconds);
             return { distKm: km, timeSec: r.durationSeconds, timeStr, label: `${r.sport === 'trail_running' ? '트레일 · ' : ''}${r.distance} · ${timeStr}` };
@@ -95,6 +113,18 @@ export interface PaceTarget {
 // Use the same whole seconds for the displayed prediction, the pace and the finish split.
 export function paceTarget(sourceKm: number, sourceSeconds: number, km: number): PaceTarget {
     return { km, seconds: Math.round(riegel(sourceSeconds, sourceKm, km)), sourceKm, sourceSeconds };
+}
+
+// The short-time prompt disambiguates manually entered mm:ss, never a
+// calculation. Only trust an exact target reproducible from a valid source.
+export function readPaceTime(value: string, km: number, target?: PaceTarget): RunningTime {
+    if (target && target.km === km && target.seconds === parseTime(value)
+        && Number.isSafeInteger(target.seconds) && target.seconds > 0
+        && readRunningTime(fmtTime(target.sourceSeconds), target.sourceKm).seconds === target.sourceSeconds
+        && paceTarget(target.sourceKm, target.sourceSeconds, km).seconds === target.seconds) {
+        return { seconds: target.seconds };
+    }
+    return readRunningTime(value, km);
 }
 
 // VDOT (Daniels) — approximation
@@ -444,7 +474,7 @@ export function favoriteRacesToGoals(races: Race[]): GoalRaceOption[] {
     return races
         .filter(
             (r) => !!r.raceDate && (r.sport === 'running' || r.sport === 'trail_running')
-                && r.status !== 'finished' && String(r.status) !== 'cancelled'
+                && !r.scheduleUnderReview && r.status !== 'finished' && String(r.status) !== 'cancelled'
                 && r.daysUntilRace >= MIN_GOAL_LEAD_DAYS
         )
         .map((r) => ({

@@ -6,14 +6,16 @@ from collections.abc import Callable
 from datetime import date, datetime, time as dt_time, timedelta
 from decimal import Decimal
 from typing import Any
+from unicodedata import normalize
 
 import httpx
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from races.constants import REGIONS
 from races.models import Race, RacePendingChange
-from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration
+from races.services.crawl_policy import PROVINCES, REGISTRATION_FIELDS, can_fill_registration, title_year_mismatch
 from races.services.merge_races import merged_source_race
 from races.status import CANCELLATION_ONLY, PLACEHOLDER_PHONE, has_cancellation_notice
 
@@ -32,26 +34,8 @@ class MarathonCrawlerService:
     ]
 
     def __init__(self) -> None:
-        self.region_map = {
-            '서울': '서울',
-            '경기': '경기',
-            '인천': '인천',
-            '강원': '강원',
-            '충북': '충북',
-            '충남': '충남',
-            '대전': '대전',
-            '세종': '세종',
-            '전북': '전북',
-            '전남': '전남',
-            '광주': '광주',
-            '대구': '대구',
-            '경북': '경북',
-            '경남': '경남',
-            '부산': '부산',
-            '울산': '울산',
-            '제주': '제주',
-        }
         self.extra_patterns = {
+            '장수': '전북',
             '청주': '충북',
             '천안': '충남',
             '전주': '전북',
@@ -266,8 +250,8 @@ class MarathonCrawlerService:
             html,
             re.IGNORECASE | re.DOTALL,
         )
-        if distances:
-            data['distances'] = self.parse_distances(distances.group(1))
+        if distances and (courses := self.parse_distances(distances.group(1))):
+            data['distances'] = courses
 
         region = re.search(
             r'<td[^>]*>.*?대회지역.*?<\/td>\s*<td[^>]*>([^<]+)',
@@ -276,7 +260,7 @@ class MarathonCrawlerService:
         )
         if region:
             value = region.group(1).strip()
-            data['region'] = self.region_map.get(value, value or '기타')
+            data['region'] = self.detect_region(value)
 
         location = re.search(
             r'<td[^>]*>.*?대회장소.*?<\/td>\s*<td[^>]*>.*?<p>([^<]+)<\/p>',
@@ -285,6 +269,8 @@ class MarathonCrawlerService:
         )
         if location:
             data['location'] = self._clean_html_text(location.group(1))
+            if data.get('region', '기타') == '기타':
+                data['region'] = self.detect_region(data['location'])
 
         organizer = re.search(
             r'<td[^>]*>.*?주최단체.*?<\/td>\s*<td[^>]*>.*?<p>([^<]+)<\/p>',
@@ -361,49 +347,83 @@ class MarathonCrawlerService:
         return data
 
     def parse_distances(self, distance_string: str) -> list[dict[str, Any]]:
-        distance_string = self._clean_html_text(distance_string)
-        if not distance_string:
-            return []
-
+        text = normalize('NFKC', self._clean_html_text(distance_string))
+        # Keep the units and thousands with their number before tokenizing.
+        text = re.sub(r'(?<=\d),(?=\d{3}\s*m\b)', '', text, flags=re.I)
+        text = re.sub(r'(?<=\d)\s+(?=km?|m\b)', '', text, flags=re.I)
+        text = re.sub(r'(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?',
+                      lambda m: f' {m[1]}:{int(m[2] or 0):02d} ', text)
+        text = re.sub(r'(?:출발(?:시간)?|시작)\s*:?', ' ', text)
+        text = re.sub(r'(?<=[kKmM풀프]):(?=\s*\d)', ' ', text)
+        text = re.sub(r'(오전|오후)\s*(1[0-2]|0?[1-9]):',
+                      lambda m: f" {int(m[2]) % 12 + (12 if m[1] == '오후' else 0):02d}:", text)
         distances: list[dict[str, Any]] = []
-        seen_names: set[str] = set()
-        for part in re.split(r'[,\s]+', distance_string):
-            part = part.strip()
-            if not part:
+        seen: set[tuple[str, str]] = set()
+        current: dict[str, Any] | None = None
+        for part in re.split(r'[,;/·ㆍ|()\[\]\s]+', text):
+            if not part or part.lower() in {'및', 'km', 'k', 'm', '코스', '종목', '부문', '추후안내', '미정'}:
                 continue
-            normalized = part
-            if '풀' in part:
-                normalized = '42.195km'
-            elif '하프' in part:
-                normalized = '21.0975km'
-            elif '100km' in part:
-                normalized = '100km'
+            if ':' in part:
+                # A second wave is another start for the same course. A time
+                # without a preceding course (or a broken token) is not a race.
+                clock = re.fullmatch(r'([01]?\d|2[0-3]):([0-5]\d)', part)
+                if not clock:
+                    current = None
+                elif current is not None:
+                    start = f'{int(clock[1]):02d}:{clock[2]}'
+                    key = (current['name'], start)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    if 'start_time' in current:
+                        current = current.copy()
+                        distances.append(current)
+                    current['start_time'] = start
+                continue
+
+            if '하프' in part:
+                name = '21.0975km'
+            elif '풀' in part:
+                name = '42.195km'
+            elif km := re.search(r'(\d+(?:\.\d+)?)km?(?![a-z])', part, re.I):
+                name = f'{km[1]}km'
             elif '울트라' in part:
-                normalized = 'Ultra'
+                name = 'Ultra'
             else:
-                km_match = re.search(r'(\d+(?:\.\d+)?)\s*(?:km|KM)', part)
-                if km_match:
-                    normalized = f'{km_match.group(1)}km'
-                else:
-                    short_k_match = re.search(r'(\d+(?:\.\d+)?)\s*(?:k|K)$', part)
-                    if short_k_match:
-                        normalized = f'{short_k_match.group(1)}km'
-            if normalized not in seen_names:
-                seen_names.add(normalized)
-                km = Race.parse_distance_km(normalized)
-                item: dict[str, Any] = {'name': normalized}
-                if km is not None:
-                    item['distance_meter'] = round(km * 1000)
-                distances.append(item)
-        return distances
+                name = part
+            current = {'name': name}
+            length = Race.parse_distance_km(name)
+            if length is not None:
+                current['distance_meter'] = round(length * 1000)
+            distances.append(current)
+        # Repeated names are common, but separately announced start times
+        # must remain selectable. Suppress a standalone name if waves exist.
+        timed = {name for name, _ in seen}
+        result = []
+        for row in distances:
+            name = row['name']
+            if 'start_time' not in row:
+                if name in timed or (name, '') in seen:
+                    continue
+                seen.add((name, ''))
+            result.append(row)
+        return result
 
     def detect_region(self, location: str) -> str:
-        for keyword, region in self.region_map.items():
-            if keyword in location:
-                return region
-        for keyword, region in self.extra_patterns.items():
-            if keyword in location:
-                return region
+        # Prefer explicit province names and token starts. In particular 경기장
+        # isn't 경기, and 통일전주차장 does not mention 전주.
+        words: list[str] = re.findall(r'[가-힣]+', location)
+        for word in words:
+            for province, region in PROVINCES.items():
+                if word.startswith(province):
+                    return region
+        for word in words:
+            if word.startswith('안양천'):
+                continue
+            if word[:2] in REGIONS and (word[:2] != '경기' or word == '경기'):
+                return word[:2]
+            if word[:2] in self.extra_patterns:
+                return self.extra_patterns[word[:2]]
         return '기타'
 
     def normalize_date(self, year: int, month: int, day: int) -> date:
@@ -539,12 +559,33 @@ class MarathonCrawlerService:
                     or (field == 'organizer_contact' and PLACEHOLDER_PHONE.fullmatch(value.strip()))):
                 race_data[field] = '' if field == 'location' else None
 
+        event_date = race_data['race_date']
+        year_mismatch = event_date and title_year_mismatch(title, event_date)
+        venue = race_data['location'] or (existing and existing.location) or ''
+        venue_region = self.detect_region(venue)
+        region_mismatch = (venue_region != '기타' and race_data['region'] in REGIONS
+                           and venue_region != race_data['region'])
+        conflict = not cancellation and (year_mismatch or region_mismatch)
+        if not existing and conflict:
+            return {
+                'status': 'skipped', 'race': None, 'reason': 'conflicting_identity',
+                'review': {
+                    'title': title, 'discipline': race_data['sport'],
+                    'event_date': str(event_date), 'source_url': race_data['source_url'],
+                    'reason': '대회명과 개최 연도 또는 대회장과 지역이 일치하지 않습니다.',
+                },
+            }
+
         if existing:
             current = RacePendingChange.objects.filter(
                 race=existing, status='pending', source='crawler',
                 field_name__in=(*Race.CRAWLER_TRACKED_FIELDS, 'status'),
             )
-            same_source = bool(existing.source_url and existing.source_url == race_data.get('source_url'))
+            same_source = bool(
+                (existing.source_url and existing.source_url == race_data.get('source_url'))
+                or (existing.source == 'crawl' and existing.external_id
+                    and existing.external_id == race_data.get('external_id'))
+            )
             observed = {key: value for key, value in race_data.items() if self._observed(key, value)}
             if cancellation:
                 # A cancellation notice supplies no evidence about other fields.
@@ -558,12 +599,47 @@ class MarathonCrawlerService:
                 if same_source:
                     # Missing or invalid fields cannot retract valid proposals.
                     restored = (observed.keys() & set(Race.CRAWLER_TRACKED_FIELDS)) - changes.keys()
+                    if 'distances' in restored:
+                        # Seeing only course names is not a withdrawal of a fee change.
+                        queued = current.filter(field_name='distances').first()
+                        if queued and queued.new_value:
+                            try:
+                                proposal = json.loads(queued.new_value)
+                            except ValueError:
+                                proposal = None
+                            if self._distance_change(proposal, observed['distances']) is None:
+                                restored.discard('distances')
                     self._withdraw(current.filter(
                         Q(field_name__in=restored) | Q(new_value__isnull=True) | Q(new_value__in=['', '[]']),
                     ))
-                elif existing.source != 'crawl':
-                    # A title/day match cannot replace an organizer's site, distances or metadata.
+                    if not has_cancellation_notice(title, observed.get('description')):
+                        self._withdraw(current.filter(field_name='status', new_value='cancelled'))
+                elif existing.source == 'crawl' and changes:
+                    # A second listing may represent a second signup window.
+                    # No approval link should overwrite the first listing's.
+                    return {
+                        'status': 'skipped', 'race': existing, 'reason': 'possible_duplicate',
+                        'review': {
+                            'title': title, 'discipline': existing.sport,
+                            'event_date': str(event_date), 'source_url': race_data['source_url'],
+                            'reason': '같은 날 비슷한 이름의 대회가 있습니다. 주최 측과 접수 기간을 확인해 주세요.',
+                        },
+                    }
+                elif not same_source:
+                    # Never replace another organizer's website or course details.
                     changes = {field: diff for field, diff in changes.items() if field in REGISTRATION_FIELDS}
+            # A feed can reuse an ID without changing the old venue or date.
+            # Keep every field together for review when identity is ambiguous.
+            identity_changed = (
+                conflict
+                or ('title' in changes and bool({'race_date', 'location', 'region'}.intersection(changes))
+                    and not has_cancellation_notice(title, None))
+                or ('region' in changes and bool({'race_date', 'location'}.intersection(changes)))
+            )
+            if (identity_changed and same_source and existing.source == 'crawl'
+                    and not existing.verified_at and not existing.schedule_under_review):
+                existing.schedule_under_review = True
+                existing.save(update_fields=['schedule_under_review', 'updated_at'])
             if not changes:
                 return {'status': 'skipped', 'race': existing}
 
@@ -575,15 +651,9 @@ class MarathonCrawlerService:
                           and not {'title', 'race_date', 'location'}.intersection(changes)
                           and can_fill_registration(existing, dates))
 
-            # A reused listing ID may describe a different event. Never merge
-            # its new title and contact details with a pending date or venue.
-            identity_changed = (
-                'title' in changes and ('race_date' in changes or 'location' in changes)
-                and self._normalize_title(existing.title) != self._normalize_title(title)
-                and not has_cancellation_notice(title, None)
-            )
             for field, change in changes.items():
                 protected = (identity_changed or field in locked_fields or (cancellation and 'title' in locked_fields)
+                             or (field == 'distances' and bool(existing.distances))
                              or existing.schedule_under_review or (existing.verified_at and field != 'description')
                              or (field in self.CRITICAL_FIELDS and not (fill_dates and field in dates)))
                 if protected:
@@ -609,6 +679,8 @@ class MarathonCrawlerService:
                 'pending_changes': pending_changes,
             }
 
+        if re.search(r'(?:트레일|\btrail)(?![가-힣a-z])', title, re.I):
+            race_data['sport'] = 'trail_running'
         create_data: dict[str, Any] = {
             **race_data,
             'slug': Race.generate_unique_slug(race_data['title']),
@@ -659,12 +731,61 @@ class MarathonCrawlerService:
             if old_value != new_value:
                 changes[field] = {'old': old_value, 'new': new_value}
 
-        old_names = sorted(Race.distance_names(existing.distances or []))
-        new_names = sorted(Race.distance_names(new_data.get('distances') or []))
-        if new_names and old_names != new_names:
-            changes['distances'] = {'old': existing.distances, 'new': new_data.get('distances')}
+        if 'distances' in new_data:
+            courses = self._distance_change(existing.distances, new_data['distances'])
+            if courses is not None:
+                changes['distances'] = {'old': existing.distances, 'new': courses}
 
         return changes
+
+    @staticmethod
+    def _distance_change(previous: Any, incoming: Any) -> list[dict[str, Any]] | None:
+        """Merge only observed attributes. Match waves before comparing course metadata."""
+        def rows(value: Any) -> list[dict[str, Any]]:
+            return [
+                {'name': item} if isinstance(item, str) else item
+                for item in (value or [])
+                if (isinstance(item, str) and item.strip()) or (isinstance(item, dict) and item.get('name'))
+            ]
+
+        remaining = rows(previous)
+        courses = rows(incoming)
+        if not courses:
+            return None
+        merged = []
+        changed = False
+        for course in courses:
+            matches = [item for item in remaining if item['name'] == course['name']]
+            if (len(matches) > 1 and not course.get('start_time')
+                    and sum(item['name'] == course['name'] for item in courses) == 1):
+                # The list view may only mention a distance once, even when
+                # the detailed page has several departures for that distance.
+                merged.extend(matches)
+                for item in matches:
+                    remaining.remove(item)
+                continue
+            if not matches:
+                merged.append(course)
+                changed = True
+                continue
+            # Reserve exact matches for other starts before matching a changed
+            # wave. Never pair the 11:00 fee with the 08:00 course on reorder.
+            starts = {item.get('start_time') for item in courses if item['name'] == course['name']}
+            fallback = next((item for item in matches if item.get('start_time') not in starts), None)
+            base = next((item for item in matches if item.get('start_time') == course.get('start_time')), fallback)
+            if base is None:
+                merged.append(course)
+                changed = True
+                continue
+            remaining.remove(base)
+            row = base.copy()
+            for field in ('distance_meter', 'start_time', 'fee', 'cutoff'):
+                value = course.get(field)
+                if value is not None and str(value).strip():
+                    row[field] = value
+            changed |= row != base
+            merged.append(row)
+        return merged if changed or remaining else None
 
     @staticmethod
     def _observed(field: str, value: Any) -> bool:
@@ -790,12 +911,24 @@ class MarathonCrawlerService:
         norm = self._normalize_title(title)
         if not norm or not race_date or CANCELLATION_ONLY.fullmatch(norm):
             return None
+        # Editions often get a second listing with an optional year or 대회
+        # suffix. Never merge participant data or replace a primary source here.
+        year = str(race_date.year)
+
+        def event_name(name: str) -> str:
+            return name.removeprefix(year + '년').removeprefix(year).removesuffix('대회')
+
+        key = event_name(norm)
+        candidate = None
         for race in Race.objects.select_for_update().filter(
             race_date=race_date, sport__in=('running', 'trail_running'),
         ).order_by('pk'):
-            if self._normalize_title(race.title) == norm:
+            other = self._normalize_title(race.title)
+            if other == norm:
                 return race
-        return None
+            if len(key) >= 6 and event_name(other) == key:
+                candidate = race
+        return candidate
 
     @staticmethod
     def _normalize_title(title: Any) -> str:

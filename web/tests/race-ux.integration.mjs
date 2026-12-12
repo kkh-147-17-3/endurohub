@@ -11,6 +11,11 @@ const sample = {
 };
 const fixtures = [
     sample,
+    { ...sample, id: 7, slug: 'waves', distances: [
+        { name: '10km', distanceMeter: 10000, startTime: '08:00' },
+        { name: '10km', distanceMeter: 10000, startTime: '11:00' },
+    ] },
+    { ...sample, id: 6, slug: 'multiday', raceEndDate: '2026-12-28' },
     { ...sample, id: 2, slug: 'cancelled', title: '한강런', status: 'cancelled',
         titleFromSlug: true, officialUrl: null, sourceUrl: 'https://example.org/list' },
     { ...sample, id: 3, slug: 'review', scheduleUnderReview: true, latitude: 35, longitude: 127,
@@ -29,11 +34,11 @@ before(async () => {
         if (path === '/api/v1/races/') {
             const q = new URL(req.url, 'http://fixture.local').searchParams;
             calls.push(q);
-            const results = q.get('period') === 'all' ? fixtures.slice(1, 2) : [];
+            const results = q.get('period') === 'all' ? fixtures.filter(race => race.slug === 'cancelled') : [];
             res.end(JSON.stringify({
                 count: results.length, results, filters: { regions: ['서울', '지역'], sports: [{ value: 'trail_running', label: '트레일러닝' }],
                     distanceCategories: { trailRunning: [{ value: 'short', label: '20km 이하' }] } },
-                applied: { region: q.getAll('region'), sport: q.getAll('sport'), status: [], name: q.get('name'), distanceCategory: q.getAll('distance_category'),
+                applied: { region: q.getAll('region'), sport: q.getAll('sport'), status: q.getAll('status'), name: q.get('name'), distanceCategory: q.getAll('distance_category'),
                     monthFrom: q.get('month_from'), monthTo: q.get('month_to') },
             }));
             return true;
@@ -103,6 +108,11 @@ test('unconfirmed races do not publish a map, registration CTA, offer or mislead
     assert.doesNotMatch(body, /마감 D-|접수하기|참가비 확인 및 접수|지도에서 보기|대회 시간대 날씨|미확인 장소|미확인 주소|08:00/);
     assert.doesNotMatch(head, /"SportsEvent"/);
 });
+test('the summary lists one distance and both start groups for a wave start', async () => {
+    const { body } = await render('/races/waves');
+    assert.match(body, /<dt\b[^>]*>종목<\/dt><dd\b[^>]*>10km<\/dd>/);
+    assert.match(body, /<dt\b[^>]*>출발 시간<\/dt><dd\b[^>]*>08:00, 11:00<\/dd>/);
+});
 test('guests can save before logging in and choose whether to transfer favorites afterwards', async () => {
     const { body } = await render('/races/winter');
     assert.match(body, /로그인 없이 이 브라우저에 저장할 수 있어요/);
@@ -128,4 +138,27 @@ test('course guide keeps the published distance, start times and distinct fee st
     const simple = (await render('/races/winter')).body.split('id="courses"')[1].split('</section>')[0];
     assert.doesNotMatch(simple, /참가비|출발|제한 시간|10K/);
     assert.doesNotMatch((await render('/races/review')).body, /id="courses"/);
+});
+
+test('mixed registration filters, invalid months and multi-day schedules have accurate labels', async () => {
+    const mixed = await render('/races?status=closing_soon&status=finished');
+    assert.match(mixed.body, /<h2[^>]*>검색 결과<\/h2>/);
+    assert.doesNotMatch(mixed.head, /마감 임박 대회/);
+    assert.match((await render('/races?status=closing_soon')).head, /마감 임박 대회/);
+    const invalid = await render('/races?name=겨울&month_from=2026-13&page=3');
+    assert.match(invalid.body, /잘못된 개최월 지우기/);
+    assert.deepEqual([...calls.at(-1)], [['name', '겨울']]);
+    const multi = await render('/races/multiday');
+    assert.match(multi.body, /datetime="2026-12-26"[\s\S]*datetime="2026-12-28"/);
+    assert.match(multi.body, /대회 종료/);
+});
+
+test('unconfirmed race uses an independent preview with no confirmed schedule or registration metadata', async () => {
+    const { head } = await render('/races/review');
+    assert.match(head, /og\/races\/review\?v=review-/);
+    const response = await fetch(server.baseUrl + '/og/races/review');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    assert.match(response.headers.get('cache-control'), /must-revalidate/);
+    assert.ok((await response.arrayBuffer()).byteLength > 1000);
 });

@@ -10,6 +10,7 @@ from django.utils import timezone
 from accounts.models import UserProfile
 from races.constants import SPORT_CODES, SPORT_LABELS
 from races.models import Race
+from races.status import cancellation_query
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ def _make_absolute_url(url: str | None) -> str | None:
 
 def _prepare_races_for_email(races: list[Race]) -> list[Race]:
     """Ensure all race image URLs are absolute and inject sport_code for email rendering."""
+    races = [r for r in races if not r.schedule_under_review and r.computed_status not in ('cancelled', 'finished')]
     for race in races:
         setattr(race, 'email_image_src', _make_absolute_url(race.image_src))
         setattr(race, 'sport_code', SPORT_CODES.get(race.sport, race.sport[:3].upper() if race.sport else ''))
@@ -35,7 +37,7 @@ def _prepare_races_for_email(races: list[Race]) -> list[Race]:
 
 def _get_recommended_races(profile: UserProfile, limit: int = 4) -> list[Race]:
     """Get recommended races based on user preferences, or popular upcoming races."""
-    qs = Race.objects.upcoming()
+    qs = Race.objects.upcoming().filter(schedule_under_review=False).exclude(cancellation_query()).exclude(status='finished')
 
     if profile.preferred_sports:
         sport_qs = qs.by_sport(profile.preferred_sports)
@@ -59,7 +61,7 @@ def _get_recommended_races(profile: UserProfile, limit: int = 4) -> list[Race]:
 
 def _get_closing_soon_races(profile: UserProfile, limit: int = 3) -> list[Race]:
     """Get races with registration closing soon, filtered by user preferences."""
-    qs = Race.objects.closing_soon(days=7)
+    qs = Race.objects.closing_soon(days=7).filter(schedule_under_review=False).exclude(cancellation_query())
 
     if profile.preferred_sports:
         filtered = qs.by_sport(profile.preferred_sports)
@@ -134,7 +136,7 @@ def send_weekly_digest_email(profile: UserProfile) -> bool:
 
     # New races added in the last 7 days
     week_ago = timezone.now() - timedelta(days=7)
-    new_races_qs = Race.objects.upcoming().filter(created_at__gte=week_ago)
+    new_races_qs = Race.objects.upcoming().filter(schedule_under_review=False).exclude(cancellation_query()).exclude(status='finished').filter(created_at__gte=week_ago)
     if profile.preferred_sports:
         filtered_new = new_races_qs.by_sport(profile.preferred_sports)
         new_races = list(filtered_new[:5]) if filtered_new.exists() else list(new_races_qs[:5])

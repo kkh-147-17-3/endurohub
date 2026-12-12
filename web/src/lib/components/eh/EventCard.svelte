@@ -34,7 +34,7 @@
 		onclick?: (e: MouseEvent) => void;
 	} = $props();
 
-	const tag = $derived(href ? 'a' : onclick ? 'button' : 'article');
+	const cardClass = $derived(variant === 'row' ? 'eh-event eh-event--row' : 'eh-event');
 	const cardImage = $derived(variant === 'tile' ? image : null);
 </script>
 
@@ -46,13 +46,7 @@
 	{/if}
 {/snippet}
 
-<svelte:element
-	this={tag}
-	class="eh-event {variant === 'row' ? 'eh-event--row' : ''}"
-	href={href}
-	type={tag === 'button' ? 'button' : undefined}
-	{onclick}
->
+{#snippet cardBody()}
 	{#if cardImage}
 		<div class="eh-event__photo">
 			{@render registrationStatus()}
@@ -66,7 +60,7 @@
 				{#if !cardImage}{@render registrationStatus()}{/if}
 			</div>
 			<div class="eh-event__meta">
-				<span class="eh-data">{date}</span>
+				{#if date}<span class="eh-data">{date}</span>{/if}
 				{#if location}<span>{location}</span>{/if}
 				{#if showSport}<span>{(SPORT_META[sport] ?? SPORT_META.run).ko}</span>{/if}
 			</div>
@@ -80,4 +74,12 @@
 			</div>
 		{/if}
 	</div>
-</svelte:element>
+{/snippet}
+
+{#if href}
+	<a class={cardClass} {href} {onclick}>{@render cardBody()}</a>
+{:else if onclick}
+	<button class={cardClass} type="button" {onclick}>{@render cardBody()}</button>
+{:else}
+	<article class={cardClass}>{@render cardBody()}</article>
+{/if}

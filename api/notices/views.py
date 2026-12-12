@@ -3,6 +3,7 @@ from typing import Any
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -35,7 +36,7 @@ def _sort_key(notice: Notice) -> tuple[int, int, float]:
 
 
 def _sorted_notices() -> list[Notice]:
-    return sorted(Notice.objects.all(), key=_sort_key)
+    return sorted(Notice.objects.filter(published_at__lte=timezone.now()), key=_sort_key)
 
 
 class NoticeListView(APIView):
@@ -68,7 +69,7 @@ class NoticeDetailView(APIView):
 
     def get(self, request: Request, pk: int) -> Response:
         try:
-            notice = Notice.objects.get(pk=pk)
+            notice = Notice.objects.get(published_at__lte=timezone.now(), pk=pk)
         except Notice.DoesNotExist:
             return Response({'detail': '공지사항을 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -80,7 +81,7 @@ class NoticeSlugDetailView(APIView):
 
     def get(self, request: Request, slug: str) -> Response:
         try:
-            notice = Notice.objects.get(slug=slug)
+            notice = Notice.objects.get(published_at__lte=timezone.now(), slug=slug)
         except Notice.DoesNotExist:
             return Response({'detail': '공지사항을 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -105,7 +106,7 @@ def _notice_detail_response(notice: Notice, request: Request) -> Response:
             'id': n.id,
             'href': f'/notice/{n.slug}' if n.slug else None,
             'title': n.title,
-            'date': n.published_at.strftime('%Y·%m·%d') if n.published_at else '',
+            'date': timezone.localtime(n.published_at).strftime('%Y·%m·%d') if n.published_at else '',
         }
 
     # 이벤트 공지는 배너(Popup)를 달 수 있다 — 상세 상단 히어로로 렌더된다.
@@ -123,7 +124,7 @@ class NoticeCommentCreateView(APIView):
 
     def post(self, request: Request, notice_id: int) -> Response:
         try:
-            notice = Notice.objects.get(pk=notice_id)
+            notice = Notice.objects.get(published_at__lte=timezone.now(), pk=notice_id)
         except Notice.DoesNotExist:
             return Response({'detail': '공지사항을 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -181,7 +182,9 @@ class NoticeCommentUpdateDeleteView(APIView):
     @staticmethod
     def get_comment(notice_id: int, comment_id: int) -> NoticeComment | None:
         try:
-            return NoticeComment.objects.get(pk=comment_id, notice_id=notice_id)
+            return NoticeComment.objects.get(
+                pk=comment_id, notice_id=notice_id, notice__published_at__lte=timezone.now(),
+            )
         except NoticeComment.DoesNotExist:
             return None
 

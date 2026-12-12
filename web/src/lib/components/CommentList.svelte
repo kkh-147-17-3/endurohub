@@ -22,7 +22,9 @@
     </header>
 
     <div class="form-wrap">
-        <CommentForm {commentEndpoint} placeholder="댓글을 작성하세요" />
+        {#key commentEndpoint}
+            <CommentForm {commentEndpoint} placeholder="댓글을 작성하세요" />
+        {/key}
     </div>
 
     {#if comments && comments.length > 0}

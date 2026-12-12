@@ -25,6 +25,10 @@
     const user = $derived(data.user);
     const localRows = $derived(preview?.results ?? []);
     const rows = $derived(user ? data.results : localRows);
+    const futureYears = $derived([...new Set<number>((rows as Race[])
+        .filter(race => !race.scheduleUnderReview && race.status !== 'cancelled')
+        .map(race => Number(race.raceDate?.slice(0, 4)))
+        .filter(year => year > data.currentYear))].sort((a, b) => a - b));
     const count = $derived(user ? data.count : localRows.length);
     const loading = $derived(!$guestFavorites.ready || (ids.length > 0 && !preview && !loadFailed));
 
@@ -159,6 +163,13 @@
     {#if comparing}
         <RaceComparison {rows} favorites />
     {:else if user && rows.length}
+        {#if futureYears.length}
+            <nav class="seasons" aria-label="저장한 대회의 다음 시즌">
+                {#each futureYears as year (year)}
+                    <a class="eh-btn eh-btn--sm eh-btn--secondary" href={'/timeline?year=' + year}>{year}년 시즌 보기</a>
+                {/each}
+            </nav>
+        {/if}
         <CalendarRaceList {rows} groupByDate={false} />
     {:else if !user && rows.length}
         {@render localList()}
@@ -178,6 +189,7 @@
     .favorites { max-width: 960px; }
     .back { width: fit-content; color: var(--text-muted); font-size: 13px; font-weight: 600; }
     .back:hover { color: var(--text-accent); text-decoration: underline; }
+    .seasons { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
     .heading, .notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
     .heading a { margin-left: auto; }
     .total, p { color: var(--text-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }

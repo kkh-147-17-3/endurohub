@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Notice, NoticeComment, Popup
@@ -26,7 +27,7 @@ class NoticeListSerializer(serializers.ModelSerializer[Notice]):
         return CATEGORY_LABELS.get(obj.category, obj.category)
 
     def get_date(self, obj: Notice) -> str:
-        return obj.published_at.strftime('%Y·%m·%d') if obj.published_at else ''
+        return timezone.localtime(obj.published_at).strftime('%Y·%m·%d') if obj.published_at else ''
 
     def get_href(self, obj: Notice) -> str | None:
         return f'/notice/{obj.slug}' if obj.slug else None
@@ -76,7 +77,7 @@ class NoticeCommentSerializer(serializers.ModelSerializer[NoticeComment]):
         return obj.is_reply
 
     def get_created_at_formatted(self, obj: NoticeComment) -> str:
-        return obj.created_at.strftime('%Y.%m.%d %H:%M') if obj.created_at else ''
+        return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M') if obj.created_at else ''
 
     def get_replies(self, obj: NoticeComment) -> Any:
         if obj.parent_id is not None:

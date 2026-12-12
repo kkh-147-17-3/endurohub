@@ -3,6 +3,7 @@
 		id: Id;
 		label: string;
 		count?: number | string | null;
+		disabled?: boolean;
 		href?: string;
 		panelId?: string;
 	};
@@ -81,7 +82,7 @@
 				{@render content()}
 			</a>
 		{:else}
-			<button class="eh-tab" class:eh-tab--on={active} type="button"
+			<button class="eh-tab" class:eh-tab--on={active} type="button" disabled={item.disabled}
 				id={item.panelId && item.panelId + '-tab'}
 				role={mode === 'tabs' ? 'tab' : undefined}
 				aria-selected={mode === 'tabs' ? active : undefined}

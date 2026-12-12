@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from races.constants import REGIONS
 from races.models import Race, RaceAlias
-from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration, lock_official_imports
+from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration, lock_official_imports, title_year_mismatch
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +91,7 @@ def candidate(item: dict[str, Any]) -> Race:
     for course in courses or []:
         fee = course['fee']
         if (set(course) != {'name', 'fee'} or not course['name'].strip()
+                or re.fullmatch(r'[\d\s]*:[\d:\s]*|km?|m', course['name'].strip(), re.I)
                 or (fee is not None and (type(fee) is not int or not 0 <= fee <= 10_000_000))):
             raise CommandError('코스와 참가비를 확인하세요.')
 
@@ -246,6 +247,8 @@ def prepare(bucket: str, item: dict[str, Any], checked: datetime, apply: bool, *
 def _check_automatic(report: dict[str, Any], item: dict[str, Any], checked: datetime) -> None:
     event = item['event']
     today = timezone.localdate()
+    if title_year_mismatch(event['title'], date.fromisoformat(event['event_date'])):
+        raise CommandError('대회명과 개최 연도가 일치하지 않습니다.')
     if (timezone.localdate(checked) != today or item.get('reason')
             or date.fromisoformat(event.get('event_end_date') or event['event_date']) < today
             or re.search(r'취소|연기|미정|미확정|추가\s*(모집|접수)', event['title'])

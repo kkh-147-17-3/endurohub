@@ -1,28 +1,16 @@
 <script lang="ts">
     import { applyAction, enhance } from '$app/forms';
+    import { invalidate } from '$app/navigation';
     import type { SubmitFunction } from '@sveltejs/kit';
     import { onDestroy, tick, untrack } from 'svelte';
-    import { Button, Field, FilterChip, Select } from '$lib/components/eh';
+    import { Button, Field, FilterChip } from '$lib/components/eh';
     import { loginHref } from '$lib/auth-return';
-    import { fmtTime, parseTime } from '$lib/tools';
+    import { durationLabel } from '$lib/tools';
+    import FreeRecordForm, { sportsOptions, type FreeRecordInput } from '$lib/components/FreeRecordForm.svelte';
     import type { AuthUser } from '$lib/types';
 
     let { data, form } = $props();
     const steps = ['이메일', '닉네임', '종목', '지역', '기록'];
-    const sportsOptions = [
-        { value: 'running', label: '러닝' },
-        { value: 'trail_running', label: '트레일러닝' },
-        { value: 'cycling', label: '자전거' },
-        { value: 'swimming', label: '수영' },
-        { value: 'triathlon', label: '철인3종' }
-    ];
-    const distances: Record<string, string[]> = {
-        running: ['5K', '10K', '하프', '풀코스', '울트라'],
-        trail_running: ['10K↓', '10–30K', '30–50K', '50–100K', '100K↑'],
-        cycling: ['그란폰도', '100K', '200K', 'MTB XC', 'MTB DH'],
-        swimming: ['오픈워터 1.5K', '오픈워터 3K', '오픈워터 5K', '수영장 단축', '수영장 장축'],
-        triathlon: ['스프린트', '올림픽', '하프(70.3)', '풀(140.6)']
-    };
     const regionOptions = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
 
     let step = $state<number>(untrack(() => data.startStep));
@@ -64,6 +52,7 @@
     );
 
     async function move(next: number) {
+        if (next === 5) await invalidate('app:auth');
         step = next;
         requestError = '';
         await tick();
@@ -151,36 +140,12 @@
     }
 
     let showRecordForm = $state(false);
-    let records = $state<Array<{ id: number; sport: string; distance: string; name: string; record_date: string; seconds: number }>>([]);
+    let records = $state<Array<FreeRecordInput & { id: number }>>([]);
     let recordId = 0;
-    let recordSport = $state('running');
-    let recordDistance = $state('');
-    let customDistance = $state('');
-    let recordTime = $state('');
-    let recordName = $state('');
-    let recordDate = $state('');
-    let recordError = $state('');
-    const recordsPayload = $derived(JSON.stringify(records.map(({ id, seconds, ...record }) => ({
-        ...record,
-        hours: Math.floor(seconds / 3600),
-        minutes: Math.floor(seconds % 3600 / 60),
-        seconds: seconds % 60
-    }))));
+    const recordsPayload = $derived(JSON.stringify(records.map(({ id, ...record }) => record)));
 
-    function addRecord() {
-        const distance = (recordDistance === 'custom' ? customDistance : recordDistance).trim();
-        const seconds = parseTime(recordTime);
-        if (!distance || !Number.isFinite(seconds) || seconds >= 360000) {
-            recordError = '거리와 100시간 미만의 완주 시간을 입력해 주세요.';
-            return;
-        }
-        records = [...records, { id: ++recordId, sport: recordSport, distance, name: recordName.trim(), record_date: recordDate, seconds }];
-        recordDistance = '';
-        customDistance = '';
-        recordName = '';
-        recordTime = '';
-        recordDate = '';
-        recordError = '';
+    function addRecord(record: FreeRecordInput) {
+        records = [...records, { ...record, id: ++recordId }];
         showRecordForm = false;
     }
 </script>
@@ -289,7 +254,7 @@
             <ul class="record-list">
                 {#each records as record (record.id)}
                     <li>
-                        <div><strong>{record.name || record.distance}</strong><span class="hint">{fmtTime(record.seconds)}</span></div>
+                        <div><strong>{record.name || record.distance}</strong><span class="hint">{durationLabel(record.hours * 3600 + record.minutes * 60 + record.seconds)}</span></div>
                         <Button variant="ghost" size="sm" onclick={() => (records = records.filter((item) => item.id !== record.id))}
                             aria-label={(record.name || record.distance) + ' 기록 삭제'}>삭제</Button>
                     </li>
@@ -297,21 +262,7 @@
             </ul>
         {/if}
         {#if showRecordForm}
-            <form class="record-form auth-fields" onsubmit={(event) => { event.preventDefault(); addRecord(); }}>
-                <Select label="종목" options={sportsOptions} value={recordSport} onchange={(event) => { recordSport = (event.target as HTMLSelectElement).value; recordDistance = ''; }} />
-                <Select label="거리 또는 종목 구분" options={[{ value: '', label: '선택' }, ...(distances[recordSport] ?? []), { value: 'custom', label: '직접 입력' }]} bind:value={recordDistance} />
-                {#if recordDistance === 'custom'}<Field label="거리 직접 입력" bind:value={customDistance} maxlength="50" />{/if}
-                <Field label="완주 시간" placeholder="예: 1:42:15" bind:value={recordTime} required />
-                <div class="record-fields">
-                    <Field label="대회명 (선택)" bind:value={recordName} maxlength="100" />
-                    <Field label="대회 날짜 (선택)" type="date" bind:value={recordDate} />
-                </div>
-                {#if recordError}<p class="form-error" role="alert">{recordError}</p>{/if}
-                <div class="actions actions-end">
-                    <Button variant="secondary" onclick={() => (showRecordForm = false)}>닫기</Button>
-                    <Button type="submit" variant="signal">기록 저장</Button>
-                </div>
-            </form>
+            <FreeRecordForm onsave={addRecord} oncancel={() => showRecordForm = false} />
         {:else}
             <div class="actions"><Button variant="secondary" onclick={() => (showRecordForm = true)}>기록 추가</Button></div>
         {/if}
@@ -351,7 +302,7 @@
     .head p, .hint { color: var(--text-muted); overflow-wrap: anywhere; font-size: var(--text-body-sm); }
     .hint { font-size: var(--text-caption); }
     .auth-fields { display: grid; gap: var(--sp-4); }
-    .consents, .record-form { display: grid; gap: var(--sp-3); background: var(--bg-section); padding: var(--sp-3); border-radius: var(--r-2); }
+    .consents { display: grid; gap: var(--sp-3); background: var(--bg-section); padding: var(--sp-3); border-radius: var(--r-2); }
     .consents legend { padding-block: var(--value-gap); }
     .consents label { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--text-body-sm); }
     .consents input { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 3px; accent-color: var(--accent); }
@@ -362,10 +313,7 @@
     .form-error { padding: var(--sp-3); background: var(--danger-bg); color: var(--danger); border-radius: var(--r-2); font-size: var(--text-body-sm); overflow-wrap: anywhere; }
     .chips, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
     .actions-end { justify-content: flex-end; }
-    .record-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
-    .record-fields :global(input) { min-width: 0; width: 100%; }
     .record-list li, .record-list li > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); }
     .record-list li { justify-content: space-between; padding-block: var(--sp-2); border-bottom: var(--border-hair); }
     @media (max-width: 800px) { .onboarding { padding: var(--sp-4); } }
-    @media (max-width: 400px) { .record-fields { grid-template-columns: minmax(0, 1fr); } }
 </style>

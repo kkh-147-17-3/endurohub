@@ -552,3 +552,12 @@ export const glossaryGroups: GlossaryGroup[] = [
 export const glossaryTerms: (GlossaryTerm & { group: string })[] = glossaryGroups.flatMap((g) =>
     g.terms.map((t) => ({ ...t, group: g.key }))
 );
+
+/** Match typographic subscripts (VO₂max) and plain keyboard input (VO2max). */
+export function glossarySearchKey(value: string): string {
+    return value.normalize('NFKC').trim().toLowerCase();
+}
+
+export function glossaryMatches(term: GlossaryTerm, query: string): boolean {
+    return !query || glossarySearchKey([term.ko, term.en, term.short, term.def].join(' ')).includes(query);
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snapshot } from '@sveltejs/kit';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import RunningRecordInput from '$lib/components/Tools/RunningRecordInput.svelte';
@@ -12,6 +13,12 @@
 	let km = $state(untrack(() => pf?.distKm ?? 21.0975));
 	let time = $state(untrack(() => pf?.timeStr ?? '1:42:15'));
 
+	let edited = $state(false);
+	export const snapshot: Snapshot<{ km: number; time: string; edited: boolean }> = {
+		capture: () => ({ km, time, edited }),
+		restore: (saved) => { ({ km, time, edited } = saved); },
+	};
+
 	const reading = $derived(readRunningTime(time, km));
 	const v = $derived(vdot(km, reading.seconds));
 	const valid = $derived(Number.isFinite(v) && v > 0);
@@ -20,7 +27,7 @@
 
 <ToolsShell currentPath={page.url.pathname}>
 	<div class="v-container tool-page tool-layout">
-		<RunningRecordInput bind:km bind:time prefill={pf} label="최근 완주 기록"
+		<RunningRecordInput bind:km bind:time bind:edited prefill={pf} label="최근 완주 기록"
 			{reading} error={!valid ? '이 기록으로는 VDOT를 계산할 수 없습니다. 거리와 시간을 확인해 주세요.' : undefined}>
 			<p class="tool-note">Daniels &amp; Gilbert 근사식을 적용합니다. <a href="https://support.vdoto2.com/v-o2-faq/" target="_blank" rel="noopener noreferrer">VDOT 공식 설명</a></p>
 		</RunningRecordInput>

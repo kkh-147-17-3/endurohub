@@ -19,6 +19,7 @@
     let selectedRaceIds = $state<number[]>([]);
 
     let isSubmitting = $state(false);
+    let isUploading = $state(false);
 
     let errors = $derived(flattenErrors(form?.errors));
 
@@ -166,6 +167,7 @@
                 <RichEditor
                     bind:content
                     bind:textLength
+                    bind:isUploading
                     maxLength={10000}
                     placeholder="내용을 입력하세요"
                     error={!!errors.content}
@@ -174,13 +176,13 @@
                 <div class="editor-skeleton"></div>
             {/if}
             <input type="hidden" name="content" value={content} />
-            {#if errors.content}<p class="eh-field__hint">{errors.content}</p>{/if}
+            {#if errors.content}<p class="eh-field__hint" role="alert">{errors.content}</p>{/if}
         </div>
 
         <!-- Race tag selector -->
         <div class="eh-field">
             <RaceTagSelector races={data.races} bind:selectedIds={selectedRaceIds} />
-            {#if errors.race_ids}<p class="eh-field__hint">{errors.race_ids}</p>{/if}
+            {#if errors.raceIds || errors.race_ids}<p class="eh-field__hint">{errors.raceIds || errors.race_ids}</p>{/if}
         </div>
 
         {#each selectedRaceIds as raceId}
@@ -193,7 +195,7 @@
 
         <div class="submit-row">
             <a href="/community" class="eh-btn eh-btn--md eh-btn--ghost">취소</a>
-            <button type="submit" class="eh-btn eh-btn--md eh-btn--primary" disabled={isSubmitting}>
+            <button type="submit" class="eh-btn eh-btn--md eh-btn--primary" disabled={isSubmitting || isUploading}>
                 {isSubmitting ? '등록 중...' : '등록하기'}
             </button>
         </div>

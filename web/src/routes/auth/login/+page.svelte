@@ -24,7 +24,9 @@
         }
     ];
 
-    const start: SubmitFunction = ({ submitter, cancel }) => {
+    const start: SubmitFunction = ({ submitter, cancel, formData }) => {
+        // Older emails used only a fragment, which the server cannot read.
+        if (data.returnTo === '/mypage' && location.hash === '#email-settings') formData.set('section', 'email-settings');
         if (connecting) {
             cancel();
             return;

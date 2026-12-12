@@ -133,11 +133,13 @@ test('only the known event has a date range and guests see the correct phase', a
         assert.match(detail, /이벤트가 종료됐습니다/);
         assert.doesNotMatch(detail, /자동 응모됩니다|참여 방법/);
         const incomplete = await render(COFFEE_EVENT.href, 'personal');
-        assert.match(incomplete, /응모 기간에 두 조건을 모두 충족한 내역이 없습니다/);
+        assert.match(incomplete, /마감 당시의 응모 여부는 여기서 확인할 수 없습니다/);
+        assert.match(incomplete, /현재 같은 대회의 리뷰와 완주 기록을 함께 찾을 수 없습니다/);
+        assert.doesNotMatch(incomplete, /내 응모 내역|응모 조건을 모두 완료/);
         assert.doesNotMatch(incomplete, /자동으로 응모돼요/);
     }
     const unavailable = await render(COFFEE_EVENT.href, 'no-status');
-    assert.match(unavailable, /응모 내역을 불러오지 못했어요/);
+    assert.match(unavailable, /리뷰와 완주 기록을 불러오지 못했어요/);
     assert.doesNotMatch(unavailable, /로그인하고 확인하기/);
 });
 

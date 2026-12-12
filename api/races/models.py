@@ -183,45 +183,18 @@ class RaceQuerySet(models.QuerySet["Race"]):
             dists = race.distances
             if not isinstance(dists, list) or not dists:
                 continue
-            names = Race.distance_names(dists)
-            for cat in cats:
-                cat_type = cat['type']
-                if cat_type == 'range':
-                    for name in names:
-                        km = Race.parse_distance_km(name)
-                        if km is not None and cat['min'] <= km <= cat['max']:
-                            matching_ids.append(race.id)
-                            break
-                    else:
-                        continue
-                    break
-                elif cat_type == 'range_m':
-                    for name in names:
-                        km = Race.parse_distance_km(name)
-                        if km is not None:
-                            m = km * 1000.0
-                            if cat['min'] <= m <= cat['max']:
-                                matching_ids.append(race.id)
-                                break
-                    else:
-                        continue
-                    break
-                elif cat_type == 'keyword':
-                    keyword = cat['keyword'].lower()
-                    for name in names:
-                        if keyword in name.lower():
-                            matching_ids.append(race.id)
-                            break
-                    else:
-                        continue
-                    break
-                elif cat_type == 'non_numeric':
-                    for name in names:
-                        if name.strip() and not re.match(r'^[\d]', name.strip()):
-                            matching_ids.append(race.id)
-                            break
-                    else:
-                        continue
+            for course in dists:
+                name = course.get('name') if isinstance(course, dict) else course
+                label = name.strip() if isinstance(name, str) else ''
+                km = Race.course_km(course)
+                if any(
+                    (cat['type'] == 'range' and km is not None and cat['min'] <= km <= cat['max'])
+                    or (cat['type'] == 'range_m' and km is not None and cat['min'] <= round(km * 1000) <= cat['max'])
+                    or (cat['type'] == 'keyword' and cat['keyword'].lower() in label.lower())
+                    or (cat['type'] == 'non_numeric' and km is None and label and not label[0].isdigit())
+                    for cat in cats
+                ):
+                    matching_ids.append(race.id)
                     break
 
         return self.filter(pk__in=matching_ids)
@@ -458,7 +431,7 @@ class Race(models.Model):
     @property
     def status_label(self) -> str:
         status = self.computed_status
-        if status == 'upcoming' and self.schedule_under_review:
+        if status != 'cancelled' and self.schedule_under_review:
             return '일정 확인 중'
         return STATUS_LABELS.get(status, status)
 
@@ -560,6 +533,23 @@ class Race(models.Model):
         return newly
 
     @staticmethod
+    def course_km(course: Any) -> float | None:
+        """Prefer measured distances over a display name, also for legacy JSON."""
+        if isinstance(course, dict):
+            for key, scale in (('distance_meter', 1000), ('distance_km', 1)):
+                value = course.get(key)
+                if value is None or isinstance(value, bool):
+                    continue
+                try:
+                    distance = float(value) / scale
+                except (ValueError, TypeError, OverflowError):
+                    continue
+                if 0 < distance < float('inf'):
+                    return distance
+            course = course.get('name')
+        return Race.parse_distance_km(course)
+
+    @staticmethod
     def parse_distance_km(distance_string: Any) -> float | None:
         """Extract km value from distance strings like '42.195km', '10km', '1,800m'."""
         if not distance_string or not isinstance(distance_string, str):
@@ -656,8 +646,8 @@ class Race(models.Model):
 
         # Parse all distances to find max km
         km_values: list[float] = []
-        for name in names:
-            km = Race.parse_distance_km(name)
+        for course in distances:
+            km = Race.course_km(course)
             if km is not None:
                 km_values.append(km)
         max_km = max(km_values) if km_values else None
@@ -906,23 +896,39 @@ class RacePendingChange(models.Model):
             old_value=self.old_value, new_value=self.new_value,
         ).exists():
             return False
-        new_value: Any = self.new_value
-        if self.field_name in self.JSON_FIELDS and new_value is not None:
-            try:
-                new_value = json.loads(new_value)
-            except (json.JSONDecodeError, TypeError):
-                pass
-        if self.field_name in {'registration_start', 'registration_end'}:
-            current = getattr(race, self.field_name)
-            if (current.isoformat() if current else None) != self.old_value:
-                return False  # The administrator did not see this newer value in the request.
-            try:
-                proposed = date.fromisoformat(new_value)
-            except (TypeError, ValueError):
+        # A proposal was reviewed against a particular stored value. Check it
+        # again under the race lock before replacing any schedule or metadata.
+        if self.field_name not in (*Race.CRAWLER_TRACKED_FIELDS, *self.JSON_FIELDS, 'status', 'image_path'):
+            return False
+        current = getattr(race, self.field_name)
+        field = Race._meta.get_field(self.field_name)
+        if not isinstance(field, models.Field):
+            return False
+        try:
+            if self.field_name in self.JSON_FIELDS:
+                old_value = json.loads(self.old_value) if self.old_value is not None else None
+                new_value = json.loads(self.new_value) if self.new_value is not None else None
+                if self.field_name in {'course_image_uploads', 'giveaway_image_uploads'}:
+                    current = current or []
+            else:
+                old_value = field.to_python(self.old_value)
+                new_value = field.to_python(self.new_value)
+        except (ValidationError, ValueError, TypeError):
+            return False
+        if current != old_value:
+            now = timezone.now()
+            RacePendingChange.objects.filter(pk=self.pk).update(
+                status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now,
+            )
+            return False
+        if self.field_name in {'race_date', 'race_end_date', 'registration_start', 'registration_end'}:
+            if not isinstance(new_value, date):
                 return False
-            start = proposed if self.field_name == 'registration_start' else race.registration_start
-            end = proposed if self.field_name == 'registration_end' else race.registration_end
-            if (start and end and start > end) or proposed > (race.race_end_date or race.race_date):
+            day = new_value if self.field_name == 'race_date' else race.race_date
+            last = new_value if self.field_name == 'race_end_date' else (race.race_end_date or day)
+            start = new_value if self.field_name == 'registration_start' else race.registration_start
+            end = new_value if self.field_name == 'registration_end' else race.registration_end
+            if last < day or (start and end and start > end) or (end or start or last) > last:
                 return False
         setattr(race, self.field_name, new_value)
         with reviewed_race_edit(race, [self.field_name]):
@@ -993,7 +999,9 @@ class RaceParticipation(models.Model):
 
     STATUS_MAYBE = 'maybe'              # 관심 — 고민 중, 종목 미정
     STATUS_GOING = 'confirmed_going'    # 참가 예정 — 종목까지 확정
+    STATUS_ARCHIVED = 'archived'        # 관심 해제 시 메모와 선택 코스를 보관
     STATUS_CHOICES = [
+        (STATUS_ARCHIVED, '관심 해제'),
         (STATUS_MAYBE, '관심'),
         (STATUS_GOING, '참가 예정'),
     ]

@@ -6,6 +6,7 @@ import type { Race, RaceListResponse } from '$lib/types';
 /** Race rows from /me/season/ carry a flat participation/result overlay. */
 interface SeasonResponse {
 	year: number;
+	latestYear?: number;
 	races: Race[];
 	stats: unknown;
 }
@@ -15,10 +16,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const seasonToday = kstTodayStr();
 	const currentYear = Number(seasonToday.slice(0, 4));
 	const requestedYear = Number(url.searchParams.get('year'));
-	const year = Number.isInteger(requestedYear) && requestedYear >= 2000 && requestedYear <= currentYear
+	const year = Number.isInteger(requestedYear) && requestedYear >= 2000 && requestedYear <= 9999
 		? requestedYear
 		: currentYear;
 
+	let latestYear = currentYear + 1;
 	let races: Race[] = [];
 	let publicRaces: Race[] = [];
 
@@ -31,6 +33,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				{ year },
 			);
 			races = data.races ?? [];
+			latestYear = Math.max(latestYear, data.latestYear ?? currentYear);
 		} catch {
 			races = [];
 		}
@@ -54,6 +57,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		publicRaces,
 		isAuthed,
 		seasonYear: year,
+		latestYear,
 		currentYear,
 		seasonToday,
 	};

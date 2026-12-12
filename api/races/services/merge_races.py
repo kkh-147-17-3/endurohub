@@ -1,10 +1,8 @@
 """Explicit, preview-first duplicate-race merges with user-content preservation."""
 
-import logging
 from datetime import date
 from typing import Any
 
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, Model, Q
 from django.utils import timezone
@@ -12,6 +10,7 @@ from django.utils import timezone
 from accounts.models import RaceEmailChange, RaceRecord
 from core.models import AnalyticsEvent
 from posts.models import PostRace
+from races.listing_cache import invalidate_listings
 from races.models import (
     Race, RaceAlias, RaceFavorite, RaceMergeLog, RaceParticipation,
     RacePendingChange, Review,
@@ -22,18 +21,6 @@ class MergeConflict(ValueError):
     """The requested pair cannot be combined without an unsafe assumption."""
 
 
-logger = logging.getLogger(__name__)
-
-
-def _invalidate_cache() -> None:
-    try:
-        cache.clear()
-    except Exception:
-        # The merge has committed by this point; don't report it as a failed
-        # transaction or invite an unsafe retry of an already merged ID.
-        logger.exception('Race merge committed; shared cache invalidation failed.')
-
-
 RELATION_MODELS: tuple[type[Model], ...] = (
     Review, RaceRecord, RaceFavorite, RaceParticipation, RacePendingChange,
     PostRace, RaceAlias, RaceEmailChange,
@@ -42,7 +29,7 @@ RELATION_MODELS: tuple[type[Model], ...] = (
 
 def _participation_values(source: RaceParticipation, target: RaceParticipation) -> dict[str, Any]:
     for row in (source, target):
-        if row.status not in {RaceParticipation.STATUS_MAYBE, RaceParticipation.STATUS_GOING}:
+        if row.status not in {RaceParticipation.STATUS_MAYBE, RaceParticipation.STATUS_GOING, RaceParticipation.STATUS_ARCHIVED}:
             raise MergeConflict(f'Unsupported participation status on row {row.pk}.')
         if not isinstance(row.planned_codes, list) or any(
             not isinstance(code, str) for code in row.planned_codes
@@ -57,9 +44,9 @@ def _participation_values(source: RaceParticipation, target: RaceParticipation) 
             'review and shorten the notes before merging. Neither note was changed.'
         )
     return {
-        'status': RaceParticipation.STATUS_GOING if any(
-            row.status == RaceParticipation.STATUS_GOING for row in (source, target)
-        ) else RaceParticipation.STATUS_MAYBE,
+        'status': next(status for status in (
+            RaceParticipation.STATUS_GOING, RaceParticipation.STATUS_MAYBE, RaceParticipation.STATUS_ARCHIVED,
+        ) if status in (source.status, target.status)),
         'planned_codes': codes,
         'main_goal': source.main_goal or target.main_goal,
         'note': note,
@@ -265,7 +252,7 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
             if model._default_manager.filter(race_id=source_id).exists():
                 raise MergeConflict(f'Unmoved relationship: {model._meta.label}.')
         source.delete()
-        transaction.on_commit(_invalidate_cache)
+        transaction.on_commit(invalidate_listings, robust=True)
         result.update(applied=True, merge_log_id=log.pk)
         return result
 

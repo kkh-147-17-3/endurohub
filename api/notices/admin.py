@@ -26,6 +26,7 @@ class NoticeAdmin(ModelAdmin):
     fieldsets = (
         ('분류 / 고정', {
             'fields': ('category', 'slug', 'pinned', 'author', 'published_at'),
+            'description': '게시 시각이 되면 공지와 연결된 팝업이 공개됩니다. 팝업은 자체 게시 기간도 적용합니다.',
         }),
         ('내용', {
             'fields': ('title', 'content'),

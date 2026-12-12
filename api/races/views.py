@@ -34,7 +34,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.authentication import JWTAuthentication
-from accounts.serializers import RaceRecordSerializer, upsert_linked_race_record
+from accounts.courses import finish_metric
+from accounts.serializers import RaceRecordSerializer, finish_allowed, upsert_linked_race_record
 from core.analytics import track
 from core.models import AnalyticsEvent
 from core.pagination import StandardPagination
@@ -43,9 +44,11 @@ from notices.models import Notice
 from posts.models import Post
 from posts.serializers import PostListSerializer
 
+from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
-from .models import DeviceToken, Race, RaceFavorite, RacePendingChange, Review, ReviewLike
+from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike
 from .resolution import resolve_race, resolve_race_ids
+from .services.crawl_policy import title_year_mismatch
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
 from .status import cancellation_query
 
@@ -102,7 +105,8 @@ class HomeView(APIView):
     CACHE_TTL = 300  # 5 minutes
 
     def get(self, request: Request) -> Response:
-        cached = cache.get(self.CACHE_KEY)
+        cache_key = listing_key(self.CACHE_KEY)
+        cached = cache.get(cache_key)
         if cached:
             import copy
             data = copy.deepcopy(cached)
@@ -114,9 +118,8 @@ class HomeView(APIView):
 
         closing_soon = Race.objects.closing_soon(7)[:6]
 
-        upcoming_races = Race.objects.upcoming().exclude(
-            cancellation_query()
-        )[:12]
+        upcoming = Race.objects.upcoming().filter(schedule_under_review=False).exclude(cancellation_query())
+        upcoming_races = upcoming[:12]
 
         recently_added = Race.objects.order_by('-created_at')[:8]
 
@@ -126,7 +129,7 @@ class HomeView(APIView):
             _like_count=like_count_sq,
         ).order_by('-created_at')[:5]
 
-        sport_counts_qs = Race.objects.upcoming().order_by().values('sport').annotate(
+        sport_counts_qs = upcoming.order_by().values('sport').annotate(
             count=Count('id')
         )
         sport_counts = {item['sport']: item['count'] for item in sport_counts_qs}
@@ -144,7 +147,7 @@ class HomeView(APIView):
             'sportCounts': sport_counts,
             'totalUpcoming': total_upcoming,
         }
-        cache.set(self.CACHE_KEY, data, self.CACHE_TTL)
+        cache.set(cache_key, data, self.CACHE_TTL)
 
         import copy
         response_data = copy.deepcopy(data)
@@ -224,6 +227,22 @@ class HomeTodayView(APIView):
         return data
 
 
+def _public_review_time() -> Subquery:
+    from accounts.models import RaceRecord
+
+    # The same race may have historical finishes imported from a merge.
+    # Match the review's provenance as well as its author, in a single query.
+    return Subquery(
+        RaceRecord.objects.filter(
+            user_id=OuterRef('user_id'), race_id=OuterRef('race_id'), is_public=True,
+        ).annotate(
+            source=Coalesce('merge_source_race_id', Value(0), output_field=IntegerField()),
+        ).filter(
+            source=Coalesce(OuterRef('merge_source_race_id'), Value(0), output_field=IntegerField()),
+        ).values('duration_seconds')[:1]
+    )
+
+
 class HomeCommunityView(APIView):
     """Five most recently submitted reviews and public, linked finishes."""
 
@@ -258,7 +277,7 @@ class HomeCommunityView(APIView):
                 'race__id', 'race__slug', 'race__title', 'race__sport', 'race__race_date',
                 'user__id', 'user__profile__nickname',
             )
-            .annotate(_like_count=like_count)
+            .annotate(_like_count=like_count, _public_seconds=_public_review_time())
             .order_by('-created_at', '-pk')[:5]
         )
         review_ids = [review.pk for review in recent_reviews]
@@ -345,11 +364,23 @@ class RaceListView(APIView):
 
         month_from = request.query_params.get('month_from') or None
         month_to = request.query_params.get('month_to') or None
+        for field, month in (('month_from', month_from), ('month_to', month_to)):
+            if month and not re.fullmatch(r'[1-9][0-9]{3}-(?:0[1-9]|1[0-2])', month):
+                return Response({field: '개최월은 연도 네 자리와 월 두 자리로 입력해 주세요. 예) 2026-12'},
+                                status=status.HTTP_400_BAD_REQUEST)
+        if month_from and month_to and month_from > month_to:
+            return Response({'month_to': '종료월은 시작월보다 앞설 수 없습니다.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Mobile-specific params
         upcoming_only = request.query_params.get('upcoming') == 'true'
         closing_soon_only = request.query_params.get('closing_soon') == 'true'
-        days = int(request.query_params.get('days', 7))
+        try:
+            days = int(request.query_params.get('days', 7))
+            per_page = int(request.query_params['per_page']) if request.query_params.get('per_page') else None
+            if not 0 <= days <= (date.max - timezone.localdate()).days or (per_page is not None and per_page < 1):
+                raise ValueError
+        except ValueError:
+            return Response({'detail': '마감 일수와 페이지당 대회 수를 확인해 주세요.'}, status=status.HTTP_400_BAD_REQUEST)
 
         qs = Race.objects.all()
 
@@ -396,9 +427,8 @@ class RaceListView(APIView):
             qs = qs.order_by('race_date', 'id')
 
         paginator = StandardPagination()
-        per_page = request.query_params.get('per_page')
         if per_page:
-            paginator.page_size = min(int(per_page), 100)
+            paginator.page_size = min(per_page, 100)
 
         page: list[Race] = paginator.paginate_queryset(qs, request) or []
         page_ids = [r.id for r in page]
@@ -576,7 +606,7 @@ class RaceDetailView(APIView):
         )
 
         # 공감 수는 별도 쿼리셋에 붙인다 — 위 aggregate/분포 집계에 조인이 끼면 값이 틀어진다.
-        review_list = reviews.annotate(_like_count=Count('likes'))
+        review_list = reviews.annotate(_like_count=Count('likes'), _public_seconds=_public_review_time())
 
         # 이 IP 가 공감한 리뷰 (리뷰당 쿼리 대신 한 번에)
         liked_review_ids = set(
@@ -636,12 +666,7 @@ class RaceDetailView(APIView):
             hours, rem = divmod(total, 3600)
             minutes, seconds = divmod(rem, 60)
             time = f'{hours}:{minutes:02d}:{seconds:02d}' if hours else f'{minutes}:{seconds:02d}'
-            pace = ''
-            km = self._course_km(race, rec.course_code)
-            if km and total:
-                per_km = int(round(total / km))
-                pm, ps = divmod(per_km, 60)
-                pace = f'{pm}\'{ps:02d}"'
+            pace = finish_metric(race, rec)
             try:
                 nickname = rec.user.profile.nickname or ''
             except ObjectDoesNotExist:
@@ -663,17 +688,14 @@ class RaceDetailView(APIView):
         out.sort(key=lambda r: r['durationSeconds'])
         return out
 
-    def _course_km(self, race: Race, code: str | None) -> float | None:
-        from accounts.serializers import course_code_for
-        if not code:
-            return None
-        for d in race.distances or []:
-            if isinstance(d, dict) and course_code_for(d) == code:
-                meters = d.get('distance_meter')
-                if meters and meters > 0:
-                    km: float = meters / 1000
-                    return km
-        return None
+
+def _calendar_entries(races: Iterable[Race]) -> list[Race]:
+    # Preserve reviewed rows in search and personal records. A disputed year
+    # cannot safely be assigned to either edition on a calendar.
+    return [
+        race for race in races
+        if not (race.schedule_under_review and title_year_mismatch(race.title, race.race_date))
+    ]
 
 
 class RaceYearlyView(APIView):
@@ -683,10 +705,12 @@ class RaceYearlyView(APIView):
 
     @staticmethod
     def _cache_key(year: int) -> str:
-        return f'races_yearly_status_v3_{year}'
+        return listing_key(f'races_yearly_status_v4_{year}')
 
     def get(self, request: Request, year: int) -> Response:
         year = int(year)
+        if not 1000 <= year <= 9999:
+            raise NotFound('유효하지 않은 연도입니다.')
         cache_key = self._cache_key(year)
 
         cached = cache.get(cache_key)
@@ -696,7 +720,7 @@ class RaceYearlyView(APIView):
                 _inject_is_favorited(request, races_in_month)
             return Response(data)
 
-        races = list(Race.objects.filter(
+        races = _calendar_entries(Race.objects.filter(
             race_date__gte=date(year, 1, 1),
             race_date__lte=date(year, 12, 31),
         ).order_by('race_date'))
@@ -731,14 +755,14 @@ class RaceCalendarView(APIView):
     @staticmethod
     def _cache_key(year: int, month: int, sport: list[str], region: list[str], min_month: date, max_month: date) -> str:
         # 필터 조합마다 별도 키. 쿼리 파라미터 순서가 달라도 같은 키가 되도록 정렬.
-        return 'races_calendar_status_v3_{}_{}_{}_{}_{}_{}'.format(
+        return listing_key('races_calendar_status_v4_{}_{}_{}_{}_{}_{}'.format(
             year,
             month,
             ','.join(sorted(sport)),
             ','.join(sorted(region)),
             min_month.isoformat(),
             max_month.isoformat(),
-        )
+        ))
 
     @staticmethod
     def _query_month(request: Request) -> tuple[int, int, date, date]:
@@ -768,7 +792,8 @@ class RaceCalendarView(APIView):
     @classmethod
     def _regions(cls) -> list[str]:
         """전체 지역 목록 — 매 요청 DISTINCT 전체 스캔하던 것을 캐시한다."""
-        regions: list[str] | None = cache.get(cls.REGIONS_CACHE_KEY)
+        region_key = listing_key(cls.REGIONS_CACHE_KEY)
+        regions: list[str] | None = cache.get(region_key)
         if regions is None:
             regions = list(
                 Race.objects.exclude(region__isnull=True)
@@ -777,7 +802,7 @@ class RaceCalendarView(APIView):
                 .distinct()
                 .order_by('region')
             )
-            cache.set(cls.REGIONS_CACHE_KEY, regions, cls.REGIONS_CACHE_TTL)
+            cache.set(region_key, regions, cls.REGIONS_CACHE_TTL)
         return regions
 
     def get(self, request: Request) -> Response:
@@ -834,7 +859,7 @@ class RaceCalendarView(APIView):
         if region:
             qs = qs.by_region(region)
 
-        races = list(qs)
+        races = _calendar_entries(qs)
         # 대회마다 시리얼라이저를 새로 만들지 않고 한 번에 직렬화한다 (즐겨찾기는
         # 캐시 이후 _inject_is_favorited 가 채우므로 context 를 넘기지 않는다).
         serialized = RaceSerializer(races, many=True).data
@@ -902,10 +927,9 @@ class ReviewCreateView(APIView):
         # permission_classes=[IsAuthenticated] 가 이미 인증을 보장하므로 좁혀서 사용
         user = cast(User, request.user)
 
-        race_end_date = race.race_end_date or race.race_date
-        if race_end_date > timezone.localdate():
+        if not finish_allowed(race):
             return Response(
-                {'errors': {'review': ['대회가 끝난 뒤에 리뷰를 작성할 수 있습니다.']}},
+                {'errors': {'review': ['일정이 확인되고 대회가 끝난 뒤에 리뷰를 작성할 수 있습니다.']}},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -991,7 +1015,7 @@ class ReviewCreateView(APIView):
         return Response({
             'success': True,
             'message': '리뷰와 참가 기록이 등록되었습니다.',
-            'review': ReviewSerializer(review, context={'liked_review_ids': set()}).data,
+            'review': ReviewSerializer(review, context={'liked_review_ids': set(), 'public_seconds': race_record.duration_seconds}).data,
             'race_record': RaceRecordSerializer(race_record).data,
         }, status=status.HTTP_201_CREATED)
 
@@ -1060,6 +1084,13 @@ class RaceFavoritePreviewView(APIView):
         })
 
 
+def _restore_saved_plans(user: User, ids: Iterable[int]) -> None:
+    now = timezone.now()
+    RaceParticipation.objects.filter(
+        user=user, race_id__in=ids, status=RaceParticipation.STATUS_ARCHIVED,
+    ).update(status=RaceParticipation.STATUS_MAYBE, created_at=now, updated_at=now)
+
+
 class RaceFavoriteImportView(APIView):
     """Add bookmarks to this account. Acknowledgements use the browser's IDs."""
 
@@ -1085,6 +1116,7 @@ class RaceFavoriteImportView(APIView):
                 RaceFavorite(user=user, race_id=pk)
                 for pk in sorted({race.pk for race in resolved.values()})
             ], ignore_conflicts=True)
+            _restore_saved_plans(user, {race.pk for race in resolved.values()})
         return Response({
             'saved': list(resolved),
             'missing': [pk for pk in ids if pk not in resolved],
@@ -1103,21 +1135,35 @@ class RaceFavoriteToggleView(APIView):
         except Race.DoesNotExist:
             raise NotFound('Not found.') from None
 
+    @transaction.atomic
     def put(self, request: Request, slug: str) -> Response:
         race = self._get_race(slug)
         user = cast(User, request.user)
         RaceFavorite.objects.get_or_create(user=user, race=race)
+        _restore_saved_plans(user, [race.pk])
         return Response({'success': True, 'favorited': True})
 
+    @transaction.atomic
     def post(self, request: Request, slug: str) -> Response:
         race = self._get_race(slug)
         user = cast(User, request.user)
         existing = RaceFavorite.objects.filter(user=user, race=race).first()
         if existing:
             existing.delete()
+            # A tentative plan is the timeline representation of a saved race.
+            # A confirmed entry and any finish remain independently owned.
+            plan = RaceParticipation.objects.select_for_update().filter(
+                user=user, race=race, status=RaceParticipation.STATUS_MAYBE,
+            ).first()
+            if plan and (plan.note or plan.planned_codes or plan.main_goal):
+                plan.status = RaceParticipation.STATUS_ARCHIVED
+                plan.save(update_fields=['status', 'updated_at'])
+            elif plan:
+                plan.delete()
             return Response({'success': True, 'favorited': False})
 
         RaceFavorite.objects.create(user=user, race=race)
+        _restore_saved_plans(user, [race.pk])
         return Response({'success': True, 'favorited': True})
 
 
@@ -1135,7 +1181,9 @@ class SitemapView(APIView):
                 populated.add((race.race_date.year, race.race_date.month))
 
         posts = Post.objects.order_by('-updated_at').values('id', 'updated_at')
-        notices = Notice.objects.order_by('-updated_at').values('id', 'slug', 'updated_at')
+        notices = Notice.objects.filter(published_at__lte=timezone.now()).order_by('-updated_at').values(
+            'id', 'slug', 'updated_at',
+        )
 
         # 달력과 연간 일정은 유효한 대회가 있는 달 중 현재 기준 ±12개월만 제출한다.
         now = timezone.localdate()

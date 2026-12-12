@@ -1,7 +1,7 @@
 <script lang="ts">
     import { browser } from '$app/environment';
     import { anchoredPopover } from '$lib/components/eh/anchoredPopover';
-    import { clientApiFetch } from '$lib/api.client';
+    import { clientApiFetch, ClientApiError } from '$lib/api.client';
 
     let {
         content = $bindable(''),
@@ -9,17 +9,19 @@
         maxLength = 10000,
         placeholder = '내용을 입력하세요',
         error = false,
+        isUploading = $bindable(false),
     }: {
         content: string;
         textLength: number;
         maxLength?: number;
         placeholder?: string;
         error?: boolean;
+        isUploading?: boolean;
     } = $props();
 
     let editorElement: HTMLDivElement | undefined = $state();
     let editor: any = $state(null);
-    let isUploading = $state(false);
+    let uploadError = $state('');
 
     // Color palette presets
     const textColors = [
@@ -218,6 +220,12 @@
         const file = input.files?.[0];
         if (!file || !editor) return;
 
+        uploadError = '';
+        if (file.size > 5 * 1024 * 1024) {
+            uploadError = '이미지 크기는 최대 5MB까지 가능합니다.';
+            input.value = '';
+            return;
+        }
         isUploading = true;
         try {
             const formData = new FormData();
@@ -226,11 +234,11 @@
                 method: 'POST',
                 body: formData,
             });
-            if (result.url) {
-                editor.chain().focus().setImage({ src: result.url }).run();
+            if (!result.url || !editor?.chain().focus().setImage({ src: result.url }).run()) {
+                uploadError = '이미지를 삽입하지 못했습니다. 다시 시도해 주세요.';
             }
         } catch (err) {
-            console.error('Image upload failed:', err);
+            uploadError = err instanceof ClientApiError ? err.message : '이미지를 업로드하지 못했습니다. 다시 시도해 주세요.';
         } finally {
             isUploading = false;
             input.value = '';
@@ -443,6 +451,9 @@
     {/if}
 
     <!-- Editor area -->
+    {#if uploadError}
+        <p class="eh-field__hint" role="alert">{uploadError}</p>
+    {/if}
     <div class="editor-content" bind:this={editorElement}></div>
 
     <!-- Character count -->

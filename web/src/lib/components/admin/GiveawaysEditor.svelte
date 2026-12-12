@@ -11,13 +11,18 @@
         return (src ?? []).map((s) => String(s));
     }
 
-    let tags = $state<string[]>(clone(value));
+    const inputId = $props.id();
+    let edits = $state<string[] | null>(null);
+    let tags = $derived(edits ?? clone(value));
     let draft = $state('');
     let saving = $state(false);
     let error = $state('');
-    let inputEl = $state<HTMLInputElement | null>(null);
+    let dirty = $derived(edits !== null || draft.trim() !== '');
 
-    let dirty = $derived(JSON.stringify(tags) !== JSON.stringify(value ?? []));
+    function setTags(next: string[]) {
+        // Resume following server updates when the user undoes the last edit.
+        edits = JSON.stringify(next) === JSON.stringify(value ?? []) ? null : next;
+    }
 
     function parseList(text: string): string[] {
         const trimmed = text.trim();
@@ -48,7 +53,7 @@
                 seen.add(t);
             }
         }
-        tags = merged;
+        setTags(merged);
     }
 
     function commitDraft() {
@@ -60,10 +65,11 @@
     }
 
     function removeAt(i: number) {
-        tags = tags.filter((_, idx) => idx !== i);
+        setTags(tags.filter((_, idx) => idx !== i));
     }
 
     function onKey(e: KeyboardEvent) {
+        if (e.isComposing) return;
         if (e.key === 'Enter' || e.key === ',' || e.key === 'Tab') {
             // Tab: only intercept if there's a draft to commit.
             if (e.key === 'Tab' && !draft.trim()) return;
@@ -71,7 +77,7 @@
             commitDraft();
         } else if (e.key === 'Backspace' && draft === '' && tags.length > 0) {
             e.preventDefault();
-            tags = tags.slice(0, -1);
+            setTags(tags.slice(0, -1));
         }
     }
 
@@ -91,10 +97,12 @@
         if (saving) return;
         // Flush any in-progress draft first.
         if (draft.trim()) commitDraft();
+        if (edits === null) return;
         saving = true;
         error = '';
         try {
             await save('giveaways', tags.slice());
+            edits = null;
         } catch (e) {
             error = e instanceof Error ? e.message : '저장 실패';
         } finally {
@@ -103,7 +111,7 @@
     }
 
     function reset() {
-        tags = clone(value);
+        edits = null;
         draft = '';
         error = '';
     }
@@ -111,36 +119,33 @@
 
 <div class="editor">
     <div class="header">
-        <span class="label">기념품</span>
+        <label class="label" for={inputId}>기념품</label>
         <span class="hint">쉼표·줄바꿈·탭으로 여러 개 한 번에 붙여넣기 가능</span>
     </div>
 
-    <button
-        type="button"
-        class="chips"
-        onclick={() => inputEl?.focus()}
-        aria-label="기념품 입력 영역"
-    >
+    <div class="chips">
         {#each tags as tag, i (i)}
             <span class="chip">
                 <span class="chip-text">{tag}</span>
                 <button
                     type="button"
                     class="chip-x"
-                    onclick={(e) => { e.stopPropagation(); removeAt(i); }}
+                    disabled={saving}
+                    onclick={() => removeAt(i)}
                     aria-label={`${tag} 삭제`}
                 >×</button>
             </span>
         {/each}
         <input
-            bind:this={inputEl}
+            id={inputId}
+            disabled={saving}
             bind:value={draft}
             placeholder={tags.length === 0 ? '예: 기념 티셔츠, 메달, 완주증' : '추가…'}
             onkeydown={onKey}
             onpaste={onPaste}
             onblur={() => draft.trim() && commitDraft()}
         />
-    </button>
+    </div>
 
     <div class="actions">
         <span class="count">{tags.length}개</span>
@@ -221,7 +226,8 @@
         color: var(--arena-ink-mute, #888);
         font-size: 14px;
     }
-    .chip-x:hover { background: #ef4444; color: #fff; }
+    .chip-x:hover:not(:disabled) { background: #ef4444; color: #fff; }
+    .chip-x:focus-visible { outline: 2px solid currentColor; }
     input {
         flex: 1;
         min-width: 120px;
@@ -263,7 +269,7 @@
         color: #fff;
         border-color: var(--arena-ink, #111);
     }
-    .reset:disabled, .commit:disabled { opacity: 0.5; cursor: not-allowed; }
+    .chip-x:disabled, .reset:disabled, .commit:disabled { opacity: 0.5; cursor: not-allowed; }
     .error {
         margin-top: 8px;
         padding: 6px 8px;

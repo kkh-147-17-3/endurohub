@@ -12,7 +12,8 @@ import { kstTodayStr } from '$lib/date';
 import type { MeResponse, AuthUser } from '$lib/types';
 import type { PopupActiveResponse, EventBanner } from '$lib/popup';
 
-export const load: LayoutServerLoad = async ({ locals }) => {
+export const load: LayoutServerLoad = async ({ locals, depends }) => {
+	depends('app:auth');
 	const { isAdmin } = locals;
 	const [currentYear, currentMonth] = kstTodayStr().split('-').map(Number);
 

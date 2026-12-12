@@ -1,5 +1,6 @@
 <script lang="ts">
     import { tick } from 'svelte';
+    import { clientApiFetch } from '$lib/api.client';
     import { anchoredPopover } from '$lib/components/eh/anchoredPopover';
 
     interface RaceOption {
@@ -7,7 +8,8 @@
         title: string;
         sport: string;
         sportLabel: string;
-        raceDate: string;
+        raceDate: string | null;
+        scheduleUnderReview?: boolean;
     }
 
     let { races, selectedIds = $bindable([]), maxTags = 5 }: {
@@ -24,17 +26,48 @@
     let tags: HTMLDivElement | undefined = $state();
 
     const query = $derived(searchQuery.trim().toLowerCase());
+    let resultsForQuery = $state<RaceOption[]>([]);
+    let chosen = $state<RaceOption[]>([]);
+    let loading = $state(false);
+    let searchFailed = $state(false);
     const filteredRaces = $derived(
-        races.filter((r) => !selectedIds.includes(r.id) && r.title.toLowerCase().includes(query)).slice(0, 20)
+        (query ? resultsForQuery : races).filter((r) => !selectedIds.includes(r.id))
     );
     const selectedRaces = $derived(
-        selectedIds.map((id) => races.find((r) => r.id === id)).filter(Boolean) as RaceOption[]
+        selectedIds.map((id) => [...races, ...chosen].find((r) => r.id === id)).filter(Boolean) as RaceOption[]
     );
+
+    $effect(() => {
+        const term = query;
+        resultsForQuery = [];
+        searchFailed = false;
+        loading = !!term && isOpen;
+        if (!term || !isOpen) return;
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            try {
+                const response = await clientApiFetch<{ races: RaceOption[] }>(
+                    '/posts/races/?search=' + encodeURIComponent(term),
+                    { signal: controller.signal },
+                );
+                if (!controller.signal.aborted) resultsForQuery = response.races;
+            } catch {
+                if (!controller.signal.aborted) searchFailed = true;
+            } finally {
+                if (!controller.signal.aborted) loading = false;
+            }
+        }, 200);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    });
 
     function dismiss() { isOpen = false; }
 
     async function addRace(race: RaceOption) {
         if (selectedIds.length >= maxTags || selectedIds.includes(race.id)) return;
+        chosen = [...chosen, race];
         selectedIds = [...selectedIds, race.id];
         searchQuery = '';
         dismiss();
@@ -48,6 +81,7 @@
     }
 
     async function removeRace(raceId: number, index: number) {
+        chosen = chosen.filter((race) => race.id !== raceId);
         selectedIds = selectedIds.filter((id) => id !== raceId);
         await tick();
         const next = tags?.querySelectorAll('button')[Math.min(index, selectedRaces.length - 1)];
@@ -105,7 +139,7 @@
 
     {#if selectedIds.length < maxTags}
         <div>
-            <input type="text" class="eh-input" placeholder="대회 이름으로 검색" aria-label="대회 검색"
+            <input type="text" class="eh-input" placeholder="지난 대회와 예정 대회 검색" aria-label="대회 검색"
                 aria-controls={isOpen ? id : undefined} autocomplete="off"
                 bind:this={input} bind:value={searchQuery}
                 onfocus={() => (isOpen = true)} onclick={() => (isOpen = true)}
@@ -117,10 +151,10 @@
                         <button type="button" class="race-result" onclick={() => addRace(race)}
                             onkeydown={(event) => resultKey(event, index)}>
                             <span>{race.title}</span>
-                            <span class="race-meta"><span>{race.sportLabel}</span><span>{race.raceDate}</span></span>
+                            <span class="race-meta"><span>{race.sportLabel}</span><span>{race.scheduleUnderReview ? '일정 확인 필요' : race.raceDate ?? '일정 미정'}</span></span>
                         </button>
                     {:else}
-                        <p role="status">검색 결과가 없습니다.</p>
+                        <p role="status">{loading ? '대회를 찾고 있습니다.' : searchFailed ? '대회를 불러오지 못했습니다. 다시 검색해 주세요.' : '검색 결과가 없습니다.'}</p>
                     {/each}
                 </div>
             {/if}

@@ -69,7 +69,7 @@ export function hasCalendarFilters(filters: CalendarFilters): boolean {
 export function filteredCalendarDays(racesGrouped: Record<string, Race[]>, filters: CalendarFilters) {
 	const days = new Map<number, Race[]>();
 	for (const [date, races] of Object.entries(racesGrouped)) {
-		const filtered = races.filter((race) => matchesCalendarFilters(race, filters));
+		const filtered = races.filter((race) => !race.scheduleUnderReview && matchesCalendarFilters(race, filters));
 		if (filtered.length) days.set(Number(date.slice(-2)), filtered);
 	}
 	return days;

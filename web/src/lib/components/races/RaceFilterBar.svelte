@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { navigating, page } from '$app/state';
 	import { tick } from 'svelte';
-	import { searchPeriod } from '$lib/race-search';
+	import { changeSearchFilters, searchPeriod } from '$lib/race-search';
 	import { isRegion } from '$lib/calendar-filters';
 	import { sportLabels } from '$lib/race';
 	import { goto } from '$app/navigation';
@@ -74,12 +74,7 @@
 	}
 
 	function apply(changes: Partial<RaceListResponse['applied']> = {}) {
-		const values = { ...applied, ...changes };
-		if (values.monthFrom && values.monthTo && values.monthFrom > values.monthTo) {
-			// Keep the newly selected boundary and clear the conflicting one.
-			if (changes.monthFrom) values.monthTo = null;
-			else if (changes.monthTo) values.monthFrom = null;
-		}
+		const values = changeSearchFilters(applied, changes);
 		const params = new URLSearchParams();
 		if (comparing) params.set('compare', '1');
 		for (const { key } of fields) {
@@ -211,7 +206,7 @@
 		}
 		.quick-fields :global(.eh-select) { font-size: 13px; }
 	}
-	@media (max-width: 360px) {
+	@media (max-width: 465px) {
 		.quick-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-3); }
 		.quick-fields :global(.eh-select-wrap:last-child) { grid-column: 1 / -1; }
 	}

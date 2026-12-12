@@ -215,6 +215,20 @@ class OfficialRaceImportTests(TestCase):
         report['issues'] = [{'message': '인스타그램 조회 실패'}]
         return report
 
+    def test_clock_or_unit_is_not_an_importable_course(self) -> None:
+        for name in ('37:', '20:11', 'km'):
+            with self.subTest(name=name):
+                self.item['event']['distances'] = [{'name': name, 'fee': None}]
+                report = self.snapshot()
+                self.assertEqual(import_scheduled(report)['new'], report['new'])
+                self.assertFalse(Race.objects.exists())
+
+    def test_conflicting_title_year_requires_review(self) -> None:
+        self.item['event']['title'] = f'{self.day.year + 1} 제주 마스터즈 수영대회'
+        report = self.snapshot()
+        self.assertEqual(import_scheduled(report)['new'], report['new'])
+        self.assertFalse(Race.objects.exists())
+
     def test_only_daily_task_imports_and_replaying_cannot_change_the_preview(self) -> None:
         self.item['event'].update(registration_status='unknown', registration_status_evidence=None)
         report = self.snapshot()

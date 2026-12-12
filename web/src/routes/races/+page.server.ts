@@ -1,6 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
 import { isRegion } from '$lib/calendar-filters';
+import { validMonthRange } from '$lib/race-search';
 import type { RaceListResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
@@ -25,20 +26,19 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	if (distanceCategory.length > 0) params.distance_category = distanceCategory;
 
 	const monthFrom = url.searchParams.get('month_from');
-	if (monthFrom) params.month_from = monthFrom;
-
 	const monthTo = url.searchParams.get('month_to');
-	if (monthTo) params.month_to = monthTo;
-
-	if (!monthFrom && !monthTo && url.searchParams.get('period') === 'all') params.period = 'all';
+	const invalidMonth = !validMonthRange(monthFrom, monthTo);
+	if (!invalidMonth && monthFrom) params.month_from = monthFrom;
+	if (!invalidMonth && monthTo) params.month_to = monthTo;
+	if (!params.month_from && !params.month_to && url.searchParams.get('period') === 'all') params.period = 'all';
 
 	const page = url.searchParams.get('page');
-	if (page) params.page = page;
+	if (page && !invalidMonth) params.page = page;
 
 	const data = await apiFetch<RaceListResponse>('/races/', {
 		sessionId: locals.sessionId || undefined,
 		authToken: locals.authToken || undefined,
 		userAgent: locals.userAgent || undefined,
 	}, params);
-	return { ...data };
+	return { ...data, invalidMonth };
 };

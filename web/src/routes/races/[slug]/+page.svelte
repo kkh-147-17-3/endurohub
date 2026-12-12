@@ -15,11 +15,12 @@
     import { raceListLabel, raceListReturn } from '$lib/race-return';
     import RaceCourses from '$lib/components/races/RaceCourses.svelte';
     import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
+    import { finishAllowed } from '$lib/race-result';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
     import type { Race, Review, ReviewStats, Distance, FavoriteToggleResponse, LikeToggleResponse, SeasonRecord } from '$lib/types';
-    import { formatDate, formatDateFull, formatDateDay, formatDateShort, formatDistanceToNow } from '$lib/date';
+    import { formatDate, formatDateFull, formatDateDay, formatDateShort, formatDistanceToNow, kstTodayStr } from '$lib/date';
     import {
         arenaFeeRange,
         arenaMinFee,
@@ -77,6 +78,10 @@
 
     const race: Race = $derived(data.race);
     const underReview = $derived(!!race.scheduleUnderReview && race.status !== 'cancelled');
+    const multiDay = $derived(!!(race.raceDate && race.raceEndDate && race.raceEndDate > race.raceDate));
+    const today = kstTodayStr();
+    const inProgress = $derived(!underReview && race.status !== 'cancelled' && race.status !== 'finished'
+        && race.raceDate && race.raceEndDate && race.raceDate < today && race.raceEndDate >= today);
     const deadline = $derived(!underReview && race.status === 'registration_open' ? race.daysUntilRegistrationEnd : null);
     const registrationHint = $derived(deadline != null && deadline >= 0
         ? (deadline === 0 ? '오늘 마감' : '마감 D-' + deadline) : '');
@@ -97,6 +102,10 @@
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
     const distanceList = $derived((race.distances ?? []) as Distance[]);
+    const courseNames = $derived([...new Set(distanceList.map((course) => typeof course === 'string'
+        ? course : course.name || fmtKm(course.distanceMeter)).filter(Boolean))]);
+    const starts = $derived([...new Set([race.startTime, ...distanceList.map(course => course.startTime)]
+        .filter((value): value is string => !!value).map(timeLabel))].sort());
     const hasDistanceStart = $derived(distanceList.some((distance) => distance.startTime));
     const hasStartTime = $derived(!underReview && (!!race.startTime || hasDistanceStart));
     const hasVenue = $derived(!underReview && !!((race.location && race.address && race.address !== race.location)
@@ -126,7 +135,7 @@
     const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
     const returnLabel = $derived.by(() => {
         if (page.state.fromRecommendations) return '추천 대회로';
-        if (calendarView === 'list' || !race.raceDate) return '월간 대회 목록으로';
+        if (calendarView === 'list' || underReview || !race.raceDate) return '월간 대회 목록으로';
         const params = new URLSearchParams(calendarReturn?.split('?')[1]);
         const [, dateMonth, dateDay] = race.raceDate.split('-');
         const month = Number(params.get('month') ?? dateMonth);
@@ -193,14 +202,7 @@
         }
     });
 
-    const distanceNames = $derived(
-        race.distances
-            ? race.distances
-                  .slice(0, 3)
-                  .map((d) => (typeof d === 'string' ? d : d.name))
-                  .join(', ')
-            : '',
-    );
+    const distanceNames = $derived(courseNames.slice(0, 3).join(', '));
 
     /**
      * meta description. 아래 템플릿은 대회 603건에서 제목·날짜·장소·종목만 바뀔 뿐
@@ -229,7 +231,8 @@
 
     // 슬러그가 한글이면 인코딩하지 않은 URL 은 400 이 난다(대회 603건 중 582건이 한글).
     // og:image 가 통째로 깨져 있던 원인.
-    const ogImage = $derived(`${appUrl}/og/races/${encodeURIComponent(race.slug)}`);
+    const ogVersion = $derived(underReview ? 'review' : isCancelled ? 'cancelled' : 'confirmed');
+    const ogImage = $derived(`${appUrl}/og/races/${encodeURIComponent(race.slug)}?v=${ogVersion}-${encodeURIComponent(race.updatedAt ?? '')}`);
 
     // ── hero ──────────────────────────────────────────────
     const lastUpdated = $derived(race.updatedAt ? formatDistanceToNow(race.updatedAt) : '');
@@ -366,6 +369,7 @@
     }
 
     function openReviewForm() {
+        if (!canLog) return;
         if (!page.data.user) {
             goto(`/auth/login?next=${encodeURIComponent(page.url.pathname + '#reviews')}`);
             return;
@@ -514,7 +518,8 @@
             if (p.start || p.end) raw.push({ date: (p.start ?? p.end) as string, label: p.label, end: p.end });
         }
         if (race.registrationEnd) raw.push({ date: race.registrationEnd, label: '접수 마감' });
-        if (race.raceDate) raw.push({ date: race.raceDate, label: '대회일', bold: true });
+        if (race.raceDate) raw.push({ date: race.raceDate, label: multiDay ? '대회 시작' : '대회일', bold: true });
+        if (multiDay && race.raceEndDate) raw.push({ date: race.raceEndDate, label: '대회 종료', bold: true });
 
         let currentAssigned = false;
         return raw.map((r) => {
@@ -594,6 +599,8 @@
     const displayedCourses = $derived(new Set(recDisplay.map((record) => record.courseLabel)));
     const showRecordCourse = $derived(recCourse === null && displayedCourses.size > 1);
     const singleRecordCourse = $derived(recCourse === null && displayedCourses.size === 1 ? recDisplay[0]?.courseLabel : null);
+    const canLog = $derived(finishAllowed(race, today));
+    const seasonHref = $derived(race.raceDate ? '/timeline?year=' + race.raceDate.slice(0, 4) : '/timeline');
     const hasMyRecord = $derived(seasonRecords.some((record) => record.me));
     const hasCourseFilter = $derived(seasonRecords.length > 0 && recCourseOpts.length > 1);
     const hasRecordControls = $derived(hasCourseFilter || seasonRecords.length > 1);
@@ -649,7 +656,7 @@
             {#if listReturn}
                 <a class="rd-back" href={listReturn} onclick={returnToList}>‹ {raceListLabel(listReturn)}</a>
             {:else if calendarReturn}
-                <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : calendarView === 'list' ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
+                <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : calendarView === 'list' || underReview ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
             {:else}
                 <a class="rd-back" href="/races">‹ 대회 검색</a>
             {/if}
@@ -665,7 +672,7 @@
                 <div class="rd-hero__meta">
                     <a href={sportLandingPath(race.sport)}>{race.sportLabel}</a>
                     {#if race.region && !underReview}<span>{race.region}</span>{/if}
-                    <Badge status={underReview ? 'closing' : badgeStatus}>{underReview ? '일정 확인 필요' : race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
+                    <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{underReview ? '일정 확인 필요' : inProgress ? '대회 진행 중' : race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
                     {#if registrationHint}<strong class="rd-deadline">{registrationHint}</strong>{/if}
                 </div>
             </div>
@@ -675,6 +682,9 @@
             <div class="rd-race-date">
                 <span>{isCancelled ? '기존 대회일' : '대회일'}</span>
                 <time class="eh-data" datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>
+                {#if multiDay && race.raceEndDate}
+                    <span>~ <time class="eh-data" datetime={race.raceEndDate}>{formatDate(race.raceEndDate)} ({formatDateDay(race.raceEndDate)})</time></span>
+                {/if}
             </div>
         {/if}
 
@@ -723,9 +733,9 @@
             {:else if distanceList.length || race.location || race.address || race.startTime || race.organizer}
                 <dl class="rd-facts">
                     {#if distanceList.length}
-                        <div><dt>종목</dt><dd>{distanceList.map((distance) => distance.name || fmtKm(distance.distanceMeter)).filter(Boolean).join(' · ')}</dd></div>
+                        <div><dt>종목</dt><dd>{courseNames.join(' · ')}</dd></div>
                     {/if}
-                    {#if race.startTime}<div><dt>출발 시간</dt><dd>{timeLabel(race.startTime)}</dd></div>{/if}
+                    {#if starts.length}<div><dt>출발 시간</dt><dd>{starts.join(', ')}</dd></div>{/if}
                     {#if race.location || race.address}<div><dt>대회장</dt><dd>{race.location || race.address}</dd></div>{/if}
                     {#if race.organizer}<div><dt>주최</dt><dd>{race.organizer}</dd></div>{/if}
                 </dl>
@@ -935,8 +945,8 @@
                     {#if reviewStats.count > 0}<span class="rd-sh__aux">{reviewStats.count}건</span>{/if}
                 </div>
                 {#if hasReviewed}
-                    <Button variant="secondary" href="/timeline">내 시즌 기록 보기</Button>
-                {:else}
+                    <Button variant="secondary" href={seasonHref}>내 시즌 기록 보기</Button>
+                {:else if canLog}
                     <Button variant="secondary" onclick={openReviewForm}>리뷰 작성하기</Button>
                 {/if}
             </header>
@@ -995,7 +1005,9 @@
                     <h2 id="race-records-title" class="eh-h2">회원 완주 기록</h2>
                     {#if seasonRecords.length > 0}<span class="rd-sh__aux" aria-live="polite">{recDisplay.length}건</span>{/if}
                 </div>
-                {#if !hasMyRecord}<Button variant="secondary" href="/timeline">시즌에서 기록 남기기</Button>{/if}
+                {#if canLog && !hasMyRecord && race.isFavorited}
+                    <Button variant="secondary" href={seasonHref}>시즌에서 기록 남기기</Button>
+                {/if}
             </header>
 
             {#if hasRecordControls}
@@ -1018,11 +1030,11 @@
             {#if recDisplay.length === 0}
                 <div class="rd-community-empty">
                     <strong>{seasonRecords.length > 0 ? '선택한 코스의 기록이 없습니다.' : '아직 등록된 완주 기록이 없습니다.'}</strong>
-                    {#if seasonRecords.length === 0}
+                    {#if seasonRecords.length === 0 && canLog && !hasReviewed}
                         <p>리뷰와 함께 완주 기록을 남길 수 있습니다.</p>
-                        {#if !hasReviewed}
-                            <div><Button variant="secondary" size="sm" onclick={openReviewForm}>리뷰와 기록 남기기</Button></div>
-                        {/if}
+                        <div><Button variant="secondary" size="sm" onclick={openReviewForm}>리뷰와 기록 남기기</Button></div>
+                    {:else if !canLog && !isCancelled && !underReview}
+                        <p>대회 마지막 날부터 완주 기록을 남길 수 있습니다.</p>
                     {/if}
                 </div>
             {:else}
@@ -1040,7 +1052,9 @@
                                     <div><dt>코스</dt><dd>{record.courseLabel || '—'}</dd></div>
                                 {/if}
                                 <div><dt>완주 시간</dt><dd class="eh-data">{record.time}</dd></div>
-                                <div><dt>평균 페이스</dt><dd class="eh-data">{record.pace ? record.pace + '/km' : '—'}</dd></div>
+                                {#if record.pace}
+                                    <div><dt>{race.sport === 'cycling' ? '평균 속도' : '평균 페이스'}</dt><dd class="eh-data">{record.pace}</dd></div>
+                                {/if}
                             </dl>
                         </li>
                     {/each}
@@ -1107,10 +1121,9 @@
 <ReviewForm
     raceSlug={race.slug}
     raceTitle={race.title}
-    raceMeta={[race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
+    raceMeta={underReview ? '일정 확인 필요' : [race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
     {hasReviewed}
-    raceDate={race.raceDate}
-    raceEndDate={race.raceEndDate}
+    {canLog}
     distances={race.distances}
     sport={race.sport}
     sportLabel={race.sportLabel}

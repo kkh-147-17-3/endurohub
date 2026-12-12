@@ -41,6 +41,9 @@ class CoffeeCouponEventStatusView(APIView):
         record_count = records.count()
 
         return Response({
+            # No final entry list is available to this endpoint. The remaining
+            # records cannot establish eligibility at the time of the draw.
+            'basis': 'current_records',
             'period': {
                 'starts_at': starts_at,
                 'ends_at': ends_at,

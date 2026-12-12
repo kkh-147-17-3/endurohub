@@ -4,9 +4,10 @@ import type { PlanWeek } from '../tools';
 export function supportsMarathonPlan(race: {
 	sport: string;
 	status: string;
+	scheduleUnderReview?: boolean;
 	distances?: { distanceMeter?: number | null }[] | null;
 }): boolean {
-	return race.sport === 'running' && race.status !== 'finished' && race.status !== 'cancelled' &&
+	return !race.scheduleUnderReview && race.sport === 'running' && race.status !== 'finished' && race.status !== 'cancelled' &&
 		!!race.distances?.some((distance) => typeof distance.distanceMeter === 'number' &&
 			Math.abs(distance.distanceMeter - 42_195) <= 1);
 }

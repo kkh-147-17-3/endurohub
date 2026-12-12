@@ -6,7 +6,8 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.models import RaceRecord
-from accounts.serializers import RaceResultInputSerializer, course_code_for
+from accounts.courses import finish_metric
+from accounts.serializers import RaceResultInputSerializer
 
 from .models import DeviceToken, Race, RaceParticipation, Review
 from .status import CANCELLATION_ONLY, PLACEHOLDER_PHONE
@@ -231,7 +232,7 @@ class RaceListSerializer(PublicRaceSerializer):
         model = Race
         fields = [
             'id', 'slug', 'title', 'sport',
-            'race_date', 'region',
+            'race_date', 'race_end_date', 'region',
             'distances', 'entry_fee',
             'status', 'url',
             'days_until_race', 'days_until_registration_end',
@@ -273,6 +274,16 @@ class RaceListSerializer(PublicRaceSerializer):
         return obj.id in favorite_ids
 
 
+class FavoriteScheduleSerializer(RaceSerializer):
+    """Fields needed to find deadlines and training goals across all saved races."""
+
+    class Meta(RaceSerializer.Meta):
+        fields = [
+            'id', 'slug', 'title', 'sport', 'race_date', 'race_end_date', 'status',
+            'registration_start', 'registration_end', 'distances', 'days_until_race',
+        ]
+
+
 class TaggedRaceSerializer(PublicRaceSerializer):
     sport_label = serializers.SerializerMethodField()
 
@@ -291,19 +302,20 @@ class UpcomingRaceSerializer(PublicRaceSerializer):
 
     class Meta:
         model = Race
-        fields = ['id', 'title', 'sport', 'sport_label', 'race_date']
+        fields = ['id', 'title', 'sport', 'sport_label', 'race_date', 'schedule_under_review']
 
     def get_sport_label(self, obj: Race) -> str:
         label: str = obj.sport_label
         return label
 
     def get_race_date(self, obj: Race) -> str | None:
-        if obj.race_date:
+        if obj.race_date and not obj.schedule_under_review:
             return obj.race_date.strftime('%Y.%m.%d')
         return None
 
 
 class ReviewSerializer(serializers.ModelSerializer[Review]):
+    completion_time = serializers.SerializerMethodField()
     nickname = serializers.SerializerMethodField()
     created_at_formatted = serializers.SerializerMethodField()
     like_count = serializers.SerializerMethodField()
@@ -318,6 +330,18 @@ class ReviewSerializer(serializers.ModelSerializer[Review]):
             'created_at', 'created_at_formatted',
             'like_count', 'has_liked',
         ]
+
+    def get_completion_time(self, obj: Review) -> str | None:
+        # Anonymous legacy reviews have no linked result. Member reviews must
+        # never fall back to a snapshot after privacy changes or deletion.
+        if obj.user_id is None:
+            return obj.completion_time
+        total = getattr(obj, '_public_seconds', self.context.get('public_seconds'))
+        if not total:
+            return None
+        hours, remainder = divmod(total, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        return f'{hours}:{minutes:02d}:{seconds:02d}'
 
     def get_nickname(self, obj: Review) -> str:
         nickname: str = obj.display_nickname
@@ -399,19 +423,6 @@ class HomeRaceRecordSerializer(serializers.ModelSerializer[RaceRecord]):
         minutes, seconds = divmod(remainder, 60)
         return f'{hours}:{minutes:02d}:{seconds:02d}'
 
-    def _distance_meters(self, obj: RaceRecord) -> int | None:
-        if not obj.race_id or not obj.course_code or not obj.duration_seconds:
-            return None
-        race = cast(Race, obj.race)
-        for distance in race.distances or []:
-            if not isinstance(distance, dict) or course_code_for(distance) != obj.course_code:
-                continue
-            meters = distance.get('distance_meter')
-            if meters and meters > 0:
-                return cast(int, meters)
-            return None
-        return None
-
     def get_metric_label(self, obj: RaceRecord) -> str:
         race = cast(Race, obj.race)
         if race.sport == 'cycling':
@@ -421,22 +432,7 @@ class HomeRaceRecordSerializer(serializers.ModelSerializer[RaceRecord]):
         return '평균 페이스 · 속도'
 
     def get_metric_value(self, obj: RaceRecord) -> str:
-        race = cast(Race, obj.race)
-        meters = self._distance_meters(obj)
-        if not meters or not obj.duration_seconds:
-            return '—'
-        if race.sport in ('running', 'trail_running'):
-            seconds_per_km = int(round(obj.duration_seconds / (meters / 1000)))
-            minutes, seconds = divmod(seconds_per_km, 60)
-            return f'{minutes}′{seconds:02d}″/km'
-        if race.sport == 'cycling':
-            kilometers_per_hour = (meters / 1000) / (obj.duration_seconds / 3600)
-            return f'{kilometers_per_hour:.1f} km/h'
-        if race.sport == 'swimming':
-            seconds_per_100m = int(round(obj.duration_seconds / (meters / 100)))
-            minutes, seconds = divmod(seconds_per_100m, 60)
-            return f'{minutes}′{seconds:02d}″/100m'
-        return '—'
+        return finish_metric(cast(Race, obj.race), obj) or '—'
 
     def get_date(self, obj: RaceRecord) -> str | None:
         return timezone.localdate(obj.created_at).isoformat() if obj.created_at else None
@@ -545,16 +541,12 @@ class RaceParticipationWriteSerializer(serializers.Serializer[RaceParticipationW
         child=serializers.CharField(max_length=20, allow_blank=True),
         required=False,
         allow_empty=True,
-        default=list,
     )
-    main_goal = serializers.BooleanField(required=False, default=False)
-    note = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
+    main_goal = serializers.BooleanField(required=False)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
     def validate(self, attrs: RaceParticipationWriteData) -> RaceParticipationWriteData:
-        # 관심(maybe) 상태에서는 종목을 미정으로 둔다.
-        if attrs.get('status') == RaceParticipation.STATUS_MAYBE:
-            attrs['planned_codes'] = []
-        else:
-            attrs['planned_codes'] = [c.strip() for c in (attrs.get('planned_codes') or []) if c.strip()]
-        attrs['note'] = (attrs.get('note') or '').strip()
+        # A status-only request must not erase an earlier note or course selection.
+        if 'planned_codes' in attrs:
+            attrs['planned_codes'] = [c.strip() for c in attrs['planned_codes'] if c.strip()]
         return attrs

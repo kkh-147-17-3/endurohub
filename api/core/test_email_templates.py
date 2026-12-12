@@ -61,7 +61,7 @@ class EmailTemplateTests(SimpleTestCase):
                     recommended_races=[],
                 )
                 urls = links(message)
-                self.assertIn(f'{APP_URL}/mypage#email-settings', urls)
+                self.assertIn(f'{APP_URL}/mypage?section=email-settings#email-settings', urls)
                 self.assertIn(f'{APP_URL}/races?utm_source=email&utm_medium=weekly', urls)
                 self.assertEqual(f'{self.detail_url}?utm_source=email&utm_medium=weekly' in urls, bool(races))
                 self.assertFalse(any('/races/?' in url for url in urls))

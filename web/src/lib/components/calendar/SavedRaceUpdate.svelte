@@ -14,6 +14,7 @@
 
 	function nextUpdate(race: Race, asOf: string): Update | null {
 		if (!race?.slug || !race.title || race.status === 'finished') return null;
+		if (race.scheduleUnderReview && race.status !== 'cancelled') return null;
 		function validDay(value: string | null) {
 			const time = Date.parse(value ?? '');
 			return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? value : null;
@@ -59,7 +60,7 @@
 		let active = true;
 		const request = ids
 			? clientApiFetch<{ results: Race[] }>('/races/favorites/preview/', { method: 'POST', body: { ids } })
-			: clientApiFetch<{ results: Race[] }>('/me/favorites/races/');
+			: clientApiFetch<{ results: Race[] }>('/me/favorites/races/?all=1');
 		request.then(({ results }) => {
 			if (!active || !Array.isArray(results)) return;
 			update = results.map(race => nextUpdate(race, asOf))

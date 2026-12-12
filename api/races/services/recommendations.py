@@ -56,7 +56,9 @@ class Interests:
             self.add(profile.preferred_sports, profile.preferred_regions, 12)
 
         # A plan and a bookmark on the same race express one choice.
-        planned = RaceParticipation.objects.filter(user=user).values_list('race_id', 'race__sport', 'race__region')
+        planned = RaceParticipation.objects.filter(user=user).exclude(
+            status=RaceParticipation.STATUS_ARCHIVED,
+        ).values_list('race_id', 'race__sport', 'race__region')
         saved = RaceFavorite.objects.filter(user=user).values_list('race_id', 'race__sport', 'race__region')
         for race_id, sport, region in planned.union(saved).order_by('-race_id'):
             self.excluded.add(race_id)

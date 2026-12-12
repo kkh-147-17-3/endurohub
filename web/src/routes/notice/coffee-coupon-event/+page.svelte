@@ -45,7 +45,7 @@
 	<meta
 		name="description"
 		content={ended
-			? '2026년 9월 30일에 종료된 커피 쿠폰 이벤트입니다. 기간 내 리뷰와 완주 기록으로 응모했는지 확인하세요.'
+			? '2026년 9월 30일에 종료된 커피 쿠폰 이벤트입니다. 현재 계정에 남아 있는 기간 내 리뷰와 완주 기록을 확인하세요.'
 			: '2026년 9월 3일부터 30일까지 참가한 대회의 리뷰와 본인 기록을 함께 남기면 자동 응모됩니다.'}
 	/>
 </svelte:head>
@@ -90,7 +90,7 @@
 		<div class="event-how">
 			{#if ended}
 				<h2>당첨 안내</h2>
-				<p class="event-lede">당첨 여부는 회원 인증에 사용한 이메일에서 확인해 주세요. 아래에서는 응모 내역을 확인할 수 있습니다.</p>
+				<p class="event-lede">당첨 여부는 회원 인증에 사용한 이메일에서 확인해 주세요.</p>
 				<a class="other-events" href="/notice?tab=event">이벤트 목록 보기</a>
 			{:else}
 				<h2>참여 방법</h2>
@@ -129,8 +129,12 @@
 
 	<section class="participation" aria-labelledby="participation-title">
 		<div class="participation-copy">
-			<h2 id="participation-title">{ended ? '내 응모 내역' : '참여 현황을 확인하세요'}</h2>
-			<p>참여 기간 중 등록한 리뷰와 같은 대회의 완주 기록을 기준으로 확인합니다.</p>
+			<h2 id="participation-title">{ended ? '내 계정에 남아 있는 기록' : '참여 현황을 확인하세요'}</h2>
+			{#if ended}
+				<p>현재 계정에 남아 있는 9월 이벤트 기간의 리뷰와 완주 기록만 표시합니다. 수정하거나 삭제한 기록은 빠질 수 있어 마감 당시의 응모 여부는 여기서 확인할 수 없습니다.</p>
+			{:else}
+				<p>참여 기간 중 등록한 리뷰와 같은 대회의 완주 기록을 기준으로 확인합니다.</p>
+			{/if}
 		</div>
 
 		{#if participation}
@@ -158,17 +162,17 @@
 					</div>
 				</div>
 				<p class:complete={participation.completed} class="result" role="status">
-					{#if participation.completed}
+					{#if ended}
+						{participation.completed ? '같은 대회의 리뷰와 완주 기록이 남아 있습니다.' : '현재 같은 대회의 리뷰와 완주 기록을 함께 찾을 수 없습니다.'}
+					{:else if participation.completed}
 						응모 조건을 모두 완료했어요.
-					{:else if ended}
-						응모 기간에 두 조건을 모두 충족한 내역이 없습니다.
 					{:else}
 						참여 기간 안에 두 조건을 모두 완료하면 자동으로 응모돼요.
 					{/if}
 				</p>
 			</div>
 		{:else if data.statusUnavailable}
-			<p role="status">응모 내역을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>
+			<p role="status">리뷰와 완주 기록을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>
 		{:else}
 			<div class="login-prompt">
 				<p>로그인하면 내 리뷰와 대회 기록을 바로 확인할 수 있어요.</p>

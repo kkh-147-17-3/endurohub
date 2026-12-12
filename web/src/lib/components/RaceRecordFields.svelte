@@ -97,7 +97,7 @@
                 aria-describedby={publishError ? id + '-publish-error' : undefined} />
             <span>
                 {review ? '닉네임과 완주 기록 공개에 동의합니다 (필수)' : '닉네임과 완주 기록 공개'}
-                <small>{review ? '리뷰는 대회 후기에, 기록은 대회 기록표와 홈에 표시됩니다.' : '선택하면 이 대회의 기록표와 홈에 표시됩니다.'}</small>
+                <small>{review ? '기록은 리뷰, 대회 기록표와 홈에 공개됩니다. 기록을 숨기거나 삭제해도 닉네임과 리뷰 내용은 남습니다.' : '선택하면 대회 기록표, 홈과 작성한 리뷰에 표시됩니다. 해제해도 닉네임과 리뷰 내용은 남습니다.'}</small>
             </span>
         </label>
         <input type="hidden" name="is_public" value={publish ? 'true' : 'false'} />

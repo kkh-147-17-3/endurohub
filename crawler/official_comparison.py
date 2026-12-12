@@ -132,11 +132,30 @@ def _new_entry(candidate: Candidate, links: list[str]) -> dict:
     }
 
 
+def _course_key(name: str) -> str:
+    compact = "".join(normalize("NFKC", name).casefold().split())
+    return re.sub(r"(?<=\d)km$", "k", compact)
+
+
 def _status_and_fees(event: OfficialRace, row: dict, changes: dict, today: date) -> None:
     if event.distances and not row.get("distances"):
         changes["distances"] = {
             "old": row.get("distances"), "new": [course.model_dump() for course in event.distances],
         }
+    elif event.distances:
+        # Do not replace a full course list from a partial source. An explicit
+        # fee mismatch on a known course needs review, including separate waves.
+        old = [item for item in row["distances"] if isinstance(item, dict) and item.get("name")]
+        new = [course.model_dump() for course in event.distances if course.fee is not None]
+        changed = {
+            _course_key(course["name"]) for course in new for prior in old
+            if _course_key(course["name"]) == _course_key(prior["name"]) and course["fee"] != prior.get("fee")
+        }
+        if changed:
+            changes["distances"] = {
+                "old": [course for course in old if _course_key(course["name"]) in changed],
+                "new": [course for course in new if _course_key(course["name"]) in changed],
+            }
     # Opening a race is date-dependent. Only explicit closing notices can override an open window.
     if (event.registration_status in {"closed", "sold_out"} and event.registration_status_evidence
             and row.get("status") in {"registration_open", "upcoming"}
@@ -145,6 +164,8 @@ def _status_and_fees(event: OfficialRace, row: dict, changes: dict, today: date)
 
 
 def _review_reason(row: dict, changes: dict) -> str | None:
+    if row.get("distances") and "distances" in changes:
+        return "기존 코스의 참가비와 공식 안내가 다릅니다. 출발 조와 금액을 확인해 주세요."
     if row.get("source") == "manual" or row.get("isVerified") or row.get("status") == "cancelled":
         return "운영자가 관리하거나 취소된 대회"
     if row.get("registrationPhases") and {"registrationStart", "registrationEnd"}.intersection(changes):

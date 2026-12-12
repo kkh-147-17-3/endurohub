@@ -2,8 +2,10 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
+from .courses import course_code_for as course_code_for, race_course_options as race_course_options
 from .models import RaceRecord, SocialAccount, UserProfile
 
 if TYPE_CHECKING:
@@ -53,7 +55,7 @@ class NicknameSetupSerializer(serializers.Serializer[dict[str, Any]]):
             raise serializers.ValidationError('닉네임은 최대 50자까지 가능합니다.')
         if not re.match(r'^[가-힣a-zA-Z0-9_\- ]+$', value):
             raise serializers.ValidationError('닉네임은 한글, 영문, 숫자, 밑줄, 하이픈만 사용 가능합니다.')
-        if UserProfile.objects.filter(nickname=value).exists():
+        if UserProfile.objects.filter(nickname=value).exclude(user=self.context.get('user')).exists():
             raise serializers.ValidationError('이미 사용 중인 닉네임입니다.')
         return value
 
@@ -135,14 +137,18 @@ class RaceRecordSerializer(serializers.ModelSerializer[RaceRecord]):
     sport_label = serializers.SerializerMethodField()
     time = serializers.SerializerMethodField()
     is_merge_history = serializers.SerializerMethodField()
+    is_linked = serializers.SerializerMethodField()
 
     class Meta:
         model = RaceRecord
         fields = [
             'id', 'sport', 'sport_label', 'distance', 'name',
             'course_code', 'record_date', 'duration_seconds', 'time',
-            'is_personal_best', 'is_public', 'created_at', 'is_merge_history',
+            'is_personal_best', 'is_public', 'created_at', 'is_merge_history', 'is_linked',
         ]
+
+    def get_is_linked(self, obj: RaceRecord) -> bool:
+        return obj.race_id is not None
 
     def get_is_merge_history(self, obj: RaceRecord) -> bool:
         return obj.merge_source_race_id is not None
@@ -186,6 +192,14 @@ class RaceRecordCreateSerializer(serializers.Serializer[RaceRecord]):
         total = attrs.get('hours', 0) * 3600 + attrs.get('minutes', 0) * 60 + attrs.get('seconds', 0)
         if total <= 0:
             raise serializers.ValidationError({'time': ['기록 시간을 입력해주세요.']})
+        if attrs['sport'] in ('running', 'trail_running'):
+            # Match the running tools' one-minute-per-km typo check.
+            key = attrs['distance'].upper().replace(' ', '')
+            km = {'하프': 21.0975, '하프코스': 21.0975, 'HM': 21.0975, '풀코스': 42.195, 'FM': 42.195}.get(key)
+            if match := re.fullmatch(r'(\d+(?:\.\d+)?)K(?:M)?', key):
+                km = float(match.group(1))
+            if km and total < km * 60:
+                raise serializers.ValidationError({'time': ['거리에 비해 기록이 너무 짧습니다. 시간, 분, 초를 확인해 주세요.']})
         attrs['duration_seconds'] = total
         return attrs
 
@@ -201,43 +215,13 @@ class RaceRecordCreateSerializer(serializers.Serializer[RaceRecord]):
         )
 
 
-def course_code_for(distance: dict) -> str:
-    """Mirror the frontend's course-code derivation for a race distance entry."""
-    meters = distance.get('distance_meter') if isinstance(distance, dict) else None
-    if meters and meters > 0:
-        km = meters / 1000
-        return f'{int(km)}K' if float(km).is_integer() else f'{km:.1f}K'
-    name: str = (distance.get('name') if isinstance(distance, dict) else '') or ''
-    return name[:4].upper()
-
-
-def race_course_options(race: Race) -> list[tuple[str, str]]:
-    """Return the valid ``(code, label)`` pairs for a curated race.
-
-    Races without a usable distance entry use the canonical backend sport code.
-    Empty derived codes are deliberately ignored so malformed distance data cannot
-    turn an empty string into a valid course choice.
-    """
-    options: list[tuple[str, str]] = []
-    seen_codes: set[str] = set()
-    for distance in race.distances or []:
-        if not isinstance(distance, dict):
-            continue
-        code = course_code_for(distance)
-        if not code or code in seen_codes:
-            continue
-        seen_codes.add(code)
-        label: str = distance.get('name') or code
-        options.append((code, label))
-
-    if options:
-        return options
-
-    from races.constants import SPORT_CODES
-
-    fallback = SPORT_CODES.get(race.sport, '')
-    sport_label: str = race.sport_label
-    return [(fallback, sport_label)] if fallback else []
+def finish_allowed(race: Race) -> bool:
+    today = timezone.localdate()
+    return (
+        not race.schedule_under_review and race.computed_status != 'cancelled'
+        and race.race_date <= today
+        and (race.race_end_date or race.race_date) <= today
+    )
 
 
 def upsert_linked_race_record(*, user: AuthUser, race: Race, result_data: dict[str, Any]) -> RaceRecord:
@@ -254,7 +238,7 @@ def upsert_linked_race_record(*, user: AuthUser, race: Race, result_data: dict[s
     )
     defaults = {
         'sport': race.sport,
-        'distance': label,
+        'distance': label[:80],
         'course_code': code,
         'name': race.title,
         'record_date': race.race_date.isoformat() if race.race_date else '',
@@ -305,6 +289,8 @@ class RaceResultInputSerializer(serializers.Serializer[RaceRecord]):
         total = attrs.get('hours', 0) * 3600 + attrs.get('minutes', 0) * 60 + attrs.get('seconds', 0)
         if total <= 0:
             raise serializers.ValidationError({'time': ['기록 시간을 입력해주세요.']})
+        if not finish_allowed(self.context['race']):
+            raise serializers.ValidationError({'time': ['일정이 확인되고 대회가 끝난 뒤에 기록을 남길 수 있습니다.']})
         attrs['duration_seconds'] = total
         return attrs
 

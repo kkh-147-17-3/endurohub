@@ -1,5 +1,6 @@
 """Shared constraints for unattended race imports."""
 from datetime import date
+import re
 
 from django.db import connection
 from django.utils import timezone
@@ -7,8 +8,24 @@ from django.utils import timezone
 from races.models import Race, RacePendingChange
 
 
+PROVINCES = {
+    '서울특별시': '서울', '세종특별자치시': '세종', '경기도': '경기',
+    '강원도': '강원', '강원특별자치도': '강원', '충청북도': '충북', '충청남도': '충남',
+    '전라북도': '전북', '전북특별자치도': '전북', '전라남도': '전남',
+    '경상북도': '경북', '경상남도': '경남', '제주도': '제주', '제주특별자치도': '제주',
+    **{city + '광역시': city for city in ('부산', '인천', '대구', '광주', '대전', '울산')},
+}
+
+
 REGISTRATION_FIELDS = frozenset({'registration_start', 'registration_end'})
 SCHEDULE_FIELDS = REGISTRATION_FIELDS | {'race_date', 'race_end_date', 'registration_phases', 'status'}
+
+
+def title_year_mismatch(title: str, day: date) -> bool:
+    # A course labelled 2026m is not an edition, and a year-end event may
+    # legitimately advertise both years.
+    years = re.findall(r'(?<!\d)20\d{2}(?!\d|\s*(?:km?|m)\b)', title, re.I)
+    return bool(years and str(day.year) not in years)
 
 
 def lock_official_imports() -> None:

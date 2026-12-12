@@ -10,7 +10,7 @@
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
 	import YearScheduleArchive from './YearScheduleArchive.svelte';
-	import { splitYearSchedule } from '$lib/year-schedule';
+	import { schedulePeriod, splitYearSchedule } from '$lib/year-schedule';
 	import type { Race } from '$lib/types';
 
 	let { year, racesByMonth, referenceDate }: {
@@ -31,7 +31,7 @@
 		{ value: 'all', label: '1년 전체' },
 		...Array.from({ length: 12 }, (_, i) => {
 			const m = i + 1;
-			return { value: String(m), label: m + '월' + (m === currentMonth ? ' · 이번 달' : '') };
+			return { value: String(m), label: m + '월' };
 		})
 	]);
 
@@ -76,16 +76,17 @@
 	}
 	const filteredRaces = $derived(monthRaces.filter((race) => matches(race, filters)));
 	const groups = $derived(splitYearSchedule(filteredRaces, referenceDate));
-	const period = $derived.by(() => {
-		const value = page.url.searchParams.get('period');
-		if (value === 'upcoming' || value === 'past') return value;
-		return !groups.upcoming.length && (groups.past.length || year < reference[0]) ? 'past' : 'upcoming';
-	});
+	const period = $derived(schedulePeriod(groups, page.url.searchParams.get('period'), year < reference[0]));
 
 	let draft = $state<Filters>({ ...empty });
 	const filterId = $props.id();
 	let dialogOpen = $state(false);
-	const draftCount = $derived(monthRaces.filter((race) => matches(race, draft)).length);
+	function matchingGroups(values: Filters) {
+		return splitYearSchedule(monthRaces.filter((race) => matches(race, values)), referenceDate);
+	}
+	const draftGroups = $derived(matchingGroups(draft));
+	const draftPeriod = $derived(schedulePeriod(draftGroups, page.url.searchParams.get('period'), year < reference[0]));
+	const draftCount = $derived(draftGroups[draftPeriod].length);
 
 	function go(params: URLSearchParams) {
 		return goto('/races/year/' + year + (params.size ? '?' + params : ''), { noScroll: true, keepFocus: true });
@@ -116,6 +117,7 @@
 
 	function apply(values: Filters) {
 		const params = new URLSearchParams(page.url.searchParams);
+		if (params.has('period')) params.set('period', schedulePeriod(matchingGroups(values), params.get('period'), year < reference[0]));
 		for (const { key } of fields) {
 			if (values[key]) params.set(key, values[key]);
 			else params.delete(key);
@@ -171,6 +173,9 @@
 			{#each fields as { key, label } (key)}
 				<Select {label} options={options[key]} bind:value={draft[key]} />
 			{/each}
+			<p aria-live="polite">다가오는 대회 {draftGroups.upcoming.length}개, 지난 대회 {draftGroups.past.length}개
+				{#if draftCount && draftPeriod !== period}<br />{draftPeriod === 'past' ? '지난 대회' : '다가오는 대회'}로 이동합니다.{/if}
+			</p>
 		</form>
 		{#snippet footer()}
 			<Button variant="secondary" onclick={() => (draft = { ...empty })}>초기화</Button>
@@ -193,8 +198,8 @@
 
 	<Tabs mode="group" label="대회 기간" controls="year-results" activeId={period} onchange={setPeriod}
 		items={[
-			{ id: 'upcoming', label: '다가오는 대회', count: groups.upcoming.length.toLocaleString('ko-KR') + '개' },
-			{ id: 'past', label: '지난 대회', count: groups.past.length.toLocaleString('ko-KR') + '개' }
+			{ id: 'upcoming', label: '다가오는 대회', disabled: !groups.upcoming.length && period !== 'upcoming', count: groups.upcoming.length.toLocaleString('ko-KR') + '개' },
+			{ id: 'past', label: '지난 대회', disabled: !groups.past.length && period !== 'past', count: groups.past.length.toLocaleString('ko-KR') + '개' }
 		]} />
 	<p class="status-note">접수 상태는 수집 당시 기준입니다.</p>
 

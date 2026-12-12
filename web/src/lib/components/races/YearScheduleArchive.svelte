@@ -42,7 +42,8 @@
 							{#each others as race (race.id)}
 								<li>
 									<a href={raceCanonicalPath(race.slug)}>
-										{#if race.raceDate}<time datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>{/if}
+										{#if race.scheduleUnderReview}일정 확인 필요
+										{:else if race.raceDate}<time datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>{/if}
 										{race.title}
 									</a>
 								</li>

@@ -114,7 +114,7 @@ class TriathlonImportTests(TestCase):
             {'evidence_url': _overview_url('999')}, {'evidence': '개인 참가 불가'}, {'evidence': ''},
             {'location': '추후 안내'}, {'title': '[연기] 서울 철인3종'}, {'race_end_date': date(2027, 6, 9)},
             {'registration_start': date(2027, 4, 1), 'registration_end': date(2027, 3, 1)},
-            {'registration_end': date(2027, 6, 14)},
+            {'registration_end': date(2027, 6, 14)}, {'title': '2026 고성 아이언맨 70.3 대회'},
         ):
             with self.subTest(fields=fields):
                 self.assertEqual(self.run_collection(replace(self.event, **fields))['counts']['new'], 1)
