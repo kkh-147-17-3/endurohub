@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { apiFetch, isApiError } from '$lib/api';
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import type { ApiErrors, MeResponse, ProfileUpdateResponse } from '$lib/types';
 
 function parseCheckboxValue(value: FormDataEntryValue | null): boolean {
@@ -14,6 +14,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const result = await apiFetch<MeResponse>('/auth/me/', {
 		authToken: locals.authToken
+	}).catch((cause: unknown) => {
+		if (isHttpError(cause, 401) || isHttpError(cause, 403)) redirect(303, '/auth/login');
+		throw cause;
 	});
 
 	if (!result.user) {

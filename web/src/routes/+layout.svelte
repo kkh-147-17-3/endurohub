@@ -105,9 +105,7 @@
     const bare = $derived(currentPath.startsWith('/auth/'));
     const signIn = $derived(loginHref($page.url.pathname + $page.url.search + $page.url.hash));
 
-    // The 404 error page is a full-bleed photo hero with its own bottom rule —
-    // drop the footer's top margin so it sits flush against it.
-    let errorHero = $derived(!!$page.error && $page.status === 404);
+    const errorPage = $derived(!!$page.error);
 
     let userLabel = $derived(
         user ? (user.nickname?.trim() || user.email.split('@')[0] || '계정') : ''
@@ -133,7 +131,7 @@
     $effect(() => {
         if (!mounted || popupOpen) return;
         const banner = popupBanner;
-        if (!banner || bare) return;
+        if (!banner || bare || errorPage) return;
         if (banner.placement === 'home' && currentPath !== '/') return;
         const context = `${banner.id}:${banner.version}:${currentPath}`;
         if (popupClosedContext === context || isDismissed(banner)) return;
@@ -267,9 +265,9 @@
     <meta property="og:url" content="{data.appUrl}{canonicalPath}" />
     <meta property="og:locale" content="ko_KR" />
     <meta name="twitter:card" content="summary_large_image" />
-    {#if facetFiltered}
+    {#if !errorPage && facetFiltered}
         <meta name="robots" content="noindex, follow" />
-    {:else}
+    {:else if !errorPage}
         <link rel="canonical" href="{data.appUrl}{canonicalPath}" />
     {/if}
     {#if googleAnalyticsId}
@@ -340,11 +338,11 @@
 
 <ProgressBar active={!!$navigating} />
 
-{#if popupOpen && popupBanner}
+{#if popupOpen && popupBanner && !errorPage}
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
-<main class="eh-main" class:eh-public={!!activeNavId && !errorHero}>
+<main class="eh-main" class:eh-public={!!activeNavId || errorPage}>
     {@render children()}
 </main>
 
