@@ -5,11 +5,7 @@ import type { NoticeCategory, NoticeListItem } from '../routes/notice/notices';
 import { races as samples, sports } from './fixtures';
 
 export const referenceDate = '2026-12-12';
-export const member: AuthUser = {
-	id: 1, email: 'runner@example.test', nickname: '테스트러너', profileImage: '',
-	emailVerified: true, emailUpdatesOptIn: false, preferredSports: [], preferredRegions: [],
-	onboardingCompleted: true, needsNickname: false, needsEmailVerification: false, needsOnboarding: false
-};
+export { member } from './fixtures';
 
 export function layoutData(user: AuthUser | null, date: string): LayoutData {
 	const [currentYear, currentMonth] = date.split('-').map(Number);

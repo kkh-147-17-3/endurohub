@@ -1,7 +1,16 @@
-import type { HomeRaceRecord, HomeReview, Race, SportOption } from '$lib/types';
+import type { AuthUser, HomeRaceRecord, HomeReview, Race, SportOption } from '$lib/types';
 
 /** Fictional, fixed inputs shared by both versions. No live API data. */
 export const comparisonDate = '2026-11-07T03:00:00Z';
+
+export const member: AuthUser = {
+	id: 1, email: 'runner@example.test', nickname: '테스트러너', profileImage: '',
+	emailVerified: true, emailUpdatesOptIn: false,
+	emailRegistrationOpen: false, emailRegistrationClosing: false, emailRaceChanges: false,
+	emailRaceEve: false, emailRecordReminder: false, emailSeasonRecap: false,
+	preferredSports: [], preferredRegions: [],
+	onboardingCompleted: true, needsNickname: false, needsEmailVerification: false, needsOnboarding: false
+};
 
 export const sports: SportOption[] = [
 	{ value: 'running', label: '러닝' },

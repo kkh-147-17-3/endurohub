@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/sveltekit';
 import type { AuthUser } from '$lib/types';
 import type { LayoutData } from '../routes/$types';
+import { member } from './fixtures';
 import ErrorPreview from './ErrorPreview.svelte';
 
 const meta = {
@@ -12,12 +13,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-const member: AuthUser = {
-	id: 1, email: 'runner@example.test', nickname: '테스트러너', profileImage: '',
-	emailVerified: true, emailUpdatesOptIn: false, preferredSports: [], preferredRegions: [],
-	onboardingCompleted: true, needsNickname: false, needsEmailVerification: false, needsOnboarding: false
-};
 
 function errorParameters(status: number, path: string, user: AuthUser | null = null) {
 	const url = new URL(path, 'https://storybook.invalid');

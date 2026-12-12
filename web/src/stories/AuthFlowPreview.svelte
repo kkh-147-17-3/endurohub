@@ -1,6 +1,7 @@
 <script lang="ts">
 	import currentComponents from '$lib/styles/eh-components.css?raw';
 	import type { AuthUser } from '$lib/types';
+	import { member } from './fixtures';
 	import AuthShell from '../routes/auth/+layout.svelte';
 	import Login from '../routes/auth/login/+page.svelte';
 	import Callback from '../routes/auth/[provider]/callback/+page.svelte';
@@ -24,19 +25,12 @@
 		user: null,
 		popup: null
 	};
-	const email = 'runner@example.test';
 	const profile: AuthUser = {
-		id: 1,
-		email,
+		...member,
 		nickname: '한강러너',
-		profileImage: '',
-		emailVerified: true,
-		emailUpdatesOptIn: false,
 		preferredSports: ['running'],
 		preferredRegions: ['서울'],
 		onboardingCompleted: false,
-		needsNickname: false,
-		needsEmailVerification: false,
 		needsOnboarding: true
 	};
 
@@ -50,7 +44,7 @@
 		user: startStep === 0 ? null
 			: startStep === 1 ? { ...profile, nickname: view === 'nickname-error' ? '한강러너' : '', needsNickname: true }
 				: profile,
-		pendingEmail: email,
+		pendingEmail: profile.email,
 		returnTo: '/calendar'
 	});
 </script>
