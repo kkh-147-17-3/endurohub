@@ -10,4 +10,7 @@ export function beforeNavigate() {}
 export function afterNavigate() {}
 export function disableScrollHandling() {}
 export function pushState(url: string | URL) { page.url = new URL(url, page.url); }
-export function replaceState(url: string | URL) { page.url = new URL(url, page.url); }
+export function replaceState(url: string | URL, state: App.PageState = {}) {
+    page.url = new URL(url, page.url);
+    page.state = state;
+}

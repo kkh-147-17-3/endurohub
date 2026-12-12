@@ -420,7 +420,7 @@ export interface SeasonRecord {
 
 export interface RaceDetailResponse {
 	race: Race;
-	relatedRaces: Race[];
+	relatedRaces: { label: string; races: Race[] }[];
 	relatedPosts: Post[];
 	reviews: Review[];
 	reviewStats: ReviewStats;

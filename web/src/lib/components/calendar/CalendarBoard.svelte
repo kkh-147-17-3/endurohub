@@ -5,12 +5,13 @@
 	import {
 		applyCalendarFilters, calendarFilterParams, calendarKeyDay, calendarListDay, canRegister,
 		filteredCalendarDays, hasCalendarFilters,
-		isCalendarNavigation, readCalendarFilters, type CalendarFilters, type CalendarView
+		isCalendarNavigation, matchesCalendarFilters, readCalendarFilters, type CalendarFilters, type CalendarView
 	} from '$lib/calendar-filters';
+	import { guestFavorites } from '$lib/guest-favorites-store';
 	import { kstTodayStr } from '$lib/date';
 	import { sportLabels } from '$lib/race';
 	import { calendarPath } from '$lib/seo/calendar-url';
-	import type { Race, SportOption } from '$lib/types';
+	import type { Race, SportOption, RecommendationsResponse } from '$lib/types';
 	import FilterChip from '$lib/components/eh/FilterChip.svelte';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
@@ -19,10 +20,11 @@
 	import RegistrationSchedule from './RegistrationSchedule.svelte';
 	import SavedRaceUpdate from './SavedRaceUpdate.svelte';
 	import CalendarDiscovery from './CalendarDiscovery.svelte';
+	import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
 
 	let {
 		year, month, racesGrouped, previousMonth, nextMonth, sports,
-		registrations, regions = [], basePath = '/', initialView = 'cal'
+		registrations, recommendations, regions = [], basePath = '/', initialView = 'cal'
 	}: {
 		year: number;
 		month: number;
@@ -32,6 +34,7 @@
 		sports: SportOption[];
 		registrations?: RegistrationFeed | null;
 		regions?: string[];
+		recommendations?: RecommendationsResponse | null;
 		basePath?: '/' | '/calendar';
 		initialView?: Exclude<CalendarView, 'map'>;
 	} = $props();
@@ -56,6 +59,14 @@
 	const listRaces = $derived([...racesByDay.values()].flat());
 	const matchingDay = $derived(calendarListDay(racesByDay.keys(), todayDay ?? 1));
 	const openCount = $derived(listRaces.filter(canRegister).length);
+	const recommended = $derived(
+		Array.isArray(recommendations?.races)
+			? recommendations.races.filter(race =>
+				race?.title && race.slug && !race.scheduleUnderReview && (race.status === 'registration_open' || race.status === 'upcoming')
+				&& (page.data.user || !$guestFavorites.ids.includes(race.id))
+				&& matchesCalendarFilters(race, filters))
+			: []
+	);
 	const selected = $derived.by(() => {
 		const day = Number(page.url.searchParams.get('day'));
 		if (Number.isInteger(day) && day >= 1 && day <= daysInMonth) return day;
@@ -230,6 +241,13 @@
 					{/if}
 				</section>
 			</div>
+
+			{#if recommendations && recommended.length}
+				<RaceRecommendations
+					races={recommended}
+					strategy={recommendations.type} reason={recommendations.reason}
+				/>
+			{/if}
 
 			{#if listRaces.length}
 				{#key `${year}-${month}`}

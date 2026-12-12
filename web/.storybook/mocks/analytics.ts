@@ -2,3 +2,6 @@
 export function track(_event: string, _properties: Record<string, unknown> = {}) {}
 
 export function trackOutboundClick(_url: string, _label?: string) {}
+
+export function trackRecommendation(_kind: string, _id: number, _position: number, _strategy: string) {}
+export function recordBrowserVisit(_route: string | null) {}
