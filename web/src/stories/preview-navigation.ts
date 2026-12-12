@@ -4,14 +4,25 @@ import { layoutData, referenceDate } from './capsule-fixtures';
 
 const toolPaths = '^/(?:tools(?:/(?:pace-calculator|vo2max|race-predictor|training-plan))?|running-terms)/?(?:[?#].*)?$';
 
+function routeId(path: string) {
+	if (path.startsWith('/races/year/')) return '/races/year/[year]';
+	if (path.startsWith('/races/')) return '/races/[slug]';
+	return path;
+}
+
 function setPreviewUrl(target: string | URL) {
-	Object.assign(page, { url: new URL(target, page.url) });
+	const url = new URL(target, page.url);
+	if (url.pathname !== page.url.pathname) {
+		document.querySelector<HTMLDialogElement>('dialog.eh-sheet[open]')?.close();
+		window.scrollTo(0, 0);
+	}
+	Object.assign(page, { url, route: { id: routeId(url.pathname) } });
 }
 
 export function previewRoute(path: string, user: AuthUser | null = null, date = referenceDate) {
 	const url = new URL(path, 'https://storybook.invalid');
 	const snapshot = {
-		url, status: 200, error: null, params: {}, route: { id: url.pathname },
+		url, status: 200, error: null, params: {}, route: { id: routeId(url.pathname) },
 		state: {}, form: null, data: layoutData(user, date)
 	};
 	return {
@@ -21,7 +32,7 @@ export function previewRoute(path: string, user: AuthUser | null = null, date = 
 			navigation: { goto: setPreviewUrl, afterNavigate: { from: null, type: 'enter' } },
 			hrefs: {
 				[toolPaths]: { asRegex: true, callback: setPreviewUrl },
-				'^/(?:calendar|notice|races/year/2026|races/[a-z0-9-]+)(?:[?#].*)?$': { asRegex: true, callback: setPreviewUrl }
+				'^/(?:calendar|notice|timeline|community|races|races/year/2026|races/[a-z0-9-]+)?(?:[?#].*)?$': { asRegex: true, callback: setPreviewUrl }
 			}
 		}
 	};

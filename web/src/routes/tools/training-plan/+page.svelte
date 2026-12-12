@@ -63,7 +63,7 @@
 
 <ToolsShell currentPath={page.url.pathname}>
 	<div class="v-container tool-page training">
-		<section class="eh-panel tool-panel" aria-labelledby="plan-context-title">
+		<section class="eh-panel tool-panel" class:with-tabs={hasGoals} aria-labelledby="plan-context-title">
 			<div class="tool-stack">
 				<h2 class="eh-h2" id="plan-context-title">{isExample ? '가상 풀코스 ' + weeks + '주 공개 예시' : '내 관심 대회로 훈련 플랜 보기'}</h2>
 				<p class="tool-note">{isExample ? '가상의 목표 대회와 예시 완주 기록으로 주차별 구성을 확인할 수 있습니다.' : '선택한 풀코스 도로 마라톤의 날짜에 맞춰 주차를 배치합니다.'}</p>
@@ -182,6 +182,7 @@
 
 <style>
 	.training { display: grid; gap: var(--sp-4); }
+	.with-tabs :global(.eh-tabs) { margin-block: calc(var(--tab-section-gap) - var(--sp-4)); }
 	fieldset { min-width: 0; }
 	legend { margin-bottom: var(--field-gap); }
 	.input-note { margin-top: var(--value-gap); }

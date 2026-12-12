@@ -214,7 +214,7 @@
 	.month-header, .month-label, .month-nav, .month-arrows, .toolbar, .sport-filters {
 		display: flex; align-items: center;
 	}
-	.month-header { flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-block: 24px 8px; }
+	.month-header { flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-block: var(--sp-6) var(--sp-4); }
 	.month-label { align-items: baseline; flex-wrap: wrap; gap: 4px var(--caption-gap); }
 	.month-count, .day-heading span { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 	.month-nav, .month-arrows { gap: 6px; }
@@ -223,7 +223,7 @@
 		color: var(--text-accent); font-size: 13px; font-weight: 700; text-decoration: none;
 	}
 	.month-nav a:hover { text-decoration: underline; }
-	.toolbar { justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; }
+	.toolbar { justify-content: space-between; flex-wrap: wrap; gap: var(--sp-4); margin-block-end: var(--tab-section-gap); }
 	.sport-filters { gap: 5px; flex-wrap: wrap; }
 	.sport-filters :global(.eh-chip) { padding-inline: 10px; height: 30px; font-size: 12px; }
 	.applied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin: -4px 0 10px; font-size: 13px; color: var(--text-muted); }
@@ -272,9 +272,9 @@
 	@media (max-width: 800px) {
 		.calendar-page { padding-top: 18px; }
 		.calendar-page .eh-page-head { margin-bottom: var(--sp-3); }
-		.month-header { margin-block: 20px 4px; }
+		.month-header { margin-block: var(--sp-5) var(--sp-3); }
 		.month-nav > a { font-size: 12px; }
-		.toolbar { gap: var(--sp-3); align-items: flex-start; flex-direction: column; margin-bottom: 12px; }
+		.toolbar { align-items: flex-start; flex-direction: column; margin-block-end: var(--sp-4); }
 		.sport-filters :global(.eh-chip) { height: 28px; padding-inline: 8px; }
 		.day-agenda { padding-inline: 14px; }
 	}

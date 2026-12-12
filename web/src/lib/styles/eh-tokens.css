@@ -114,6 +114,7 @@
   --heading-gap: 10px;
   --caption-gap: 8px;
   --field-gap: 8px;
+  --tab-section-gap: var(--sp-6);
   --value-gap: 6px;
 
   /* ---- Radii ---- */
@@ -142,7 +143,8 @@
   --container-pad-mobile: 16px;
   --grid-gutter: 24px;
   --header-height: 68px;
-  --tabbar-height: 60px;
+  --tabbar-height: 68px;
+  --tabbar-block-inset: 6px;
 }
 
 /* ============================================================

@@ -1,4 +1,4 @@
-import type { AuthUser, CalendarResponse, Race, Review, SeasonRecord } from '$lib/types';
+import type { AuthUser, CalendarResponse, Post, PostListResponse, Race, RaceListResponse, Review, SeasonRecord } from '$lib/types';
 import { raceCanonicalPath } from '$lib/seo/race-url';
 import type { LayoutData } from '../routes/$types';
 import type { NoticeCategory, NoticeListItem } from '../routes/notice/notices';
@@ -116,4 +116,49 @@ export function noticeData(url: URL) {
 		activeTab, notices: activeTab === 'all' ? notices : notices.filter((notice) => notice.category === activeTab),
 		counts: { all: 2, notice: 1, racenews: 0, event: 1, urgent: 0 }
 	};
+}
+
+
+export function searchData(url: URL, today: string): RaceListResponse {
+	const q = url.searchParams;
+	const applied = {
+		sport: q.getAll('sport'), region: q.getAll('region'), status: q.getAll('status'),
+		name: q.get('name'), distanceCategory: q.getAll('distance_category'),
+		monthFrom: q.get('month_from'), monthTo: q.get('month_to')
+	};
+	const results = races.filter((race) => {
+		const date = race.raceDate ?? '';
+		const month = date.slice(0, 7);
+		return (!applied.name || race.title.includes(applied.name))
+			&& (!applied.sport.length || applied.sport.includes(race.sport))
+			&& (!applied.region.length || applied.region.includes(race.region ?? ''))
+			&& (!applied.status.length || applied.status.includes(race.status)
+				|| (applied.status.includes('closing_soon') && race.registrationEnd === today))
+			&& (!applied.monthFrom || month >= applied.monthFrom)
+			&& (!applied.monthTo || month <= applied.monthTo)
+			&& (applied.monthFrom || applied.monthTo || applied.status.includes('finished') || date >= today);
+	}).sort((a, b) => (a.raceDate ?? '').localeCompare(b.raceDate ?? ''));
+	return {
+		count: results.length, next: null, previous: null, results, applied,
+		filters: { sports, regions: [...new Set(races.map((r) => r.region).filter((s): s is string => !!s))], distanceCategories: {} }
+	};
+}
+
+const posts: Post[] = [
+	['같이 달릴 한강 러닝 크루를 모집합니다', 'free'],
+	['겨울 러닝 복장 추천 부탁해요', 'question']
+].map(([title, category], index) => ({
+	id: index + 1, title, category, nickname: '한강러너', content: '', contentText: '', images: [], imageSrcs: [],
+	viewCount: 32 + index, commentCount: index, likeCount: 3 - index, createdAtFormatted: referenceDate,
+	createdAt: referenceDate + 'T03:15:00Z', updatedAt: referenceDate + 'T03:15:00Z'
+}));
+
+export function communityData(url: URL): PostListResponse {
+	const search = url.searchParams.get('search');
+	const category = url.searchParams.get('category');
+	const sort = url.searchParams.get('sort') ?? 'latest';
+	const results = posts.filter((p) => (!category || category === p.category) && (!search || p.title.includes(search)));
+	if (sort === 'popular') results.sort((a, b) => b.likeCount - a.likeCount);
+	return { count: results.length, next: null, previous: null, results, search, category, sort,
+		sidebar: { popularPosts: posts, upcomingRaces: [] } };
 }

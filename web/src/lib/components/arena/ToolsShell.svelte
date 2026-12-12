@@ -42,7 +42,7 @@
 </svelte:head>
 
 <div class="tools-shell">
-	<div class="v-container tool-head">
+	<div class="v-container tool-head" class:with-tabs={tool || isGlossary}>
 		<div class="eh-page-head">
 			{#if tool || isGlossary}<a href="/tools" class="back-link">‹ 러닝 도구</a>{/if}
 			<h1 class="eh-h1">{tool?.h1 ?? (isGlossary ? '러닝 용어 사전' : '러닝 도구')}</h1>
@@ -58,6 +58,8 @@
 
 <style>
 	.tool-head { padding-top: var(--sp-8); }
+	.with-tabs .eh-page-head { margin-block-end: var(--tab-section-gap); }
+	.with-tabs + :global(.tool-page) { padding-block-start: var(--tab-section-gap); }
 	.back-link { width: fit-content; color: var(--text-accent); font-size: 13px; font-weight: 700; }
 	.back-link:hover { text-decoration: underline; }
 	.intro { max-width: 68ch; }

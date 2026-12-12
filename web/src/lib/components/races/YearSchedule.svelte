@@ -221,12 +221,12 @@
 	.active-filters button { padding: 5px 10px; color: var(--text-accent); background: var(--accent-tint); border-radius: var(--r-pill); font-size: 13px; }
 	.results-heading {
 		display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-		gap: 6px var(--sp-3); margin-block: var(--sp-5) var(--sp-3);
+		gap: 6px var(--sp-3); margin-block: var(--sp-5) var(--sp-4);
 	}
 	.results-heading p { margin-top: var(--value-gap); color: var(--text-muted); font-size: 13px; }
 	.results-heading a { color: var(--text-accent); font-weight: 700; font-size: 13px; text-decoration: none; }
 	.results-heading a:hover { text-decoration: underline; }
-	.status-note { margin: 8px 0 12px; color: var(--text-muted); font-size: 13px; }
+	.status-note { margin: var(--sp-3) 0; color: var(--text-muted); font-size: 13px; }
 	.period-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--caption-gap); margin-bottom: var(--sp-3); }
 	.period-heading h3 { color: var(--text-strong); font-size: 17px; font-weight: 700; }
 	.period-heading p { color: var(--text-muted); font-size: 13px; }

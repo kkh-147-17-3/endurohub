@@ -3,13 +3,18 @@
 	import { page } from '$app/state';
 	import type { LayoutData } from '../routes/$types';
 	import RootLayout from '../routes/+layout.svelte';
+	import Home from '../routes/+page.svelte';
+	import Search from '../routes/races/+page.svelte';
+	import Season from '../routes/timeline/+page.svelte';
+	import Community from '../routes/community/+page.svelte';
+	import { reviews, records } from './fixtures';
 	import Calendar from '../routes/calendar/+page.svelte';
 	import RaceDetail from '../routes/races/[slug]/+page.svelte';
 	import YearSchedule from '../routes/races/year/[year]/+page.svelte';
 	import Notice from '../routes/notice/+page.svelte';
 	import ToolRoutesPreview from './ToolRoutesPreview.svelte';
 	import currentComponents from '$lib/styles/eh-components.css?raw';
-	import { calendarData, raceData, yearData, noticeData, referenceDate } from './capsule-fixtures';
+	import { calendarData, raceData, yearData, noticeData, referenceDate, searchData, communityData } from './capsule-fixtures';
 
 	let { schedule = yearData, toolDate = referenceDate }: { schedule?: typeof yearData; toolDate?: string } = $props();
 	const layout = $derived(page.data as LayoutData);
@@ -24,7 +29,16 @@
 {@html `<style data-public-preview>${currentComponents}</style>`}
 <div class="capsule-preview">
 	<RootLayout data={layout}>
-		{#if path === '/calendar'}
+		{#if path === '/'}
+			<Home data={{ ...layout, ...calendarData(page.url), recentReviews: reviews, recentRecords: records }} />
+		{:else if path === '/races'}
+			<Search data={{ ...layout, ...searchData(page.url, toolDate) }} />
+		{:else if path === '/timeline'}
+			<Season data={{ ...layout, isAuthed: !!layout.user, seasonYear: layout.currentYear,
+				seasonToday: toolDate, races: [], publicRaces: searchData(page.url, toolDate).results.slice(0, 3) }} />
+		{:else if path === '/community'}
+			<Community data={{ ...layout, ...communityData(page.url) }} />
+		{:else if path === '/calendar'}
 			<Calendar data={{ ...layout, ...calendarData(page.url) }} />
 		{:else if path.startsWith('/races/year/')}
 			<YearSchedule data={{ ...layout, ...schedule }} />

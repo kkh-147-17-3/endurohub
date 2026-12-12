@@ -57,7 +57,7 @@
 	</a>
 {/snippet}
 
-<div class="v-container eh-page">
+<div class="v-container eh-page notices">
 	<header class="eh-page-head">
 		<h1 class="eh-h1">공지사항</h1>
 		<p>엔듀로허브 운영 안내와 이벤트를 확인하세요.</p>
@@ -78,7 +78,10 @@
 </div>
 
 <style>
-	.categories { margin-bottom: var(--sp-4); }
+	.notices .eh-page-head, .categories { margin-block-end: var(--tab-section-gap); }
+	@media (max-width: 359px) {
+		.categories { --tab-inline-padding: 10px; --tab-count-gap: var(--sp-1); }
+	}
 	.notice-list { padding-inline: var(--sp-6); }
 	.notice-row {
 		display: grid; grid-template-columns: minmax(0, 1fr) auto 16px;

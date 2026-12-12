@@ -1254,7 +1254,7 @@
         border-radius: var(--r-2); font-size: 13px;
     }
     .rd-tabs { position: sticky; top: var(--header-height); z-index: 20; border-bottom: var(--border-hair); }
-    .rd-tabs__inner { padding-block: var(--sp-1); }
+    .rd-tabs__inner { padding-block: var(--sp-2); }
 
     .rd-grid {
         display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -1269,7 +1269,7 @@
         min-width: 0; padding: var(--sp-5); background: var(--surface-card);
         border: var(--border-hair); border-radius: var(--r-panel);
     }
-    .rd-sec, .rd-supplement { scroll-margin-top: calc(var(--header-height) + 68px); }
+    .rd-sec, .rd-supplement { scroll-margin-top: calc(var(--header-height) + 52px + 2 * var(--sp-2) + var(--sp-3)); }
     .rd-supplement { padding-block: var(--sp-5) var(--sp-8); }
     .rd-supplement .rd-sec + .rd-sec { margin-top: var(--sp-3); }
     .rd-sh {
@@ -1290,7 +1290,7 @@
     @media (max-width: 800px) {
         .rd-hero__top { margin-bottom: var(--sp-4); }
         .rd-profile img { width: 52px; height: 52px; }
-        .rd-grid, .rd-supplement { padding-block-start: var(--sp-3); }
+        .rd-grid, .rd-supplement { padding-block-start: var(--sp-4); }
         .rd-sec { padding: var(--sp-4); }
     }
 

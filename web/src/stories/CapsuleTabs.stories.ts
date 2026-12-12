@@ -21,3 +21,12 @@ export const RaceDetail: Story = { name: '대회 상세 정보', parameters: pre
 export const Year: Story = { name: '연간 일정 기간', parameters: previewRoute('/races/year/2026?month=all') };
 export const Notices: Story = { name: '공지사항 분류', parameters: previewRoute('/notice') };
 export const Training: Story = { name: '훈련 플랜 기준', parameters: previewRoute('/tools/training-plan', member) };
+
+export const MobileMenu: Story = {
+	name: '모바일 하단 메뉴',
+	parameters: {
+		...previewRoute('/notice'),
+		viewport: { options: { phone: { name: '모바일 390px', styles: { width: '390px', height: '844px' } } } }
+	},
+	globals: { viewport: { value: 'phone', isRotated: false } }
+};

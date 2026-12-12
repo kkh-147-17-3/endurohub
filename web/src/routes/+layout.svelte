@@ -4,7 +4,8 @@
 
 <script lang="ts">
     import '../app.css';
-    import { page, navigating, updated } from '$app/stores';
+    import { navigating, updated } from '$app/stores';
+    import { page } from '$app/state';
     import { afterNavigate, beforeNavigate } from '$app/navigation';
     import { onMount } from 'svelte';
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
@@ -24,7 +25,7 @@
     let googleAnalyticsId = $derived(data.googleAnalyticsId);
     let kakaoJsKey = $derived(data.kakaoJsKey);
     let user = $derived(data.user);
-    let currentPath = $derived($page.url.pathname);
+    let currentPath = $derived(page.url.pathname);
 
     // Query parameters are index-significant only on the route that consumes them.
     // A global allow-list made ignored URLs such as /about?page=2 and
@@ -34,9 +35,9 @@
     const FACET_PATHS = new Set(['/', '/calendar', '/races', '/community', '/notice']);
     const TRACKING_PARAM = /^(utm_|fbclid$|gclid$|msclkid$|igshid$|ref$)/;
     let canonicalPath = $derived(
-        typeof $page.data.canonicalRacePath === 'string'
-            ? $page.data.canonicalRacePath
-            : buildCanonicalPath($page.url),
+        typeof page.data.canonicalRacePath === 'string'
+            ? page.data.canonicalRacePath
+            : buildCanonicalPath(page.url),
     );
 
     // Facet URLs (/races?sport=…, ?region=…, ?reset=1) get `noindex, follow`.
@@ -48,7 +49,7 @@
     // is dropped alongside it: pairing noindex with a canonical pointing at a
     // *different* URL is a contradiction (remove this page vs. merge it into that one).
     // Sport keywords are served by the real landing pages (/running, /swimming, …).
-    let facetFiltered = $derived(hasFacetParam($page.url));
+    let facetFiltered = $derived(hasFacetParam(page.url));
 
     function allowedIndexParams(pathname: string): Set<string> {
         if (pathname === CALENDAR_PATH) return new Set(['month', 'year']);
@@ -103,9 +104,9 @@
     }
 
     const bare = $derived(currentPath.startsWith('/auth/'));
-    const signIn = $derived(loginHref($page.url.pathname + $page.url.search + $page.url.hash));
+    const signIn = $derived(loginHref(page.url.pathname + page.url.search + page.url.hash));
 
-    const errorPage = $derived(!!$page.error);
+    const errorPage = $derived(!!page.error);
 
     let userLabel = $derived(
         user ? (user.nickname?.trim() || user.email.split('@')[0] || '계정') : ''
@@ -170,8 +171,8 @@
         initPostHog();
         syncPostHogUser(user);
 
-        const initialPath = $page.url.pathname + $page.url.search;
-        capturePostHogPageView($page.url.pathname, $page.url.search, document.referrer);
+        const initialPath = page.url.pathname + page.url.search;
+        capturePostHogPageView(page.url.pathname, page.url.search, document.referrer);
         lastTrackedPath = initialPath;
 
         if (kakaoJsKey && !document.querySelector('script[src*="kakao_js_sdk"]')) {
@@ -215,13 +216,13 @@
         // 일반 닫기는 해당 방문에서만 유지한다. 다른 경로를 거쳐 홈으로
         // 돌아오면 팝업을 다시 평가한다.
         popupClosedContext = '';
-        const pathWithSearch = `${$page.url.pathname}${$page.url.search}`;
+        const pathWithSearch = `${page.url.pathname}${page.url.search}`;
         if (lastTrackedPath !== pathWithSearch) {
-            capturePostHogPageView($page.url.pathname, $page.url.search, document.referrer);
+            capturePostHogPageView(page.url.pathname, page.url.search, document.referrer);
             lastTrackedPath = pathWithSearch;
         }
         if (googleAnalyticsId && typeof gtag === 'function') {
-            gtag('config', googleAnalyticsId, { page_path: $page.url.pathname });
+            gtag('config', googleAnalyticsId, { page_path: page.url.pathname });
         }
         fireAuthEvent();
         mobileMenuOpen = false;
@@ -240,7 +241,7 @@
         { id: 'tools', href: '/tools', label: '도구', match: (p) => p.startsWith('/tools') || p === '/running-terms' }
     ]);
 
-    const fromCalendar = $derived($page.route.id === '/races/[slug]' && !!readCalendarReturn($page.url.searchParams.get('calendar')));
+    const fromCalendar = $derived(page.route.id === '/races/[slug]' && !!readCalendarReturn(page.url.searchParams.get('calendar')));
     const activeNavId = $derived(fromCalendar ? 'home' : (navItems.find((n) => n.match(currentPath))?.id ?? ''));
 
     const sportLinks = [
@@ -258,6 +259,17 @@
         { id: 'season', href: '/timeline', label: '시즌' },
         { id: 'community', href: '/community', label: '커뮤니티' }
     ];
+
+    const otherMenuRoutes = [...sportLinks,
+        { href: '/about', label: '서비스 소개' },
+        { href: '/mypage', label: '마이페이지' }
+    ];
+    const menuSection = $derived.by(() => {
+        if (tabItems.some((tab) => tab.id === activeNavId)) return '';
+        return navItems.find((item) => item.id === activeNavId)?.label
+            ?? otherMenuRoutes.find(({ href }) => currentPath === href || currentPath.startsWith(href + '/'))?.label
+            ?? '';
+    });
 </script>
 
 <svelte:head>
@@ -400,28 +412,29 @@
 <div class="v-tabbar-wrap">
     <nav class="eh-tabbar" aria-label="모바일 주요 메뉴">
         {#each tabItems as it (it.id)}
-            <a class="eh-tabbar__item {it.id === activeNavId ? 'eh-tabbar__item--on' : ''}" href={it.href} aria-current={it.id === activeNavId ? 'page' : undefined}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <a class="eh-tabbar__item" class:eh-tabbar__item--on={it.id === activeNavId && !mobileMenuOpen} href={it.href} aria-current={it.id === activeNavId ? 'page' : undefined}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                     {#if it.id === 'home'}<path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/>
                     {:else if it.id === 'search'}<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                     {:else if it.id === 'season'}<path d="M5 22V3c6-4 8 4 14 0v12c-6 4-8-4-14 0"/>
                     {:else}<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>{/if}
                 </svg>
                 <span>{it.label}</span>
-                <span class="eh-tabbar__ind"></span>
             </a>
         {/each}
-        <button class="eh-tabbar__item" aria-haspopup="dialog" aria-expanded={mobileMenuOpen} onclick={() => (mobileMenuOpen = true)}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <button type="button" class="eh-tabbar__item" class:eh-tabbar__item--on={mobileMenuOpen || !!menuSection}
+            aria-haspopup="dialog" aria-expanded={mobileMenuOpen} aria-describedby={menuSection ? 'mobile-menu-section' : undefined}
+            onclick={() => (mobileMenuOpen = true)}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             <span>메뉴</span>
-            <span class="eh-tabbar__ind"></span>
         </button>
+        {#if menuSection}<span id="mobile-menu-section" hidden>현재 위치는 {menuSection}입니다.</span>{/if}
     </nav>
 </div>
 
 {#if mobileMenuOpen}
     <dialog class="eh-sheet" aria-label="전체 메뉴" bind:this={mobileMenu}
-        oncancel={() => (mobileMenuOpen = false)} onclose={() => (mobileMenuOpen = false)}>
+        onclose={() => (mobileMenuOpen = false)}>
         <div class="eh-sheet__panel">
             <div class="eh-sheet__head">
                 <h2 class="eh-h2">메뉴</h2>
