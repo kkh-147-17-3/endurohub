@@ -130,6 +130,10 @@ def test_apply_preserves_public_urls_and_corrects_only_reviewed_races(races):
         assert resolve_race(races[pk].slug).pk == pk
         assert Race.objects.get(pk=pk).race_date == races[pk].race_date
 
+    notice = Race.objects.get(pk=196)
+    assert notice.status == races[196].status
+    assert notice.computed_status == 'cancelled'
+    assert Race.objects.get(pk=399).computed_status != 'cancelled'
     muju = Race.objects.get(pk=422)
     assert muju.slug == races[422].slug
     assert muju.title and muju.title != '0'

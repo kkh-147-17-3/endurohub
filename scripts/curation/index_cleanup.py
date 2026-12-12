@@ -13,7 +13,7 @@ if __name__ == '__main__':
     django.setup()
 
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from races.models import Race, RaceAlias
 from races.services.merge_races import merge_races
 
@@ -46,13 +46,15 @@ def corrections(rows):
                   description='덕유산국립공원 다목적광장에서 출발하는 19km 비경쟁 트레일 행사입니다. '
                               '당일 참가와 1박 2일 프로그램으로 운영됐습니다.',
                   ai_summary=None, weather_forecast=None),
-        196: dict(title='제11회 김대중 평화 마라톤 6월 일정 변경 안내',
+        # The existing cancellation notice parser recognizes the June date.
+        # Do not override raw status on older production schemas.
+        196: dict(title='제11회 김대중 평화 마라톤 6월 일정 취소 안내',
                   description='6월 14일 상암 월드컵공원 일정은 진행되지 않았습니다. '
                               '변경된 대회는 9월 6일 뚝섬 한강공원 수변무대에서 열렸습니다.',
                   official_url=None,
                   organizer=rows[399].organizer, organizer_contact=rows[399].organizer_contact,
                   registration_start=None, registration_end=None,
-                  status='cancelled', ai_summary=None, weather_forecast=None),
+                  ai_summary=None, weather_forecast=None),
     }
     # Keep original media and venue coordinates that the canonical rows lack.
     for src, dst, fields in [
@@ -119,4 +121,9 @@ def run(*, apply=False, expected=None):
 
 if __name__ == '__main__':
     preview_hash = os.environ['EXPECTED_PREVIEW']
-    print('INDEX_CLEANUP', json.dumps(run(apply=bool(preview_hash), expected=preview_hash)))
+    try:
+        receipt = run(apply=bool(preview_hash), expected=preview_hash)
+    except IntegrityError as exc:
+        constraint = getattr(getattr(exc.__cause__, 'diag', None), 'constraint_name', None)
+        raise SystemExit(f'Rolled back. Database constraint: {constraint}') from None
+    print('INDEX_CLEANUP', json.dumps(receipt))
