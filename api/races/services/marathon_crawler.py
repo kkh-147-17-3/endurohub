@@ -79,10 +79,24 @@ class MarathonCrawlerService:
             '하남': '경기',
         }
 
+    @staticmethod
+    def target_years(year: int | None = None) -> tuple[int, ...]:
+        if year is not None:
+            return (year,)
+        today = timezone.localdate()
+        if today.month >= 9:
+            return (today.year, today.year + 1)
+        return (today.year,)
+
+    def _fetch_races(self, year: int | None, month: int | None) -> list[dict[str, Any]]:
+        races = []
+        for target_year in self.target_years(year):
+            html = self._fetch_list_html(target_year, month)
+            races.extend(self.parse_html(html, target_year))
+        return races
+
     def crawl(self, year: int | None = None, month: int | None = None, dry_run: bool = False) -> dict[str, Any]:
-        year = year or timezone.now().year
-        html = self._fetch_list_html(year, month)
-        races = self.parse_html(html, year)
+        races = self._fetch_races(year, month)
 
         if dry_run:
             return {
@@ -97,9 +111,7 @@ class MarathonCrawlerService:
         return self._persist_races(races, self.save_race, 'Marathon crawl completed')
 
     def crawl_with_details(self, year: int | None = None, month: int | None = None, dry_run: bool = False) -> dict[str, Any]:
-        year = year or timezone.now().year
-        html = self._fetch_list_html(year, month)
-        races = self.parse_html(html, year)
+        races = self._fetch_races(year, month)
 
         detailed_races = []
         for race in races:
@@ -141,19 +153,31 @@ class MarathonCrawlerService:
         return self.parse_detail_html(html, race_no)
 
     def parse_html(self, html: str, year: int) -> list[dict[str, Any]]:
+        # 아직 열리지 않은 연도 요청에 기본 목록이 돌아오면 올해 대회에 내년 날짜를 붙이지 않는다.
+        selected = re.search(r'''mSelect\(\s*["']syear_key["']\s*,\s*["'](\d*)["']''', html)
+        if selected and selected.group(1) != str(year):
+            raise ValueError(f'Roadrun returned year {selected.group(1)!r} for {year}')
+
         races: list[dict[str, Any]] = []
+        # Roadrun은 올해가 아닌 연도의 날짜 앞에 '2027<br>'처럼 연도를 표시한다.
         pattern = re.compile(
-            r'<tr>\s*<td[^>]*>\s*<div[^>]*><b><font[^>]*>(\d{1,2})\/(\d{1,2})<\/font><\/b>'
+            r'<tr>\s*<td[^>]*>\s*<div[^>]*>\s*'
+            rf'(?:{year}\s*<br\s*/?>\s*)?'
+            r'<b><font[^>]*>(\d{1,2})\/(\d{1,2})<\/font><\/b>'
             r'<br><font[^>]*>\(([일월화수목금토])\)<\/font>.*?<\/div>\s*<\/td>\s*'
             r'<td[^>]*><b><font[^>]*><a[^>]*view\.php\?no=(\d+)[^>]*>'
-            r'((?:[^<]+|<br\s*\/?>)*)<\/a>(?:<img[^>]*>)?<br><font[^>]*>([^<]*)<\/font>'
-            r'<\/font><\/b><\/td>\s*<td[^>]*>\s*<div[^>]*>((?:[^<]+|<br\s*\/?>)*)'
-            r'<\/div>\s*<\/td>\s*<td[^>]*>\s*<div[^>]*>([^<]*)<br>\s*☎([^<]*)<br>(.*?)'
+            r'((?:[^<]|<br\s*\/?>)*)<\/a>(?:<img[^>]*>)?<br><font[^>]*>([^<]*)<\/font>'
+            r'<\/font><\/b><\/td>\s*<td[^>]*>\s*<div[^>]*>((?:[^<]|<br\s*\/?>)*)'
+            r'<\/div>\s*<\/td>\s*<td[^>]*>\s*<div[^>]*>((?:[^<]|<br\s*\/?>)*)<br>\s*☎([^<]*)<br>(.*?)'
             r'<\/div>\s*<\/td>\s*<\/tr>',
             re.IGNORECASE | re.DOTALL,
         )
 
-        for match in pattern.finditer(html):
+        # 형식이 다른 행의 날짜가 다음 대회에 붙지 않도록 한 행씩 파싱한다.
+        for row in re.finditer(r'<tr>.*?</tr>', html, re.IGNORECASE | re.DOTALL):
+            match = pattern.fullmatch(row.group())
+            if not match:
+                continue
             month = int(match.group(1))
             day = int(match.group(2))
             race_no = match.group(4)
@@ -183,7 +207,7 @@ class MarathonCrawlerService:
                 'source_url': f'{self.DETAIL_URL}{race_no}',
             })
 
-        return self._dedupe_by_title(races)
+        return self._dedupe_by_title_and_date(races)
 
     def parse_detail_html(self, html: str, race_no: int) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -389,7 +413,7 @@ class MarathonCrawlerService:
             if merged:
                 return {'status': 'skipped', 'race': merged, 'reason': 'merged_duplicate_source'}
         if not existing:
-            existing = self._find_by_title(data.get('title'))
+            existing = self._find_by_title_and_date(data.get('title'), data.get('race_date'))
         race_data: dict[str, Any] = {
             'title': data['title'],
             'sport': 'running',
@@ -421,7 +445,7 @@ class MarathonCrawlerService:
             if merged:
                 return {'status': 'skipped', 'race': merged, 'reason': 'merged_duplicate_source'}
         if not existing:
-            existing = self._find_by_title(data.get('title'))
+            existing = self._find_by_title_and_date(data.get('title'), data.get('race_date'))
 
         if data.get('_detail_failed') and existing:
             return {'status': 'skipped', 'race': existing, 'reason': 'detail_crawl_failed'}
@@ -448,6 +472,12 @@ class MarathonCrawlerService:
             'organizer_contact': data.get('organizer_contact'),
             'organizer_email': data.get('organizer_email'),
         }
+        # 연말 접수에서 원문 마감 연도가 잘못되면 접수 중인 대회가 마감으로 표시될 수 있다.
+        start, end = race_data['registration_start'], race_data['registration_end']
+        if start and end and end < start:
+            logger.warning('Ignoring invalid Roadrun registration period for %s: %s to %s', external_id, start, end)
+            race_data['registration_start'] = existing.registration_start if existing else None
+            race_data['registration_end'] = existing.registration_end if existing else None
         return self._save_race_record(existing, race_data, detailed=True)
 
     def _save_race_record(self, existing: Race | None, race_data: dict[str, Any], detailed: bool) -> dict[str, Any]:
@@ -639,32 +669,31 @@ class MarathonCrawlerService:
         text = text.replace('&nbsp;', ' ')
         return re.sub(r'\s+', ' ', text).strip()
 
-    def _dedupe_by_title(self, races: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        last_index_by_title = {}
-        for idx, race in enumerate(races):
-            norm = self._normalize_title(race.get('title'))
-            if norm:
-                last_index_by_title[norm] = idx
-        keep_indices = set(last_index_by_title.values())
+    def _dedupe_by_title_and_date(self, races: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # 날짜가 다른 동명 대회는 보존하고, 같은 날 중복 등록된 건은 마지막 항목을 쓴다.
+        seen = set()
         deduped = []
-        for idx, race in enumerate(races):
+        for race in reversed(races):
             norm = self._normalize_title(race.get('title'))
-            if not norm or idx in keep_indices:
-                deduped.append(race)
-            else:
+            key = (norm, race['race_date'])
+            if norm and key in seen:
                 logger.info(
-                    'Marathon crawl deduped duplicate title',
+                    'Marathon crawl deduped duplicate title and date',
                     extra={'race_no': race.get('race_no'), 'title': race.get('title')},
                 )
+                continue
+            seen.add(key)
+            deduped.append(race)
+        deduped.reverse()
         return deduped
 
-    def _find_by_title(self, title: Any) -> Race | None:
+    def _find_by_title_and_date(self, title: Any, race_date: date | None) -> Race | None:
         norm = self._normalize_title(title)
-        if not norm:
+        if not norm or not race_date:
             return None
-        for race in Race.objects.only('id', 'title').iterator():
+        for race in Race.objects.filter(race_date=race_date):
             if self._normalize_title(race.title) == norm:
-                return Race.objects.filter(pk=race.pk).first()
+                return race
         return None
 
     @staticmethod

@@ -11,7 +11,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             '--year', type=int, default=None,
-            help='크롤링할 연도 (기본: 현재 연도)',
+            help='지정한 연도만 수집합니다. 생략하면 한국 시간 기준 1~8월은 올해, 9~12월은 올해와 내년을 수집합니다.',
         )
         parser.add_argument(
             '--month', type=int, default=None,
@@ -27,17 +27,14 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> str | None:
-        from django.utils import timezone
-
-        year = options['year'] or timezone.now().year
+        service = MarathonCrawlerService()
+        years = service.target_years(options['year'])
         month = options['month']
         with_details = options['with_details']
         dry_run = options['dry_run']
-        service = MarathonCrawlerService()
 
         self.stdout.write('마라톤 대회 정보 크롤링을 시작합니다...')
         month_str = f'{month}월' if month else '전체'
-        self.stdout.write(f'대상: {year}년 {month_str}')
 
         if with_details:
             self.stdout.write('상세 정보 크롤링 모드 (시간이 더 소요됩니다)')
@@ -48,8 +45,13 @@ class Command(BaseCommand):
             ))
 
         crawl_func = service.crawl_with_details if with_details else service.crawl
-        result = crawl_func(year=year, month=month, dry_run=dry_run)
+        for year in years:
+            self.stdout.write(f'대상: {year}년 {month_str}')
+            result = crawl_func(year=year, month=month, dry_run=dry_run)
+            self._write_result(result, dry_run)
+        return None
 
+    def _write_result(self, result: dict[str, Any], dry_run: bool) -> None:
         self.stdout.write('')
         self.stdout.write(self.style.SUCCESS('크롤링이 완료되었습니다.'))
         self.stdout.write(f"전체: {result.get('total', 0)}")
@@ -67,4 +69,3 @@ class Command(BaseCommand):
                     self.stdout.write(
                         f"- {race.get('race_date')} | {race.get('region')} | {race.get('title')}"
                     )
-        return None
