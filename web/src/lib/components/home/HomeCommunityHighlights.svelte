@@ -2,6 +2,7 @@
     import { clientApiFetch } from '$lib/api.client';
     import { SPORT_META, dsSport } from '$lib/components/eh/meta';
     import { formatDate } from '$lib/date';
+    import { raceCanonicalPath } from '$lib/seo/race-url';
     import type { HomeRaceRecord, HomeReview, LikeToggleResponse } from '$lib/types';
 
     let {
@@ -12,6 +13,9 @@
         records?: HomeRaceRecord[];
     } = $props();
 
+    const activityId = $props.id();
+    const reviewPreviewSize = 2;
+    const recordPreviewSize = 3;
     const difficultyLabel: Record<string, string> = {
         easy: '쉬움',
         normal: '보통',
@@ -20,11 +24,6 @@
 
     let likeOverrides = $state<Record<number, { liked: boolean; count: number }>>({});
     let likingId = $state<number | null>(null);
-
-    function starLine(rating: number): string {
-        const rounded = Math.max(0, Math.min(5, Math.round(rating)));
-        return '★'.repeat(rounded) + '☆'.repeat(5 - rounded);
-    }
 
     function reviewLike(review: HomeReview): { liked: boolean; count: number } {
         return likeOverrides[review.id] ?? { liked: review.hasLiked, count: review.likeCount };
@@ -52,7 +51,7 @@
 
         try {
             const response = await clientApiFetch<LikeToggleResponse>(
-                `/races/${review.race.slug}/reviews/${review.id}/like/`,
+                `${raceCanonicalPath(review.race.slug)}/reviews/${review.id}/like/`,
                 { method: 'POST' },
             );
             if (!response.success) {
@@ -71,708 +70,271 @@
     }
 </script>
 
-<section
-    id="recent-reviews"
-    class="home-community home-community--reviews"
-    aria-labelledby="home-reviews-title"
->
-    <div class="home-community__inner">
-        <div class="home-community__head">
-            <div>
-                <h2 id="home-reviews-title" class="home-community__title">
-                    최근 참가자 리뷰
-                </h2>
-            </div>
-            <p class="home-community__intro">
-                {#if reviews.length > 0}
-                    리뷰 {reviews.length}건
-                {:else}
-                    아직 등록된 참가자 리뷰가 없습니다. 완주한 대회에서 첫 경험을 들려주세요.
-                {/if}
-            </p>
-        </div>
+{#snippet arrow()}
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 12h15m-6-6 6 6-6 6" />
+    </svg>
+{/snippet}
 
-        <div class="home-review-stories">
-            {#if reviews.length === 0}
-                <div class="home-review-stories__empty">
-                    <strong>첫 번째 리뷰를 기다리고 있어요.</strong>
-                    <span>완주한 대회를 찾아 코스와 운영 경험을 알려주세요.</span>
+{#snippet sectionHeading(id: string, title: string, href: string, action: string)}
+    <header class="activity-heading">
+        <h2 {id} class="eh-h2">{title}</h2>
+        <a class="activity-action" {href}>{action} {@render arrow()}</a>
+    </header>
+{/snippet}
+
+{#snippet reviewCard(review: HomeReview)}
+    {@const like = reviewLike(review)}
+    {@const difficulty = review.courseDifficulty && difficultyLabel[review.courseDifficulty]}
+    <li class="eh-panel review-card">
+        <div class="review-card__heading">
+            <h3 class="activity-race"><a href={raceCanonicalPath(review.race.slug) + '#reviews'}>{review.race.title}</a></h3>
+            <span class="review-rating eh-data" role="img" aria-label={`5점 만점에 ${review.rating}점`}>
+                <span aria-hidden="true">★</span> {review.rating.toFixed(1)}
+            </span>
+        </div>
+        <p class="review-card__body">{review.comment}</p>
+        {#if review.completionTime || difficulty || review.operationSatisfaction || review.recommendationTags?.length}
+            <dl class="review-facts">
+                {#if review.completionTime}
+                    <div><dt>완주</dt><dd class="eh-data">{review.completionTime}</dd></div>
+                {/if}
+                {#if difficulty}
+                    <div><dt>난이도</dt><dd>{difficulty}</dd></div>
+                {/if}
+                {#if review.operationSatisfaction}
+                    <div><dt>운영</dt><dd class="eh-data">{review.operationSatisfaction}/5</dd></div>
+                {/if}
+                {#if review.recommendationTags?.length}
+                    <div><dt>추천</dt><dd>{review.recommendationTags.join(', ')}</dd></div>
+                {/if}
+            </dl>
+        {/if}
+        <div class="review-card__foot">
+            <div class="activity-meta">
+                <span class="activity-author">{review.nickname}</span>
+                <time class="eh-data" datetime={review.createdAt}>{review.createdAtFormatted || formatDate(review.createdAt.split('T')[0])}</time>
+            </div>
+            <button
+                type="button"
+                class="review-like"
+                onclick={() => toggleReviewLike(review)}
+                aria-disabled={likingId !== null}
+                aria-pressed={like.liked}
+                aria-label={`${review.nickname}님의 리뷰에 공감`}
+                aria-describedby={activityId + '-like-' + review.id}
+            >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z" />
+                </svg>
+                <span class="eh-data" aria-hidden="true">{like.count}</span>
+                <span id={activityId + '-like-' + review.id} class="sr-only" aria-live="polite">공감 {like.count}명</span>
+            </button>
+        </div>
+    </li>
+{/snippet}
+
+{#snippet recordRow(record: HomeRaceRecord)}
+    <li>
+        <a class="record-row" class:record-row--mine={record.me} href={raceCanonicalPath(record.race.slug) + '#records'}>
+            <div class="record-row__race">
+                <h3 class="activity-race">{record.race.title}</h3>
+                <div class="activity-meta">
+                    <span class="activity-author">{record.nickname}</span>
+                    {#if record.me}<span class="record-owner">내 기록</span>{/if}
                 </div>
-            {:else}
-                {#each reviews as review (review.id)}
-                    <article class="home-review-story">
-                        <p class="home-review-story__quote">“{review.comment}”</p>
-                        <div class="home-review-story__event">
-                            <a href={`/races/${review.race.slug}#reviews`}>
-                                {review.race.title} <span aria-hidden="true">↗</span>
-                            </a>
-                            {#if review.race.raceDate}
-                                <span class="eh-data">{formatDate(review.race.raceDate)}</span>
-                            {/if}
-                        </div>
-                        <div class="home-review-story__footer">
-                            <div class="home-review-story__meta">
-                                {#if review.completionTime || review.courseDifficulty || review.operationSatisfaction || (review.recommendationTags && review.recommendationTags.length > 0)}
-                                    <div class="home-review-story__facts">
-                                        {#if review.completionTime}
-                                            <span>완주 <b class="eh-data">{review.completionTime}</b></span>
-                                        {/if}
-                                        {#if review.courseDifficulty && difficultyLabel[review.courseDifficulty]}
-                                            <span>난이도 <b>{difficultyLabel[review.courseDifficulty]}</b></span>
-                                        {/if}
-                                        {#if review.operationSatisfaction}
-                                            <span>운영 <b class="eh-data">{review.operationSatisfaction} / 5</b></span>
-                                        {/if}
-                                        {#if review.recommendationTags && review.recommendationTags.length > 0}
-                                            <span>추천 <b>{review.recommendationTags.join(' · ')}</b></span>
-                                        {/if}
-                                    </div>
-                                {/if}
-                                <div class="home-review-story__identity">
-                                    <span
-                                        class="home-review-story__stars"
-                                        aria-label={`5점 만점에 ${review.rating}점`}
-                                    >
-                                        {starLine(review.rating)}
-                                    </span>
-                                    <div class="home-review-story__byline">
-                                        <strong>@{review.nickname}</strong>
-                                        <time class="eh-data" datetime={review.createdAt}>
-                                            {formatDate(review.createdAt.split('T')[0])}
-                                        </time>
-                                    </div>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                class="home-review-story__like"
-                                class:home-review-story__like--on={reviewLike(review).liked}
-                                onclick={() => toggleReviewLike(review)}
-                                disabled={likingId === review.id}
-                                aria-pressed={reviewLike(review).liked}
-                                aria-label={`${review.nickname}님의 리뷰에 ${reviewLike(review).liked ? '공감 취소' : '공감'}, 현재 ${reviewLike(review).count}명`}
-                            >
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z" />
-                                </svg>
-                                <span class="home-sr-only" aria-live="polite">
-                                    공감 {reviewLike(review).count}명
-                                </span>
-                            </button>
-                        </div>
-                    </article>
-                {/each}
-            {/if}
-        </div>
-
-        <div class="home-review-prompt">
-            <p>
-                완주한 대회가 있나요?
-                <span>당신의 경험이 다음 참가자에게 더 정확한 기준이 됩니다.</span>
-            </p>
-            <a class="home-review-prompt__action" href="/races">리뷰 남길 대회 찾기 →</a>
-        </div>
-    </div>
-</section>
-
-<section
-    id="recent-records"
-    class="home-community home-community--records"
-    aria-labelledby="home-records-title"
->
-    <div class="home-community__inner">
-        <div class="home-community__head home-community__head--records">
-            <div>
-                <h2
-                    id="home-records-title"
-                    class="home-community__title home-community__title--records"
-                >
-                    최근 회원 완주 기록
-                </h2>
+                <div class="activity-meta record-course">
+                    <span>{SPORT_META[dsSport(record.sport)].ko}</span>
+                    {#if record.courseLabel}<span>{record.courseLabel}</span>{/if}
+                    {#if record.race.raceDate}
+                        <time class="eh-data" datetime={record.race.raceDate}>{formatDate(record.race.raceDate)}</time>
+                    {/if}
+                </div>
             </div>
-            <p class="home-community__intro home-community__intro--records">
-                {#if records.length > 0}
-                    기록 {records.length}건
-                {:else}
-                    아직 공개된 완주 기록이 없습니다. 시즌 탭에서 첫 기록을 남겨보세요.
-                {/if}
-            </p>
-        </div>
-
-        <div class="home-member-records" aria-label={`최근 회원 완주 기록 ${records.length}건`}>
-            <div class="home-member-records__columns" aria-hidden="true">
-                <span>러너</span>
-                <span>대회</span>
-                <span>완주 기록</span>
-                <span>평균 페이스와 속도</span>
-            </div>
-            <div class="home-member-records__list">
-                {#if records.length === 0}
-                    <div class="home-member-records__empty">
-                        <strong>아직 등록된 기록이 없습니다.</strong>
-                        <span>시즌 탭에서 완주 기록을 남기면 공개 설정한 기록이 여기에 표시됩니다.</span>
-                        <a href="/timeline">시즌 탭에서 입력 →</a>
+            <dl class="record-metrics">
+                <div class="record-finish">
+                    <dt class="sr-only">완주 시간</dt>
+                    <dd class="eh-data">{record.time}</dd>
+                </div>
+                {#if record.metricValue && record.metricValue !== '—'}
+                    <div class="record-pace">
+                        <dt>{record.metricLabel}</dt><dd class="eh-data">{record.metricValue}</dd>
                     </div>
-                {:else}
-                    {#each records as record, index (record.id)}
-                        {@const sportMeta = SPORT_META[dsSport(record.sport)]}
-                        <article class="home-member-record" class:home-member-record--me={record.me}>
-                            <div class="home-member-record__runner">
-                                <span class="home-member-record__number eh-data" aria-hidden="true">
-                                    {String(index + 1).padStart(2, '0')}
-                                </span>
-                                <strong>@{record.nickname}</strong>
-                                {#if record.me}
-                                    <span class="home-member-record__mine">내 기록</span>
-                                {/if}
-                            </div>
-                            <div class="home-member-record__race">
-                                <a href={`/races/${record.race.slug}#records`}>
-                                    {record.race.title} <span aria-hidden="true">↗</span>
-                                </a>
-                                <div class="home-member-record__course">
-                                    <span>{sportMeta.ko}</span>
-                                    <span>{record.courseLabel}</span>
-                                </div>
-                                {#if record.race.raceDate}
-                                    <time class="home-member-record__date eh-data" datetime={record.race.raceDate}>
-                                        {formatDate(record.race.raceDate)}
-                                    </time>
-                                {/if}
-                            </div>
-                            <div class="home-member-record__metric" data-label="완주 기록">
-                                <strong class="eh-data">{record.time}</strong>
-                            </div>
-                            <div class="home-member-record__metric" data-label={record.metricLabel}>
-                                <strong class="eh-data">{record.metricValue}</strong>
-                            </div>
-                        </article>
-                    {/each}
+                {/if}
+            </dl>
+        </a>
+    </li>
+{/snippet}
+
+{#snippet disclosureLabel(moreLabel: string, closeLabel: string)}
+    <span class="show-more__open">{moreLabel}</span>
+    <span class="show-more__close">{closeLabel}</span>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+    </svg>
+{/snippet}
+
+<div class="home-activity v-container">
+    <section id="recent-reviews" class="activity-section" aria-labelledby="home-reviews-title">
+        {@render sectionHeading('home-reviews-title', '최근 참가자 리뷰', '/races', '리뷰 남길 대회 찾기')}
+        {#if reviews.length}
+            <ul class="review-list" role="list">
+                {#each reviews.slice(0, reviewPreviewSize) as review (review.id)}{@render reviewCard(review)}{/each}
+            </ul>
+            {#if reviews.length > reviewPreviewSize}
+                <details class="show-more">
+                    <summary>{@render disclosureLabel(`리뷰 ${reviews.length - reviewPreviewSize}건 더 보기`, '리뷰 접기')}</summary>
+                    <ul class="review-list" role="list">
+                        {#each reviews.slice(reviewPreviewSize) as review (review.id)}{@render reviewCard(review)}{/each}
+                    </ul>
+                </details>
+            {/if}
+        {:else}
+            <p class="eh-panel activity-empty">아직 등록된 참가자 리뷰가 없습니다.</p>
+        {/if}
+    </section>
+
+    <section id="recent-records" class="activity-section" aria-labelledby="home-records-title">
+        {@render sectionHeading('home-records-title', '최근 회원 완주 기록', '/timeline', '내 기록 입력')}
+        {#if records.length}
+            <div class="eh-panel record-panel">
+                <ul class="record-list" role="list">
+                    {#each records.slice(0, recordPreviewSize) as record (record.id)}{@render recordRow(record)}{/each}
+                </ul>
+                {#if records.length > recordPreviewSize}
+                    <details class="show-more">
+                        <summary>{@render disclosureLabel(`기록 ${records.length - recordPreviewSize}건 더 보기`, '기록 접기')}</summary>
+                        <ul class="record-list" role="list">
+                            {#each records.slice(recordPreviewSize) as record (record.id)}{@render recordRow(record)}{/each}
+                        </ul>
+                    </details>
                 {/if}
             </div>
-            <div class="home-member-records__foot">
-                <span><strong>회원이 직접 등록한 기록</strong>으로 공식 기록과 다를 수 있습니다.</span>
-                <span>회원이 공개로 설정하고 대회에 연결한 기록만 표시됩니다. <a href="/timeline">내 기록 입력하기</a></span>
-            </div>
-        </div>
-    </div>
-</section>
+            <p class="record-note">회원이 직접 등록한 공개 기록입니다. 공식 기록과 다를 수 있습니다.</p>
+        {:else}
+            <p class="eh-panel activity-empty">아직 공개된 회원 완주 기록이 없습니다.</p>
+        {/if}
+    </section>
+</div>
 
 <style>
-    .home-community__inner {
-        width: 100%;
-        max-width: var(--container-max);
-        margin: 0 auto;
-        padding-inline: var(--container-pad);
-    }
-    .home-community--reviews {
-        padding: var(--sp-3) 0 var(--sp-8);
-        background: var(--bg-section);
-    }
-    .home-community__head {
-        display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--caption-gap);
-    }
-    .home-community__title {
-        margin: 0; color: var(--text-strong); font-size: var(--text-h2); line-height: var(--leading-heading); font-weight: 700;
-    }
-    .home-community__intro { margin: 0; color: var(--text-muted); font-size: 14px; }
-    .home-review-stories {
-        margin-top: var(--sp-3); border: var(--border-hair); border-radius: var(--r-panel); background: var(--surface-card);
-    }
-    .home-review-story + .home-review-story {
-        border-top: var(--border-hair);
-    }
-    .home-review-story {
-        display: flex;
-        min-width: 0;
-        flex-direction: column;
-        gap: 18px;
-        padding: 28px 24px;
-    }
-    .home-review-story__quote {
-        max-width: 940px;
-        margin: 0;
-        color: var(--text-strong);
-        font-size: clamp(19px, 1.8vw, 26px);
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        line-height: 1.38;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        text-wrap: pretty;
-    }
-    .home-review-story__event {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px 12px;
-    }
-    .home-review-story__event a,
-    .home-member-record__race a {
-        color: var(--text-strong);
-        font-weight: 750;
-        text-underline-offset: 4px;
-    }
-    .home-review-story__event a {
-        display: inline-flex;
-        min-height: 44px;
-        max-width: 100%;
-        align-items: center;
-        margin: -9px 0 -9px -8px;
-        padding: 0 8px;
-        font-size: 14px;
-        line-height: 1.35;
-    }
-    .home-review-story__event a:hover,
-    .home-member-record__race a:hover {
-        background: var(--paper-100);
-    }
-    .home-review-story__event > span {
-        margin-left: auto;
-        color: var(--text-muted);
-        font-size: 11px;
-    }
-    .home-review-story__footer {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 20px;
-    }
-    .home-review-story__meta {
-        display: flex;
-        min-width: 0;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 10px;
-    }
-    .home-review-story__facts {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 7px 14px;
-        color: var(--text-muted);
-        font-size: 11px;
-    }
-    .home-review-story__facts b {
-        color: var(--text-strong);
-        font-weight: 700;
-    }
-    .home-review-story__identity {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px 14px;
-    }
-    .home-review-story__stars {
-        color: var(--caution);
-        font-size: 13px;
-        letter-spacing: 0.14em;
-        white-space: nowrap;
-    }
-    .home-review-story__byline {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px 8px;
-        color: var(--text-muted);
-        font-size: 12px;
-    }
-    .home-review-story__byline strong {
-        color: var(--text-strong);
-        font-weight: 700;
-    }
-    .home-review-story__like {
-        display: inline-grid;
-        width: 44px;
-        height: 44px;
-        flex: 0 0 44px;
-        place-items: center;
-        padding: 0;
-        border: 0;
-        border-radius: 50%;
-        color: var(--text-muted);
-        background: transparent;
-        cursor: pointer;
-        transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
-    }
-    .home-review-story__like svg {
-        width: 19px;
-        height: 19px;
-        overflow: visible;
-        fill: transparent;
-        stroke: currentColor;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-        stroke-width: 1.8;
-        transition: fill 0.16s var(--ease-out), transform 0.16s var(--ease-out);
-    }
-    .home-review-story__like:hover:not(:disabled) {
-        color: var(--text-strong);
-        background: var(--paper-100);
-    }
-    .home-review-story__like:hover:not(:disabled) svg {
-        transform: scale(1.08);
-    }
-    .home-review-story__like--on {
-        color: var(--positive);
-        background: var(--positive-bg);
-    }
-    .home-review-story__like--on svg {
-        fill: currentColor;
-    }
-    .home-review-story__like:disabled {
-        cursor: default;
-        opacity: 0.6;
-    }
-    .home-review-stories__empty {
-        display: flex;
-        min-height: 180px;
-        align-items: center;
-        justify-content: center;
-        flex-direction: column;
-        gap: 5px;
-        padding: 36px 24px;
-        text-align: center;
-    }
-    .home-review-stories__empty strong {
-        color: var(--text-strong);
-        font-size: 21px;
-        letter-spacing: -0.02em;
-    }
-    .home-review-stories__empty span {
-        color: var(--text-muted);
-        font-size: 14px;
-    }
-    .home-review-prompt {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 28px;
-        padding: 24px 28px;
-        margin-top: var(--sp-3);
-        border: var(--border-hair);
-        border-radius: var(--r-panel);
-        color: var(--text-strong);
-        background: var(--surface-card);
-    }
-    .home-review-prompt p {
-        margin: 0;
-        font-size: 15px;
-        font-weight: 600;
-    }
-    .home-review-prompt p span {
-        color: var(--text-muted);
-        font-weight: 500;
-    }
-    .home-review-prompt__action {
-        display: inline-flex;
-        min-height: 44px;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        padding: 0 18px;
-        border: 1px solid var(--accent);
-        border-radius: var(--r-1);
-        color: #fff;
-        background: var(--accent);
-        font-size: 13px;
-        font-weight: 700;
-        text-decoration: none;
-        transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-    }
-    .home-review-prompt__action:hover {
-        border-color: var(--accent-strong);
-        color: #fff;
-        background: var(--accent-strong);
-    }
-    .home-community--records {
-        padding: var(--sp-4) 0 var(--sp-12);
-        background: var(--bg-section);
-    }
-    :global(.eh-main:has(.home-community--records) + .v-footer) {
-        margin-top: 0;
-    }
-    .home-community__head--records { margin-bottom: var(--sp-3); }
-    .home-community__title--records {
-        max-width: 720px;
-        margin-top: 0;
-        font-size: var(--text-h2);
-        letter-spacing: -0.035em;
-        line-height: 1.08;
-    }
-    .home-community__intro--records {
-        max-width: 44ch;
-        margin-bottom: 3px;
-        font-size: 14px;
-        line-height: 1.7;
-    }
-    .home-member-records {
-        border: var(--border-hair);
-        border-radius: var(--r-panel);
-        background: var(--surface-card);
-        overflow: clip;
-    }
-    .home-member-records__columns,
-    .home-member-record {
+    .home-activity {
         display: grid;
-        grid-template-columns: minmax(150px, 0.75fr) minmax(280px, 1.4fr) 170px 130px;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        align-items: start;
+        gap: var(--sp-8);
+        padding-block: var(--sp-2) var(--sp-12);
     }
-    .home-member-records__columns {
-        min-height: 42px;
-        align-items: center;
-        border-bottom: var(--border-hair);
-        background: var(--bg-section);
+    .activity-section {
+        display: grid; min-width: 0; gap: var(--sp-3);
+        scroll-margin-top: calc(var(--header-height) + var(--sp-3));
     }
-    .home-member-records__columns span {
-        padding: 0 18px;
-        color: var(--text-muted);
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
+    .activity-heading {
+        display: flex; align-items: center; justify-content: space-between;
+        min-height: 44px; gap: 0 var(--sp-3); flex-wrap: wrap;
     }
-    .home-member-record {
-        min-height: 94px;
-        align-items: center;
-        border-bottom: var(--border-hair);
-        transition: background var(--dur-fast) var(--ease-out);
+    .activity-action {
+        display: inline-flex; align-items: center; gap: var(--value-gap); min-height: 44px;
+        border-radius: var(--r-1); color: var(--text-accent);
+        font-size: var(--text-caption); font-weight: var(--w-strong); text-decoration: none;
     }
-    .home-member-record:last-child {
-        border-bottom: 0;
+    .activity-action:hover, .activity-race a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .activity-action svg { flex: none; }
+    .activity-race {
+        min-width: 0; font-size: var(--text-body-sm); font-weight: var(--w-heading);
+        line-height: var(--leading-tight); color: var(--text-strong); overflow-wrap: anywhere;
+        letter-spacing: var(--track-body);
     }
-    .home-member-record:hover,
-    .home-member-record--me {
-        background: var(--paper-50);
+    .activity-race a {
+        display: block; position: relative; width: fit-content; max-width: 100%;
+        color: inherit; border-radius: var(--r-1);
     }
-    .home-member-record--me {
-        box-shadow: inset 3px 0 0 var(--accent);
+    .activity-race a::after { content: ""; position: absolute; inset: calc(-1 * var(--sp-4)) 0 calc(-1 * var(--sp-2)); }
+    .activity-meta {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); min-width: 0;
+        color: var(--text-muted); font-size: var(--text-caption); overflow-wrap: anywhere;
     }
-    .home-member-record > div {
-        min-width: 0;
-        padding: 18px;
+    .activity-author { color: var(--text-body); font-weight: var(--w-strong); }
+    .review-list, .record-list { display: grid; list-style: none; padding: 0; margin: 0; }
+    .review-list { gap: var(--sp-3); }
+    .review-card {
+        display: grid; gap: var(--sp-2); min-width: 0;
+        padding: var(--sp-4) var(--sp-5) var(--sp-2);
     }
-    .home-member-record__runner {
-        display: grid;
-        grid-template-columns: 28px minmax(0, 1fr);
-        gap: 4px 10px;
-        align-items: center;
+    .review-card__heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; }
+    .review-card__heading .activity-race { font-size: var(--text-body); }
+    .review-rating {
+        display: inline-flex; align-items: baseline; gap: var(--sp-1); white-space: nowrap;
+        color: var(--text-strong); font-size: var(--text-caption); font-weight: var(--w-heading);
     }
-    .home-member-record__number {
-        color: var(--text-faint);
-        font-size: 11px;
-        font-weight: 700;
+    .review-rating span { color: var(--caution); }
+    .review-card__body {
+        color: var(--text-body); font-size: 15px; line-height: var(--leading-body);
+        white-space: pre-wrap; overflow-wrap: anywhere;
     }
-    .home-member-record__runner strong {
-        overflow: hidden;
-        color: var(--text-strong);
-        font-size: 14px;
-        font-weight: 750;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+    .review-facts {
+        display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3);
+        color: var(--text-muted); font-size: var(--text-caption);
     }
-    .home-member-record__mine {
-        grid-column: 2;
-        color: var(--text-accent);
-        font-size: 9px;
-        font-weight: 800;
-        letter-spacing: 0.09em;
+    .review-facts > div {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); min-width: 0;
     }
-    .home-member-record__race {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
+    .review-facts dd { color: var(--text-strong); font-weight: var(--w-strong); overflow-wrap: anywhere; }
+    .review-card__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+    .review-like {
+        display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
+        flex: none; min-width: 44px; min-height: 44px; padding-inline: var(--sp-2);
+        border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-muted);
+        font-size: var(--text-caption); font-weight: var(--w-strong); cursor: pointer;
     }
-    .home-member-record__race a {
-        display: inline-flex;
-        min-height: 44px;
-        max-width: 100%;
-        align-items: center;
-        margin: -8px 0 -8px -8px;
-        padding: 0 8px;
-        overflow: hidden;
-        font-size: 14px;
-        line-height: 1.35;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+    .review-like:hover { background: var(--paper-100); color: var(--text-strong); }
+    .review-like[aria-pressed="true"] { color: var(--text-accent); }
+    .review-like[aria-pressed="true"] svg { fill: currentColor; }
+    .review-like[aria-disabled="true"] { cursor: wait; }
+    .record-panel { padding: var(--sp-2); }
+    .record-row {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+        gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-2); text-decoration: none;
     }
-    .home-member-record__course {
-        display: flex;
-        flex-wrap: wrap;
-        max-width: 100%;
-        align-items: center;
-        gap: 2px 10px;
-        color: var(--text-muted);
-        font-size: 11px;
+    .record-row--mine { background: var(--accent-tint); }
+    .record-row:hover { background: var(--paper-100); }
+    .record-row:hover .activity-race { color: var(--text-accent); }
+    .record-row__race { display: grid; gap: var(--sp-1); min-width: 0; }
+    .record-owner { color: var(--text-accent); font-weight: var(--w-strong); }
+    .record-course { font-size: var(--text-micro); }
+    .record-metrics { display: grid; gap: var(--sp-1); text-align: end; }
+    .record-finish {
+        color: var(--text-strong); font-size: var(--text-h3);
+        line-height: var(--leading-tight); font-weight: var(--w-heading);
     }
-    .home-member-record__date {
-        margin-top: 2px;
-        color: var(--text-muted);
-        font-size: 11px;
+    .record-pace { display: grid; gap: 1px; color: var(--text-muted); font-size: var(--text-micro); }
+    .record-pace dd { font-size: var(--text-caption); line-height: var(--leading-tight); }
+    .record-finish dd, .record-pace dd { white-space: nowrap; }
+    .record-note { color: var(--text-muted); font-size: var(--text-caption); line-height: var(--leading-body); }
+    .activity-empty {
+        display: grid; place-items: center; min-height: 104px; padding: var(--sp-5);
+        color: var(--text-muted); font-size: var(--text-body-sm); text-align: center;
     }
-    .home-member-record__metric {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
+    .show-more { min-width: 0; }
+    .show-more summary {
+        display: flex; justify-content: center; align-items: center; gap: var(--sp-2);
+        min-height: 44px; border-radius: var(--r-2); list-style: none;
+        color: var(--text-accent); font-size: var(--text-caption); font-weight: var(--w-heading); cursor: pointer;
     }
-    .home-member-record__metric::before {
-        display: none;
-        content: attr(data-label);
-        color: var(--text-muted);
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-    }
-    .home-member-record__metric strong {
-        color: var(--text-strong);
-        font-size: 18px;
-        font-weight: 800;
-        letter-spacing: -0.015em;
-        line-height: 1.2;
-        white-space: nowrap;
-    }
-    .home-member-records__foot {
-        display: flex;
-        min-height: 48px;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-        padding: 10px 18px;
-        border-top: var(--border-hair);
-        color: var(--text-muted);
-        background: var(--paper-50);
-        font-size: 11px;
-        line-height: 1.5;
-    }
-    .home-member-records__foot strong,
-    .home-member-records__foot a,
-    .home-member-records__empty a {
-        color: var(--text-strong);
-        font-weight: 700;
-        text-underline-offset: 3px;
-    }
-    .home-member-records__empty {
-        display: flex;
-        min-height: 190px;
-        align-items: center;
-        justify-content: center;
-        flex-direction: column;
-        gap: 5px;
-        padding: 36px 24px;
-        text-align: center;
-    }
-    .home-member-records__empty > strong {
-        color: var(--text-strong);
-        font-size: 18px;
-    }
-    .home-member-records__empty > span {
-        color: var(--text-muted);
-        font-size: 13px;
-    }
-    .home-member-records__empty > a {
-        min-height: 36px;
-        margin-top: 12px;
-        padding: 7px 4px;
-        font-size: 12px;
-    }
-    .home-sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-    }
+    .show-more summary::-webkit-details-marker { display: none; }
+    .show-more summary:hover { background: var(--paper-100); }
+    .show-more[open] .show-more__open, .show-more:not([open]) .show-more__close { display: none; }
+    .show-more[open] summary svg { transform: rotate(180deg); }
+    .show-more .review-list { margin-top: var(--sp-2); }
+    .record-panel .show-more { margin-top: var(--sp-1); }
 
-    @media (max-width: 820px) {
-        .home-member-records__columns {
-            display: none;
-        }
-        .home-member-record {
-            min-height: 0;
-            grid-template-columns: 1fr 1fr;
-            gap: 18px 20px;
-            padding: 22px 20px;
-        }
-        .home-member-record > div {
-            padding: 0;
-        }
-        .home-member-record__runner,
-        .home-member-record__race {
-            grid-column: 1 / -1;
-        }
-        .home-member-record__race {
-            padding-bottom: 14px !important;
-            border-bottom: var(--border-hair);
-        }
-        .home-member-record__runner strong {
-            white-space: normal;
-        }
-        .home-member-record__metric::before {
-            display: block;
-        }
-        .home-member-records__foot {
-            align-items: flex-start;
-            flex-direction: column;
-            gap: 5px;
-            padding: 14px 20px;
-        }
+    @media (max-width: 880px) {
+        .home-activity { grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); padding-block-end: var(--sp-8); }
     }
-
-    @media (max-width: 800px) {
-        .home-community__inner {
-            padding-inline: var(--container-pad-mobile);
-        }
-        .home-community--reviews {
-            padding: var(--sp-2) 0 var(--sp-8);
-        }
-        .home-community__head,
-        .home-community__head--records {
-            gap: var(--caption-gap);
-        }
-        .home-community__title {
-            font-size: var(--text-h2);
-        }
-        .home-community__intro,
-        .home-community__intro--records {
-            margin: 0;
-        }
-        .home-review-stories {
-            margin-top: var(--sp-3);
-        }
-        .home-review-story {
-            padding: 26px 20px;
-        }
-        .home-review-story__quote {
-            font-size: 23px;
-        }
-        .home-review-story__event {
-            align-items: flex-start;
-        }
-        .home-review-story__event > span {
-            width: 100%;
-            margin-left: 0;
-        }
-        .home-review-prompt {
-            align-items: flex-start;
-            flex-direction: column;
-            padding: 22px 20px;
-        }
-        .home-review-prompt__action {
-            width: 100%;
-        }
-        .home-community--records {
-            padding: var(--sp-3) 0 var(--sp-8);
-        }
-        .home-community__head--records {
-            gap: 16px;
-            margin-bottom: 24px;
-        }
-        .home-community__title--records {
-            font-size: var(--text-h2);
-        }
+    @media (max-width: 480px) {
+        .review-card { padding-inline: var(--sp-3); }
+        .activity-heading .eh-h2 { font-size: var(--text-h2); }
+        .activity-action { font-size: 12px; }
+        .record-row { gap: var(--sp-2); }
     }
 </style>

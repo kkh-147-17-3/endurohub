@@ -1,5 +1,6 @@
 import { page } from '$app/state';
 import type { AuthUser } from '$lib/types';
+import { tick } from 'svelte';
 import { layoutData, referenceDate } from './capsule-fixtures';
 
 const toolPaths = '^/(?:tools(?:/(?:pace-calculator|vo2max|race-predictor|training-plan))?|running-terms)/?(?:[?#].*)?$';
@@ -10,13 +11,21 @@ function routeId(path: string) {
 	return path;
 }
 
-function setPreviewUrl(target: string | URL) {
+export function scrollToPreviewAnchor(url: URL) {
+	if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView();
+}
+
+async function setPreviewUrl(target: string | URL) {
 	const url = new URL(target, page.url);
 	if (url.pathname !== page.url.pathname) {
 		document.querySelector<HTMLDialogElement>('dialog.eh-sheet[open]')?.close();
 		window.scrollTo(0, 0);
 	}
 	Object.assign(page, { url, route: { id: routeId(url.pathname) } });
+	if (url.hash) {
+		await tick();
+		scrollToPreviewAnchor(url);
+	}
 }
 
 export function previewRoute(path: string, user: AuthUser | null = null, date = referenceDate) {

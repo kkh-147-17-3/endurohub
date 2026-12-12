@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import type { HomeCommunityResponse } from '$lib/types';
 	import type { LayoutData } from '../routes/$types';
 	import RootLayout from '../routes/+layout.svelte';
 	import Home from '../routes/+page.svelte';
@@ -15,13 +16,19 @@
 	import ToolRoutesPreview from './ToolRoutesPreview.svelte';
 	import currentComponents from '$lib/styles/eh-components.css?raw';
 	import { calendarData, raceData, yearData, noticeData, referenceDate, searchData, communityData } from './capsule-fixtures';
+	import { scrollToPreviewAnchor } from './preview-navigation';
 
-	let { schedule = yearData, toolDate = referenceDate }: { schedule?: typeof yearData; toolDate?: string } = $props();
+	let {
+		schedule = yearData,
+		toolDate = referenceDate,
+		activity = { recentReviews: reviews, recentRecords: records }
+	}: { schedule?: typeof yearData; toolDate?: string; activity?: HomeCommunityResponse } = $props();
 	const layout = $derived(page.data as LayoutData);
 	const path = $derived(page.url.pathname);
 	onMount(() => {
 		const hadTabbar = document.body.classList.contains('has-tabbar');
 		document.body.classList.add('has-tabbar');
+		if (path === '/') scrollToPreviewAnchor(page.url);
 		return () => { if (!hadTabbar) document.body.classList.remove('has-tabbar'); };
 	});
 </script>
@@ -30,7 +37,7 @@
 <div class="capsule-preview">
 	<RootLayout data={layout}>
 		{#if path === '/'}
-			<Home data={{ ...layout, ...calendarData(page.url), recentReviews: reviews, recentRecords: records }} />
+			<Home data={{ ...layout, ...calendarData(page.url), ...activity }} />
 		{:else if path === '/races'}
 			<Search data={{ ...layout, ...searchData(page.url, toolDate) }} />
 		{:else if path === '/timeline'}
