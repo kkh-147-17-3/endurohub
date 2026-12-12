@@ -2,17 +2,17 @@
 	import type { ComponentProps } from 'svelte';
 	import RaceDetail from '../routes/races/[slug]/+page.svelte';
 	import currentComponents from '$lib/styles/eh-components.css?raw';
-	import type { SeasonRecord } from '$lib/types';
+	import type { Distance, SeasonRecord } from '$lib/types';
 	import { races, reviews } from './fixtures';
 
-	let { empty = false }: { empty?: boolean } = $props();
+	let { empty = false, courses }: { empty?: boolean; courses?: Distance[] } = $props();
 
-	const race = {
-		...races[0], raceDate: '2026-11-05', daysUntilRace: -2,
+	const race = $derived({
+		...races[0], distances: courses ?? races[0].distances, raceDate: '2026-11-05', daysUntilRace: -2,
 		registrationEnd: '2026-11-01', daysUntilRegistrationEnd: null,
 		status: 'finished' as const, statusLabel: '종료', isRegistrationOpen: false
-	};
-	const raceReviews = reviews.filter((review) => review.race.id === race.id);
+	});
+	const raceReviews = reviews.filter((review) => review.race.id === races[0].id);
 	const seasonRecords: SeasonRecord[] = [
 		{
 			id: 301, nickname: '한강러너', courseCode: 'half', courseLabel: '하프',

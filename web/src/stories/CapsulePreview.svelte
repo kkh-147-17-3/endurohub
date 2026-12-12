@@ -15,6 +15,7 @@
 	import RaceDetail from '../routes/races/[slug]/+page.svelte';
 	import YearSchedule from '../routes/races/year/[year]/+page.svelte';
 	import Notice from '../routes/notice/+page.svelte';
+	import { coffeeEventPhase } from '../routes/notice/notices';
 	import ToolRoutesPreview from './ToolRoutesPreview.svelte';
 	import currentComponents from '$lib/styles/eh-components.css?raw';
 	import { calendarData, raceData, yearData, noticeData, referenceDate, searchData, communityData } from './capsule-fixtures';
@@ -42,7 +43,7 @@
 			{@const data = { ...layout, ...calendarData(page.url), ...activity }}
 			<CalendarLayout {data}>
 				{#if path === '/'}
-					<Home {data} />
+					<Home data={{ ...data, registrations: null }} />
 				{:else}
 					<Calendar data={{
 						...data,
@@ -63,7 +64,7 @@
 		{:else if path.startsWith('/races/')}
 			{#key path}<RaceDetail data={{ ...layout, ...raceData(path) }} form={null} />{/key}
 		{:else if path === '/notice'}
-			<Notice data={{ ...layout, ...noticeData(page.url) }} />
+			<Notice data={{ ...layout, ...noticeData(page.url), coffeePhase: coffeeEventPhase(referenceDate) }} />
 		{:else}
 			<ToolRoutesPreview {path} {layout} referenceDate={toolDate} />
 		{/if}

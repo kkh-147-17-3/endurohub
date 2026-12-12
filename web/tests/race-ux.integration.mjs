@@ -16,6 +16,11 @@ const fixtures = [
     { ...sample, id: 3, slug: 'review', scheduleUnderReview: true, latitude: 35, longitude: 127,
         address: '미확인 주소', location: '미확인 장소', weatherForecast: { condition: '비', tempMax: 24, tempMin: 21 } },
     { ...sample, id: 4, slug: 'with-address', address: '서울 마포구 월드컵로 251', latitude: 37, longitude: 127 },
+    { ...sample, id: 5, slug: 'courses', distances: [
+        { name: '21.0975km', distanceMeter: 21098, startTime: '08:15:00', cutoff: '2시간 30분', fee: 55000 },
+        { name: '가족 걷기', distanceMeter: 3000, fee: 0 },
+        { name: '10K', distanceMeter: 10000, fee: null },
+    ] },
 ];
 const calls = [];
 let server;
@@ -106,4 +111,21 @@ test('guests can save before logging in and choose whether to transfer favorites
     assert.match(login, /이 브라우저에 저장한 대회를 계정으로 옮겨 주세요/);
     assert.match(login, /href="\/mypage\/favorites"/);
     assert.doesNotMatch((await render('/auth/login')).body, /관심 대회를 다른 기기에서도 보려면/);
+});
+
+test('course guide keeps the published distance, start times and distinct fee states', async () => {
+    const { body } = await render('/races/courses');
+    const guide = body.match(/<section id="courses"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+    assert.ok(guide);
+    const rows = [...guide.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
+        .map(([, row]) => row.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    assert.deepEqual(rows, [
+        '코스 출발 제한 시간 참가비',
+        '21.0975km 출발 08:15 제한 시간 2시간 30분 55,000원',
+        '가족 걷기 3km 출발 08:00 제한 시간 — 무료',
+        '10K 출발 08:00 제한 시간 — 미확인'
+    ]);
+    const simple = (await render('/races/winter')).body.split('id="courses"')[1].split('</section>')[0];
+    assert.doesNotMatch(simple, /참가비|출발|제한 시간|10K/);
+    assert.doesNotMatch((await render('/races/review')).body, /id="courses"/);
 });

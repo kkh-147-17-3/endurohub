@@ -32,3 +32,18 @@ export const EmptyCommunity: Story = {
 	name: '리뷰와 완주 기록이 없는 경우',
 	args: { empty: true }
 };
+
+export const CourseGuide: Story = {
+	name: '종목별 참가 안내',
+	args: {
+		courses: [
+			{ name: '하프', distanceMeter: 21097.5, fee: 55000, startTime: '08:00:00', cutoff: '2시간 30분' },
+			{ name: '10K', distanceMeter: 10000, fee: 40000, startTime: '08:15', cutoff: '1시간 30분' },
+			{ name: '5km 건강 달리기', distanceMeter: 5000, fee: 30000, startTime: '08:30' },
+			{ name: '가족 걷기', distanceMeter: 3000, fee: 0, startTime: '09:00' }
+		]
+	},
+	play: ({ canvasElement }) => {
+		canvasElement.querySelector('#courses')?.scrollIntoView({ block: 'center' });
+	}
+};

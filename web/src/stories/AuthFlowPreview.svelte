@@ -53,7 +53,7 @@
 
 <AuthShell>
 	{#if view === 'login' || view === 'login-error'}
-		<Login form={view === 'login-error' ? { error: '소셜 계정에 연결할 수 없습니다. 다시 시도해 주세요.' } : null} />
+		<Login data={{ ...layoutData, returnTo: '/calendar' }} form={view === 'login-error' ? { error: '소셜 계정에 연결할 수 없습니다. 다시 시도해 주세요.' } : null} />
 	{:else if view === 'callback'}
 		<Callback data={{ ...layoutData, error: '소셜 로그인이 취소되었습니다.', retryHref: '/auth/login?next=%2Fcalendar' }} />
 	{:else}

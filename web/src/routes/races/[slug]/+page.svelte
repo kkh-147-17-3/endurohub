@@ -13,6 +13,7 @@
     import ShareDialog from '$lib/components/eh/ShareDialog.svelte';
     import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
     import { raceListLabel, raceListReturn } from '$lib/race-return';
+    import RaceCourses from '$lib/components/races/RaceCourses.svelte';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
@@ -21,7 +22,6 @@
     import {
         arenaDdayLabel,
         arenaDistLabel,
-        arenaFeeFull,
         arenaFeeRange,
         arenaFeeShort,
         arenaMinFee,
@@ -105,8 +105,6 @@
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
     const distanceList = $derived((race.distances ?? []) as Distance[]);
-    const hasFee = $derived(distanceList.some((distance) => distance.fee != null));
-    const hasCutoff = $derived(distanceList.some((distance) => distance.cutoff));
     const hasDistanceStart = $derived(distanceList.some((distance) => distance.startTime));
     const hasStartTime = $derived(!underReview && (!!race.startTime || hasDistanceStart));
     const hasVenue = $derived(!underReview && !!((race.location && race.address && race.address !== race.location)
@@ -622,15 +620,6 @@
         return out.slice(0, 6);
     });
 
-    /** Dynamic grid-template-columns for the courses table */
-    const coursesGridTemplate = $derived.by(() => {
-        const parts: string[] = ['minmax(0, 1fr)'];
-        if (hasDistanceStart) parts.push('86px');
-        if (hasCutoff) parts.push('86px');
-        if (hasFee) parts.push('104px');
-        return parts.join(' ');
-    });
-
 </script>
 
 <svelte:window onhashchange={() => showLinkedPanel(window.location.hash)} />
@@ -879,36 +868,8 @@
             <!-- 종목 · 참가비 -->
             {#if distanceList.length > 0 && !underReview}
                 <section id="courses" class="rd-sec">
-                    {@render sechead(
-                        '종목별 참가 안내',
-                    )}
-                    <div class="rd-table-scroll">
-                        <div class="v-table">
-                            <div class="v-thead rd-crow" style="grid-template-columns: {coursesGridTemplate}">
-                                <span>코스</span>
-                                {#if hasDistanceStart}<span>출발</span>{/if}
-                                {#if hasCutoff}<span>제한 시간</span>{/if}
-                                {#if hasFee}<span class="rd-cell-r">참가비</span>{/if}
-                            </div>
-                            {#each distanceList as d, i (d.name + i)}
-                                <div class="v-trow rd-crow" style="grid-template-columns: {coursesGridTemplate}">
-                                    <span class="rd-cname">
-                                        {d.name}
-                                        {#if d.distanceMeter}<span class="rd-cdist eh-data">{fmtKm(d.distanceMeter)}</span>{/if}
-                                    </span>
-                                    {#if hasDistanceStart}
-                                        <span class="rd-cmuted eh-data">{d.startTime || race.startTime || '—'}</span>
-                                    {/if}
-                                    {#if hasCutoff}
-                                        <span class="rd-cmuted">{d.cutoff || '—'}</span>
-                                    {/if}
-                                    {#if hasFee}
-                                        <b class="rd-cell-r eh-data">{d.fee === 0 ? '무료' : arenaFeeFull(d.fee ?? null)}</b>
-                                    {/if}
-                                </div>
-                            {/each}
-                        </div>
-                    </div>
+                    {@render sechead('종목별 참가 안내')}
+                    <RaceCourses courses={distanceList} startTime={race.startTime} />
                 </section>
             {/if}
 
@@ -1335,16 +1296,6 @@
     }
     .rd-meta-link:hover { border-bottom-color: var(--ink-900); }
     .rd-meta-link__arrow { font-size: 11px; color: var(--text-faint); }
-
-    /* courses table */
-    .rd-table-scroll { overflow-x: auto; max-width: 100%; }
-    .rd-crow { gap: 14px; }
-    .rd-cell-r { text-align: right; }
-    .rd-cname { font-weight: 600; }
-    .rd-cdist { color: var(--text-faint); font-weight: 500; margin-left: 4px; }
-    .rd-cmuted { color: var(--text-muted); }
-    .rd-table-scroll .v-table { min-width: 360px; border-radius: var(--r-2); }
-    .rd-table-scroll .v-thead { border-bottom: var(--border-hair); background: var(--bg-section); }
 
     /* course / giveaway images */
     .rd-map-images { display: grid; grid-template-columns: 1fr; gap: 12px; }
