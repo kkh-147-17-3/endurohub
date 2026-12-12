@@ -1,0 +1,49 @@
+name: Review December 2026 race corrections
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_fingerprint:
+        description: Leave empty to preview. Only the reviewed SHA-256 applies this fixed batch.
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployment, back up before writes, and verify the reviewed records
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+          EXPECTED_PREVIEW: ${{ inputs.preview_fingerprint }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION,EXPECTED_PREVIEW
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            umask 077
+            cd "$DEPLOY_PATH"
+            export COMPOSE_REMOVE_ORPHANS=0
+            [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- scripts/curation/index_cleanup.py scripts/deploy-db-backup.sh
+            if [[ -n "${EXPECTED_PREVIEW:-}" ]]; then
+              [[ "$EXPECTED_PREVIEW" =~ ^[0-9a-f]{64}$ ]]
+              bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
+            fi
+            docker compose exec -T -e EXPECTED_PREVIEW="${EXPECTED_PREVIEW:-}" \
+              -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=60s' api python - \
+              < scripts/curation/index_cleanup.py
