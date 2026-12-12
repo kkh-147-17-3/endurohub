@@ -29,7 +29,7 @@ class RaceFilter(filters.FilterSet):
         choices=STATUS_CHOICES,
         method='filter_status',
     )
-    name = filters.CharFilter(field_name='title', lookup_expr='icontains')
+    name = filters.CharFilter(method='filter_name')
     distance_category = filters.MultipleChoiceFilter(
         choices=_DISTANCE_CATEGORY_CHOICES,
         method='filter_distance_category',
@@ -43,6 +43,9 @@ class RaceFilter(filters.FilterSet):
     class Meta:
         model = Race
         fields: list[str] = []
+
+    def filter_name(self, queryset: RaceQuerySet, name: str, value: str) -> RaceQuerySet:
+        return queryset.by_name(value)
 
     def filter_sport(self, queryset: RaceQuerySet, name: str, value: list[str]) -> RaceQuerySet:
         values = [v for v in value if v]

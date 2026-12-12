@@ -63,7 +63,7 @@
 	}
 </script>
 
-<div class="time-field" class:compact class:eh-field--error={!!message}>
+<div class="time-field" class:compact>
 	<div class="heading">
 		<span class="eh-field__label" id={id + '-label'}>{label}</span>
 		<button type="button" class="switch" onclick={() => switchMode(!single)}>
@@ -80,7 +80,7 @@
 					<label>
 						<input id={i ? id + '-' + i : id} class="eh-input" inputmode="numeric" placeholder="0"
 							value={parts[i]} maxlength={i ? 2 : undefined} aria-label={label + ' ' + unit}
-							aria-describedby={description} aria-invalid={!!message} onpaste={paste}
+							aria-describedby={description} aria-invalid={!!message && (!reading.invalidUnit || unit === reading.invalidUnit)} onpaste={paste}
 							onfocus={e => e.currentTarget.select()} oninput={e => editPart(i, e.currentTarget)} />
 						<span>{unit}</span>
 					</label>
@@ -111,6 +111,7 @@
 	.parts label { position: relative; min-width: 0; }
 	.parts span { position: absolute; top: 50%; right: 9px; transform: translateY(-50%); pointer-events: none; font-size: 13px; color: var(--text-muted); }
 	.eh-input { min-width: 0; width: 100%; font-size: 16px; }
+	.eh-input[aria-invalid="true"] { border-color: var(--danger); }
 	.parts input { padding: 0 28px 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
 	.parts label:first-child input { padding-right: 38px; }
 	@media (min-width: 540px) {

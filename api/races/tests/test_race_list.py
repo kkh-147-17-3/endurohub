@@ -51,6 +51,15 @@ class RaceListTests(APITestCase):
         self.assertEqual(response.data['count'], 3)
         self.assertIsNone(response.data['applied']['monthFrom'])
 
+    def test_all_dates_includes_prior_years_and_preserves_filters(self) -> None:
+        old = self.race('old', race_date=date(2024, 1, 9))
+        self.race('other', region='경기')
+        future = self.race('future')
+        params = {'period': 'all', 'region': '서울', 'name': '가을'}
+        self.assertEqual(self.ids(self.client.get(self.url, params)), [old.id, future.id])
+        for extra in ({'month_from': '2026-01'}, {'upcoming': 'true'}, {'period': 'invalid'}):
+            self.assertEqual(self.ids(self.client.get(self.url, {**params, **extra})), [future.id])
+
     def test_explicit_current_month_includes_earlier_finished_races(self) -> None:
         self.race('october', race_date=date(2026, 10, 31))
         earlier = self.race('earlier', race_date=date(2026, 11, 1))

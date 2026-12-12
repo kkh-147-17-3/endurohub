@@ -12,7 +12,7 @@
     type CatKey = 'all' | 'race_review' | 'question' | 'free' | 'injury' | 'gear' | 'training';
     const CATS: Record<CatKey, { label: string }> = {
         all:         { label: '전체' },
-        race_review: { label: '후기' },
+        race_review: { label: '대회 후기' },
         question:    { label: 'Q&A' },
         free:        { label: '자유' },
         injury:      { label: '부상/재활' },
@@ -67,7 +67,7 @@
 
     // ── Helpers ──────────────────────────────────────────────────────
     const CAT_LABELS: Record<string, string> = {
-        race_review: '후기',
+        race_review: '대회 후기',
         question:    'Q&A',
         free:        '자유',
         injury:      '부상/재활',
@@ -153,16 +153,20 @@
                             <span class="cat-chip">{catLabel(post.category)}</span>
                             <h3 class="post-title">{post.title}</h3>
                         </div>
-                        {#if post.contentText || post.content}<p class="post-snip">{excerpt(post)}</p>{/if}
+                        <div class="post-meta eh-data">
+                            <time datetime={post.createdAt}>{post.createdAtFormatted || formatDistanceToNow(post.createdAt)}</time>
+                            {#if post.category === 'question' && post.commentCount === 0}
+                                <span class="unanswered">답변 대기</span>
+                            {:else}
+                                <span>댓글 {post.commentCount}</span>
+                            {/if}
+                            <span>{post.nickname}</span>
+                            {#if post.likeCount}<span>추천 {post.likeCount}</span>{/if}
+                        </div>
                         {#if hasResultCard(post)}
                             <p class="tagged-race">{post.taggedRaces?.[0]?.title}</p>
                         {/if}
-                        <div class="post-meta eh-data">
-                            <span>{post.nickname}</span>
-                            <time datetime={post.createdAt}>{post.createdAtFormatted || formatDistanceToNow(post.createdAt)}</time>
-                            <span>댓글 {post.commentCount}</span>
-                            {#if post.likeCount}<span>추천 {post.likeCount}</span>{/if}
-                        </div>
+                        {#if post.contentText || post.content}<p class="post-snip">{excerpt(post)}</p>{/if}
                     </a>
                 {/each}
                 {#if data.count > DEFAULT_PAGE_SIZE}
@@ -217,7 +221,7 @@
     .feed-head :global(.eh-select) { min-height: 36px; background: transparent; border-color: transparent; font-size: 13px; color: var(--text-muted); }
     .feed-head :global(.eh-select:hover) { border-color: var(--line-control); }
     .post-row {
-        display: grid; position: relative; gap: 6px;
+        display: grid; grid-template-columns: minmax(0, 1fr); position: relative; gap: 6px;
         margin-inline: calc(-1 * var(--sp-2)); padding: 14px var(--sp-2);
         color: inherit; border-radius: var(--r-2); text-decoration: none; overflow-wrap: anywhere;
         transition: background-color var(--dur-fast) var(--ease-out);
@@ -249,10 +253,10 @@
         .post-row:hover .post-title { color: var(--text-accent); }
     }
     .post-snip {
-        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
-        overflow: hidden; color: var(--text-muted); font-size: 14px;
+        overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        color: var(--text-muted); font-size: 14px;
     }
-    .tagged-race { color: var(--text-accent); font-size: 13px; }
+    .tagged-race, .unanswered { color: var(--text-accent); font-size: 13px; font-weight: 600; }
     .post-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; color: var(--text-muted); font-size: 12px; }
     .pag-wrap { padding-block: var(--sp-4); }
     .empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; font-size: 14px; color: var(--text-muted); }

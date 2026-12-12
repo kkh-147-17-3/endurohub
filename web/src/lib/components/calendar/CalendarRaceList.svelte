@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Race } from '$lib/types';
-	import { formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
+	import { formatDate, formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
+	import { canRegister, isRegion } from '$lib/calendar-filters';
+	import { sportLabels } from '$lib/race';
 	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
 	import { dsBadgeStatus, type DsBadgeStatus } from '$lib/components/eh/meta';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
@@ -11,18 +13,22 @@
 		rows,
 		noHead = false,
 		groupByDate = true,
+		showYear = false,
 		panel = true,
 		showSport = true,
 		showRegistrationStatus = true,
+		jumpDay,
 		action,
 		onraceclick
 	}: {
 		rows: Race[];
 		noHead?: boolean;
 		groupByDate?: boolean;
+		showYear?: boolean;
 		panel?: boolean;
 		showSport?: boolean;
 		showRegistrationStatus?: boolean;
+		jumpDay?: number;
 		action?: Snippet<[Race]>;
 		onraceclick?: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
 	} = $props();
@@ -67,6 +73,7 @@
 
 	function badge(race: Race): { status: DsBadgeStatus; label: string } {
 		if (race.status === 'cancelled') return { status: 'cancelled', label: '대회 취소' };
+		if (race.scheduleUnderReview) return { status: 'closing', label: '정보 확인 필요' };
 		if (race.status === 'finished') return { status: 'closed', label: '종료' };
 		if (race.raceDate === today && (race.status === 'registration_open' || race.status === 'upcoming')) {
 			return { status: 'live', label: '오늘 개최' };
@@ -86,9 +93,9 @@
 	<ul class="rows">
 		{#each items as race (race.id)}
 			{@const registration = badge(race)}
-			{@const details = [race.region, showSport ? race.sportLabel : '', distanceLabel(race)].filter(Boolean)}
-			{@const fee = feeLabel(race)}
-			{@const deadline = race.status === 'registration_open' ? race.daysUntilRegistrationEnd : null}
+			{@const details = [!race.scheduleUnderReview && isRegion(race.region) ? race.region : '', showSport ? sportLabels[race.sport] ?? race.sportLabel : '', distanceLabel(race)].filter(Boolean)}
+			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : feeLabel(race)}
+			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
 			<li class:selectable={!!action}>
 				{@render action?.(race)}
 				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
@@ -130,15 +137,18 @@
 
 {#if grouped}
 	<div class="eh-panel race-list">
-		{#each dateGroups as [date, races] (date)}
-			<section class="day-group" aria-labelledby={listId + '-' + (date || 'undated')}>
+		{#each dateGroups as [date, races], index (date)}
+			{@const target = jumpDay !== undefined && Number(date.slice(-2)) === jumpDay}
+			<section class="day-group" aria-labelledby={listId + '-' + (date || 'undated')}
+				id={target ? 'calendar-list-day' : undefined} tabindex="-1">
 				<div class="day-heading">
 					<h3 id={listId + '-' + (date || 'undated')}>
 						{#if date}
-							<time class="eh-data" datetime={date}>{formatDateShort(date)} <span>{formatDateDay(date)}요일</span></time>
+							<time class="eh-data" datetime={date}>{showYear ? formatDate(date) : formatDateShort(date)} <span>{formatDateDay(date)}요일</span></time>
 						{:else}일정 확인 필요{/if}
 					</h3>
 					<span class="day-count eh-data">{races.length}개 대회</span>
+					{#if target && index > 0}<a class="list-start" href="#calendar-list">월 처음으로</a>{/if}
 				</div>
 				{@render raceRows(races, false)}
 			</section>
@@ -156,6 +166,8 @@
 
 <style>
 	.race-list { padding-inline: var(--sp-4); }
+	.day-group { scroll-margin-top: calc(var(--header-height) + 12px); }
+	.list-start { color: var(--text-accent); font-size: 13px; font-weight: 700; margin-left: auto; padding-block: 11px; margin-block: -11px; }
 	.rows { margin: 0; padding: 0; list-style: none; }
 	.rows li + li,
 	.day-group + .day-group { border-top: var(--border-hair); }

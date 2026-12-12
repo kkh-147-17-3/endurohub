@@ -10,6 +10,12 @@ import re
 from django.db.models import Q
 
 
+# Keep this narrower than TITLE_CANCELLATION_PATTERN. A named cancellation
+# such as "한강런 (취소)" already identifies the race and should be preserved.
+CANCELLATION_ONLY = re.compile(r'\s*[\[(【]?\s*(?:대회\s*)?취소(?:\s*(?:안내|공지))?\s*[\])】]?\s*')
+PLACEHOLDER_PHONE = re.compile(r'(?:0\d{1,2}[-. ]?)?0{3,4}[-. ]?0000')
+
+
 TITLE_CANCELLATION_PATTERN = (
     r'(^|[\[(【])\s*(대회\s*)?취소\s*[\])】]'
     r'|취소(\s*(안내|공지))?\s*$'

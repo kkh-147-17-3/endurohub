@@ -1,5 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
+import { isRegion } from '$lib/calendar-filters';
 import type { RaceListResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
@@ -8,7 +9,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const sport = url.searchParams.getAll('sport');
 	if (sport.length > 0) params.sport = sport;
 
-	const region = url.searchParams.getAll('region');
+	const region = url.searchParams.getAll('region').filter(isRegion);
 	if (region.length > 0) params.region = region;
 
 	const status = url.searchParams.getAll('status');
@@ -28,6 +29,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 
 	const monthTo = url.searchParams.get('month_to');
 	if (monthTo) params.month_to = monthTo;
+
+	if (!monthFrom && !monthTo && url.searchParams.get('period') === 'all') params.period = 'all';
 
 	const page = url.searchParams.get('page');
 	if (page) params.page = page;

@@ -80,14 +80,15 @@
 			<tr>
 				<th scope="row">참가비</th>
 				{#each columns as {distance, race} (race.id)}
-					<td class="fee" aria-live="polite">{feeText(distance?.fee)}</td>
+					<td class="fee" aria-live="polite">{race.scheduleUnderReview ? '확인 필요' : feeText(distance?.fee)}</td>
 				{/each}
 			</tr>
 			<tr>
 				<th scope="row">일정</th>
 				{#each columns as {race, overlap} (race.id)}
 					<td>
-						{#if race.raceDate}
+						{#if race.scheduleUnderReview}일정 확인 필요
+						{:else if race.raceDate}
 							{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})
 							{#if race.raceEndDate && race.raceEndDate !== race.raceDate}
 								<br />~ {formatDate(race.raceEndDate)} ({formatDateDay(race.raceEndDate)})
@@ -102,6 +103,7 @@
 				{#each columns as {race} (race.id)}
 					<td>
 						{#if race.status === 'cancelled'}<strong class="warning">대회 취소</strong>
+						{:else if race.scheduleUnderReview}확인 필요
 						{:else if race.status === 'finished'}종료
 						{:else}
 							{race.registrationEnd ? formatDate(race.registrationEnd) : '미확인'}
@@ -113,19 +115,19 @@
 			<tr>
 				<th scope="row">장소</th>
 				{#each columns as {race} (race.id)}
-					<td>{race.location || race.address || race.region || '미확인'}</td>
+					<td>{race.scheduleUnderReview ? '확인 필요' : race.location || race.address || race.region || '미확인'}</td>
 				{/each}
 			</tr>
 			<tr>
 				<th scope="row">출발</th>
 				{#each columns as {race, distance} (race.id)}
-					<td>{(distance?.startTime || race.startTime || '미확인').replace(/^(\d\d:\d\d):00$/, '$1')}</td>
+					<td>{race.scheduleUnderReview ? '확인 필요' : (distance?.startTime || race.startTime || '미확인').replace(/^(\d\d:\d\d):00$/, '$1')}</td>
 				{/each}
 			</tr>
 			<tr>
 				<th scope="row">제한 시간</th>
 				{#each columns as {race, distance} (race.id)}
-					<td>{distance?.cutoff || '미확인'}</td>
+					<td>{race.scheduleUnderReview ? '확인 필요' : distance?.cutoff || '미확인'}</td>
 				{/each}
 			</tr>
 			<tr>

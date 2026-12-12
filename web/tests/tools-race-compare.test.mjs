@@ -28,6 +28,8 @@ test('overlap uses inclusive dates and skips unknown dates and cancellations', (
     assert.ok(!datesOverlap(first, { raceDate: '2027-04-05' }));
     assert.ok(!datesOverlap(first, { raceDate: null }));
     assert.ok(!datesOverlap({ ...first, status: 'cancelled' }, second));
+    assert.ok(!datesOverlap({ ...first, scheduleUnderReview: true }, second));
+    assert.ok(!datesOverlap(first, { ...second, scheduleUnderReview: true }));
 });
 
 test('course pricing distinguishes unknown from free and keeps division names', () => {

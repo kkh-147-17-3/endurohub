@@ -5,6 +5,7 @@
     import { comparisonHref } from '$lib/race-compare';
     import RaceFilterBar from '$lib/components/races/RaceFilterBar.svelte';
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
+    import { periodHref, searchPeriod } from '$lib/race-search';
     import { sportLabels } from '$lib/race';
     import { track } from '$lib/analytics';
     import { currentPageFromUrl, getPaginationInfo } from '$lib/pagination';
@@ -43,14 +44,23 @@
         }
     });
 
-    const upcomingOnly = $derived(!data.applied.monthFrom && !data.applied.monthTo && !data.applied.status.includes('finished'));
     const nameOnlyLink = $derived.by(() => {
         const params = new URLSearchParams();
         if (data.applied.name) params.set('name', data.applied.name);
+        params.set('period', 'all');
         if (comparing) params.set('compare', '1');
         return '/races' + (params.size ? '?' + params : '');
     });
     let closingSoon = $derived(Array.isArray(data.applied.status) && data.applied.status.includes('closing_soon'));
+
+    const period = $derived(searchPeriod(data.applied, $page.url.searchParams));
+    const rangeLabel = $derived.by(() => {
+        const { monthFrom, monthTo } = data.applied;
+        if (monthFrom && monthFrom === monthTo) return monthFrom.replace('-', '.');
+        if (!monthTo) return monthFrom ? monthFrom.replace('-', '.') + '부터' : '';
+        if (!monthFrom) return monthTo.replace('-', '.') + '까지';
+        return monthFrom.replace('-', '.') + ' – ' + monthTo.replace('-', '.');
+    });
 
     let sportTitle = $derived(() => {
         const sportArray = Array.isArray(data.applied.sport) ? data.applied.sport : data.applied.sport ? [data.applied.sport] : [];
@@ -119,29 +129,39 @@
         <h1 class="eh-h1">대회 검색</h1>
     </header>
 
-    <RaceFilterBar filters={data.filters} applied={data.applied} />
+    <RaceFilterBar filters={data.filters} applied={data.applied} count={data.count} />
 
-    <div class="results-head">
-        <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : data.applied.monthFrom || data.applied.monthTo || data.applied.status.includes('finished') ? '검색 결과' : '다가오는 대회'}</h2>
-        <span>{data.count.toLocaleString()}개 대회</span>
+    <div class="results-head" id="race-results" tabindex="-1">
+        <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : period === 'upcoming' ? '다가오는 대회' : '검색 결과'}</h2>
+        <span role="status">{data.count.toLocaleString()}개 대회</span>
         {#if !comparing && results.length}
             <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref($page.url, true)} data-sveltekit-noscroll>대회 비교</a>
         {/if}
     </div>
+    <nav class="periods" aria-label="검색 기간">
+        {#if !data.applied.status.includes('finished')}
+            <a href={periodHref($page.url, 'upcoming')} aria-current={period === 'upcoming' ? 'true' : undefined} data-sveltekit-noscroll>오늘 이후</a>
+        {/if}
+        <a href={periodHref($page.url, 'all')} aria-current={period === 'all' ? 'true' : undefined} data-sveltekit-noscroll>전체 기간</a>
+        {#if period === 'range'}<span aria-current="true">{rangeLabel}</span>{/if}
+    </nav>
     {#if comparing}
         <RaceComparison bind:rows={results} showSport={!sportTitle()} />
     {/if}
     {#if results.length === 0}
         <div class="eh-panel empty">
-            <p>{upcomingOnly ? '오늘 이후 열리는 대회 중 조건에 맞는 대회가 없습니다.' : '선택한 기간과 조건에 맞는 대회가 없습니다.'}</p>
-            {#if data.applied.name && (data.applied.sport.length || data.applied.region.length || data.applied.status.length || !upcomingOnly)}
+            <p>{period === 'upcoming' ? '오늘 이후' : period === 'range' ? '선택한 기간에' : '전체 기간에'} 검색 조건에 맞는 대회가 없습니다.</p>
+            {#if period !== 'all'}
+                <a class="eh-btn eh-btn--secondary" href={periodHref($page.url, 'all')} data-sveltekit-noscroll>전체 기간에서 다시 찾기</a>
+            {/if}
+            {#if data.applied.name && (data.applied.sport.length || data.applied.region.length || data.applied.status.length)}
                 <a class="eh-btn eh-btn--secondary" href={nameOnlyLink} data-sveltekit-noscroll>대회명만으로 다시 찾기</a>
-            {:else}
+            {:else if period === 'all'}
                 <a class="eh-btn eh-btn--secondary" href={comparing ? '/races?compare=1' : '/races'} data-sveltekit-noscroll>다가오는 대회 모두 보기</a>
             {/if}
         </div>
     {:else}
-        {#if !comparing}<CalendarRaceList rows={results} showSport={!sportTitle()} />{/if}
+        {#if !comparing}<CalendarRaceList showYear rows={results} showSport={!sportTitle()} />{/if}
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
@@ -167,6 +187,16 @@
     .back-link:hover { color: var(--text-accent); text-decoration: underline; }
     .compare-link { margin-left: auto; }
     .results-head { display: flex; align-items: center; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-5) var(--sp-3); }
+    .results-head { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); }
+    .periods { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+    .periods > * {
+        display: inline-flex; align-items: center; min-height: 40px; padding-inline: 12px;
+        font-weight: 600; font-size: 14px; border-radius: var(--r-2);
+        color: var(--text-muted); border: 1px solid transparent;
+    }
+    .periods a:hover { text-decoration: underline; }
+    .periods [aria-current] { color: var(--text-accent); background: var(--accent-tint); border-color: var(--accent-border); }
+    .empty a { margin-top: var(--sp-4); }
     .results-head span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
 
     /* ── Empty ────────────────────────────────────────────────────────────── */

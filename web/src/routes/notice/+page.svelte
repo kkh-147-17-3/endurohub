@@ -3,7 +3,8 @@
 	import { page } from '$app/state';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import type { NoticeListItem } from './notices';
-	import { CAT_LABEL } from './notices';
+	import { formatDate, formatDateShort } from '$lib/date';
+	import { CAT_LABEL, COFFEE_EVENT } from './notices';
 
 	let { data } = $props();
 
@@ -44,15 +45,23 @@
 </svelte:head>
 
 {#snippet noticeRow(notice: NoticeListItem, pinned = false)}
+	{@const isCoffeeEvent = notice.href === COFFEE_EVENT.href}
 	<a class="notice-row" href={notice.href ?? '/notice/' + notice.id}>
 		<div class="notice-copy">
 			<div class="notice-tags">
-				<span class="tag tag--{notice.category}">{CAT_LABEL[notice.category]}</span>
+				<span class="tag tag--{notice.category}" class:ended={isCoffeeEvent && data.coffeePhase === '종료'}>
+					{CAT_LABEL[notice.category]}{isCoffeeEvent ? ' ' + data.coffeePhase : ''}
+				</span>
 				{#if pinned}<span class="tag">고정 공지</span>{/if}
 			</div>
 			<h2>{notice.title}</h2>
 		</div>
-		<div class="notice-meta eh-data"><span>게시일 {notice.date.replaceAll('-', '.')}</span></div>
+		<div class="notice-meta eh-data">
+			{#if isCoffeeEvent}
+				<span>참여 기간 <time datetime={COFFEE_EVENT.start}>{formatDate(COFFEE_EVENT.start)}</time>–<time datetime={COFFEE_EVENT.end}>{formatDateShort(COFFEE_EVENT.end)}</time></span>
+			{/if}
+			<span>게시일 {notice.date.replace(/[-·]/g, '.')}</span>
+		</div>
 		<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
 	</a>
 {/snippet}
@@ -96,9 +105,9 @@
 	.tag { padding: 3px 8px; border-radius: var(--r-pill); background: var(--paper-100); color: var(--text-muted); font-size: 12px; font-weight: 600; }
 	.tag--urgent { color: var(--danger); background: var(--danger-bg); }
 	.tag--racenews { color: var(--info); background: var(--info-bg); }
-	.tag--event { color: var(--positive); background: var(--positive-bg); }
+	.tag--event:not(.ended) { color: var(--positive); background: var(--positive-bg); }
 	.notice-row h2 { font-size: var(--text-h3); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
-	.notice-meta { color: var(--text-muted); font-size: 13px; }
+	.notice-meta { display: grid; gap: 4px; color: var(--text-muted); font-size: 13px; }
 	.notice-row svg { color: var(--text-accent); }
 	.empty-state { text-align: center; padding: var(--sp-8) var(--sp-3); color: var(--text-muted); font-size: 14px; }
 	@media (max-width: 600px) {

@@ -10,6 +10,11 @@ export interface CalendarFilters {
 	view: CalendarView;
 }
 
+// A scraped table header is not a location, even if older calendar data contains it.
+export function isRegion(value: string | null): value is string {
+	return !!value?.trim() && value.trim() !== '지역';
+}
+
 export function readCalendarFilters(
 	params: URLSearchParams,
 	availableSports: string[],
@@ -19,7 +24,7 @@ export function readCalendarFilters(
 	// Only the historical Storybook comparison opts in to the previous map view.
 	return {
 		sports: [...new Set(params.getAll('sport').filter((sport) => availableSports.includes(sport)))],
-		regions: [...new Set(params.getAll('region').filter(Boolean))],
+		regions: [...new Set(params.getAll('region').filter(isRegion))],
 		name: (params.get('name') ?? '').trim(),
 		openOnly: params.getAll('status').includes('registration_open'),
 		view: view === 'cal' || view === 'list' || (view === 'map' && defaultView === 'map') ? view : defaultView
@@ -42,6 +47,10 @@ export function calendarFilterParams(
 	return params;
 }
 
+export function canRegister(race: Race): boolean {
+	return race.status === 'registration_open' && !race.scheduleUnderReview;
+}
+
 export function matchesCalendarFilters(race: Race, filters: CalendarFilters): boolean {
 	return (
 		(filters.sports.length === 0 || filters.sports.includes(race.sport)) &&
@@ -49,7 +58,7 @@ export function matchesCalendarFilters(race: Race, filters: CalendarFilters): bo
 		(!filters.name || race.title.normalize('NFKC').toLocaleLowerCase('ko').includes(
 			filters.name.normalize('NFKC').toLocaleLowerCase('ko')
 		)) &&
-		(!filters.openOnly || race.status === 'registration_open')
+		(!filters.openOnly || canRegister(race))
 	);
 }
 
@@ -83,9 +92,27 @@ export function applyCalendarFilters(
 	return params;
 }
 
-export function raceSearchHref(filters: CalendarFilters): string {
+export function raceSearchHref(filters: CalendarFilters, period: 'upcoming' | 'all' = 'upcoming'): string {
 	const params = calendarFilterParams(new URLSearchParams(), { ...filters, view: 'cal' });
+	if (period === 'all') params.set('period', 'all');
 	return `/races${params.size ? `?${params}` : ''}`;
+}
+
+/** Keep the chosen day first when possible. Empty days lead to the next meeting or the last available one. */
+export function calendarListDay(days: Iterable<number>, day: number): number | undefined {
+	const populated = [...days].sort((a, b) => a - b);
+	return populated.find((value) => value >= day) ?? populated.at(-1);
+}
+
+export function calendarKeyDay(key: string, day: number, daysInMonth: number): number | undefined {
+	switch (key) {
+		case 'ArrowRight': return Math.min(day + 1, daysInMonth);
+		case 'ArrowLeft': return Math.max(day - 1, 1);
+		case 'ArrowDown': return day + 7 <= daysInMonth ? day + 7 : day;
+		case 'ArrowUp': return day > 7 ? day - 7 : day;
+		case 'Home': return 1;
+		case 'End': return daysInMonth;
+	}
 }
 
 // Calendar links stay shareable without embedding the referring page in a race URL.

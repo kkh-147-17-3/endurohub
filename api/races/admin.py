@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import ChangeList
 from django.core.files.uploadedfile import UploadedFile
-from django.db.models import IntegerField, OuterRef, QuerySet, Subquery, Value
+from django.db.models import IntegerField, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
@@ -277,7 +277,7 @@ class RaceAdmin(ModelAdmin):
         'status_badge', 'view_count', 'source_badge', 'verified_icon',
         'pending_changes_badge',
     ]
-    list_filter = ['sport', 'region', StatusFilter, 'source']
+    list_filter = ['sport', 'region', StatusFilter, 'schedule_under_review', 'source']
     search_fields = ['title', 'region']
     ordering = ['-created_at']
     readonly_fields = [
@@ -323,7 +323,7 @@ class RaceAdmin(ModelAdmin):
             'description': '마감된 대회에 대한 AI 한줄 평가 (Perplexity 등으로 작성)',
         }),
         ('상태 관리', {
-            'fields': ('status',),
+            'fields': ('status', 'schedule_under_review'),
             'description': '비워두면 날짜 기반으로 자동 계산됩니다.',
         }),
         ('링크', {
@@ -595,7 +595,7 @@ class RaceAdmin(ModelAdmin):
 
     @admin.display(description='검증', boolean=True)
     def verified_icon(self, obj: Race) -> bool:
-        return obj.verified_at is not None
+        return obj.is_verified
 
     @admin.display(description='대기')
     def pending_changes_badge(self, obj: Race) -> str:
@@ -608,6 +608,10 @@ class RaceAdmin(ModelAdmin):
             count,
         )
 
+    @admin.action(description='선택된 대회 일정 확인 중으로 표시')
+    def review_schedules(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
+        queryset.update(schedule_under_review=True)
+
     @admin.action(description='선택된 대회 검증 완료 처리')
     def verify_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         now = timezone.now()
@@ -615,7 +619,8 @@ class RaceAdmin(ModelAdmin):
             user = request.user.get_username() or 'admin'
         else:
             user = 'admin'
-        queryset.filter(verified_at__isnull=True).update(
+        queryset.filter(Q(verified_at__isnull=True) | Q(schedule_under_review=True)).update(
+            schedule_under_review=False,
             verified_at=now,
             verified_by=user,
         )
@@ -628,7 +633,7 @@ class RaceAdmin(ModelAdmin):
     def cancel_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         set_reviewed_status(queryset, 'cancelled')
 
-    actions = ['verify_races', 'close_registration', 'cancel_races']
+    actions = ['review_schedules', 'verify_races', 'close_registration', 'cancel_races']
 
 
 # ---------------------------------------------------------------------------

@@ -98,7 +98,7 @@ from .serializers import (
 class HomeView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
-    CACHE_KEY = 'home_page_data_status_v2'
+    CACHE_KEY = 'home_page_data_status_v3'
     CACHE_TTL = 300  # 5 minutes
 
     def get(self, request: Request) -> Response:
@@ -192,10 +192,11 @@ class HomeTodayView(APIView):
         ).values('race_id')
         candidates = Race.objects.filter(
             Q(registration_start__range=(today, until)) | Q(registration_end__range=(today, until)),
+            schedule_under_review=False,
             registration_start__lte=F('registration_end'),
             registration_end__gte=today,
         ).exclude(pk__in=pending).only(
-            'slug', 'title', 'sport', 'region', 'description', 'status',
+            'slug', 'title', 'sport', 'region', 'description', 'status', 'schedule_under_review',
             'race_date', 'race_end_date', 'registration_start', 'registration_end',
         ).order_by('race_date', 'pk')
 
@@ -518,7 +519,8 @@ class RaceListView(APIView):
         # Unqualified searches show current/future races, not races that already
         # ended earlier this month. Explicit month bounds (or finished status)
         # retain access to the archive. Mobile flags intersect these filters.
-        if upcoming_only or (not month_from and not month_to and 'finished' not in status_filter):
+        all_dates = request.query_params.get('period') == 'all'
+        if upcoming_only or (not all_dates and not month_from and not month_to and 'finished' not in status_filter):
             qs = qs.upcoming()
         if month_from or month_to:
             qs = qs.by_month_range(month_from, month_to)
@@ -910,7 +912,7 @@ class RaceYearlyView(APIView):
 
     @staticmethod
     def _cache_key(year: int) -> str:
-        return f'races_yearly_status_v2_{year}'
+        return f'races_yearly_status_v3_{year}'
 
     def get(self, request: Request, year: int) -> Response:
         year = int(year)
@@ -952,13 +954,13 @@ class RaceCalendarView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
     CACHE_TTL = 300  # 5 minutes
-    REGIONS_CACHE_KEY = 'races_calendar_regions'
+    REGIONS_CACHE_KEY = 'races_calendar_regions_v2'
     REGIONS_CACHE_TTL = 3600  # 지역 목록은 거의 안 바뀐다 — 달력 캐시보다 길게 잡는다
 
     @staticmethod
     def _cache_key(year: int, month: int, sport: list[str], region: list[str], min_month: date, max_month: date) -> str:
         # 필터 조합마다 별도 키. 쿼리 파라미터 순서가 달라도 같은 키가 되도록 정렬.
-        return 'races_calendar_status_v2_{}_{}_{}_{}_{}_{}'.format(
+        return 'races_calendar_status_v3_{}_{}_{}_{}_{}_{}'.format(
             year,
             month,
             ','.join(sorted(sport)),
@@ -999,7 +1001,7 @@ class RaceCalendarView(APIView):
         if regions is None:
             regions = list(
                 Race.objects.exclude(region__isnull=True)
-                .exclude(region__exact='')
+                .exclude(region__in=['', '지역'])
                 .values_list('region', flat=True)
                 .distinct()
                 .order_by('region')

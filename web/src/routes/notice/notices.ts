@@ -13,6 +13,19 @@ export const CAT_LABEL: Record<NoticeCategory, string> = {
   event:    '이벤트',
 };
 
+// The custom event's entry dates match CoffeeCouponEventStatusView in Korea time.
+// Do not infer entry windows for other posts from their publication or popup dates.
+export const COFFEE_EVENT = {
+  href: '/notice/coffee-coupon-event',
+  start: '2026-09-03',
+  end: '2026-09-30',
+} as const;
+
+export function coffeeEventPhase(today: string) {
+  if (today < COFFEE_EVENT.start) return '예정';
+  return today <= COFFEE_EVENT.end ? '진행 중' : '종료';
+}
+
 /** A notice row as returned by the list endpoint. */
 export interface NoticeListItem {
   id: number;

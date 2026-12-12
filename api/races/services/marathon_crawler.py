@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from races.models import Race, RacePendingChange
 from races.services.merge_races import merged_source_race
+from races.status import CANCELLATION_ONLY, PLACEHOLDER_PHONE, has_cancellation_notice
 
 logger = logging.getLogger(__name__)
 
@@ -400,9 +401,9 @@ class MarathonCrawlerService:
 
     def build_description(self, data: dict[str, Any]) -> str:
         parts = []
-        if data.get('organizer'):
+        if data.get('organizer') and not CANCELLATION_ONLY.fullmatch(data['organizer']):
             parts.append(f"주최: {data['organizer']}")
-        if data.get('phone'):
+        if data.get('phone') and not PLACEHOLDER_PHONE.fullmatch(data['phone'].strip()):
             parts.append(f"연락처: {data['phone']}")
         return '\n'.join(parts)
 
@@ -485,16 +486,43 @@ class MarathonCrawlerService:
             race_data['registration_start'] = existing.registration_start if existing else None
             race_data['registration_end'] = existing.registration_end if existing else None
         result = self._save_race_record(existing, race_data, detailed=True)
-        if review:
+        if review and not result.get('review'):
             result['review'] = review
         return result
 
     def _save_race_record(self, existing: Race | None, race_data: dict[str, Any], detailed: bool) -> dict[str, Any]:
-        if existing:
-            if not existing.auto_update_enabled:
-                return {'status': 'skipped', 'race': existing, 'reason': 'auto_update_disabled'}
+        if existing and not existing.auto_update_enabled:
+            return {'status': 'skipped', 'race': existing, 'reason': 'auto_update_disabled'}
 
-            changes = self._get_changes(existing, race_data, detailed=detailed)
+        title = race_data['title'].strip()
+        cancellation = bool(CANCELLATION_ONLY.fullmatch(title))
+        if not title or title == '0' or (cancellation and (not existing or existing.race_date != race_data['race_date'])):
+            # A date or a status alone is not enough to identify a race.
+            return {
+                'status': 'skipped', 'race': existing, 'reason': 'missing_identity',
+                'review': {
+                    'title': existing.title if existing else title, 'discipline': race_data['sport'],
+                    'event_date': str(race_data['race_date']), 'source_url': race_data['source_url'],
+                    'reason': '대회명을 확인할 수 없어 반영하지 않았습니다. 원문과 기존 일정을 대조해 주세요.',
+                },
+            }
+
+        for field in ('location', 'address', 'organizer', 'organizer_contact'):
+            value = race_data.get(field) or ''
+            if (CANCELLATION_ONLY.fullmatch(value)
+                    or (field == 'organizer_contact' and PLACEHOLDER_PHONE.fullmatch(value.strip()))):
+                race_data[field] = getattr(existing, field) if existing else ('' if field == 'location' else None)
+
+        if existing:
+            if cancellation:
+                # An organizer sometimes replaces the whole listing with a
+                # cancellation flag. Do not copy its blank dates or contacts.
+                if existing.computed_status == 'cancelled':
+                    return {'status': 'skipped', 'race': existing}
+                race_data['status'] = 'cancelled'
+                changes = {'status': {'old': existing.status, 'new': 'cancelled'}}
+            else:
+                changes = self._get_changes(existing, race_data, detailed=detailed)
             if not changes:
                 return {'status': 'skipped', 'race': existing}
 
@@ -503,8 +531,15 @@ class MarathonCrawlerService:
             allowed_changes: dict[str, Any] = {}
             pending_changes: dict[str, Any] = {}
 
+            # A reused listing ID may describe a different event. Never merge
+            # its new title and contact details with a pending date or venue.
+            identity_changed = (
+                'title' in changes and ('race_date' in changes or 'location' in changes)
+                and self._normalize_title(existing.title) != self._normalize_title(title)
+                and not has_cancellation_notice(title, None)
+            )
             for field, change in changes.items():
-                if field in locked_fields:
+                if identity_changed or field in locked_fields or (cancellation and 'title' in locked_fields):
                     pending_changes[field] = change
                     continue
                 if existing.verified_at and field not in auto_apply_fields:
@@ -689,7 +724,7 @@ class MarathonCrawlerService:
         for race in reversed(races):
             norm = self._normalize_title(race.get('title'))
             key = (norm, race['race_date'])
-            if norm and key in seen:
+            if norm and not CANCELLATION_ONLY.fullmatch(norm) and key in seen:
                 logger.info(
                     'Marathon crawl deduped duplicate title and date',
                     extra={'race_no': race.get('race_no'), 'title': race.get('title')},
@@ -702,7 +737,7 @@ class MarathonCrawlerService:
 
     def _find_by_title_and_date(self, title: Any, race_date: date | None) -> Race | None:
         norm = self._normalize_title(title)
-        if not norm or not race_date:
+        if not norm or not race_date or CANCELLATION_ONLY.fullmatch(norm):
             return None
         for race in Race.objects.filter(race_date=race_date):
             if self._normalize_title(race.title) == norm:

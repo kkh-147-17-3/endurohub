@@ -30,6 +30,18 @@ test('clock and minute inputs stay compatible and malformed values do not get co
 	}
 });
 
+test('time errors identify the incorrect field and keep it visible across input modes', () => {
+	for (const [value, unit] of [['50:75', '초'], ['1:45:60', '초'], ['1:60:00', '분']]) {
+		const result = readRunningTime(value, 10);
+		assert.equal(result.invalidUnit, unit);
+		assert.ok(result.error.startsWith(unit));
+		assert.ok(Number.isNaN(result.seconds));
+	}
+	assert.deepEqual(runningTimeParts('50:75'), ['0', '50', '75']);
+	assert.deepEqual(runningTimeParts('120:75'), ['2', '00', '75']);
+	assert.deepEqual(readRunningTime('120:59', 10), { seconds: 7259 });
+});
+
 test('each prediction opens the exact displayed target and preserves its source', () => {
 	for (const { km } of STD_DISTANCES) {
 		const target = paceTarget(10, 3000, km);

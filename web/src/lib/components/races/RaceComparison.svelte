@@ -66,7 +66,7 @@
 </section>
 
 {#if rows.length}
-	<CalendarRaceList {rows} {showSport} groupByDate={!favorites}>
+	<CalendarRaceList showYear {rows} {showSport} groupByDate={!favorites}>
 		{#snippet action(race)}
 			{@const checked = selection.items.some(item => item.race.id === race.id)}
 			<label>

@@ -190,6 +190,11 @@ export function parseTime(str: string): number {
 export function runningTimeParts(value: string): string[] {
     const text = value.trim();
     if (/^\d+:\d{1,2}:\d{1,2}$/.test(text)) return text.split(':');
+    const clock = /^(\d+):([6-9]\d)$/.exec(text);
+    if (clock && Number.isSafeInteger(Number(clock[1]))) {
+        const minutes = Number(clock[1]);
+        return [String(Math.floor(minutes / 60)), String(minutes % 60).padStart(2, '0'), clock[2]];
+    }
     const seconds = parseTime(text);
     if (!Number.isSafeInteger(seconds)) return ['', '', ''];
     return [String(Math.floor(seconds / 3600)), String(Math.floor(seconds / 60) % 60).padStart(2, '0'),
@@ -200,6 +205,7 @@ export interface RunningTime {
     seconds: number;
     error?: string;
     suggestion?: { value: string; label: string };
+    invalidUnit?: '분' | '초';
 }
 
 export function durationLabel(seconds: number): string {
@@ -214,7 +220,15 @@ export function durationLabel(seconds: number): string {
 export function readRunningTime(value: string, km: number): RunningTime {
     const seconds = parseTime(value);
     if (!Number.isSafeInteger(seconds) || !Number.isFinite(km) || km <= 0) {
-        return { seconds: NaN, error: '0보다 큰 시간을 입력해 주세요. 시:분:초에서 분과 초는 0~59까지 입력할 수 있습니다.' };
+        // In m:ss the first number can exceed 59. Only h:mm:ss limits minutes.
+        const clock = /^\d+:(?:(\d{1,2}):)?(\d{1,2})$/.exec(value.trim());
+        if (clock && Number(clock[1]) >= 60) {
+            return { seconds: NaN, error: '분은 00~59로 입력해 주세요.', invalidUnit: '분' };
+        }
+        if (clock && Number(clock[2]) >= 60) {
+            return { seconds: NaN, error: '초는 00~59로 입력해 주세요.', invalidUnit: '초' };
+        }
+        return { seconds: NaN, error: '0보다 큰 시간을 입력해 주세요. 예를 들어 50분은 50:00으로 입력합니다.' };
     }
     if (seconds / km >= 60) return { seconds };
 

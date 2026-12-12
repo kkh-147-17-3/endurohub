@@ -135,11 +135,26 @@ class RaceQuerySet(models.QuerySet["Race"]):
                 )
             else:
                 auto_q = Q(pk__in=[])
-            q |= (status_q | auto_q) & ~cancellation_query()
+            matches = status_q | auto_q
+            if s in ('registration_open', 'registration_closed'):
+                matches &= Q(schedule_under_review=False)
+            elif s == 'upcoming':
+                reviewable = Q(status__isnull=True) | Q(status='') | Q(status__in=_EXPIRING_REGISTRATION_STATUSES)
+                matches |= Q(schedule_under_review=True) & reviewable & ~ended_q
+            q |= matches & ~cancellation_query()
         return self.filter(q)
 
     def by_name(self, name: str) -> "RaceQuerySet":
-        return self.filter(title__icontains=name)
+        # A cancelled listing can lose its name at the source. Search the
+        # surviving URL and its reserved former names, not arbitrary URLs on
+        # active races. Subqueries avoid duplicate rows and pagination drift.
+        title = models.Q(title__icontains=name)
+        key = re.sub(r'\s+', '-', name.strip())
+        if not key:
+            return self.filter(title)
+        former = RaceAlias.objects.filter(source_slug__icontains=key).values('race_id')
+        identity = models.Q(slug__icontains=key) | models.Q(pk__in=former)
+        return self.filter(title | (cancellation_query() & identity))
 
     def by_distance_category(self, sport: str, categories: str | list[str]) -> "RaceQuerySet":
         """Filter by distance category using Python-based matching.
@@ -290,6 +305,10 @@ class Race(models.Model):
     aid_stations = models.CharField(max_length=100, null=True, blank=True)
     timing_method = models.CharField(max_length=100, null=True, blank=True)
     parking = models.CharField(max_length=100, null=True, blank=True)
+    schedule_under_review = models.BooleanField(
+        '일정 확인 중', default=False, db_default=False,
+        help_text='일정을 확인할 때까지 접수 중·마감 임박 목록에서 제외합니다. 검증 완료 시 해제됩니다.',
+    )
     verified_at = models.DateTimeField(null=True, blank=True)
     verified_by = models.CharField(max_length=255, null=True, blank=True)
     locked_fields = models.JSONField(null=True, blank=True)
@@ -421,6 +440,8 @@ class Race(models.Model):
         end_date = self.race_end_date or self.race_date
         if end_date and end_date < today:
             return 'finished'
+        if self.schedule_under_review:
+            return 'upcoming'
         if self.status:
             return self.status
         if self.registration_start and self.registration_end:
@@ -436,7 +457,10 @@ class Race(models.Model):
 
     @property
     def status_label(self) -> str:
-        return STATUS_LABELS.get(self.computed_status, self.computed_status)
+        status = self.computed_status
+        if status == 'upcoming' and self.schedule_under_review:
+            return '일정 확인 중'
+        return STATUS_LABELS.get(status, status)
 
     @property
     def image_src(self) -> str | None:
@@ -488,7 +512,7 @@ class Race(models.Model):
 
     @property
     def days_until_registration_end(self) -> int | None:
-        if not self.registration_end or self.computed_status == 'cancelled':
+        if not self.registration_end or self.schedule_under_review or self.computed_status == 'cancelled':
             return None
         return (self.registration_end - timezone.localdate()).days
 
@@ -498,7 +522,7 @@ class Race(models.Model):
 
     @property
     def is_verified(self) -> bool:
-        return self.verified_at is not None
+        return self.verified_at is not None and not self.schedule_under_review
 
     @property
     def url(self) -> str:
@@ -814,6 +838,7 @@ class Review(models.Model):
 class RacePendingChange(models.Model):
     FIELD_LABELS = {
         'title': '대회명',
+        'status': '대회 상태',
         'race_date': '대회일',
         'race_end_date': '대회종료일',
         'start_time': '출발시간',

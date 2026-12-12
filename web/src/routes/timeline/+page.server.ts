@@ -36,12 +36,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		}
 	} else {
 		try {
-			const data = await apiFetch<RaceListResponse>('/races/', {}, {
-				month_from: year === currentYear ? seasonToday.slice(0, 7) : year + '-01',
-				month_to: year + '-12'
-			});
-			publicRaces = data.results
-				.filter((race) => race.raceDate && (year !== currentYear || race.raceDate >= seasonToday))
+			// Filter before pagination, including next year's races already open for entry.
+			const period = year === currentYear
+				? { status: 'registration_open' }
+				: { month_from: year + '-01', month_to: year + '-12' };
+			const data = await apiFetch<RaceListResponse>('/races/', {}, { ...period, per_page: year === currentYear ? 12 : 3 });
+			publicRaces = data.results.filter((race) => year !== currentYear ||
+				(race.status === 'registration_open' && !race.scheduleUnderReview && race.raceDate && race.raceDate >= seasonToday))
 				.slice(0, 3);
 		} catch {
 			// The guest page stays available when public race suggestions are unavailable.

@@ -37,6 +37,8 @@ export interface RegistrationPhase {
 
 export interface Race {
 	id: number;
+	titleFromSlug?: boolean;
+	scheduleUnderReview?: boolean;
 	slug: string;
 	title: string;
 	edition: string | null;

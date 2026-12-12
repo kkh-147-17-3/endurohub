@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { track } from '$lib/analytics';
-	import { raceSearchHref, type CalendarFilters } from '$lib/calendar-filters';
+	import { isRegion, raceSearchHref, type CalendarFilters } from '$lib/calendar-filters';
 	import Button from '$lib/components/eh/Button.svelte';
 	import Select from '$lib/components/eh/Select.svelte';
 
@@ -18,7 +18,7 @@
 	const multiRegion = $derived(filters.regions.length > 1);
 	const regionOptions = $derived([
 		{ value: '', label: '전국' },
-		...regions.map((name) => ({ value: name, label: name })),
+		...[...new Set([...regions, ...filters.regions].filter(isRegion))].map((name) => ({ value: name, label: name })),
 		...(multiRegion ? [{ value: '__selected', label: filters.regions.length + '개 지역' }] : [])
 	]);
 </script>
@@ -42,10 +42,6 @@
 				if (value !== '__selected') onapply({ regions: value ? [value] : [] });
 			}} />
 		</div>
-		<label class="open-filter">
-			<input type="checkbox" checked={filters.openOnly} onchange={(event) => onapply({ openOnly: event.currentTarget.checked })} />
-			접수 가능한 대회만
-		</label>
 		{#if !showExpansion}
 			<a class="more-search" href={advancedHref}>상세 검색</a>
 		{/if}
@@ -53,8 +49,8 @@
 	{#if showExpansion}
 		<div class="expand-search" role="status">
 			<p>{month}월에는 조건에 맞는 대회가 없습니다.</p>
-			<a class="eh-btn eh-btn--md eh-btn--signal" href={advancedHref}
-				onclick={() => track('calendar_expand_search', { view: filters.view })}>다른 달에서 찾기 (오늘 이후)</a>
+			<a class="eh-btn eh-btn--md eh-btn--signal" href={raceSearchHref(filters, 'all')}
+				onclick={() => track('calendar_expand_search', { view: filters.view })}>다른 달에서 찾기</a>
 		</div>
 	{/if}
 </section>
@@ -67,8 +63,6 @@
 	.discovery-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: var(--sp-3); color: var(--text-muted); font-size: 13px; }
 	.region-field { display: flex; align-items: center; gap: var(--caption-gap); font-weight: 600; }
 	.region-field :global(.eh-select) { font-size: 13px; min-height: 40px; }
-	.open-filter { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
-	.open-filter input { width: 16px; height: 16px; accent-color: var(--accent); }
 	.more-search { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; color: var(--text-accent); font-weight: 700; text-decoration: none; }
 	.more-search:hover { text-decoration: underline; }
 	.expand-search {

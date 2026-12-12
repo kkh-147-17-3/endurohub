@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { appSportToDs, SPORT_META } from '$lib/components/eh/meta';
+	import { canRegister, isRegion } from '$lib/calendar-filters';
+	import { sportLabels } from '$lib/race';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import Modal from '$lib/components/eh/Modal.svelte';
 	import Button from '$lib/components/eh/Button.svelte';
@@ -34,7 +35,7 @@
 		})
 	]);
 
-	const SPORT_OPTIONS = Object.entries(appSportToDs).map(([value, key]) => ({ value, label: SPORT_META[key].ko }));
+	const SPORT_OPTIONS = Object.entries(sportLabels).map(([value, label]) => ({ value, label }));
 	const STATUS_OPTIONS = [
 		{ value: 'registration_open', label: '접수 중' },
 		{ value: 'upcoming', label: '접수 예정' },
@@ -43,7 +44,7 @@
 		{ value: 'cancelled', label: '대회 취소' }
 	];
 	const allRaces = $derived(Object.values(racesByMonth).flat());
-	const regionOptions = $derived([...new Set(allRaces.flatMap((race) => race.region ? [race.region] : []))].sort((a, b) => a.localeCompare(b, 'ko')));
+	const regionOptions = $derived([...new Set(allRaces.map((race) => race.region).filter(isRegion))].sort((a, b) => a.localeCompare(b, 'ko')));
 	const options = $derived({
 		sport: [{ value: '', label: '전체 종목' }, ...SPORT_OPTIONS],
 		region: [{ value: '', label: '전국' }, ...regionOptions.map((region) => ({ value: region, label: region }))],
@@ -71,7 +72,7 @@
 	function matches(race: Race, values: Filters): boolean {
 		return (!values.sport || race.sport === values.sport)
 			&& (!values.region || race.region === values.region)
-			&& (!values.status || race.status === values.status);
+			&& (values.status === 'registration_open' ? canRegister(race) : !values.status || race.status === values.status);
 	}
 	const filteredRaces = $derived(monthRaces.filter((race) => matches(race, filters)));
 	const groups = $derived(splitYearSchedule(filteredRaces, referenceDate));
@@ -95,6 +96,16 @@
 		params.set('month', value);
 		params.delete('period');
 		return go(params);
+	}
+
+	// The adjacent year may not have a schedule yet. A month search still provides a usable empty state.
+	function adjacentYearHref(step: number) {
+		const date = (year + step) + (step > 0 ? '-01' : '-12');
+		const params = new URLSearchParams({ month_from: date, month_to: date });
+		for (const { key } of fields) {
+			if (filters[key]) params.set(key, filters[key]);
+		}
+		return '/races?' + params;
 	}
 
 	function setPeriod(value: 'upcoming' | 'past') {
@@ -134,7 +145,10 @@
 		<div class="month-tools">
 			<Select ariaLabel="월 선택" options={monthOptions} value={month ? String(month) : 'all'} accent onchange={(event) => setMonth((event.target as HTMLSelectElement).value)} />
 			{#each [-1, 1] as step (step)}
-				<IconButton label={step < 0 ? '이전 달' : '다음 달'} size="sm" variant="outline" disabled={month === 0 || month + step < 1 || month + step > 12} onclick={() => setMonth(String(month + step))}>
+				{@const boundary = (month === 1 && step < 0) || (month === 12 && step > 0)}
+				<IconButton label={boundary ? (year + step) + '년 ' + (step > 0 ? '1월' : '12월') + ' 대회 보기' : step < 0 ? '이전 달' : '다음 달'}
+					size="sm" variant="outline" disabled={month === 0}
+					href={boundary ? adjacentYearHref(step) : undefined} onclick={() => setMonth(String(month + step))}>
 					<svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={step < 0 ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></svg>
 				</IconButton>
 			{/each}
@@ -169,7 +183,12 @@
 			<h2 class="eh-h2">{month ? month + '월 대회' : '연간 대회'}</h2>
 			<p>전체 {filteredRaces.length.toLocaleString()}개</p>
 		</div>
-		<a href="/races">전체 대회 검색</a>
+		<div class="result-links">
+			{#if month === 12}
+				<a href={adjacentYearHref(1)}>{year + 1}년 1월 보기</a>
+			{/if}
+			<a href="/races">전체 대회 검색</a>
+		</div>
 	</div>
 
 	<Tabs mode="group" label="대회 기간" controls="year-results" activeId={period} onchange={setPeriod}
@@ -199,7 +218,7 @@
 <style>
 	.eh-page-head time + span { margin-left: var(--caption-gap); }
 	.year-toolbar {
-		display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2);
+		display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-2);
 		padding: 10px 12px;
 	}
 	.month-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -214,7 +233,8 @@
 		gap: 6px var(--sp-3); margin-block: var(--sp-5) var(--sp-4);
 	}
 	.results-heading p { margin-top: var(--value-gap); color: var(--text-muted); font-size: 13px; }
-	.results-heading a { color: var(--text-accent); font-weight: 700; font-size: 13px; text-decoration: none; }
+	.result-links { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); }
+	.results-heading a { display: inline-flex; align-items: center; min-height: 40px; color: var(--text-accent); font-weight: 700; font-size: 13px; text-decoration: none; }
 	.results-heading a:hover { text-decoration: underline; }
 	.status-note { margin: var(--sp-3) 0; color: var(--text-muted); font-size: 13px; }
 	.period-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--caption-gap); margin-bottom: var(--sp-3); }
@@ -230,11 +250,11 @@
 	@media (max-width: 480px) {
 		.year-toolbar { padding-inline: var(--sp-2); }
 		.month-tools { gap: 4px; }
+		.month-tools :global(.eh-iconbtn) { width: 40px; height: 40px; }
 		.month-tools :global(.eh-select) { width: 132px; }
 		.filter-button { padding-inline: 12px; font-size: 13px; }
 	}
 	@media (max-width: 360px) {
 		.month-tools :global(.eh-select) { width: 115px; font-size: 14px; }
-		.month-tools :global(.eh-iconbtn) { width: 28px; }
 	}
 </style>

@@ -9,7 +9,7 @@ function race(y, month) {
     return {
         id: month, slug: `${y}-${month}월-마라톤`, title: `${month}월 마라톤`,
         raceDate: `${y}-${String(month).padStart(2, '0')}-10`,
-        sport: 'running', sportLabel: '마라톤', status: 'upcoming', distances: []
+        sport: 'running', sportLabel: '마라톤', status: 'upcoming', distances: [], region: month === 1 ? '지역' : '서울'
     };
 }
 
@@ -66,4 +66,17 @@ test('filtered results do not append unrelated races', async () => {
     assert.doesNotMatch(html, /year-archive-title/);
     assert.deepEqual(links(html).filter((href) => href.startsWith('/races/')),
         ['/races/' + encodeURIComponent(race(year, currentMonth).slug)]);
+});
+
+test('December can search the following January even if no annual page exists, retaining valid filters', async () => {
+    const response = await fetch(`${server.baseUrl}/races/year/${year}?month=12&sport=running&region=서울`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes(`${year + 1}년 1월 보기`));
+    assert.doesNotMatch(html, /<option[^>]*value="지역"/);
+    const href = links(html).find((link) => link.startsWith('/races?month_from='));
+    const month = (year + 1) + '-01';
+    assert.deepEqual(Object.fromEntries(new URL(href, server.baseUrl).searchParams), {
+        month_from: month, month_to: month, sport: 'running', region: '서울'
+    });
 });

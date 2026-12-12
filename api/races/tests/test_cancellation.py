@@ -1,10 +1,18 @@
 from datetime import date, timedelta
+from importlib import import_module
 from typing import Any
 from unittest.mock import patch
 
+from django.apps import apps
+from django.contrib import admin
+from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.db import connection
+from django.test import RequestFactory
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from races.admin import RaceAdmin
 from races.models import Race
 from races.services.recommendations import popular_recommendations
 
@@ -34,6 +42,97 @@ class RaceCancellationTests(APITestCase):
         }
         fields.update(overrides)
         return Race.objects.create(**fields)
+
+    def test_cancelled_placeholder_uses_a_qualified_url_hint_without_mutating_the_record(self) -> None:
+        race = self.race('2026-한강런', title='대회취소', location='대회취소', organizer='대회 취소',
+                         organizer_contact='02-0000-0000', source_url='https://example.org/races/123')
+        self.race('한강런-2', title='다른 행사')
+        detail = self.client.get(f'/api/v1/races/{race.slug}/').json()['race']
+        self.assertEqual(detail['status'], 'cancelled')
+        self.assertTrue(detail['titleFromSlug'])
+        self.assertEqual(detail['title'], '2026 한강런')
+        self.assertEqual(detail['location'], '')
+        self.assertIsNone(detail['organizer'])
+        self.assertIsNone(detail['organizerContact'])
+        self.assertEqual(detail['sourceUrl'], race.source_url)
+        self.assertIsNone(detail['officialUrl'])
+        november = self.client.get('/api/v1/races/year/2026/').json()['races']['11']
+        self.assertEqual({row['id']: row['title'] for row in november}[race.pk], '2026 한강런')
+        for term in ['한강런', '2026 한강런']:
+            found = self.client.get('/api/v1/races/', {'name': term}).json()['results']
+            self.assertEqual([row['id'] for row in found], [race.pk])
+            self.assertTrue(found[0]['titleFromSlug'])
+        race.refresh_from_db()
+        self.assertEqual((race.title, race.organizer_contact), ('대회취소', '02-0000-0000'))
+
+    def test_fallback_is_not_used_for_named_cancellations_or_generic_slugs(self) -> None:
+        race = self.race('race-123', title='대회취소')
+        self.assertEqual(self.client.get(f'/api/v1/races/{race.slug}/').json()['race']['title'], '대회명 확인 중')
+        named = self.race('2026-기존-이름', title='새 이름 (대회취소)', organizer_contact='02-1000-0000')
+        named.slug = 'updated'
+        named.save()
+        rows = self.client.get('/api/v1/races/', {'name': '기존 이름'}).json()['results']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['title'], named.title)
+        self.assertEqual(rows[0]['organizerContact'], named.organizer_contact)
+        self.assertNotIn('titleFromSlug', rows[0])
+
+    def test_migration_only_flags_the_exact_unverified_listing(self) -> None:
+        migration = import_module('races.migrations.0016_race_schedule_under_review')
+        fields = dict(title='광주 무등산트레일', location='금정산성공원', race_date=date(2026, 12, 13))
+        race = self.race('제2회-한양도성길-트레일런', **fields)
+        self.race('other-url', **fields)
+        row = Race.objects.filter(pk=race.pk)
+        corrections: list[dict[str, object]] = [
+            {'title': '다른 대회'}, {'location': '다른 장소'}, {'race_date': self.today},
+            {'verified_at': timezone.now()}, {'status': 'cancelled'},
+        ]
+        for change in corrections:
+            with self.subTest(change=change):
+                row.update(**change)
+                migration.flag_conflicting_schedule(apps, connection.schema_editor())
+                self.assertFalse(Race.objects.filter(schedule_under_review=True).exists())
+                row.update(**fields, verified_at=None, status=None)
+        migration.flag_conflicting_schedule(apps, connection.schema_editor())
+        self.assertEqual(list(Race.objects.filter(schedule_under_review=True)), [race])
+        race.refresh_from_db()
+        self.assertEqual({key: getattr(race, key) for key in fields}, fields)
+        self.assertIsNone(race.status)
+
+    def test_unverified_schedule_conflict_cannot_be_promoted_as_open(self) -> None:
+        race = self.race('review', status='registration_open', verified_at=timezone.now())
+        request = RequestFactory().post('/')
+        request.user = User(username='editor', is_staff=True, is_superuser=True)
+        model_admin = RaceAdmin(Race, admin.site)
+        selection = Race.objects.filter(pk=race.pk)
+        model_admin.review_schedules(request, selection)
+        selection.update(title='수정된 제목', location='수정된 장소')
+        found = self.client.get(f'/api/v1/races/{race.slug}/').json()['race']
+        self.assertTrue(found['scheduleUnderReview'])
+        self.assertEqual(found['statusLabel'], '일정 확인 중')
+        self.assertFalse(found['isRegistrationOpen'])
+        self.assertIsNone(found['daysUntilRegistrationEnd'])
+        self.assertTrue(Race.objects.by_status('upcoming').filter(pk=race.pk).exists())
+        for params in [{'status': 'registration_open'}, {'status': 'closing_soon'}, {'closing_soon': 'true'}]:
+            self.assertEqual(self.client.get('/api/v1/races/', params).json()['count'], 0)
+        self.assertFalse(found['isVerified'])
+        model_admin.verify_races(request, selection)
+        race.refresh_from_db()
+        self.assertTrue(race.is_verified)
+        self.assertEqual(race.verified_by, 'editor')
+        self.assertEqual(race.status, 'registration_open')
+        self.assertTrue(Race.objects.closing_soon().filter(pk=race.pk).exists())
+        self.assertNotIn('scheduleUnderReview', self.client.get(f'/api/v1/races/{race.slug}/').json()['race'])
+
+    def test_cancellation_overrides_schedule_review_in_api_and_filters(self) -> None:
+        for index, fields in enumerate([{'status': 'cancelled'}, {'title': '한강런 (대회취소)'}]):
+            race = self.race(f'cancel-review-{index}', schedule_under_review=True, **fields)
+            found = self.client.get(f'/api/v1/races/{race.slug}/').json()['race']
+            self.assertEqual(found['status'], 'cancelled')
+            self.assertEqual(found['statusLabel'], '대회 취소')
+            self.assertNotIn('scheduleUnderReview', found)
+            self.assertFalse(Race.objects.by_status('upcoming').filter(pk=race.pk).exists())
+            self.assertTrue(Race.objects.by_status('cancelled').filter(pk=race.pk).exists())
 
     def test_manual_cancellation_remains_cancelled_after_race_date(self) -> None:
         race = self.race(

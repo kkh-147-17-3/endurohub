@@ -81,6 +81,8 @@ class HomeTodayTests(APITestCase):
         for status in ('registration_closed', 'cancelled', 'finished', 'upcoming', 'postponed'):
             self.race(status, 0, 3, status=status)
         self.race('open-too-soon', 2, 3, status='registration_open')
+        self.race('review-today', 0, 0, schedule_under_review=True)
+        self.race('review-next', 1, 3, schedule_under_review=True)
         self.race('notice', 0, 1, description='대회를 취소합니다.')
         self.race('cancelled-title', 1, 2, title='[취소] 한강 달리기')
         self.race('unknown-start', 0, 1, registration_start=None, status='registration_open')

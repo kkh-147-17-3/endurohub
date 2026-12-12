@@ -38,14 +38,24 @@ before(async () => {
         const y = Number(params.get('year')), m = Number(params.get('month'));
         const date = y + '-' + String(m).padStart(2, '0') + '-04';
         const current = y === year && m === month;
+        const racesGrouped = { [date]: [{
+            id: 1, title: '서울 테스트달리기', slug, raceDate: date, region: '서울',
+            sport: 'running', sportLabel: '마라톤', status: 'upcoming', distances: [],
+        }] };
+        if (y === year - 2) {
+            const later = date.slice(0, -2) + '26';
+            racesGrouped[later] = [
+                { ...racesGrouped[date][0], id: 2, slug: 'uncertain', title: '장소 검토', raceDate: later,
+                    status: 'registration_open', scheduleUnderReview: true, daysUntilRegistrationEnd: 2 },
+                { ...racesGrouped[date][0], id: 3, slug: 'confirmed', title: '확인한 대회', raceDate: later,
+                    status: 'registration_open', daysUntilRegistrationEnd: 15 },
+            ];
+        }
         res.end(JSON.stringify({
             year: y, month: m, previousMonth: current ? previous : null,
             nextMonth: current ? null : { year, month },
-            racesGrouped: { [date]: [{
-                id: 1, title: '서울 테스트달리기', slug, raceDate: date, region: '서울',
-                sport: 'running', sportLabel: '마라톤', status: 'upcoming', distances: [],
-            }] },
-            sports: [{ value: 'running', label: '마라톤' }], regions: ['서울']
+            racesGrouped,
+            sports: [{ value: 'running', label: '마라톤' }, { value: 'cycling', label: '사이클' }], regions: ['서울', '지역']
         }));
         return true;
     } });
@@ -104,18 +114,18 @@ test('month arrows use canonical month paths and carry filters across the home b
     assert.ok(previousMonth.includes('/?sport=running&view=list'));
 });
 
-test('empty monthly results offer upcoming races with the same search conditions', async () => {
+test('empty monthly results offer races across all dates with the same search conditions', async () => {
     for (const path of ['/?day=4', archive + '&view=list']) {
         const html = await calendarHtml(path + '&sport=running&region=서울&name=새해일출런&status=registration_open');
         const monthLabel = path.startsWith(archive) ? previous.month : month;
         assert.ok(html.includes('placeholder="' + monthLabel + '월 대회명 검색"'));
         assert.ok(html.includes(monthLabel + '월에는 조건에 맞는 대회가 없습니다.'));
-        const href = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>다른 달에서 찾기 \(오늘 이후\)<\/a>/)?.[1];
+        const href = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>다른 달에서 찾기<\/a>/)?.[1];
         assert.ok(href, path);
         const url = new URL(href.replaceAll('&amp;', '&'), server.baseUrl);
         assert.equal(url.pathname, '/races');
         assert.deepEqual(Object.fromEntries(url.searchParams), {
-            sport: 'running', region: '서울', name: '새해일출런', status: 'registration_open'
+            sport: 'running', region: '서울', name: '새해일출런', status: 'registration_open', period: 'all'
         });
     }
 });
@@ -134,6 +144,40 @@ test('the daily registration feed is discoverable on home without polluting filt
     for (const target of [archive, '/?name=달리기', '/?sport=running']) {
         assert.ok(!(await calendarHtml(target)).includes('href="/races/closing-run"'));
     }
+});
+
+test('the calendar names the search month and opens a query for other dates from a zero-result state', async () => {
+    for (const view of ['list', 'cal']) {
+        const html = await calendarHtml(archive + '&name=missing&sport=running&region=서울&view=' + view);
+        assert.ok(html.includes(`placeholder="${previous.month}월 대회명 검색"`));
+        assert.ok(html.includes(`${previous.month}월에는 조건에 맞는 대회가 없습니다.`));
+        assert.doesNotMatch(html, /<option[^>]*value="지역"/);
+        assert.ok(html.includes('자전거'));
+        const href = html.match(/<a[^>]*href="([^"]+)"[^>]*>다른 달에서 찾기<\/a>/)?.[1];
+        const url = new URL(href.replaceAll('&amp;', '&'), 'https://example.com');
+        assert.equal(url.pathname, '/races');
+        assert.deepEqual(Object.fromEntries(url.searchParams), { name: 'missing', sport: 'running', region: '서울', period: 'all' });
+    }
+});
+
+test('only the selected date is tabbable and the corresponding list group can be focused', async () => {
+    const html = await calendarHtml('/?day=4');
+    const days = [...html.matchAll(/<button[^>]*\bdata-day="(\d+)"[^>]*>/g)];
+    assert.ok(days.length >= 28);
+    assert.deepEqual(days.filter(([tag]) => tag.includes('tabindex="0"')).map(([, day]) => day), ['4']);
+    assert.match(await calendarHtml('/?view=list&day=4'), /<section[^>]*id="calendar-list-day"[^>]*tabindex="-1"/);
+});
+
+test('reviewing a schedule hides its deadline and excludes the race from the actionable count', async () => {
+    const path = `/calendar?month=12&year=${year - 2}&day=26&view=list`;
+    const html = (await calendarHtml(path)).split('</main>')[0];
+    assert.match(html, /접수 가능 1개/);
+    assert.match(html, /정보 확인 필요/);
+    assert.doesNotMatch(html, /마감 D-2/);
+    assert.match(html, /월 처음으로/);
+    const open = (await calendarHtml(path + '&status=registration_open')).split('</main>')[0];
+    assert.doesNotMatch(open, /href="\/races\/uncertain"/);
+    assert.match(open, /href="\/races\/confirmed"/);
 });
 
 test('the full month list starts expanded on home and archive calendars', async () => {

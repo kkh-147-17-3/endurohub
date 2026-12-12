@@ -1,0 +1,109 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startToolsServer } from './support/tools-server.mjs';
+
+const sample = {
+    id: 1, slug: 'winter', title: '겨울 마라톤', sport: 'running', sportLabel: '마라톤',
+    status: 'registration_open', daysUntilRegistrationEnd: 4, registrationEnd: '2026-12-16',
+    raceDate: '2026-12-26', startTime: '08:00:00', region: '서울', location: '평화광장',
+    officialUrl: 'https://example.org/', distances: [{ name: '10km', distanceMeter: 10000 }],
+    createdAt: '2026-10-10T00:00:00Z', updatedAt: '2026-10-11T00:00:00Z'
+};
+const fixtures = [
+    sample,
+    { ...sample, id: 2, slug: 'cancelled', title: '한강런', status: 'cancelled',
+        titleFromSlug: true, officialUrl: null, sourceUrl: 'https://example.org/list' },
+    { ...sample, id: 3, slug: 'review', scheduleUnderReview: true, latitude: 35, longitude: 127,
+        address: '미확인 주소', location: '미확인 장소', weatherForecast: { condition: '비', tempMax: 24, tempMin: 21 } },
+    { ...sample, id: 4, slug: 'with-address', address: '서울 마포구 월드컵로 251', latitude: 37, longitude: 127 },
+];
+const calls = [];
+let server;
+before(async () => {
+    server = await startToolsServer({ respond(req, res, { path }) {
+        if (path === '/api/v1/races/') {
+            const q = new URL(req.url, 'http://fixture.local').searchParams;
+            calls.push(q);
+            const results = q.get('period') === 'all' ? fixtures.slice(1, 2) : [];
+            res.end(JSON.stringify({
+                count: results.length, results, filters: { regions: ['서울', '지역'], sports: [{ value: 'trail_running', label: '트레일러닝' }],
+                    distanceCategories: { trailRunning: [{ value: 'short', label: '20km 이하' }] } },
+                applied: { region: q.getAll('region'), sport: q.getAll('sport'), status: [], name: q.get('name'), distanceCategory: q.getAll('distance_category'),
+                    monthFrom: q.get('month_from'), monthTo: q.get('month_to') },
+            }));
+            return true;
+        }
+        const race = fixtures.find(item => path === '/api/v1/races/' + item.slug + '/');
+        if (!race) return false;
+        res.end(JSON.stringify({ race, relatedRaces: [], relatedPosts: [], reviews: [], reviewStats: {count: 0, average: 0},
+            hasReviewed: false, seasonRecords: [] }));
+        return true;
+    }});
+});
+after(async () => { await server?.close(); });
+async function render(path, token) {
+    const r = await fetch(server.baseUrl + path, { headers: token ? { cookie: 'auth_token=' + token } : {} });
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    return { head: html.split('</head>')[0], body: html.split('<body')[1].split('</body>')[0].replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '').replaceAll('&amp;', '&') };
+}
+
+test('search broadens the same query to the archive without creating duplicate race URL variants', async () => {
+    const result = await render('/races?name=한강런&region=서울&region=경기&compare=1');
+    assert.match(result.body, /오늘 이후 대회명 검색/);
+    assert.doesNotMatch(result.body, /value="지역"/);
+    const all = result.body.match(/href="([^"]+)"[^>]*>전체 기간에서 다시 찾기</)?.[1];
+    assert.ok(all);
+    const query = new URL(all, server.baseUrl).searchParams;
+    assert.equal(query.get('name'), '한강런');
+    assert.equal(query.get('compare'), '1');
+    const archive = await render(all);
+    assert.equal(calls.at(-1).get('period'), 'all');
+    assert.deepEqual(calls.at(-1).getAll('region'), ['서울','경기']);
+    assert.match(archive.body, /전체 기간 대회명 검색/);
+    assert.match(archive.body, /href="\/races\/cancelled"/);
+    assert.match(archive.body, /결과 1개 보기/);
+    assert.match(archive.body, /2026\.12\.26/);
+    await render('/races?period=all&month_from=2026-11');
+    assert.equal(calls.at(-1).has('period'), false);
+});
+test('trail distances and region choices from the calendar remain visible on search', async () => {
+    const { body } = await render('/races?sport=trail_running&distance_category=short&region=기타&region=지역&month_to=2027-01');
+    assert.deepEqual(calls.at(-1).getAll('region'), ['기타']);
+    assert.match(body, /value="기타"/);
+    assert.match(body, /<span>20km 이하<\/span>/);
+    assert.match(body, /2027\.01까지/);
+});
+
+test('direct visits keep the fallback, registration deadline, and only meaningful venue panels', async () => {
+    const { body } = await render('/races/winter');
+    assert.match(body, /‹ 대회 검색/);
+    assert.match(body, /마감 D-4/);
+    assert.match(body, /참가비 확인 및 접수/);
+    assert.doesNotMatch(body, /id="location"/);
+    assert.match(body, /주최 측에서 집결지 확인/);
+    assert.match((await render('/races/with-address')).body, /지도에서 보기/);
+});
+test('cancelled events keep identity, explain missing refund notices and distinguish the source', async () => {
+    const { body } = await render('/races/cancelled');
+    assert.match(body, /한강런/);
+    assert.match(body, /기존 주소에서 가져온 이름/);
+    assert.match(body, /확인된 환불 공지가 없습니다/);
+    assert.match(body, /대회 정보 출처 보기/);
+    assert.doesNotMatch(body, /마감 D-|접수하기|주최 측 홈페이지/);
+});
+test('unconfirmed races do not publish a map, registration CTA, offer or misleading schedule', async () => {
+    const { head, body } = await render('/races/review');
+    assert.match(body, /대회 정보 확인 필요/);
+    assert.doesNotMatch(body, /마감 D-|접수하기|참가비 확인 및 접수|지도에서 보기|대회 시간대 날씨|미확인 장소|미확인 주소|08:00/);
+    assert.doesNotMatch(head, /"SportsEvent"/);
+});
+test('guests can save before logging in and choose whether to transfer favorites afterwards', async () => {
+    const { body } = await render('/races/winter');
+    assert.match(body, /로그인 없이 이 브라우저에 저장할 수 있어요/);
+    assert.match(body, /관심 대회 저장/);
+    const login = (await render('/auth/login?next=%2Fmypage%2Ffavorites')).body;
+    assert.match(login, /이 브라우저에 저장한 대회를 계정으로 옮겨 주세요/);
+    assert.match(login, /href="\/mypage\/favorites"/);
+    assert.doesNotMatch((await render('/auth/login')).body, /관심 대회를 다른 기기에서도 보려면/);
+});

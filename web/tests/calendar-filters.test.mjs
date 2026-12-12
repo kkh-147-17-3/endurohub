@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	applyCalendarFilters, calendarFilterParams, filteredCalendarDays, isCalendarNavigation,
+	applyCalendarFilters, calendarFilterParams, calendarKeyDay, calendarListDay, filteredCalendarDays, isCalendarNavigation,
 	matchesCalendarFilters, raceSearchHref, readCalendarFilters, readCalendarReturn
 } from '../src/lib/calendar-filters.ts';
 
@@ -18,9 +18,35 @@ test('shared filter URLs restore valid selections without accepting unknown spor
 test('all four discovery conditions combine and cancelled races never match open-only', () => {
 	const filters = { ...empty, sports: ['running'], regions: ['서울'], name: 'enduro', openOnly: true };
 	assert.equal(matchesCalendarFilters(race, filters), true);
-	for (const changes of [{ sport: 'cycling' }, { region: '경기' }, { title: '다른 대회' }, { status: 'cancelled' }]) {
+	for (const changes of [{ sport: 'cycling' }, { region: '경기' }, { title: '다른 대회' }, { status: 'cancelled' }, { scheduleUnderReview: true }]) {
 		assert.equal(matchesCalendarFilters({ ...race, ...changes }, filters), false);
 	}
+});
+
+test('empty month can expand to all dates without dropping filters or carrying invalid regions', () => {
+	const filters = readCalendarFilters(new URLSearchParams('region=지역&region=서울&region=경기&sport=running&status=registration_open&view=list&name=새해일출런'), sports);
+	const url = new URL(raceSearchHref(filters, 'all'), 'https://example.com');
+	assert.equal(url.searchParams.get('period'), 'all');
+	assert.equal(url.searchParams.get('name'), '새해일출런');
+	assert.equal(url.searchParams.get('status'), 'registration_open');
+	assert.deepEqual(url.searchParams.getAll('region'), ['서울', '경기']);
+	assert.equal(url.searchParams.get('sport'), 'running');
+	assert.equal(url.searchParams.has('view'), false);
+});
+
+test('date-group target stays on the selected day or falls forward, then back at month end', () => {
+	assert.equal(calendarListDay([26, 5, 13], 26), 26);
+	assert.equal(calendarListDay([26, 5, 13], 12), 13);
+	assert.equal(calendarListDay([26, 5, 13], 30), 26);
+	assert.equal(calendarListDay([], 1), undefined);
+});
+
+test('date keys move by day or week inside the displayed month and leave Tab and Enter to the browser', () => {
+	for (const [key, day, target] of [
+		['ArrowLeft', 12, 11], ['ArrowRight', 12, 13], ['ArrowUp', 12, 5], ['ArrowDown', 12, 19],
+		['ArrowRight', 29, 29], ['ArrowLeft', 1, 1], ['ArrowUp', 5, 5], ['ArrowDown', 26, 26],
+		['Home', 12, 1], ['End', 12, 29], ['Tab', 12, undefined], ['Enter', 12, undefined]
+	]) assert.equal(calendarKeyDay(key, day, 29), target);
 });
 
 test('month navigation, refresh and clearing filters retain the selected calendar date and view', () => {

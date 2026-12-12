@@ -1,6 +1,7 @@
 <script lang="ts">
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import type { Race } from '$lib/types';
+    import { raceCanonicalPath } from '$lib/seo/race-url';
     import { raceCourseOptions } from '$lib/race-result';
     import { kstTodayStr } from '$lib/date';
     import { StatBlock, Badge, Button, Modal } from '$lib/components/eh';
@@ -40,6 +41,7 @@
         sport: string;
         courses: SeasonCourse[];
         deadline: { m: number; day: number } | null;
+        scheduleIssue: 'cancelled' | 'under_review' | null;
         userStatus: SeasonStatus;
         plannedCodes?: string[];
         loggedCode?: string;
@@ -145,7 +147,9 @@
             .map((race): SeasonRace | null => {
                 const rd = parseDate(race.raceDate);
                 if (!rd || rd.year !== year) return null;
-                const reg = parseDate(race.registrationEnd);
+                const scheduleIssue = race.status === 'cancelled' ? 'cancelled'
+                    : race.scheduleUnderReview ? 'under_review' : null;
+                const reg = scheduleIssue ? null : parseDate(race.registrationEnd);
                 const courses: SeasonCourse[] = raceCourseOptions(
                     race.distances,
                     race.sport,
@@ -155,6 +159,11 @@
                     label: course.label,
                     distKm: course.distanceKm,
                 }));
+
+                // A later schedule correction must not change the saved course when editing a time.
+                if (scheduleIssue && race.loggedCode && !courses.some((course) => course.code === race.loggedCode)) {
+                    courses.unshift({ code: race.loggedCode, label: race.loggedCode, distKm: 0 });
+                }
 
                 const derived = deriveStatus(rd);
                 const userStatus = race.userStatus ?? derived.status;
@@ -171,12 +180,13 @@
                     sport: race.sport,
                     courses,
                     deadline: reg ? { m: reg.m, day: reg.day } : null,
+                    scheduleIssue,
                     userStatus,
                     plannedCodes: race.plannedCodes,
                     loggedCode: race.loggedCode,
                     result: race.result,
                     recentlyPassed: isCurrentSeason && userStatus === 'unknown' ? derived.recentlyPassed : false,
-                    mainGoal: race.mainGoal ?? false,
+                    mainGoal: !scheduleIssue && !!race.mainGoal,
                     note: race.note
                 };
             })
@@ -185,9 +195,12 @@
     );
 
     // ── Derived collections ────────────────────────────────────────────────
-    const upcoming = $derived(seasonRaces.filter((r) => !isPast(r)));
-    const past = $derived(seasonRaces.filter(isPast));
-    const pending = $derived(seasonRaces.filter((r) => r.recentlyPassed && r.userStatus === 'unknown'));
+    // Keep saved notes and results, but only plot verified dates or use them for reminders.
+    const scheduled = $derived(seasonRaces.filter((r) => !r.scheduleIssue));
+    const scheduleIssues = $derived(seasonRaces.filter((r) => r.scheduleIssue));
+    const upcoming = $derived(scheduled.filter((r) => !isPast(r)));
+    const past = $derived(scheduled.filter(isPast));
+    const pending = $derived(past.filter((r) => r.recentlyPassed && r.userStatus === 'unknown'));
 
     // ── Mobile vertical timeline rail ───────────────────────────────────────
     // Chronological sequence interleaving month dividers + a single TODAY marker
@@ -198,13 +211,10 @@
         | { kind: 'node'; race: SeasonRace };
 
     const railItems: RailItem[] = $derived.by(() => {
-        const sorted = [...seasonRaces].sort(
-            (a, b) => dayOfYear(a.month, a.day) - dayOfYear(b.month, b.day)
-        );
         const items: RailItem[] = [];
         let lastMonth = 0;
         let todayPlaced = false;
-        for (const r of sorted) {
+        for (const r of scheduled) {
             const doy = dayOfYear(r.month, r.day);
             if (isCurrentSeason && !todayPlaced && doy >= todayDoy) {
                 items.push({ kind: 'today' });
@@ -229,10 +239,10 @@
                 Math.round((new Date(`${d}T00:00:00+09:00`).getTime() - nowMs) / 86400000),
             );
             const goal = isCurrentSeason
-                ? seasonRaces.find((r) => r.mainGoal) ?? upcoming[upcoming.length - 1]
+                ? upcoming.find((r) => r.mainGoal) ?? upcoming[upcoming.length - 1]
                 : undefined;
             return {
-                totalRaces: seasonRaces.length,
+                totalRaces: scheduled.length,
                 logged: seasonRaces.filter((r) => r.userStatus === 'logged').length,
                 nextRaceDays: next ? dday(next.date) : null,
                 mainGoalDays: goal ? dday(goal.date) : null,
@@ -263,7 +273,7 @@
     let partBusy = $state<string | null>(null);
 
     async function setParticipation(r: SeasonRace, status: 'maybe' | 'confirmed_going') {
-        if (partBusy) return;
+        if (partBusy || r.scheduleIssue) return;
         partBusy = r.slug;
         try {
             const res = await clientApiFetch<{ success?: boolean }>(
@@ -304,6 +314,7 @@
     });
 
     function openLog(r: SeasonRace) {
+        if (r.scheduleIssue && r.userStatus !== 'logged') return;
         logRace = r;
         logError = '';
         if (r.userStatus === 'logged') {
@@ -439,7 +450,7 @@
     };
 
     function deadlineInfo(r: SeasonRace): { text: string; countdown?: string; warn: boolean } | null {
-        if (!isCurrentSeason || !r.deadline) return null;
+        if (!isCurrentSeason || r.scheduleIssue || !r.deadline) return null;
         if (r.userStatus === 'logged' || r.userStatus === 'unknown') return null;
         const left = dayOfYear(r.deadline.m, r.deadline.day) - todayDoy;
         if (left < 0) return { text: `접수 마감됨 ${r.deadline.m}.${r.deadline.day}`, warn: false };
@@ -470,7 +481,7 @@
         <div class="guest-layout">
             <section class="eh-panel guest-races">
                 <div class="guest-head">
-                    <h2 class="eh-h2">{year === currentYear ? '다가오는 대회' : year + '년 대회'}</h2>
+                    <h2 class="eh-h2">{year === currentYear ? '지금 접수 가능한 대회' : year + '년 대회'}</h2>
                     <a href={'/races/year/' + year}>연간 일정</a>
                 </div>
                 {#if data.publicRaces.length}
@@ -483,7 +494,11 @@
                 <h2 class="eh-h2">내 시즌 만들기</h2>
                 <p>로그인하면 관심 대회와 참가 예정 대회를 저장하고, 완주 기록까지 한곳에서 볼 수 있습니다.</p>
                 <div class="guest-actions">
-                    <Button variant="signal" href="/races">대회 둘러보기</Button>
+                    {#if year === currentYear && data.publicRaces.length}
+                        <Button variant="signal" href="/races?status=registration_open">접수 가능한 대회 더 보기</Button>
+                    {:else}
+                        <Button variant="signal" href="/races">대회 둘러보기</Button>
+                    {/if}
                     <Button variant="secondary" href={loginHref}>로그인하기</Button>
                 </div>
             </section>
@@ -546,6 +561,7 @@
     {/if}
 
     <!-- ── Year strip (gantt) ─────────────────────────────────────────────── -->
+    {#if scheduled.length}
     <div class="strip-wrap">
         <div class="strip">
             <div class="strip-months">
@@ -562,7 +578,7 @@
                         <span class="lbl">TODAY</span>
                     </div>
                 {/if}
-                {#each seasonRaces as r, i (r.id)}
+                {#each scheduled as r, i (r.id)}
                     {@const lane = i % 3}
                     <button
                         class="race-pin {ST[r.userStatus]}"
@@ -610,6 +626,8 @@
         </div>
     </div>
 
+    {/if}
+
     <!-- ── Upcoming ───────────────────────────────────────────────────────── -->
     <section class="sec">
         <div class="sechead">
@@ -626,6 +644,19 @@
             {/each}
         </div>
     </section>
+
+    {#if scheduleIssues.length}
+        <section class="sec">
+            <div class="sechead">
+                <h2>취소되거나 일정 확인이 필요한 대회</h2>
+            </div>
+            <div class="rows">
+                {#each scheduleIssues as r (r.id)}
+                    {@render row(r)}
+                {/each}
+            </div>
+        </section>
+    {/if}
 
     <!-- ── Past ───────────────────────────────────────────────────────────── -->
     {#if past.length > 0}
@@ -652,34 +683,30 @@
     {@const ddl = deadlineInfo(r)}
     <div
         class="rrow"
+        class:issue={!!r.scheduleIssue}
         class:goal={r.mainGoal}
         class:sel={sel === r.id}
-        onclick={(e) => {
-            if (!(e.target instanceof Element && e.target.closest('button'))) toggle(r.id);
-        }}
-        role="button"
-        tabindex="0"
-        onkeydown={(e) => {
-            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                toggle(r.id);
-            }
-        }}
     >
-        <div class="dt">
-            <span class="eh-data">{months[r.month - 1].label}</span>
-            <b class="eh-data">{r.month}.{String(r.day).padStart(2, '0')}</b>
-        </div>
-        <div style="min-width: 0;">
-            <div class="nm">
-                {r.name}
+        {#if !r.scheduleIssue}
+            <div class="dt">
+                <span class="eh-data">{months[r.month - 1].label}</span>
+                <b class="eh-data">{r.month}.{String(r.day).padStart(2, '0')}</b>
             </div>
-            {#if r.region}<p class="race-region">{r.region}</p>{/if}
+        {/if}
+        <div style="min-width: 0;">
+            {#if r.scheduleIssue}
+                <a class="nm" href={raceCanonicalPath(r.slug)}>{r.name}</a>
+            {:else}
+                <button class="nm" type="button" aria-pressed={sel === r.id} onclick={() => toggle(r.id)}>
+                    {r.name}
+                </button>
+                {#if r.region}<p class="race-region">{r.region}</p>{/if}
+            {/if}
             <div class="sub">
                 <span class="codes">
                     {#if r.result && loggedCourseLabel(r)}
                         <span class="code eh-data planned">{loggedCourseLabel(r)}</span>
-                    {:else}
+                    {:else if !r.scheduleIssue}
                         {#each r.courses.slice(0, 4) as c (c.code)}
                             <span class="code eh-data" class:planned={isPlanned(r, c.code)}>{c.label}</span>
                         {/each}
@@ -696,7 +723,11 @@
             {#if r.note}<p class="race-note">{r.note}</p>{/if}
         </div>
         <div class="right">
-            {#if r.userStatus === 'logged'}
+            {#if r.scheduleIssue === 'cancelled'}
+                <Badge status="cancelled" />
+            {:else if r.scheduleIssue === 'under_review'}
+                <Badge status="closing">일정 확인 필요</Badge>
+            {:else if r.userStatus === 'logged'}
                 <span class="logged-chip">완주 기록</span>
             {:else if r.userStatus === 'confirmed_going'}
                 <Badge status="open">참가 예정</Badge>
@@ -710,23 +741,17 @@
                 <span class="ddl eh-data" class:warn={ddl.warn}>{ddl.text}</span>
                 {#if ddl.countdown}<span class="ddl-countdown eh-data" class:warn={ddl.warn}>{ddl.countdown}</span>{/if}
             {/if}
-            {#if !isPast(r) && r.userStatus !== 'logged'}
-                <span>
-                    {#if r.userStatus === 'confirmed_going'}
-                        <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심으로</Button>
-                    {:else}
-                        <Button variant="secondary" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'confirmed_going')}>참가 예정으로</Button>
-                    {/if}
-                </span>
+            {#if !r.scheduleIssue && !isPast(r) && r.userStatus !== 'logged'}
+                {#if r.userStatus === 'confirmed_going'}
+                    <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심으로</Button>
+                {:else}
+                    <Button variant="secondary" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'confirmed_going')}>참가 예정으로</Button>
+                {/if}
             {/if}
-            {#if isPast(r)}
-                <span>
-                    {#if r.userStatus === 'logged'}
-                        <Button id="{logFormId}-action-{r.id}" variant="ghost" size="sm" onclick={() => openLog(r)}>기록 수정</Button>
-                    {:else}
-                        <Button id="{logFormId}-action-{r.id}" variant="secondary" size="sm" onclick={() => openLog(r)}>기록 입력</Button>
-                    {/if}
-                </span>
+            {#if r.userStatus === 'logged'}
+                <Button id="{logFormId}-action-{r.id}" variant="ghost" size="sm" onclick={() => openLog(r)}>기록 수정</Button>
+            {:else if isPast(r) && !r.scheduleIssue}
+                <Button id="{logFormId}-action-{r.id}" variant="secondary" size="sm" onclick={() => openLog(r)}>기록 입력</Button>
             {/if}
         </div>
     </div>
@@ -768,7 +793,9 @@
     maxWidth="460px"
     title={logRace?.name ?? '완주 기록'}
     eyebrow={isEditing ? '기록 수정' : '기록 등록'}
-    description={logRace ? [logRace.date.replaceAll('-', '.'), logRace.region].filter(Boolean).join('  ') : ''}
+    description={logRace?.scheduleIssue === 'cancelled' ? '대회 취소'
+        : logRace?.scheduleIssue === 'under_review' ? '일정 확인 필요'
+        : logRace ? [logRace.date.replaceAll('-', '.'), logRace.region].filter(Boolean).join('  ') : ''}
     busy={logBusy}
     onclose={closeLog}
 >
@@ -1137,6 +1164,8 @@
 
     /* ── Race rows ───────────────────────────────────────────────────────── */
     .rrow {
+        position: relative;
+        isolation: isolate;
         display: grid;
         grid-template-columns: 86px 1fr auto;
         gap: 18px;
@@ -1146,6 +1175,7 @@
         cursor: pointer;
         transition: background var(--dur-fast) var(--ease-out);
     }
+    .rrow.issue { grid-template-columns: minmax(0, 1fr) auto; }
     .rrow.sel {
         background: var(--accent-tint);
     }
@@ -1167,7 +1197,13 @@
         font-weight: 600;
         letter-spacing: 0.05em;
     }
+    /* Let the title toggle the whole row without nesting the action buttons inside it. */
+    .rrow .nm::after { content: ''; position: absolute; inset: 0; }
+    .rrow .right :global(button) { position: relative; z-index: 1; }
     .rrow .nm {
+        display: block;
+        text-align: left;
+        cursor: pointer;
         font-size: 16px;
         font-weight: 700;
         letter-spacing: var(--track-heading);

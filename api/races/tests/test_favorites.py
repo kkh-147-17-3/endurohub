@@ -89,6 +89,23 @@ class BrowserFavoriteTests(APITestCase):
         self.assertFalse(Race.objects.exclude(view_count=0).exists())
         self.assertEqual(RaceFavorite.objects.count(), 1)
 
+    def test_guest_preview_preserves_cancellation_and_flags_unverified_schedules(self) -> None:
+        Race.objects.filter(pk=self.cancelled.pk).update(title='대회취소', organizer_contact='02-0000-0000')
+        held = Race.objects.create(
+            title='일정 검토 대회', slug='review', sport='running', race_date=date(2099, 1, 1),
+            status='registration_open', schedule_under_review=True,
+        )
+        with self.assertNumQueries(2):
+            response = self.client.post(self.preview, {'ids': [self.old_id, held.pk]}, format='json')
+        cancelled, unverified = response.json()['results']
+        self.assertEqual(cancelled['status'], 'cancelled')
+        self.assertEqual(cancelled['title'], 'swim')
+        self.assertTrue(cancelled['titleFromSlug'])
+        self.assertIsNone(cancelled['organizerContact'])
+        self.assertTrue(unverified['scheduleUnderReview'])
+        self.assertFalse(unverified['isRegistrationOpen'])
+        self.assertIsNone(unverified['daysUntilRegistrationEnd'])
+
     def test_import_preserves_existing_and_other_users_favorites_on_retry(self) -> None:
         original = RaceFavorite.objects.create(user=self.user, race=self.finished)
         other = RaceFavorite.objects.create(user=self.other, race=self.cancelled)

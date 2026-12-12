@@ -2,7 +2,8 @@
     import { applyAction, enhance } from '$app/forms';
     import type { SubmitFunction } from '@sveltejs/kit';
 
-    let { form } = $props();
+    let { data, form } = $props();
+    const forFavorites = $derived(data.returnTo.split('?')[0] === '/mypage/favorites');
     let connecting = $state('');
 
     const SOCIALS = [
@@ -49,6 +50,10 @@
 <section class="eh-panel auth-card" aria-labelledby="login-title">
     <header>
         <h1 class="eh-h1" id="login-title">로그인·회원가입</h1>
+        {#if forFavorites}
+            <p class="favorite"><strong>관심 대회를 다른 기기에서도 보려면</strong><br />로그인 후 관심 대회 목록에서 이 브라우저에 저장한 대회를 계정으로 옮겨 주세요.</p>
+            <a href={data.returnTo}>관심 대회로 돌아가기</a>
+        {/if}
         <p>소셜 계정으로 계속하세요. 처음 이용하시면 이메일 인증과 가입 안내가 이어집니다.</p>
     </header>
 
@@ -70,6 +75,9 @@
     .auth-card { display: grid; gap: var(--sp-5); width: min(100%, 440px); margin-inline: auto; padding: var(--sp-8); }
     header { display: grid; gap: var(--heading-gap); }
     header p, .auth-links { color: var(--text-muted); font-size: var(--text-body-sm); }
+    .favorite { overflow-wrap: anywhere; }
+    .favorite strong { color: var(--text-strong); }
+    header a { font-size: 14px; font-weight: 600; color: var(--text-accent); width: fit-content; }
     .socials { display: grid; gap: var(--sp-2); }
     .social-btn {
         display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center;

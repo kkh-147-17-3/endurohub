@@ -1,5 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
+import { kstTodayStr } from '$lib/date';
+import { coffeeEventPhase } from '../notices';
 import type { NoticeDetailResponse } from '../notices';
 
 export interface EventCondition {
@@ -22,15 +24,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 		{ authToken: locals.authToken }
 	);
 
-	if (!locals.authToken) return { participation: null, notice: noticeResponse.notice };
+	const event = { notice: noticeResponse.notice, phase: coffeeEventPhase(kstTodayStr()) };
+	if (!locals.authToken) return { ...event, participation: null, statusUnavailable: false };
 
 	try {
 		const participation = await apiFetch<CoffeeEventStatus>(
 			'/rewards/coffee-coupon-event/status/',
 			{ authToken: locals.authToken }
 		);
-		return { participation, notice: noticeResponse.notice };
+		return { ...event, participation, statusUnavailable: false };
 	} catch {
-		return { participation: null, notice: noticeResponse.notice };
+		return { ...event, participation: null, statusUnavailable: true };
 	}
 };

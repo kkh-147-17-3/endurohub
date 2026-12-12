@@ -32,6 +32,7 @@ export function comparisonHref(url: URL, enabled: boolean): string {
 }
 
 export function datesOverlap(a: Race, b: Race): boolean {
+	if (a.scheduleUnderReview || b.scheduleUnderReview) return false;
 	if (!a.raceDate || !b.raceDate || a.status === 'cancelled' || b.status === 'cancelled') return false;
 	return a.raceDate <= (b.raceEndDate || b.raceDate) && b.raceDate <= (a.raceEndDate || a.raceDate);
 }

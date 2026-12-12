@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { page } from '$app/stores';
+	import { formatDate, formatDateShort } from '$lib/date';
+	import { COFFEE_EVENT } from '../notices';
 	import CommentList from '$lib/components/CommentList.svelte';
 	import type { NoticeDetail } from '../notices';
 
@@ -14,10 +15,11 @@
 	let { data } = $props();
 	const participation = $derived<CoffeeEventStatus | null>(data.participation);
 	const notice = $derived<NoticeDetail>(data.notice);
-	const loginHref = $derived(`/auth/login?redirect=${encodeURIComponent($page.url.pathname)}`);
+	const loginHref = '/auth/login?next=' + encodeURIComponent(COFFEE_EVENT.href);
+	const ended = $derived(data.phase === '종료');
+	const active = $derived(data.phase === '진행 중');
 
 	let frameHeight = $state(900);
-	let frame: HTMLIFrameElement;
 	let observer: ResizeObserver | undefined;
 
 	function syncHeight(frame: HTMLIFrameElement) {
@@ -39,10 +41,12 @@
 </script>
 
 <svelte:head>
-	<title>스타벅스 카페 아메리카노 T 이벤트 · ENDUROHUB</title>
+	<title>스타벅스 카페 아메리카노 T 이벤트 {data.phase} · ENDUROHUB</title>
 	<meta
 		name="description"
-		content="9월 30일까지 참가한 대회의 리뷰와 본인 기록을 남기면 자동 응모됩니다. 조건을 완료한 회원 중 20명을 추첨해 스타벅스 카페 아메리카노 T를 드립니다."
+		content={ended
+			? '2026년 9월 30일에 종료된 커피 쿠폰 이벤트입니다. 기간 내 리뷰와 완주 기록으로 응모했는지 확인하세요.'
+			: '2026년 9월 3일부터 30일까지 참가한 대회의 리뷰와 본인 기록을 함께 남기면 자동 응모됩니다.'}
 	/>
 </svelte:head>
 
@@ -57,67 +61,76 @@
 
 	<section class="event-overview" aria-labelledby="event-title">
 		<div class="event-overview-copy">
-			<p class="section-label">9월 회원 이벤트</p>
-			<h1 id="event-title">리뷰와 기록을 남기면<br />자동으로 응모됩니다.</h1>
+			<p class="section-label">2026년 9월 회원 이벤트</p>
+			<h1 id="event-title">{ended ? '커피 쿠폰 이벤트가 종료됐습니다' : '대회 리뷰와 완주 기록을 남겨 주세요'}</h1>
 			<p class="event-lede">
-				종목과 관계없이 실제 참가한 대회의 리뷰 1개와 본인 기록 1개를 등록해 주세요.
-				두 조건을 완료한 회원 중 20명을 추첨해 스타벅스 카페 아메리카노 T 모바일
-				상품권을 드립니다.
+				{#if ended}
+					9월 30일에 응모를 마감했습니다. 참여 기간에 같은 대회의 리뷰와 완주 기록을 함께 남기신 분은 한 번씩 자동 응모됐습니다.
+				{:else}
+					참여 기간에 실제 참가한 대회의 리뷰와 본인 기록을 함께 등록하면 자동 응모됩니다.
+					참여한 회원 중 20명을 추첨해 스타벅스 카페 아메리카노 T 모바일 상품권을 드립니다.
+				{/if}
 			</p>
 			<dl class="event-facts">
 				<div>
 					<dt>참여 기간</dt>
-					<dd><time datetime="2026-09-03">2026.09.03</time>–<time datetime="2026-09-30">09.30</time></dd>
+					<dd><time datetime={COFFEE_EVENT.start}>{formatDate(COFFEE_EVENT.start)}</time>–<time datetime={COFFEE_EVENT.end}>{formatDateShort(COFFEE_EVENT.end)}</time></dd>
 				</div>
 				<div>
-					<dt>당첨 혜택</dt>
-					<dd>커피 쿠폰 · 20명</dd>
+					<dt>추첨 경품</dt>
+					<dd>스타벅스 카페 아메리카노 T</dd>
 				</div>
 				<div>
-					<dt>응모 방식</dt>
-					<dd>조건 완료 시 자동 응모</dd>
+					<dt>당첨 인원</dt>
+					<dd>20명</dd>
 				</div>
 			</dl>
 		</div>
 
 		<div class="event-how">
-			<h2>참여 방법</h2>
-			<ol>
-				<li>
-					<span class="step-number" aria-hidden="true">1</span>
-					<div>
-						<strong>참가한 대회의 리뷰 열기</strong>
-						<p>대회 상세 페이지에서 회원 계정으로 리뷰 작성 버튼을 누릅니다.</p>
-					</div>
-				</li>
-				<li>
-					<span class="step-number" aria-hidden="true">2</span>
-					<div>
-						<strong>종목과 완주 시간 함께 입력</strong>
-						<p>리뷰 폼에서 참가 종목과 실제 완주 시간을 입력하면 본인 기록도 함께 등록됩니다.</p>
-					</div>
-				</li>
-			</ol>
-			<p class="event-note">
-				두 조건을 9월 30일까지 완료하면 회원당 1회 자동 응모됩니다. 이미 리뷰를 작성했다면
-				해당 대회의 시즌 타임라인에서 완주 기록만 추가해 주세요.
-			</p>
+			{#if ended}
+				<h2>당첨 안내</h2>
+				<p class="event-lede">당첨 여부는 회원 인증에 사용한 이메일에서 확인해 주세요. 아래에서는 응모 내역을 확인할 수 있습니다.</p>
+				<a class="other-events" href="/notice?tab=event">이벤트 목록 보기</a>
+			{:else}
+				<h2>참여 방법</h2>
+				<ol>
+					<li>
+						<span class="step-number" aria-hidden="true">1</span>
+						<div>
+							<strong>참가한 대회의 리뷰 열기</strong>
+							<p>대회 상세 페이지에서 회원 계정으로 리뷰 작성 버튼을 누릅니다.</p>
+						</div>
+					</li>
+					<li>
+						<span class="step-number" aria-hidden="true">2</span>
+						<div>
+							<strong>종목과 완주 시간 함께 입력</strong>
+							<p>리뷰 폼에서 참가 종목과 실제 완주 시간을 입력하면 본인 기록도 함께 등록됩니다.</p>
+						</div>
+					</li>
+				</ol>
+				<p class="event-note">
+					두 조건을 9월 30일까지 완료하면 회원당 1회 자동 응모됩니다. 이미 리뷰를 작성했다면
+					해당 대회의 시즌 타임라인에서 완주 기록만 추가해 주세요.
+				</p>
+			{/if}
 		</div>
 	</section>
 
-	<iframe
-		bind:this={frame}
-		src="/coffee-coupon-event.html"
-		title="스타벅스 카페 아메리카노 T 이벤트"
-		style:height="{frameHeight}px"
-		onload={() => syncHeight(frame)}
-	></iframe>
+	{#if active}
+		<iframe
+			src="/coffee-coupon-event.html"
+			title="스타벅스 카페 아메리카노 T 이벤트"
+			style:height="{frameHeight}px"
+			onload={(event) => syncHeight(event.currentTarget as HTMLIFrameElement)}
+		></iframe>
+	{/if}
 
 	<section class="participation" aria-labelledby="participation-title">
 		<div class="participation-copy">
-			<p class="section-label">내 참여 현황</p>
-			<h2 id="participation-title">현재 나의 참여 현황을 확인하세요.</h2>
-			<p>2026년 9월 3일부터 9월 30일까지 등록한 리뷰와 대회 기록을 확인합니다.</p>
+			<h2 id="participation-title">{ended ? '내 응모 내역' : '참여 현황을 확인하세요'}</h2>
+			<p>참여 기간 중 등록한 리뷰와 같은 대회의 완주 기록을 기준으로 확인합니다.</p>
 		</div>
 
 		{#if participation}
@@ -130,7 +143,7 @@
 					</span>
 					<div>
 						<strong>대회 리뷰</strong>
-						<span>{participation.review.completed ? `${participation.review.count}개 작성 완료` : '아직 작성하지 않았어요'}</span>
+						<span>{participation.review.completed ? `${participation.review.count}개 작성 완료` : '기간 내 작성한 리뷰 없음'}</span>
 					</div>
 				</div>
 				<div class:done={participation.record.completed} class="condition">
@@ -141,29 +154,37 @@
 					</span>
 					<div>
 						<strong>대회 기록</strong>
-						<span>{participation.record.completed ? `${participation.record.count}개 등록 완료` : '아직 등록하지 않았어요'}</span>
+						<span>{participation.record.completed ? `${participation.record.count}개 등록 완료` : '리뷰와 연결된 기록 없음'}</span>
 					</div>
 				</div>
 				<p class:complete={participation.completed} class="result" role="status">
-					{participation.completed ? '응모 조건을 모두 완료했어요.' : '두 조건을 모두 완료하면 자동으로 응모돼요.'}
+					{#if participation.completed}
+						응모 조건을 모두 완료했어요.
+					{:else if ended}
+						응모 기간에 두 조건을 모두 충족한 내역이 없습니다.
+					{:else}
+						참여 기간 안에 두 조건을 모두 완료하면 자동으로 응모돼요.
+					{/if}
 				</p>
 			</div>
+		{:else if data.statusUnavailable}
+			<p role="status">응모 내역을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>
 		{:else}
 			<div class="login-prompt">
 				<p>로그인하면 내 리뷰와 대회 기록을 바로 확인할 수 있어요.</p>
 				<a href={loginHref}>로그인하고 확인하기</a>
 			</div>
 		{/if}
-		</section>
+	</section>
 
-		<section class="event-comments" aria-label="이벤트 공지 댓글">
-			<CommentList
-				comments={notice.comments || []}
-				commentEndpoint={`/notices/${notice.id}/comments/`}
-				commentCount={notice.commentCount}
-			/>
-		</section>
-	</div>
+	<section class="event-comments" aria-label="이벤트 공지 댓글">
+		<CommentList
+			comments={notice.comments || []}
+			commentEndpoint={`/notices/${notice.id}/comments/`}
+			commentCount={notice.commentCount}
+		/>
+	</section>
+</div>
 
 <style>
 	.event-page {
@@ -254,6 +275,16 @@
 		color: var(--text-strong);
 		font-size: 18px;
 		letter-spacing: -0.025em;
+	}
+
+	.other-events {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--text-accent);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 
 	.event-how ol {
@@ -422,7 +453,7 @@
 		font-size: 14px;
 	}
 
-		.login-prompt a {
+	.login-prompt a {
 		display: inline-flex;
 		min-height: 42px;
 		align-items: center;

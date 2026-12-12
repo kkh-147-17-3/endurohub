@@ -1,3 +1,4 @@
+import re
 from typing import Any, NotRequired, TypedDict, cast
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -8,6 +9,7 @@ from accounts.models import RaceRecord
 from accounts.serializers import RaceResultInputSerializer, course_code_for
 
 from .models import DeviceToken, Race, RaceParticipation, Review
+from .status import CANCELLATION_ONLY, PLACEHOLDER_PHONE
 
 
 class ReviewCreateData(TypedDict):
@@ -53,7 +55,35 @@ class RaceFavoriteIdsSerializer(serializers.Serializer[dict[str, list[int]]]):
         return list(dict.fromkeys(value))
 
 
-class RaceSerializer(serializers.ModelSerializer[Race]):
+class PublicRaceSerializer(serializers.ModelSerializer[Race]):
+    """Read-only display repairs. Never feed an inferred name into admin edits."""
+
+    def to_representation(self, instance: Race) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        if self.context.get('admin'):
+            return data
+        if CANCELLATION_ONLY.fullmatch(instance.title):
+            hint = instance.slug.replace('-', ' ').strip()
+            if (re.search(r'[가-힣a-zA-Z]', hint)
+                    and not re.fullmatch(r'race(?: \d+)*', hint, re.I)
+                    and not CANCELLATION_ONLY.fullmatch(re.sub(r' \d+$', '', hint))):
+                data.update(title=hint, title_from_slug=True)
+            else:
+                data['title'] = '대회명 확인 중'
+        if 'status' not in data:
+            return data
+        if instance.schedule_under_review and data['status'] != 'cancelled':
+            data['schedule_under_review'] = True
+        if data['status'] == 'cancelled':
+            for field in ('location', 'address', 'organizer', 'organizer_contact'):
+                if CANCELLATION_ONLY.fullmatch(data.get(field) or ''):
+                    data[field] = '' if field == 'location' else None
+        if PLACEHOLDER_PHONE.fullmatch((data.get('organizer_contact') or '').strip()):
+            data['organizer_contact'] = None
+        return data
+
+
+class RaceSerializer(PublicRaceSerializer):
     sport_label = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
     status_label = serializers.SerializerMethodField()
@@ -134,7 +164,7 @@ class RaceSerializer(serializers.ModelSerializer[Race]):
         return bool(obj.is_registration_open)
 
     def get_is_verified(self, obj: Race) -> bool:
-        return bool(obj.verified_at)
+        return obj.is_verified
 
     def get_url(self, obj: Race) -> str:
         url: str = obj.url
@@ -171,7 +201,7 @@ class HomeRegistrationSerializer(RaceSerializer):
         ]
 
 
-class RaceListSerializer(serializers.ModelSerializer[Race]):
+class RaceListSerializer(PublicRaceSerializer):
     """Slim serializer for list/card views.
 
     Drops heavy fields (description, ai_summary, weather_forecast,
@@ -233,7 +263,7 @@ class RaceListSerializer(serializers.ModelSerializer[Race]):
         return obj.id in favorite_ids
 
 
-class TaggedRaceSerializer(serializers.ModelSerializer[Race]):
+class TaggedRaceSerializer(PublicRaceSerializer):
     sport_label = serializers.SerializerMethodField()
 
     class Meta:
@@ -245,7 +275,7 @@ class TaggedRaceSerializer(serializers.ModelSerializer[Race]):
         return label
 
 
-class UpcomingRaceSerializer(serializers.ModelSerializer[Race]):
+class UpcomingRaceSerializer(PublicRaceSerializer):
     sport_label = serializers.SerializerMethodField()
     race_date = serializers.SerializerMethodField()
 
@@ -305,7 +335,7 @@ class ReviewSerializer(serializers.ModelSerializer[Review]):
         return ''
 
 
-class HomeActivityRaceSerializer(serializers.ModelSerializer[Race]):
+class HomeActivityRaceSerializer(PublicRaceSerializer):
     """Small race reference shared by the home review and finish feeds."""
 
     sport_label = serializers.SerializerMethodField()

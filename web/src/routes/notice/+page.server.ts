@@ -1,5 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
+import { kstTodayStr } from '$lib/date';
+import { coffeeEventPhase } from './notices';
 import type { NoticeCategory, NoticeListResponse } from './notices';
 
 export const load: PageServerLoad = async ({ url }) => {
@@ -14,5 +16,5 @@ export const load: PageServerLoad = async ({ url }) => {
 		{ tab: activeTab === 'all' ? undefined : activeTab }
 	);
 
-	return { notices: resp.data, counts: resp.counts, activeTab };
+	return { notices: resp.data, counts: resp.counts, activeTab, coffeePhase: coffeeEventPhase(kstTodayStr()) };
 };

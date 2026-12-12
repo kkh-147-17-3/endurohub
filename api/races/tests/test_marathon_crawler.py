@@ -129,6 +129,49 @@ class MarathonCollectionTests(TestCase):
         self.assertTrue(RacePendingChange.objects.filter(race=existing, field_name='race_date').exists())
         self.assertEqual(Race.objects.count(), 2)
 
+    def test_cancellation_notice_does_not_replace_race_identity_or_source_details(self) -> None:
+        service = MarathonCrawlerService()
+        row = service.parse_html(listing_row(10, '2/20'), 2027)[0]
+        row.update(organizer='청주', organizer_contact='043-123-4567', official_url='https://example.org/')
+        race = service.save_detailed_race(row)['race']
+        notice = {**row, 'title': '대회취소', 'location': '대회취소', 'organizer': '대회취소',
+                  'organizer_contact': '02-0000-0000', 'official_url': None, 'region': '기타'}
+        self.assertEqual(service.save_detailed_race(notice)['status'], 'updated')
+        race.refresh_from_db()
+        self.assertEqual(race.status, 'cancelled')
+        self.assertEqual(race.title, '청주 마라톤')
+        self.assertEqual(race.location, '청주 무심천')
+        self.assertEqual(race.organizer_contact, '043-123-4567')
+        self.assertEqual(race.official_url, 'https://example.org/')
+        self.assertEqual(service.save_race(notice)['status'], 'skipped')
+        self.assertFalse(RacePendingChange.objects.exists())
+
+    def test_missing_identity_never_matches_an_unrelated_race_on_the_same_day(self) -> None:
+        service = MarathonCrawlerService()
+        rows = service.parse_html(listing_row(1, '2/20', title='대회취소') +
+                                  listing_row(2, '2/20', title='대회취소'), 2027)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(service.save_race(rows[0])['reason'], 'missing_identity')
+        self.assertIn('review', service.save_detailed_race(rows[1]))
+        self.assertFalse(Race.objects.exists())
+
+    def test_locked_cancellation_is_reviewed_and_reused_feed_id_cannot_mix_schedules(self) -> None:
+        service = MarathonCrawlerService()
+        row = service.parse_html(listing_row(11, '2/20'), 2027)[0]
+        race = service.save_detailed_race(row)['race']
+        race.locked_fields = ['title']
+        race.save()
+        self.assertEqual(service.save_race({**row, 'title': '대회 취소'})['status'], 'pending')
+        pending = RacePendingChange.objects.get()
+        self.assertEqual((pending.field_name, pending.new_value), ('status', 'cancelled'))
+        race.locked_fields = []
+        race.save()
+        result = service.save_detailed_race({**row, 'title': '다른 대회', 'race_date': date(2027, 3, 10),
+                                            'location': '다른 장소', 'region': '부산'})
+        self.assertEqual(result['status'], 'pending')
+        race.refresh_from_db()
+        self.assertEqual((race.title, race.location, race.region), ('청주 마라톤', '청주 무심천', '충북'))
+
     def test_failed_year_does_not_block_other_year_or_hide_the_error(self) -> None:
         with (
             patch('django.utils.timezone.localdate', return_value=date(2026, 9, 1)),

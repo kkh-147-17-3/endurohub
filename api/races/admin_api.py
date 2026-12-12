@@ -87,7 +87,7 @@ class RaceAdminListView(APIView):
 
         qs = Race.objects.all()
         if q:
-            qs = qs.filter(title__icontains=q)
+            qs = qs.by_name(q)
 
         total = qs.count()
         offset = (page - 1) * per_page
@@ -181,7 +181,7 @@ class RaceAdminEnrichTargetsView(APIView):
 
 def _admin_payload(race: Race) -> dict[str, Any]:
     """Race detail plus admin-only image upload paths (not exposed publicly)."""
-    data: dict[str, Any] = dict(RaceSerializer(race).data)
+    data: dict[str, Any] = dict(RaceSerializer(race, context={'admin': True}).data)
     data['course_image_uploads'] = _resolve_uploads(race.course_image_uploads)
     data['giveaway_image_uploads'] = _resolve_uploads(race.giveaway_image_uploads)
     data['locked_fields'] = list(race.locked_fields or [])

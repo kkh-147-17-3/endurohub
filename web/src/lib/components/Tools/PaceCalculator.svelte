@@ -65,12 +65,14 @@
 
 	{#if showResult}
 		<section class="eh-panel tool-panel" aria-label="페이스 계산 결과" aria-live="polite">
-			<h2 class="eh-h2">계산 결과</h2>
+			<div class="result-heading">
+				<h2 class="eh-h2">계산 결과</h2>
+				{#if valid}<p class="tool-note">{distanceLabel} 목표 기록 {durationLabel(sec)}</p>{/if}
+			</div>
 			{#if valid}
 				<div class="metrics">
 					<StatBlock label="목표 페이스 / km" value={fmtPace(pace)} size="lg" accent />
 					<StatBlock label="평균 속도" value={speed.toFixed(1)} unit="km/h" size="md" />
-					<StatBlock label="거리" value={distanceLabel} size="md" />
 				</div>
 				{#if splits.length}
 					<table class="tool-table">
@@ -97,6 +99,7 @@
 	fieldset { min-width: 0; }
 	.restore { margin-left: 6px; color: var(--text-accent); text-decoration: underline; cursor: pointer; }
 	legend { margin-bottom: var(--field-gap); }
+	.result-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--field-gap) var(--sp-3); }
 	.metrics { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-4) var(--sp-6); }
 	@media (min-width: 900px) {
 		.pace-calculator:not(.compact) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); }
