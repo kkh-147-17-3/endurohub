@@ -28,7 +28,9 @@ def _pending_review_report() -> dict[str, Any]:
             'title': race.title,
             'discipline': race.sport,
             'event_date': race.race_date.isoformat(),
-            'source_url': race.source_url or race.official_url,
+            'event_end_date': race.race_end_date.isoformat() if race.race_end_date else None,
+            'source_url': ((race.official_url or race.source_url) if change.source == 'reg_status'
+                           else (race.source_url or race.official_url)),
             'admin_url': settings.APP_URL.rstrip('/') + path,
             'changes': {change.field_name: {'old': change.old_value, 'new': change.new_value}},
             'reason': f'{change.field_label} 변경을 승인하거나 거부해 주세요.',
@@ -47,10 +49,20 @@ def notify_race_review(report: dict[str, Any] | None = None) -> bool:
     return send_review_report(_pending_review_report() if report is None else report)
 
 
+@shared_task(ignore_result=True, autoretry_for=(OperationalError,), retry_backoff=60, retry_kwargs={'max_retries': 4})
+def process_official_races(report: dict[str, Any]) -> None:
+    """Only the scheduled organizer job can request imports. Mail delivery stays read-only."""
+    from races.services.official_import import import_scheduled
+
+    remaining = import_scheduled(report) if settings.RACE_AUTO_IMPORT_ENABLED else report
+    notify_race_review.delay(remaining)
+
+
 @shared_task(ignore_result=True)
 def preview_triathlon_task() -> None:
     try:
-        call_command('preview_triathlon', notify_admin=True, stdout=StringIO())
+        call_command('preview_triathlon', notify_admin=True, auto_import=settings.RACE_AUTO_IMPORT_ENABLED,
+                     stdout=StringIO())
     except Exception:
         message = '대한철인3종협회 미리보기 작업에 실패했습니다.'
         notify_race_review.delay({

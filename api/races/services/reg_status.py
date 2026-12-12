@@ -3,8 +3,8 @@
 흐름:
   1. 마감 전(upcoming/registration_open) + official_url/source_url 있는 대회를 ORM으로 조회
   2. 페이지 텍스트 추출(httpx + BS4) → LLM 판정 (closed / reg_close / evidence)
-  3. '마감' 판정 + 근거 인용문이 실제 페이지에 존재할 때만 status='registration_closed' 반영
-     - auto_update_enabled=False 또는 locked_fields에 status가 있으면 건너뜀
+  3. 원문에 있는 마감 근거를 확인한 뒤 일정이 충돌하지 않을 때만 마감 처리
+     - 기존 마감일 변경은 검토 대기, 잘못된 기간은 알림만 전송
 
 신뢰도 설계 (nl_search와 동일 원칙 — LLM 출력은 신뢰하지 않는다):
   - closed=true 는 evidence(원문 인용)가 페이지 텍스트에 실제로 존재할 때만 인정.
@@ -22,10 +22,12 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from races.models import Race, RaceQuerySet
+from races.models import Race, RacePendingChange, RaceQuerySet
+from races.services.crawl_policy import SCHEDULE_FIELDS, can_fill_registration
 
 logger = logging.getLogger(__name__)
 
@@ -144,11 +146,13 @@ def _parse_verdict(raw: str) -> dict[str, Any] | None:
     if not isinstance(obj, dict) or not isinstance(obj.get('closed'), bool):
         return None
     evidence = obj.get('evidence')
-    reg_close = obj.get('reg_close')
+    raw_close = obj.get('reg_close')
+    reg_close = _parse_close_date(raw_close) if isinstance(raw_close, str) else None
     return {
         'closed': obj['closed'],
         'evidence': evidence.strip() if isinstance(evidence, str) else '',
-        'reg_close': _parse_close_date(reg_close) if isinstance(reg_close, str) else None,
+        'reg_close': reg_close,
+        'invalid_reg_close': raw_close is not None and reg_close is None,
     }
 
 
@@ -158,13 +162,22 @@ def _parse_close_date(value: str) -> date | None:
         d = datetime.strptime(value.strip(), '%Y-%m-%d').date()
     except (ValueError, AttributeError):
         return None
-    today = date.today()
+    today = timezone.localdate()
     if abs((d - today).days) > 730:
         return None
     return d
 
 
 _WS = re.compile(r'\s+')
+_DAY = r'(?:\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일|\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2})(?!\d)'
+_TIME = r'(?:\s*\([월화수목금토일](?:요일)?\))?(?:\s+\d{1,2}(?::\d{2}|시))?'
+_DEADLINE = re.compile(
+    rf'(?:참가\s*)?(?:접수|신청|등록|registration)\s*'
+    rf'(?:(?:마감|종료)(?:일시?|시간)?|deadline|closes?|'
+    rf'(?:기간|일정|period)?\s*[:：]?\s*(?P<start>{_DAY}){_TIME}\s*(?:[~∼〜–—-]|부터|to))'
+    rf'\s*[:：]?\s*(?P<end>{_DAY})', re.I,
+)
+_OTHER_WINDOW = re.compile(r'(?:환불|취소|변경|추가|사전|대기|단체|\d+\s*차)\s*$')
 
 
 def _evidence_in_page(evidence: str, page_text: str) -> bool:
@@ -173,6 +186,24 @@ def _evidence_in_page(evidence: str, page_text: str) -> bool:
     if len(ev) < MIN_EVIDENCE:
         return False
     return ev in _WS.sub(' ', page_text)
+
+
+def _confirmed_deadline(close: date, page_text: str) -> bool:
+    """Require an explicit deadline or the end of a registration window, including the year."""
+    def day(text: str) -> date:
+        return date(*map(int, re.findall(r'\d+', text)))
+
+    found = False
+    for match in _DEADLINE.finditer(page_text):
+        if _OTHER_WINDOW.search(page_text[:match.start()]):
+            continue
+        try:
+            if day(match['end']) != close or (match['start'] and day(match['start']) > close):
+                return False  # Conflicting deadlines or a reversed window.
+        except ValueError:
+            return False
+        found = True
+    return found
 
 
 def _judge(race: Race, page_text: str) -> dict[str, Any] | None:
@@ -202,46 +233,99 @@ def _target_races() -> RaceQuerySet[Race]:
     )
     return (
         Race.objects.by_status(['upcoming', 'registration_open'])
-        .filter(not_finished)
+        .filter(not_finished, schedule_under_review=False)
         .filter(has_url)
         .order_by('race_date')
     )
 
 
-def _apply(race: Race, verdict: dict[str, Any], dry_run: bool) -> bool:
-    """마감 반영. 잠금/자동갱신 설정을 존중한다. 반영(또는 dry-run 반영 예정)이면 True."""
-    locked = set(race.locked_fields or [])
-    if not race.auto_update_enabled:
-        logger.info('reg_status: auto_update disabled, skipped', extra={'slug': race.slug})
-        return False
-    if 'status' in locked:
-        logger.info('reg_status: status locked, skipped', extra={'slug': race.slug})
-        return False
+def _invalid_period(race: Race, verdict: dict[str, Any]) -> str:
+    if verdict.get('invalid_reg_close'):
+        return '공식 페이지에서 판독한 접수 마감일의 형식이나 연도를 확인하세요.'
+    start, end = race.registration_start, verdict['reg_close'] or race.registration_end
+    if start and end and end < start:
+        return f'접수 마감일({end})이 시작일({start})보다 빠릅니다.'
+    last = end or start
+    if last and last > race.race_date:
+        return f'접수일({last})이 대회일({race.race_date})보다 늦습니다.'
+    if race.race_end_date and race.race_end_date < race.race_date:
+        return '대회 종료일이 시작일보다 빠릅니다.'
+    return ''
+
+
+@transaction.atomic
+def _apply(
+    snapshot: Race, verdict: dict[str, Any], page_text: str, dry_run: bool, review: list[dict[str, Any]],
+) -> str:
+    """Recheck the race after fetching the page, then lock its schedule requests."""
+    race = Race.objects.select_for_update().filter(
+        pk=snapshot.pk, updated_at=snapshot.updated_at, race_date=snapshot.race_date,
+        registration_start=snapshot.registration_start, registration_end=snapshot.registration_end,
+        official_url=snapshot.official_url, source_url=snapshot.source_url,
+    ).first()
+    if (race is None or not race.auto_update_enabled or race.schedule_under_review or race.verified_at or race.source == 'manual'
+            or race.status or race.registration_phases or race.computed_status not in ('upcoming', 'registration_open')
+            or SCHEDULE_FIELDS.intersection(race.locked_fields or [])):
+        return 'skipped_locked'
+
+    close: date | None = verdict['reg_close']
+    previous = race.registration_end
+    reason = _invalid_period(race, verdict)
+    if not reason and close and not _confirmed_deadline(close, page_text):
+        reason = f'판독한 접수 마감일({close})이 공식 페이지의 마감일 또는 접수 기간과 일치하는지 확인하세요.'
+    if reason:
+        review.append({
+            'title': race.title, 'discipline': race.sport, 'event_date': race.race_date.isoformat(),
+            'source_url': race.official_url or race.source_url, 'reason': reason,
+        })
+        return 'invalid'
+
+    history = RacePendingChange.objects.filter(race=race, field_name='registration_end')
+    pending = RacePendingChange.objects.select_for_update().filter(
+        race=race, field_name__in=SCHEDULE_FIELDS, status='pending',
+    )
+    if close:
+        # A new reading may retire this job's proposal, never another source's decision.
+        stale = pending.filter(source='reg_status', field_name='registration_end')
+        if previous and close != previous:
+            stale = stale.exclude(old_value=previous.isoformat(), new_value=close.isoformat())
+        if dry_run:
+            pending = pending.exclude(pk__in=stale.values('pk'))
+        else:
+            now = timezone.now()
+            stale.update(status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now)
+    if pending.exists():
+        return 'skipped_locked'
+    if close and previous and close != previous:
+        pair = {'old_value': previous.isoformat(), 'new_value': close.isoformat()}
+        if history.filter(status='rejected', **pair).exists():
+            return 'skipped_locked'
+        if not dry_run:
+            RacePendingChange.objects.create(
+                race=race, field_name='registration_end', source='reg_status', **pair,
+            )
+        return 'pending'
 
     update_fields = ['status', 'updated_at']
-    race.status = 'registration_closed'
-    if verdict['reg_close'] and 'registration_end' not in locked:
-        race.registration_end = verdict['reg_close']
-        update_fields.insert(1, 'registration_end')
-
-    if dry_run:
-        logger.info('reg_status: [dry-run] would close', extra={
-            'slug': race.slug, 'evidence': verdict['evidence'][:100],
-        })
-        return True
-
-    race.save(update_fields=update_fields)
-    logger.info('reg_status: closed', extra={
-        'slug': race.slug, 'evidence': verdict['evidence'][:100],
-        'registration_end': str(race.registration_end),
+    if close and not previous:
+        if not can_fill_registration(race, {'registration_end': close}):
+            return 'skipped_locked'
+        race.registration_end = close
+        update_fields.append('registration_end')
+    if not dry_run:
+        race.status = 'registration_closed'
+        race.save(update_fields=update_fields)
+    logger.info('reg_status: %s', 'would close' if dry_run else 'closed', extra={
+        'slug': race.slug, 'evidence': verdict['evidence'][:100], 'registration_end': str(race.registration_end),
     })
-    return True
+    return 'closed'
 
 
 def update_registration_status(dry_run: bool = False, limit: int | None = None) -> dict[str, int]:
     """잡 1회 실행. 요약 카운트를 반환한다."""
-    summary = {'total': 0, 'checked': 0, 'closed': 0,
+    summary = {'total': 0, 'checked': 0, 'closed': 0, 'pending': 0, 'invalid': 0,
                'rejected_evidence': 0, 'skipped_locked': 0, 'errors': 0}
+    review: list[dict[str, Any]] = []
     races = _target_races()
     if limit:
         races = races[:limit]
@@ -275,10 +359,14 @@ def update_registration_status(dry_run: bool = False, limit: int | None = None) 
             })
             summary['rejected_evidence'] += 1
             continue
-        if _apply(race, verdict, dry_run):
-            summary['closed'] += 1
-        else:
-            summary['skipped_locked'] += 1
+        summary[_apply(race, verdict, page_text, dry_run, review)] += 1
+
+    if review and not dry_run:
+        from races.tasks import notify_race_review
+
+        notify_race_review.delay({
+            'source': 'reg_status', 'checked_at': timezone.now().isoformat(), 'review': review,
+        })
 
     logger.info('reg_status: run completed', extra=summary)
     return summary

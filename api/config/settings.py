@@ -260,6 +260,7 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
+RACE_AUTO_IMPORT_ENABLED = os.environ.get('RACE_AUTO_IMPORT_ENABLED', 'true').strip().lower() in ('1', 'true', 'yes')
 CELERY_BEAT_SCHEDULE = {
     'race-review-hourly': {
         'task': 'races.tasks.notify_race_review',

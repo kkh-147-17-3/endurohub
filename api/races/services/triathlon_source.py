@@ -149,10 +149,11 @@ def _registration_dates(value: str) -> tuple[date | None, date | None]:
     if match:
         try:
             start, end = date(*(int(v) for v in match.groups()[:3])), date(*(int(v) for v in match.groups()[3:]))
-            if start <= end:
-                return start, end
-        except ValueError:
-            pass
+        except ValueError as exc:
+            raise ValueError(f'접수 기간의 날짜 확인 필요 ({value})') from exc
+        if end < start:
+            raise ValueError(f'접수 마감일({end})이 시작일({start})보다 빠릅니다')
+        return start, end
     return None, None
 
 
@@ -373,7 +374,10 @@ def _inspect(client: httpx.Client, listing: _Listing, years: set[int]) -> Triath
     discipline = next(iter(disciplines))
     assert discipline != 'biathlon'
 
-    registration_start, registration_end = _registration_dates(values.get('접수기간', ''))
+    try:
+        registration_start, registration_end = _registration_dates(values.get('접수기간', ''))
+    except ValueError as exc:
+        return issue('uncertain', str(exc))
     return TriathlonEvent(
         external_id=listing.external_id, title=title, race_date=starts, race_end_date=ends,
         location=location, source_url=listing.source_url, evidence_url=evidence_url, evidence=evidence,

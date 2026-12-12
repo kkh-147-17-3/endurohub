@@ -37,7 +37,7 @@ app.conf.update(
 )
 
 
-def queue_review_report(report: dict) -> bool:
+def queue_review_report(report: dict, *, scheduled: bool = False) -> bool:
     """Send only actionable rows to Django. The recipient is configured on the API worker."""
     payload = {key: report[key] for key in ("source", "checked_at", "status", "notice") if key in report}
     groups = ("pending", "review", "duplicates", "changes", "new", "issues")
@@ -47,7 +47,14 @@ def queue_review_report(report: dict) -> bool:
             payload[key] = items
     if not payload.keys() & set(groups) and payload.get("status") not in ("failed", "blocked"):
         return False
-    app.send_task("races.tasks.notify_race_review", args=[payload], queue="celery",
+    task = "races.tasks.notify_race_review"
+    if (scheduled and report.get("source") == "official_organizers" and report.get("db_write") is False
+            and report.get("status") in ("ok", "partial") and (payload.get("new") or payload.get("changes"))):
+        task = "races.tasks.process_official_races"
+        payload["db_write"] = False
+        payload.setdefault("new", [])
+        payload.setdefault("changes", [])
+    app.send_task(task, args=[payload], queue="celery",
                   ignore_result=True, argsrepr="(race review report,)")
     return True
 
@@ -61,7 +68,7 @@ def enrich_task(limit=None, dry_run=False):
 
 @app.task(name="crawler.official_preview")
 def official_preview_task():
-    """Write reports only. This worker has no path to the approval command."""
+    """Persist the preview before sending eligible proposals to Django for revalidation."""
     from .official_preview import run, write_report
 
     directory = Path(os.getenv("OFFICIAL_RACE_REPORT_DIR") or config.STORE_DIR / "official")
@@ -76,7 +83,7 @@ def official_preview_task():
             "status": "failed", "issues": [{"message": f"공식 대회 수집·대조 또는 보고서 저장 실패 ({type(exc).__name__})"}],
         })
         raise
-    queue_review_report(report)
+    queue_review_report(report, scheduled=True)
     if report["status"] == "failed":
         raise RuntimeError("주최사 대회 수집 실패. failed.json을 확인하세요.")
     return {"status": report["status"], "counts": report["counts"],

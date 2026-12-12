@@ -1,16 +1,24 @@
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from datetime import timedelta
 from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from typing import Any
+from unittest import skipUnless
+from unittest.mock import patch
 
 from django.core.management import call_command, CommandError
-from django.test import TestCase
+from django.db import connection, connections
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from races.models import Race, RaceAlias
+from races.services.official_import import import_scheduled
+from races.tasks import notify_race_review, process_official_races
 
 
 class OfficialRaceImportTests(TestCase):
@@ -200,3 +208,121 @@ class OfficialRaceImportTests(TestCase):
         with self.assertRaises(CommandError):
             self.run_command(self.write(), True)
         self.assertFalse(Race.objects.exists())
+
+    def snapshot(self, bucket: str = 'new') -> dict[str, Any]:
+        self.write(bucket, 'partial')
+        report: dict[str, Any] = json.loads(self.path.read_text(encoding='utf-8'))
+        report['issues'] = [{'message': '인스타그램 조회 실패'}]
+        return report
+
+    def test_only_daily_task_imports_and_replaying_cannot_change_the_preview(self) -> None:
+        self.item['event'].update(registration_status='unknown', registration_status_evidence=None)
+        report = self.snapshot()
+        original = deepcopy(report)
+        with patch('races.tasks.send_review_report') as send:
+            notify_race_review.run(report)
+            self.assertFalse(Race.objects.exists())
+            with self.settings(RACE_AUTO_IMPORT_ENABLED=False):
+                process_official_races.run(report)
+            self.assertFalse(Race.objects.exists())
+            self.assertEqual(send.call_args.args[0]['new'], report['new'])
+            for _ in range(2):
+                process_official_races.run(report)
+                remaining = send.call_args.args[0]
+                self.assertEqual(remaining['new'], [])
+                self.assertEqual(remaining['issues'], report['issues'])
+                self.assertEqual(report, original)
+        race = Race.objects.get()
+        self.assertEqual((race.registration_start, race.registration_end), (None, None))
+        self.assertEqual(race.source, 'official_organizer')
+
+    def test_automatic_fill_leaves_changed_or_protected_dates_for_review(self) -> None:
+        race = self.existing()
+        close = (self.day - timedelta(days=2)).isoformat()
+        self.item['event'].update(location=race.location, registration_end=close, registration_status='unknown')
+        self.item['changes'] = {'registrationEnd': {'old': None, 'new': close}}
+        protection: dict[str, Any]
+        for protection in ({'schedule_under_review': True}, {'locked_fields': ['registration_end']}, {'registration_phases': [{}]},
+                           {'source': 'manual'}, {'verified_at': timezone.now()}, {'auto_update_enabled': False}):
+            with self.subTest(protection=protection):
+                Race.objects.update(**protection)
+                report = self.snapshot('changes')
+                self.assertEqual(import_scheduled(report)['changes'], report['changes'])
+                self.assertIsNone(Race.objects.get().registration_end)
+                Race.objects.update(**{k: getattr(race, k) for k in protection})
+        report = self.snapshot('changes')
+        self.assertEqual(import_scheduled(report)['changes'], [])
+        self.assertEqual(import_scheduled(report)['changes'], [])
+        new_close = (self.day - timedelta(days=1)).isoformat()
+        self.item['event']['registration_end'] = new_close
+        self.item['changes'] = {'registrationEnd': {'old': close, 'new': new_close}}
+        report = self.snapshot('changes')
+        self.assertEqual(import_scheduled(report)['changes'], report['changes'])
+        race.refresh_from_db()
+        self.assertEqual(str(race.registration_end), close)
+
+    def test_disputed_stale_or_untrusted_new_proposals_are_not_published(self) -> None:
+        for override in (
+            {'status': 'failed'}, {'db_write': True}, {'source': 'instagram_business_discovery'},
+            {'checked_at': (timezone.now() - timedelta(days=2)).isoformat()},
+            {'review': [{'source_url': self.url, 'reason': '일정 확인 중'}]},
+            {'duplicates': [{'event': self.item['event']}]},
+        ):
+            with self.subTest(override=override):
+                report = {**self.snapshot(), **override}
+                self.assertEqual(import_scheduled(report)['new'], report['new'])
+        for fields in (
+            {'registration_phase': 'additional'}, {'registration_start': self.day.isoformat(),
+                                                   'registration_end': (self.day - timedelta(days=1)).isoformat()},
+            {'event_date': (timezone.localdate() - timedelta(days=1)).isoformat()},
+            {'amateur_evidence': '참가 자격 미확인'}, {'title': '대회 연기'},
+        ):
+            with self.subTest(fields=fields), patch.dict(self.item['event'], fields):
+                report = self.snapshot()
+                self.assertEqual(import_scheduled(report)['new'], report['new'])
+        report = self.snapshot()
+        report['new'][0]['event']['title'] = '변조'
+        self.assertEqual(import_scheduled(report)['new'], report['new'])
+        self.assertFalse(Race.objects.exists())
+
+    def test_same_year_title_match_on_a_different_date_needs_review(self) -> None:
+        report = self.snapshot()
+        Race.objects.create(
+            title=self.item['event']['title'], sport='swimming', slug='existing', region='제주',
+            location='제주', race_date=self.day.replace(day=1 if self.day.day != 1 else 2),
+        )
+        self.assertEqual(import_scheduled(report)['new'], report['new'])
+        self.assertEqual(Race.objects.count(), 1)
+
+
+@skipUnless(connection.vendor == 'postgresql', 'Requires PostgreSQL advisory locks.')
+class ConcurrentImportTests(TransactionTestCase):
+    def test_two_workers_resolve_one_organizer_entry_once(self) -> None:
+        day = timezone.localdate() + timedelta(days=30)
+        url = 'https://www.kjaq.kr/41/234'
+        item = {
+            'organizer': '수영연맹', 'source_url': url, 'sources': [url], 'matches': [], 'changes': {},
+            'event': {
+                'title': '제주 마스터즈 수영대회', 'discipline': 'swimming', 'registration_status': 'unknown',
+                'event_date': day.isoformat(), 'region': '제주', 'location': '제주수영장',
+                'event_evidence': day.isoformat(), 'amateur_evidence': '일반부 누구나',
+            },
+        }
+        approval = sha256(json.dumps(['new', item], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]
+        report = {
+            'source': 'official_organizers', 'db_write': False, 'checked_at': timezone.now().isoformat(),
+            'status': 'ok', 'new': [dict(item, approval_id=approval)], 'changes': [],
+        }
+        start = Barrier(2)
+
+        def run() -> int:
+            try:
+                start.wait(timeout=10)
+                return len(import_scheduled(report)['new'])
+            finally:
+                connections['default'].close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(run) for _ in range(2)]
+            self.assertEqual([job.result(timeout=15) for job in jobs], [0, 0])
+        self.assertEqual(Race.objects.count(), 1)

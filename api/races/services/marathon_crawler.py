@@ -8,9 +8,12 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
+from django.db import transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from races.models import Race, RacePendingChange
+from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration
 from races.services.merge_races import merged_source_race
 from races.status import CANCELLATION_ONLY, PLACEHOLDER_PHONE, has_cancellation_notice
 
@@ -298,20 +301,29 @@ class MarathonCrawlerService:
         )
         if period:
             period_text = period.group(1).strip()
-            start_match = re.search(r'(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일', period_text)
-            if start_match:
-                data['registration_start'] = self.normalize_date(
-                    int(start_match.group(1)),
-                    int(start_match.group(2)),
-                    int(start_match.group(3)),
-                )
-            end_match = re.search(r'~\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일', period_text)
-            if end_match:
-                data['registration_end'] = self.normalize_date(
-                    int(end_match.group(1)),
-                    int(end_match.group(2)),
-                    int(end_match.group(3)),
-                )
+            # A closing date without a start ("~ 2027년 1월 22일") must not become both.
+            parts = re.split(r'[~∼〜]', period_text)
+            dates = {}
+            for field, part in zip(('registration_start', 'registration_end'), parts):
+                found = re.findall(r'(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일', part)
+                if not found:
+                    continue
+                if len(found) != 1 or len(parts) > 2:
+                    data['_invalid_registration'] = True
+                    break
+                if len(parts) == 1:
+                    if '마감' in part or '까지' in part:
+                        field = 'registration_end'
+                    elif '시작' not in part and '부터' not in part:
+                        data['_invalid_registration'] = True
+                        break
+                try:
+                    dates[field] = date(*(int(value) for value in found[0]))
+                except ValueError:
+                    data['_invalid_registration'] = True
+                    break
+            if not data.get('_invalid_registration'):
+                data.update(dates)
 
         homepage = re.search(
             r'<td[^>]*>.*?홈페이지.*?<\/td>\s*<td[^>]*>.*?<a[^>]*href="([^"]+)"[^>]*target="_new"',
@@ -407,8 +419,9 @@ class MarathonCrawlerService:
             parts.append(f"연락처: {data['phone']}")
         return '\n'.join(parts)
 
+    @transaction.atomic
     def save_race(self, data: dict[str, Any]) -> dict[str, Any]:
-        existing = Race.objects.filter(source_url=data['source_url']).first()
+        existing = Race.objects.select_for_update().filter(source_url=data['source_url']).first()
         if not existing:
             merged = merged_source_race(source_url=data['source_url'], race_date=data.get('race_date'))
             if merged:
@@ -429,13 +442,16 @@ class MarathonCrawlerService:
         }
         return self._save_race_record(existing, race_data, detailed=False)
 
+    @transaction.atomic
     def save_detailed_race(self, data: dict[str, Any]) -> dict[str, Any]:
         external_id = data.get('external_id') or data.get('race_no')
         existing = None
         if external_id:
-            existing = Race.objects.filter(external_id=str(external_id)).first()
+            existing = Race.objects.select_for_update().filter(
+                source='crawl', external_id=str(external_id),
+            ).first()
         if not existing and data.get('source_url'):
-            existing = Race.objects.filter(source_url=data['source_url']).first()
+            existing = Race.objects.select_for_update().filter(source_url=data['source_url']).first()
         if not existing:
             merged = merged_source_race(
                 source_url=data.get('source_url'),
@@ -473,18 +489,28 @@ class MarathonCrawlerService:
             'organizer_contact': data.get('organizer_contact'),
             'organizer_email': data.get('organizer_email'),
         }
-        # 연말 접수에서 원문 마감 연도가 잘못되면 접수 중인 대회가 마감으로 표시될 수 있다.
+        # Validate the resulting pair even if only one date was present on the page.
         start, end = race_data['registration_start'], race_data['registration_end']
+        proposed_start = start or (existing and existing.registration_start)
+        proposed_end = end or (existing and existing.registration_end)
         review = None
-        if start and end and end < start:
+        problem = ''
+        if data.get('_invalid_registration'):
+            problem = '원문 접수 날짜 또는 기간 구분이 불분명해'
+        elif start or end:
+            if proposed_start and proposed_end and proposed_end < proposed_start:
+                problem = f'접수 마감일({proposed_end})이 시작일({proposed_start})보다 빨라'
+            elif (proposed_end or proposed_start) > race_data['race_date']:
+                problem = f'접수 기간({proposed_start} ~ {proposed_end})이 대회일보다 늦어'
+        if problem:
             review = {
                 'title': race_data['title'], 'discipline': race_data['sport'],
                 'event_date': str(race_data['race_date']), 'source_url': race_data['source_url'],
-                'reason': f'접수 마감일({end})이 시작일({start})보다 빨라 두 날짜 모두 반영하지 않았습니다.',
+                'reason': f'{problem} 두 날짜 모두 반영하지 않았습니다.',
             }
             logger.warning('Ignoring invalid Roadrun registration period for %s: %s to %s', external_id, start, end)
-            race_data['registration_start'] = existing.registration_start if existing else None
-            race_data['registration_end'] = existing.registration_end if existing else None
+            # Missing values are not observations. In particular they cannot withdraw a prior proposal.
+            race_data['registration_start'] = race_data['registration_end'] = None
         result = self._save_race_record(existing, race_data, detailed=True)
         if review and not result.get('review'):
             result['review'] = review
@@ -511,25 +537,43 @@ class MarathonCrawlerService:
             value = race_data.get(field) or ''
             if (CANCELLATION_ONLY.fullmatch(value)
                     or (field == 'organizer_contact' and PLACEHOLDER_PHONE.fullmatch(value.strip()))):
-                race_data[field] = getattr(existing, field) if existing else ('' if field == 'location' else None)
+                race_data[field] = '' if field == 'location' else None
 
         if existing:
+            current = RacePendingChange.objects.filter(
+                race=existing, status='pending', source='crawler',
+                field_name__in=(*Race.CRAWLER_TRACKED_FIELDS, 'status'),
+            )
+            same_source = bool(existing.source_url and existing.source_url == race_data.get('source_url'))
+            observed = {key: value for key, value in race_data.items() if self._observed(key, value)}
             if cancellation:
-                # An organizer sometimes replaces the whole listing with a
-                # cancellation flag. Do not copy its blank dates or contacts.
+                # A cancellation notice supplies no evidence about other fields.
                 if existing.computed_status == 'cancelled':
+                    self._withdraw(current.filter(field_name='status', new_value='cancelled'))
                     return {'status': 'skipped', 'race': existing}
                 race_data['status'] = 'cancelled'
                 changes = {'status': {'old': existing.status, 'new': 'cancelled'}}
             else:
-                changes = self._get_changes(existing, race_data, detailed=detailed)
+                changes = self._get_changes(existing, observed, detailed=detailed)
+                if same_source:
+                    # Missing or invalid fields cannot retract valid proposals.
+                    restored = (observed.keys() & set(Race.CRAWLER_TRACKED_FIELDS)) - changes.keys()
+                    self._withdraw(current.filter(
+                        Q(field_name__in=restored) | Q(new_value__isnull=True) | Q(new_value__in=['', '[]']),
+                    ))
+                elif existing.source != 'crawl':
+                    # A title/day match cannot replace an organizer's site, distances or metadata.
+                    changes = {field: diff for field, diff in changes.items() if field in REGISTRATION_FIELDS}
             if not changes:
                 return {'status': 'skipped', 'race': existing}
 
             locked_fields = existing.locked_fields or []
-            auto_apply_fields = {'description'}
             allowed_changes: dict[str, Any] = {}
             pending_changes: dict[str, Any] = {}
+            dates = {field: observed[field] for field in REGISTRATION_FIELDS.intersection(changes)}
+            fill_dates = (same_source and existing.source == 'crawl'
+                          and not {'title', 'race_date', 'location'}.intersection(changes)
+                          and can_fill_registration(existing, dates))
 
             # A reused listing ID may describe a different event. Never merge
             # its new title and contact details with a pending date or venue.
@@ -539,21 +583,19 @@ class MarathonCrawlerService:
                 and not has_cancellation_notice(title, None)
             )
             for field, change in changes.items():
-                if identity_changed or field in locked_fields or (cancellation and 'title' in locked_fields):
-                    pending_changes[field] = change
-                    continue
-                if existing.verified_at and field not in auto_apply_fields:
-                    pending_changes[field] = change
-                    continue
-                if not existing.verified_at and field in self.CRITICAL_FIELDS:
-                    pending_changes[field] = change
-                    continue
-                allowed_changes[field] = change
+                protected = (identity_changed or field in locked_fields or (cancellation and 'title' in locked_fields)
+                             or existing.schedule_under_review or (existing.verified_at and field != 'description')
+                             or (field in self.CRITICAL_FIELDS and not (fill_dates and field in dates)))
+                if protected:
+                    if self._upsert_pending_change(existing, field, change['old'], change['new']):
+                        pending_changes[field] = change
+                else:
+                    allowed_changes[field] = change
 
-            for field, change in pending_changes.items():
-                self._upsert_pending_change(existing, field, change['old'], change['new'])
-
+            if not allowed_changes and not pending_changes:
+                return {'status': 'skipped', 'race': existing}
             if allowed_changes:
+                self._withdraw(current.filter(field_name__in=allowed_changes))
                 update_fields = []
                 for field in allowed_changes:
                     setattr(existing, field, race_data.get(field))
@@ -604,47 +646,56 @@ class MarathonCrawlerService:
             ]
 
         for field in compare_fields:
+            if field not in new_data:
+                continue
             old_value = self._normalize_for_compare(getattr(existing, field))
-            new_value = self._normalize_for_compare(new_data.get(field))
+            new_value = self._normalize_for_compare(new_data[field])
+            if isinstance(old_value, str) and isinstance(new_value, str):
+                if old_value.split() == new_value.split():
+                    continue
+                if (field in ('title', 'location', 'address')
+                        and self._normalize_title(old_value) == self._normalize_title(new_value)):
+                    continue
             if old_value != new_value:
                 changes[field] = {'old': old_value, 'new': new_value}
 
         old_names = sorted(Race.distance_names(existing.distances or []))
         new_names = sorted(Race.distance_names(new_data.get('distances') or []))
-        if old_names != new_names:
+        if new_names and old_names != new_names:
             changes['distances'] = {'old': existing.distances, 'new': new_data.get('distances')}
 
         return changes
 
-    def _upsert_pending_change(self, race: Race, field_name: str, old_value: Any, new_value: Any) -> None:
-        new_value_text = self._serialize_pending_value(new_value)
-        existing_pending = RacePendingChange.objects.filter(
-            race_id=race.id,
-            field_name=field_name,
-            status='pending',
-        ).first()
-        if existing_pending:
-            existing_pending.new_value = new_value_text
-            existing_pending.save(update_fields=['new_value', 'updated_at'])
-            return
+    @staticmethod
+    def _observed(field: str, value: Any) -> bool:
+        if field == 'distances':
+            return bool(Race.distance_names(value or []))
+        if isinstance(value, str):
+            return bool(value.strip()) and not (field == 'region' and value.strip() == '기타')
+        return value is not None
 
-        recently_reviewed = RacePendingChange.objects.filter(
-            race_id=race.id,
-            field_name=field_name,
-            status__in=['approved', 'rejected'],
-            reviewed_at__gte=timezone.now() - timedelta(days=30),
-            new_value=new_value_text,
-        ).exists()
-        if recently_reviewed:
-            return
+    @staticmethod
+    def _withdraw(pending: QuerySet[RacePendingChange]) -> None:
+        now = timezone.now()
+        pending.update(status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now)
 
-        RacePendingChange.objects.create(
-            race_id=race.id,
-            field_name=field_name,
-            old_value=self._serialize_pending_value(old_value),
-            new_value=new_value_text,
-            source='crawler',
+    def _upsert_pending_change(self, race: Race, field_name: str, old_value: Any, new_value: Any) -> bool:
+        old, new = self._serialize_pending_value(old_value), self._serialize_pending_value(new_value)
+        pending = RacePendingChange.objects.filter(
+            race=race, field_name=field_name, source='crawler', status='pending',
         )
+        prior = RacePendingChange.objects.filter(race=race, field_name=field_name, old_value=old, new_value=new)
+        if prior.filter(status='rejected').exists() or prior.filter(status='pending').exclude(source='crawler').exists():
+            self._withdraw(pending)
+            return False
+        # Do not replace the value behind an approval link an operator may already have opened.
+        match = pending.filter(old_value=old, new_value=new).first()
+        self._withdraw(pending.exclude(pk=match.pk) if match else pending)
+        if not match:
+            RacePendingChange.objects.create(
+                race=race, field_name=field_name, old_value=old, new_value=new, source='crawler',
+            )
+        return True
 
     def _persist_races(
         self,
@@ -739,7 +790,9 @@ class MarathonCrawlerService:
         norm = self._normalize_title(title)
         if not norm or not race_date or CANCELLATION_ONLY.fullmatch(norm):
             return None
-        for race in Race.objects.filter(race_date=race_date):
+        for race in Race.objects.select_for_update().filter(
+            race_date=race_date, sport__in=('running', 'trail_running'),
+        ).order_by('pk'):
             if self._normalize_title(race.title) == norm:
                 return race
         return None

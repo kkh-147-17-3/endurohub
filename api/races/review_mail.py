@@ -1,6 +1,6 @@
 """Admin-only digest of outstanding race decisions. Never accept a recipient from a report."""
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime
 import hashlib
 import json
 import re
@@ -35,6 +35,10 @@ _SOURCES = {
     'triathlon_federation': '대한철인3종협회',
     'race_pending_changes': '관리자 변경 요청',
     'marathon_crawler': '로드런 마라톤 수집',
+    'reg_status': '공식 페이지 마감 확인',
+}
+_CRAWL_SOURCES = {
+    'official_organizers', 'instagram_business_discovery', 'triathlon', 'triathlon_federation', 'marathon_crawler',
 }
 _SPORTS = {**SPORT_LABELS, 'marathon': '마라톤', 'duathlon': '듀애슬론', 'aquathlon': '아쿠아슬론'}
 _STATUS = {**STATUS_LABELS, 'open': '접수 중', 'closed': '접수 마감', 'sold_out': '정원 마감'}
@@ -140,14 +144,39 @@ def _card(bucket: str, entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _historical(entry: dict[str, Any], today: date) -> bool:
+    """Skip a candidate only when both the proposal and every known DB match have ended."""
+    event = entry.get('event') or entry
+    try:
+        for row in (event, *entry.get('matches', [])):
+            start = row.get('event_date', row.get('race_date', row.get('raceDate')))
+            end = row.get('event_end_date', row.get('race_end_date', row.get('raceEndDate')))
+            first = date.fromisoformat(start)
+            last = date.fromisoformat(end) if end is not None else first
+            if not first <= last < today:
+                return False
+        # Match summaries may omit the old end date of a multi-day race.
+        for field in ('raceDate', 'raceEndDate', 'race_date', 'race_end_date'):
+            old = entry.get('changes', {}).get(field, {}).get('old')
+            if old is not None and date.fromisoformat(old) >= today:
+                return False
+    except (TypeError, ValueError):
+        return False  # Missing or invalid dates still need review.
+    return True
+
+
 def _cards(report: dict[str, Any]) -> list[dict[str, Any]]:
+    today = timezone.localdate() if report.get('source') in _CRAWL_SOURCES else None
     cards = [_card(bucket, entry) for bucket in _BUCKETS if bucket != 'issues'
-             for entry in report.get(bucket, [])]
+             for entry in report.get(bucket, [])
+             if bucket == 'pending' or today is None or not _historical(entry, today)]
     failures: dict[str, set[str]] = defaultdict(set)
     for issue in report.get('issues', []):
         if issue.get('kind') == 'filtered':
             continue
         if issue.get('kind') == 'uncertain':
+            if today is not None and _historical(issue, today):
+                continue
             title, sep, reason = str(issue.get('message', '')).partition(' · ')
             if sep and not issue.get('title'):
                 issue = {**issue, 'title': title, 'message': reason}

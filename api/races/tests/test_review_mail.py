@@ -1,3 +1,5 @@
+from copy import deepcopy
+from datetime import date
 from typing import Any
 from unittest.mock import patch
 
@@ -14,6 +16,7 @@ from races.review_mail import ReviewMailError, send_review_report
 )
 class ReviewMailTests(SimpleTestCase):
     def setUp(self) -> None:
+        self.enterContext(patch('races.review_mail.timezone.localdate', return_value=date(2026, 12, 12)))
         cache.clear()
         self.addCleanup(cache.clear)
         self.pending: dict[str, Any] = {
@@ -83,6 +86,65 @@ class ReviewMailTests(SimpleTestCase):
     def test_skip_empty_and_unchanged(self) -> None:
         self.assertFalse(send_review_report({'issues': [{'kind': 'filtered'}], 'unchanged': [self.pending]}))
         self.assertFalse(mail.outbox)
+
+    def test_historical_candidates_are_omitted_without_changing_the_report(self) -> None:
+        old = {'title': '종료 대회', 'race_date': '2026-12-09', 'race_end_date': '2026-12-11'}
+        for source in ('official_organizers', 'instagram_business_discovery', 'triathlon',
+                       'triathlon_federation', 'marathon_crawler'):
+            with self.subTest(source=source):
+                report = {
+                    'source': source, 'new': [{'event': old}],
+                    'review': [{'title': '로드런', 'event_date': '2026-12-11'}],
+                    'changes': [{'event': old, 'matches': [{'race_date': '2026-12-10'}]}],
+                    'duplicates': [{'event': old, 'matches': [{'raceDate': '2026-12-10'}]}],
+                    'issues': [{'kind': 'uncertain', 'message': '종료 대회 · 자격 확인', **old}],
+                }
+                original = deepcopy(report)
+                self.assertFalse(send_review_report(report))
+                self.assertEqual(report, original)
+        self.assertFalse(mail.outbox)
+        self.assertTrue(send_review_report({'source': 'other', 'review': [old]}))
+
+    def test_pending_errors_and_open_or_uncertain_dates_stay_in_the_digest(self) -> None:
+        old = {'event_date': '2026-12-10', 'event_end_date': '2026-12-11'}
+        self.assertTrue(send_review_report({
+            'source': 'triathlon_federation', 'pending': [{**self.pending, **old}],
+            'review': [
+                {**old, 'title': '종료 대회'},
+                {'title': '날짜 미정', 'event_end_date': '2026-12-10'},
+                {'title': '날짜 오류', 'race_date': '2026-11-31'},
+                {'title': '종료일 오류', 'race_date': '2026-12-01', 'race_end_date': '오류'},
+                {'title': '기간 역전', 'event_date': '2026-12-10', 'event_end_date': '2026-12-09'},
+            ],
+            'new': [{'event': {'title': '오늘 개최', 'race_date': '2026-12-12'}}],
+            'issues': [
+                {'kind': 'uncertain', 'message': '오늘 종료 · 확인', 'race_date': '2026-12-10',
+                 'race_end_date': '2026-12-12'},
+                {'kind': 'error', 'message': '조회 오류', **old},
+            ],
+        }))
+        [message] = mail.outbox
+        self.assertEqual(message.subject, '[엔듀로허브] 대회 검토 대기 7건 · 수집 오류 1건')
+        self.assertNotIn('종료 대회', message.body)
+        for name in ('서울 기부런', '날짜 미정', '날짜 오류', '종료일 오류', '기간 역전', '오늘 개최', '오늘 종료', '조회 오류'):
+            self.assertIn(name, message.body)
+
+    def test_past_proposal_cannot_hide_an_active_or_undated_match(self) -> None:
+        event = {'title': '지난 행사', 'event_date': '2026-12-10'}
+        for match in ({'raceDate': '2026-12-13'}, {'race_date': '2026-12-12'},
+                      {'raceDate': '2026-12-11', 'raceEndDate': '2026-12-12'}, {'id': 1}):
+            with self.subTest(match=match):
+                self.assertTrue(send_review_report({
+                    'source': 'official_organizers', 'duplicates': [
+                        {'event': event, 'matches': [{'raceDate': '2026-12-10'}, match]},
+                    ],
+                }))
+        self.assertTrue(send_review_report({
+            'source': 'triathlon_federation', 'changes': [{
+                'event': event, 'matches': [{'race_date': '2026-12-10'}],
+                'changes': {'race_end_date': {'old': '2026-12-13', 'new': None}},
+            }],
+        }))
 
     def test_no_private_or_credentialed_links(self) -> None:
         send_review_report({'review': [{

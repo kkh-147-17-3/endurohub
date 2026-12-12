@@ -861,6 +861,7 @@ class RacePendingChange(models.Model):
         'pending': '대기중',
         'approved': '승인됨',
         'rejected': '거부됨',
+        'superseded': '자동 종료',
     }
 
     JSON_FIELDS = [
@@ -898,10 +899,12 @@ class RacePendingChange(models.Model):
     def approve(self, reviewed_by: str | None = None) -> bool:
         from accounts.race_changes import reviewed_race_edit
 
-        if not RacePendingChange.objects.select_for_update().filter(pk=self.pk, status='pending').exists():
-            return False
-        race = self.race
-        if not race:
+        # Crawlers and the admin must acquire locks in the same order.
+        race = Race.objects.select_for_update().filter(pk=self.race_id).first()
+        if not race or not RacePendingChange.objects.select_for_update().filter(
+            pk=self.pk, race=race, status='pending', field_name=self.field_name,
+            old_value=self.old_value, new_value=self.new_value,
+        ).exists():
             return False
         new_value: Any = self.new_value
         if self.field_name in self.JSON_FIELDS and new_value is not None:
@@ -909,6 +912,18 @@ class RacePendingChange(models.Model):
                 new_value = json.loads(new_value)
             except (json.JSONDecodeError, TypeError):
                 pass
+        if self.field_name in {'registration_start', 'registration_end'}:
+            current = getattr(race, self.field_name)
+            if (current.isoformat() if current else None) != self.old_value:
+                return False  # The administrator did not see this newer value in the request.
+            try:
+                proposed = date.fromisoformat(new_value)
+            except (TypeError, ValueError):
+                return False
+            start = proposed if self.field_name == 'registration_start' else race.registration_start
+            end = proposed if self.field_name == 'registration_end' else race.registration_end
+            if (start and end and start > end) or proposed > (race.race_end_date or race.race_date):
+                return False
         setattr(race, self.field_name, new_value)
         with reviewed_race_edit(race, [self.field_name]):
             race.save(update_fields=[self.field_name, 'updated_at'])
@@ -919,10 +934,15 @@ class RacePendingChange(models.Model):
         return True
 
     def reject(self, reviewed_by: str | None = None) -> bool:
+        now = timezone.now()
+        if not RacePendingChange.objects.filter(
+            pk=self.pk, race_id=self.race_id, status='pending', field_name=self.field_name,
+            old_value=self.old_value, new_value=self.new_value,
+        ).update(status='rejected', reviewed_by=reviewed_by, reviewed_at=now, updated_at=now):
+            return False
         self.status = 'rejected'
         self.reviewed_by = reviewed_by
-        self.reviewed_at = timezone.now()
-        self.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'updated_at'])
+        self.reviewed_at = self.updated_at = now
         return True
 
 

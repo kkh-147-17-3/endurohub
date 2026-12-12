@@ -28,6 +28,7 @@ class ReviewTaskTests(TestCase):
     collector = 'races.management.commands.preview_triathlon.collect_events'
 
     def setUp(self) -> None:
+        self.enterContext(patch('django.utils.timezone.localdate', return_value=date(2026, 12, 12)))
         cache.clear()
         self.addCleanup(cache.clear)
         self.enterContext(patch.object(notify_race_review, 'delay', side_effect=notify_race_review.run))
@@ -99,7 +100,7 @@ class ReviewTaskTests(TestCase):
         self.assertIn('시작일(2027-01-22)', message.body)
         self.assertIn('view.php?no=1', message.body)
 
-    def test_manual_preview_opt_in_and_daily_task_are_read_only(self) -> None:
+    def test_manual_preview_and_untrusted_daily_candidate_are_read_only(self) -> None:
         url = 'https://www.triathlon.or.kr/events/tour/?tourcd=3'
         collection = CollectionResult(events=[TriathlonEvent(
             '3', '부산 듀애슬론', date(2027, 4, 5), None, '부산', url, url, '동호인부', discipline='duathlon',
@@ -121,6 +122,21 @@ class ReviewTaskTests(TestCase):
             self.assertEqual(len(mail.outbox), 2)
         self.assertEqual(Race.objects.count(), 1)
         self.assertFalse(RacePendingChange.objects.exists())
+
+    def test_daily_federation_import_can_be_disabled_and_only_reviews_unresolved_entries(self) -> None:
+        url = 'https://triathlon.or.kr/events/tour/overview/?mode=overview&tourcd=2134'
+        collection = CollectionResult(events=[TriathlonEvent(
+            '2134', '고성 아이언맨 70.3', date(2027, 6, 11), date(2027, 6, 13), '고성', url, url, '생활체육',
+        )])
+        with patch(self.collector, return_value=collection):
+            with self.settings(RACE_AUTO_IMPORT_ENABLED=False):
+                preview_triathlon_task()
+            self.assertFalse(Race.objects.filter(source='triathlon').exists())
+            self.assertIn('고성 아이언맨', mail.outbox[0].body)
+            cache.clear()
+            preview_triathlon_task()
+            self.assertEqual(Race.objects.filter(source='triathlon').count(), 1)
+            self.assertEqual(len(mail.outbox), 1)
 
     def test_daily_preview_error_is_safe_and_visible(self) -> None:
         with patch(self.collector, side_effect=RuntimeError('PRIVATE')), self.assertRaises(RuntimeError) as raised:

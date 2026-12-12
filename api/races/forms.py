@@ -369,6 +369,8 @@ STATUS_CHOICES = [
 SOURCE_CHOICES = [
     ('manual', '수동 입력'),
     ('crawl', '크롤링'),
+    ('official_organizer', '공식 주최사'),
+    ('triathlon', '대한철인3종협회'),
 ]
 
 LOCKED_FIELD_CHOICES = [

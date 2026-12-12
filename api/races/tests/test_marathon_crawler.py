@@ -1,10 +1,12 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
+from typing import Any
 from unittest.mock import call, patch
 
 import httpx
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
 from races.models import Race, RacePendingChange
 from races.services import MarathonCrawlerService
@@ -186,3 +188,168 @@ class MarathonCollectionTests(TestCase):
         self.assertEqual(Race.objects.get().race_date, date(2027, 2, 20))
         report.assert_called_once()
         self.assertEqual(report.call_args.args[0]['created'], 1)
+
+
+class MarathonApprovalTests(TestCase):
+    start = date(2099, 1, 5)
+    end = date(2099, 1, 20)
+
+    def setUp(self) -> None:
+        self.service = MarathonCrawlerService()
+        self.row = self.service.parse_html(listing_row(42, '2/20'), 2099)[0]
+        self.race = self.save(description='대회 안내', official_url='https://example.org/')['race']
+        self.pending = RacePendingChange.objects.filter(race=self.race, status='pending')
+
+    def save(self, **fields: Any) -> dict[str, Any]:
+        return self.service.save_detailed_race({**self.row, **fields})
+
+    def test_missing_values_and_whitespace_do_not_overwrite_or_request_approval(self) -> None:
+        self.save(
+            title=' 청주   마라톤 ', location='청주\n 무심천', organizer='  ', description='',
+            official_url=None, region='기타', distances=[],
+        )
+        self.race.refresh_from_db()
+        for field in ('title', 'location', 'organizer', 'region', 'distances'):
+            self.assertEqual(getattr(self.race, field), self.row[field])
+        self.assertEqual(self.race.description, '대회 안내')
+        self.assertEqual(self.race.official_url, 'https://example.org/')
+        self.assertFalse(self.pending.exists())
+
+    def test_fills_missing_dates_but_queues_a_changed_deadline_only_once(self) -> None:
+        self.save(registration_start=self.start, registration_end=self.end)
+        self.race.refresh_from_db()
+        self.assertEqual((self.race.registration_start, self.race.registration_end), (self.start, self.end))
+        self.assertFalse(self.pending.exists())
+        for _ in range(2):
+            self.save(registration_start=self.start, registration_end=date(2099, 1, 22))
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.registration_end, self.end)
+        item = self.pending.get()
+        self.assertEqual((item.field_name, item.old_value, item.new_value),
+                         ('registration_end', '2099-01-20', '2099-01-22'))
+
+    def test_partial_period_uses_the_stored_boundary_to_validate_new_dates(self) -> None:
+        self.save(registration_start=self.start)
+        self.save(registration_end=self.end)
+        self.race.refresh_from_db()
+        self.assertEqual((self.race.registration_start, self.race.registration_end), (self.start, self.end))
+        self.assertFalse(self.pending.exists())
+        for partial in ({'registration_end': date(2099, 1, 1)}, {'registration_start': date(2099, 1, 25)}):
+            with self.subTest(partial=partial):
+                self.assertIn('review', self.save(**partial))
+                self.race.refresh_from_db()
+                self.assertEqual((self.race.registration_start, self.race.registration_end), (self.start, self.end))
+                self.assertFalse(self.pending.exists())
+
+    def test_protected_registration_dates_are_never_filled_automatically(self) -> None:
+        protections: tuple[dict[str, Any], ...] = (
+            {'schedule_under_review': True}, {'locked_fields': ['registration_end']},
+            {'verified_at': datetime(2098, 12, 1, tzinfo=UTC)},
+            {'registration_phases': [{'name': '우선접수'}, {'name': '일반접수'}]},
+            {'source': 'manual', 'external_id': None, 'source_url': None},
+        )
+        for number, protection in enumerate(protections, 1):
+            with self.subTest(protection=protection):
+                row = self.service.parse_html(listing_row(number, '2/20', title=f'대회 {number}'), 2099)[0]
+                race = self.service.save_detailed_race(row)['race']
+                Race.objects.filter(pk=race.pk).update(**protection)
+                self.service.save_detailed_race({**row, 'registration_end': self.end})
+                race.refresh_from_db()
+                self.assertIsNone(race.registration_end)
+                self.assertEqual(race.pending_changes.get(status='pending').field_name, 'registration_end')
+
+    def test_source_reversion_and_manual_application_retire_only_the_matching_pending_item(self) -> None:
+        image = RacePendingChange.objects.create(race=self.race, field_name='image_path', new_value='race.jpg')
+        self.save(location='청주 종합운동장')
+        self.assertTrue(self.pending.filter(field_name='location').exists())
+        self.save()
+        self.assertEqual(self.pending.get(), image)
+        self.save(location='청주 시민공원')
+        self.assertTrue(self.pending.filter(field_name='location').exists())
+        Race.objects.filter(pk=self.race.pk).update(location='청주 시민공원')
+        self.save(location='청주 시민공원')
+        self.assertEqual(self.pending.get(), image)
+
+    def test_missing_or_invalid_source_does_not_withdraw_a_valid_proposal(self) -> None:
+        self.save(registration_start=self.start, registration_end=self.end)
+        self.save(registration_end=date(2099, 1, 22))
+        item = self.pending.get()
+        self.save()
+        self.assertEqual(self.pending.get(), item)
+        self.assertIn('review', self.save(registration_start=self.start, registration_end=date(2099, 1, 1)))
+        self.assertEqual(self.pending.get(), item)
+        self.assertEqual(self.pending.get().new_value, '2099-01-22')
+
+    def test_rejection_survives_thirty_days_but_a_different_proposal_needs_review(self) -> None:
+        self.save(location='청주 종합운동장')
+        self.pending.get().reject()
+        with patch('django.utils.timezone.now', return_value=timezone.now() + timedelta(days=31)):
+            self.save(location='청주 종합운동장')
+            self.assertFalse(self.pending.exists())
+            self.save(location='청주 시민공원')
+            self.assertEqual(self.pending.get().new_value, '청주 시민공원')
+
+    def test_partial_or_invalid_registration_text_cannot_create_a_guessed_date(self) -> None:
+        def read(value: str) -> dict[str, Any]:
+            return self.service.parse_detail_html(f'<td>접수기간</td><td>{value}</td>', 42)
+
+        close_only = read('~ 2099년 1월 20일')
+        self.assertNotIn('registration_start', close_only)
+        self.assertEqual(close_only['registration_end'], self.end)
+        for text in ('2099년 1월 5일 ~ 2099년 2월 29일', '2099년 1월 5일'):
+            self.assertIn('review', self.save(**read(text)))
+        self.race.refresh_from_db()
+        self.assertIsNone(self.race.registration_start)
+        self.assertIsNone(self.race.registration_end)
+        self.assertIn('review', self.save(registration_end=date(2099, 12, 31)))
+        self.assertFalse(self.pending.exists())
+
+    def test_official_site_and_roadrun_cannot_duplicate_the_same_request(self) -> None:
+        self.save(registration_end=self.end)
+        item = RacePendingChange.objects.create(
+            race=self.race, source='reg_status', field_name='registration_end',
+            old_value=self.end.isoformat(), new_value='2099-01-21',
+        )
+        self.save(registration_end=date(2099, 1, 21))
+        self.assertEqual(self.pending.get(), item)
+        item.reject()
+        self.save(registration_end=date(2099, 1, 21))
+        self.assertFalse(self.pending.exists())
+
+    def test_name_and_day_match_cannot_overwrite_an_organizer_listing(self) -> None:
+        Race.objects.filter(pk=self.race.pk).update(
+            source='official_organizer', external_id=None, source_url='https://example.org/',
+        )
+        self.save(official_url='https://example.org/other', distances=[{'name': '21km'}],
+                  registration_start=self.start)
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.official_url, 'https://example.org/')
+        self.assertEqual(self.race.distances, self.row['distances'])
+        self.assertIsNone(self.race.registration_start)
+        self.assertEqual(self.pending.get().field_name, 'registration_start')
+
+    def test_stale_link_cannot_apply_or_reject_replaced_proposal(self) -> None:
+        self.save(registration_end=self.end)
+        self.save(registration_end=date(2099, 1, 21))
+        previous = self.pending.get()
+        self.save(registration_end=date(2099, 1, 22))
+        self.assertFalse(previous.approve())
+        self.assertFalse(previous.reject())
+        item = self.pending.get()
+        self.assertEqual(item.new_value, '2099-01-22')
+        self.assertTrue(item.approve())
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.registration_end, date(2099, 1, 22))
+        self.assertFalse(self.pending.exists())
+
+    def test_approval_cannot_undo_a_newer_admin_edit(self) -> None:
+        self.save(registration_end=self.end)
+        self.save(registration_end=date(2099, 1, 21))
+        proposal = self.pending.get()
+        edited = date(2099, 1, 25)
+        Race.objects.filter(pk=self.race.pk).update(registration_end=edited)
+        self.assertFalse(proposal.approve())
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.registration_end, edited)
+        self.save(registration_end=date(2099, 1, 21))
+        self.assertEqual(self.pending.get().old_value, edited.isoformat())

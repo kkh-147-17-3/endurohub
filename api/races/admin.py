@@ -243,6 +243,7 @@ class PendingStatusDefaultFilter(admin.SimpleListFilter):
             ('pending', '대기중'),
             ('approved', '승인됨'),
             ('rejected', '거부됨'),
+            ('superseded', '자동 종료'),
         ]
 
     def choices(self, changelist: ChangeList) -> Iterator[Any]:
@@ -722,6 +723,7 @@ class RacePendingChangeAdmin(ModelAdmin):
             'pending': '#f59e0b',
             'approved': '#22c55e',
             'rejected': '#ef4444',
+            'superseded': '#64748b',
         }
         color = colors.get(obj.status, '#6b7280')
         return format_html(
@@ -741,6 +743,8 @@ class RacePendingChangeAdmin(ModelAdmin):
             if change.approve(reviewed_by=user):
                 count += 1
         self.message_user(request, f'{count}건의 변경이 승인되었습니다.')
+        if queryset.filter(status='pending').exists():
+            self.message_user(request, '남은 요청의 접수 기간과 최신 대회 정보를 확인하세요.', level=messages.WARNING)
 
     @admin.action(description='선택된 변경사항 일괄 거부')
     def bulk_reject(self, request: HttpRequest, queryset: QuerySet[RacePendingChange]) -> None:
@@ -750,8 +754,8 @@ class RacePendingChangeAdmin(ModelAdmin):
             user = 'admin'
         count = 0
         for change in queryset.filter(status='pending'):
-            change.reject(reviewed_by=user)
-            count += 1
+            if change.reject(reviewed_by=user):
+                count += 1
         self.message_user(request, f'{count}건의 변경이 거부되었습니다.')
 
     actions = ['bulk_approve', 'bulk_reject']

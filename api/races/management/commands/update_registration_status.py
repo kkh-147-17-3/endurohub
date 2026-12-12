@@ -20,9 +20,10 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> str | None:
         summary = update_registration_status(dry_run=options['dry_run'], limit=options['limit'])
+        mode = '모의 실행' if options['dry_run'] else '완료'
         self.stdout.write(self.style.SUCCESS(
-            f"완료 — 대상 {summary['total']}건 / 판정 {summary['checked']}건 / "
-            f"마감 반영 {summary['closed']}건 / 근거기각 {summary['rejected_evidence']}건 / "
-            f"잠금 건너뜀 {summary['skipped_locked']}건 / 오류 {summary['errors']}건"
+            f"{mode} — 대상 {summary['total']}건 / 판정 {summary['checked']}건 / "
+            f"마감 처리 {summary['closed']}건 / 변경 검토 {summary['pending']}건 / 잘못된 기간 {summary['invalid']}건 / "
+            f"근거 기각 {summary['rejected_evidence']}건 / 변경 보류 {summary['skipped_locked']}건 / 오류 {summary['errors']}건"
         ))
         return None
