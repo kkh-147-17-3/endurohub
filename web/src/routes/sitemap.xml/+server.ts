@@ -1,6 +1,7 @@
 import type { RequestHandler } from './$types';
 import { apiFetch } from '$lib/api';
 import { APP_URL } from '$lib/env';
+import { calendarPath } from '$lib/seo/calendar-url';
 import { kstTodayStr } from '$lib/date';
 import { SPORT_LANDINGS } from '$lib/seo/sport-landing';
 import { raceCanonicalPath } from '$lib/seo/race-url';
@@ -9,26 +10,17 @@ import type { SitemapResponse } from '$lib/types';
 export const GET: RequestHandler = async () => {
 	const data = await apiFetch<SitemapResponse>('/sitemap/');
 	const baseUrl = APP_URL.replace(/\/$/, '');
-	const [currentYear, currentMonth] = kstTodayStr().split('-').map(Number);
+	const today = kstTodayStr();
 
 	const urls: string[] = [];
 
 	// Static pages
 	urls.push(entry(baseUrl, '/', 'daily', '1.0'));
 	urls.push(entry(baseUrl, '/races', 'daily', '0.9'));
-	const currentCalendarPopulated = data.calendarMonths.some(
-		(cm) => cm.year === currentYear && cm.month === currentMonth
-	);
-	if (currentCalendarPopulated) {
-		urls.push(entry(baseUrl, '/calendar', 'daily', '0.8'));
-	}
-
-	// Calendar monthly pages. The explicit current-month URL canonicalizes to the
-	// stable rolling /calendar landing page, so submitting both would send Google
-	// duplicate and contradictory sitemap signals.
+	// The current month already has the home entry above.
 	for (const cm of data.calendarMonths) {
-		if (cm.year === currentYear && cm.month === currentMonth) continue;
-		urls.push(entry(baseUrl, `/calendar?month=${cm.month}&year=${cm.year}`, 'weekly', '0.6'));
+		const path = calendarPath(cm.year, cm.month, today);
+		if (path !== '/') urls.push(entry(baseUrl, path, 'weekly', '0.6'));
 	}
 
 	// Yearly race pages. These were missing entirely, so /races/year/{year} was

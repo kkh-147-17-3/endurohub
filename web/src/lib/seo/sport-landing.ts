@@ -77,7 +77,7 @@ const TOOL_VO2: SportRelatedLink = {
 	desc: '기록으로 유산소 능력 추정',
 };
 const LINK_CALENDAR: SportRelatedLink = {
-	href: '/calendar',
+	href: '/',
 	label: '대회 캘린더',
 	desc: '월별로 펼쳐 보는 전체 대회 일정',
 };

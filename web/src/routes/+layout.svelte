@@ -20,7 +20,6 @@
     let { data, children } = $props();
 
     let currentYear = $derived(data.currentYear);
-    let currentMonth = $derived(data.currentMonth);
     let feedbackFormUrl = $derived(data.feedbackFormUrl);
     let googleAnalyticsId = $derived(data.googleAnalyticsId);
     let kakaoJsKey = $derived(data.kakaoJsKey);
@@ -37,7 +36,9 @@
     let canonicalPath = $derived(
         typeof page.data.canonicalRacePath === 'string'
             ? page.data.canonicalRacePath
-            : buildCanonicalPath(page.url),
+            : typeof page.data.canonicalCalendarPath === 'string'
+                ? page.data.canonicalCalendarPath
+                : buildCanonicalPath(page.url),
     );
 
     // Facet URLs (/races?sport=…, ?region=…, ?reset=1) get `noindex, follow`.
@@ -49,7 +50,7 @@
     // is dropped alongside it: pairing noindex with a canonical pointing at a
     // *different* URL is a contradiction (remove this page vs. merge it into that one).
     // Sport keywords are served by the real landing pages (/running, /swimming, …).
-    let facetFiltered = $derived(hasFacetParam(page.url));
+    let excludeFromIndex = $derived(hasFacetParam(page.url) || page.data.emptyArchive === true);
 
     function allowedIndexParams(pathname: string): Set<string> {
         if (pathname === CALENDAR_PATH) return new Set(['month', 'year']);
@@ -78,18 +79,6 @@
 
     function buildCanonicalPath(url: URL): string {
         const params = new URLSearchParams();
-
-        if (url.pathname === CALENDAR_PATH) {
-            const year = normalizedInt(url.searchParams.get('year'), 2000, 2100) ?? currentYear;
-            const month = normalizedInt(url.searchParams.get('month'), 1, 12) ?? currentMonth;
-
-            // /calendar is the stable landing URL for the rolling current month.
-            // Older/future populated months keep a normalized, self-canonical URL.
-            if (year !== currentYear || month !== currentMonth) {
-                params.set('month', String(month));
-                params.set('year', String(year));
-            }
-        }
 
         // Pagination is meaningful only on the two collection routes. Normalize
         // page=02 to page=2 and fold page=1 into the clean collection URL.
@@ -241,7 +230,7 @@
         { id: 'tools', href: '/tools', label: '도구', match: (p) => p.startsWith('/tools') || p === '/running-terms' }
     ]);
 
-    const fromCalendar = $derived(page.route.id === '/races/[slug]' && !!readCalendarReturn(page.url.searchParams.get('calendar')));
+    const fromCalendar = $derived(page.route.id === '/races/[slug]' && !!readCalendarReturn(page.state.calendarReturn ?? page.url.searchParams.get('calendar')));
     const activeNavId = $derived(fromCalendar ? 'home' : (navItems.find((n) => n.match(currentPath))?.id ?? ''));
 
     const sportLinks = [
@@ -277,7 +266,7 @@
     <meta property="og:url" content="{data.appUrl}{canonicalPath}" />
     <meta property="og:locale" content="ko_KR" />
     <meta name="twitter:card" content="summary_large_image" />
-    {#if !errorPage && facetFiltered}
+    {#if !errorPage && excludeFromIndex}
         <meta name="robots" content="noindex, follow" />
     {:else if !errorPage}
         <link rel="canonical" href="{data.appUrl}{canonicalPath}" />
@@ -374,7 +363,7 @@
                      대회 목록으로 가야 할 내부 링크가 통째로 noindex 로 새고 있었다. -->
                 <a href="/races">전체 대회</a>
                 <a href={`/races/year/${currentYear}`}>{currentYear}년 대회</a>
-                <a href="/calendar">캘린더</a>
+                <a href="/">캘린더</a>
                 <a href="/timeline">시즌 타임라인</a>
             </div>
             <div class="eh-footer-col">
@@ -452,7 +441,7 @@
                 {/each}
             </div>
             <div class="eh-sheet__sec">
-                <a href="/calendar" class="eh-sheet__link">월간 캘린더</a>
+                <a href="/" class="eh-sheet__link">월간 캘린더</a>
                 <a href="/about" class="eh-sheet__link">서비스 소개</a>
                 <button type="button" class="eh-sheet__link" onclick={handleToggleTheme}>{theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}</button>
                 {#if user}

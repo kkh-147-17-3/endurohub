@@ -33,6 +33,8 @@ before(async () => {
         const identifier = decodeURIComponent(requestPath.slice('/api/v1/races/'.length, -1));
         if (identifier === 'temporarily-unavailable') {
             res.writeHead(503).end(JSON.stringify({ detail: 'Service unavailable' }));
+        } else if (identifier === 'missing-payload') {
+            res.end(JSON.stringify({}));
         } else if ([slug, '87', 'previous-slug'].includes(identifier)) {
             res.end(JSON.stringify({ race, relatedRaces: [], relatedPosts: [], reviews: [],
                 reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [] }));
@@ -103,7 +105,11 @@ test('missing races remain 404 and do not redirect to another race or the home p
 });
 
 test('upstream outages remain temporary errors without a false redirect or deletion', async () => {
-    const response = await fetch(`${server.baseUrl}/races/temporarily-unavailable`, { redirect: 'manual' });
-    assert.equal(response.status, 502);
-    assert.equal(response.headers.get('location'), null);
+    // The GET client propagates a non-OK upstream status. A malformed
+    // successful response is instead rejected by the page loader as 502.
+    for (const [id, status] of [['temporarily-unavailable', 503], ['missing-payload', 502]]) {
+        const response = await fetch(`${server.baseUrl}/races/${id}`, { redirect: 'manual' });
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get('location'), null);
+    }
 });

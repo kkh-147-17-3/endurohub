@@ -10,7 +10,7 @@ from typing import Any, Iterable, cast
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import (
     Avg,
@@ -1216,43 +1216,47 @@ class RaceFavoriteToggleView(APIView):
 
 
 class SitemapView(APIView):
+    @staticmethod
+    def _include_race(race: Race) -> bool:
+        if race.title.strip() in {'', '0'} or not race.slug.strip():
+            return False
+        # Legacy imports may predate validation in Race.save().
+        try:
+            Race.validate_public_slug(race.slug)
+        except ValidationError:
+            return False
+
+        # On-site registration and signups during multi-day events are valid.
+        last_day = race.race_end_date or race.race_date
+        return all(
+            day is None or day <= last_day
+            for day in (race.registration_start, race.registration_end)
+        )
+
     def get(self, request: Request) -> Response:
-        races = Race.objects.order_by('-updated_at').values('slug', 'updated_at')
+        candidates = Race.objects.order_by('-updated_at').only(
+            'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
+            'registration_start', 'registration_end',
+        )
+        races = []
+        populated = set()
+        for race in candidates.iterator():
+            if self._include_race(race):
+                races.append({'slug': race.slug, 'updatedAt': race.updated_at})
+                populated.add((race.race_date.year, race.race_date.month))
+
         posts = Post.objects.order_by('-updated_at').values('id', 'updated_at')
         notices = Notice.objects.order_by('-updated_at').values('id', 'slug', 'updated_at')
 
-        # 사이트맵에 실을 캘린더 월: 현재 기준 ±12개월 중 "대회가 실제로 있는" 달만.
-        # 예전엔 25개월을 무조건 넣었는데, 대회가 0건인 달(예: 2027-01)은 본문이
-        # 530자 남짓한 빈 페이지라 색인되지 않으면서 크롤 예산만 소모했다.
+        # 달력과 연간 일정은 유효한 대회가 있는 달 중 현재 기준 ±12개월만 제출한다.
         now = timezone.localdate()
-        window = []
-        for delta in range(-12, 13):
-            month = now.month + delta
-            year = now.year
-            while month < 1:
-                month += 12
-                year -= 1
-            while month > 12:
-                month -= 12
-                year += 1
-            window.append((year, month))
-
-        populated = {
-            (row['race_date__year'], row['race_date__month'])
-            for row in Race.objects.filter(race_date__isnull=False)
-            .values('race_date__year', 'race_date__month')
-            .annotate(n=Count('id'))
-            .filter(n__gt=0)
-        }
         calendar_months = [
-            {'year': y, 'month': m} for (y, m) in window if (y, m) in populated
+            {'year': y, 'month': m} for y, m in sorted(populated)
+            if abs((y - now.year) * 12 + m - now.month) <= 12
         ]
 
         return Response({
-            'races': [
-                {'slug': r['slug'], 'updatedAt': r['updated_at']}
-                for r in races
-            ],
+            'races': races,
             'posts': [
                 {'id': p['id'], 'updatedAt': p['updated_at']}
                 for p in posts

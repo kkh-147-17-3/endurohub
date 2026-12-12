@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { calendarFilterParams, matchesCalendarFilters, readCalendarFilters, type CalendarFilters, type CalendarView } from '$lib/calendar-filters';
+	import { calendarFilterParams, isCalendarNavigation, matchesCalendarFilters, readCalendarFilters, type CalendarFilters, type CalendarView } from '$lib/calendar-filters';
 	import { kstTodayStr } from '$lib/date';
-	import { raceCanonicalPath } from '$lib/seo/race-url';
+	import { calendarPath } from '$lib/seo/calendar-url';
 	import type { Race, SportOption } from '$lib/types';
 	import FilterChip from '$lib/components/eh/FilterChip.svelte';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
@@ -83,10 +83,10 @@
 
 	function buildMonthUrl(target: { year: number; month: number }): string {
 		const params = calendarFilterParams(page.url.searchParams, filters, initialView);
-		params.set('year', String(target.year));
-		params.set('month', String(target.month));
-		params.delete('day');
-		return calendarUrl(params);
+		for (const key of ['year', 'month', 'day']) params.delete(key);
+		const path = calendarPath(target.year, target.month, today);
+		if (!params.size) return path;
+		return path + (path.includes('?') ? '&' : '?') + params;
 	}
 
 	async function selectDay(day: number) {
@@ -98,9 +98,10 @@
 		}
 	}
 
-	function raceHref(race: Race): string {
-		const source = basePath + page.url.search;
-		return raceCanonicalPath(race.slug) + '?' + new URLSearchParams({ calendar: source });
+	function openRace(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+		if (!isCalendarNavigation(event)) return;
+		event.preventDefault();
+		void goto(event.currentTarget.href, { state: { calendarReturn: basePath + page.url.search } });
 	}
 </script>
 
@@ -180,7 +181,7 @@
 						<span>{dayRaces.length}개 대회</span>
 					</div>
 					{#if dayRaces.length}
-						<CalendarRaceList rows={dayRaces} noHead {showSport} showRegistrationStatus={!filters.openOnly} getRaceHref={raceHref} />
+						<CalendarRaceList rows={dayRaces} noHead {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
 					{:else}
 						<p class="empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 날짜에 등록된 대회가 없습니다.'}</p>
 					{/if}
@@ -190,7 +191,7 @@
 			{#if listRaces.length}
 				<details class="month-list" id="calendar-list">
 					<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} />
+					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
 				</details>
 			{/if}
 		{/if}
@@ -199,7 +200,7 @@
 		{#if filters.view === 'list'}
 			<section id="calendar-list" aria-label={month + '월 대회 목록'}>
 				{#if listRaces.length}
-					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} getRaceHref={raceHref} />
+					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
 				{:else}
 					<p class="eh-panel empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 달에 등록된 대회가 없습니다.'}</p>
 				{/if}

@@ -30,7 +30,7 @@ export function errorScreen(status: number, url: URL, routeId: string | null, si
 			return {
 				title: '연간 일정을 찾을 수 없습니다',
 				description: '월간 캘린더에서 날짜별 대회를 확인해 보세요.',
-				primary: { label: '월간 캘린더 보기', href: '/calendar' }, secondary: search
+				primary: { label: '월간 캘린더 보기', href: '/' }, secondary: search
 			};
 		}
 		if (routeId === '/posts/[id]' || routeId === '/posts/[id]/edit') {

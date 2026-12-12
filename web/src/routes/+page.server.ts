@@ -1,3 +1,5 @@
+import { error, redirect } from '@sveltejs/kit';
+import { calendarRequest } from '$lib/seo/calendar-url';
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
 import { kstTodayStr } from '$lib/date';
@@ -17,14 +19,14 @@ function normalizeCommunity(value: unknown): HomeCommunityResponse {
 	};
 }
 
-export const load: PageServerLoad = async ({ url, locals }) => {
-	const [todayYear, todayMonth] = kstTodayStr().split('-').map(Number);
-
-	// 홈의 월 이동은 쿼리를 보존한 채 해당 월의 캘린더를 불러온다.
-	const year = url.searchParams.get('year') || String(todayYear);
-	const month = url.searchParams.get('month') || String(todayMonth);
-	// Return the whole month so clearing/changing client filters never starts
-	// from an already narrowed dataset. CalendarBoard restores them from the URL.
+export const load: PageServerLoad = async ({ url, locals, untrack }) => {
+	// Changing a client-side filter or day must not refetch the whole month.
+	url.searchParams.getAll('year');
+	url.searchParams.getAll('month');
+	const request = untrack(() => calendarRequest(url, kstTodayStr()));
+	if (!request) error(404, '유효하지 않은 연도 또는 월입니다.');
+	if (request.redirectTo) redirect(request.status, request.redirectTo);
+	const { year, month } = request;
 	const params: Record<string, string | string[]> = { year, month };
 
 	const communityRequest = apiFetch<HomeCommunityResponse>('/home/community/', {

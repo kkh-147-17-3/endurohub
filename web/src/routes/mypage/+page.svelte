@@ -123,7 +123,7 @@
                     <span class="sh-label">관심 대회</span>
                     <span class="sh-meta">저장한 대회 보기</span>
                 </a>
-                <a href="/calendar" class="v-card shortcut">
+                <a href="/" class="v-card shortcut">
                     <span class="sh-num eh-data">02</span>
                     <span class="sh-arrow">↗</span>
                     <span class="sh-label">캘린더</span>

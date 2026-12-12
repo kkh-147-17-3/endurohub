@@ -7,7 +7,7 @@
     import { page } from '$app/state';
     import { afterNavigate, goto, replaceState } from '$app/navigation';
     import { tick } from 'svelte';
-    import { readCalendarReturn } from '$lib/calendar-filters';
+    import { isCalendarNavigation, readCalendarReturn } from '$lib/calendar-filters';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
@@ -117,7 +117,9 @@
         return items;
     });
 
-    const calendarReturn = $derived(readCalendarReturn(page.url.searchParams.get('calendar')));
+    // Clean links carry their source in the history entry. Bookmarks made before
+    // the switch may still include a calendar query parameter.
+    const calendarReturn = $derived(readCalendarReturn(page.state.calendarReturn ?? page.url.searchParams.get('calendar')));
     const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
     const returnLabel = $derived.by(() => {
         if (calendarView === 'list' || !race.raceDate) return '월간 대회 목록으로';
@@ -151,7 +153,7 @@
     });
 
     function returnToCalendar(event: MouseEvent) {
-        if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!isCalendarNavigation(event)) return;
         if (calendarReturn && page.state.calendarReturn === calendarReturn) {
             event.preventDefault();
             window.history.back();

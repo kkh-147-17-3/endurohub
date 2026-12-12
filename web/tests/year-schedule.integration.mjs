@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { kstTodayStr } from '../src/lib/date.ts';
+import { startToolsServer } from './support/tools-server.mjs';
+
+const [year, currentMonth] = kstTodayStr().split('-').map(Number);
+
+function race(y, month) {
+    return {
+        id: month, slug: `${y}-${month}월-마라톤`, title: `${month}월 마라톤`,
+        raceDate: `${y}-${String(month).padStart(2, '0')}-10`,
+        sport: 'running', sportLabel: '마라톤', status: 'upcoming', distances: []
+    };
+}
+
+let server;
+before(async () => {
+    server = await startToolsServer({ respond(req, res, { path }) {
+        const match = path.match(/^\/api\/v1\/races\/year\/(\d{4})\/$/);
+        if (!match) return false;
+        const y = Number(match[1]);
+        const months = y === year ? Array.from({ length: 12 }, (_, i) => i + 1) : [currentMonth];
+        res.end(JSON.stringify({
+            year: y, totalCount: months.length,
+            races: Object.fromEntries(months.map((month) => [month, [race(y, month)]]))
+        }));
+        return true;
+    } });
+});
+after(async () => { await server?.close(); });
+
+async function schedule(y, query = '') {
+    const response = await fetch(`${server.baseUrl}/races/year/${y}${query}`);
+    assert.equal(response.status, 200);
+    return (await response.text()).split('<section id="year-results"')[1].split('</main>')[0];
+}
+
+function links(html) {
+    return [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
+}
+
+test('annual HTML links every race exactly once and uses the canonical calendar path for each month', async () => {
+    for (const query of ['', '?month=all&period=past', '?month=2&period=upcoming']) {
+        const html = await schedule(year, query);
+        const raceLinks = links(html).filter((href) => href.startsWith('/races/'));
+        const calendars = links(html.split('id="year-archive-title"')[1].split('</nav>')[0]);
+        assert.equal(raceLinks.length, 12);
+        assert.equal(calendars.length, 12);
+        for (let month = 1; month <= 12; month++) {
+            assert.ok(raceLinks.includes('/races/' + encodeURIComponent(race(year, month).slug)));
+            assert.equal(calendars[month - 1],
+                month === currentMonth ? '/' : `/calendar?month=${month}&year=${year}`);
+        }
+    }
+});
+
+test('empty months are skipped and the same month last year never links to the home page', async () => {
+    const html = await schedule(year - 1);
+    const calendars = links(html.split('id="year-archive-title"')[1].split('</nav>')[0]);
+    assert.deepEqual(calendars, [`/calendar?month=${currentMonth}&year=${year - 1}`]);
+    assert.doesNotMatch(html, /<details\b/);
+});
+
+test('filtered results do not append unrelated races', async () => {
+    const html = await schedule(year, '?sport=running');
+    assert.doesNotMatch(html, /year-archive-title/);
+    assert.deepEqual(links(html).filter((href) => href.startsWith('/races/')),
+        ['/races/' + encodeURIComponent(race(year, currentMonth).slug)]);
+});

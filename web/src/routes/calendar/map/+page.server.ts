@@ -1,8 +1,10 @@
 import type { PageServerLoad } from './$types';
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
+import { kstTodayStr } from '$lib/date';
+import { calendarRequest } from '$lib/seo/calendar-url';
 
 export const load: PageServerLoad = ({ url }) => {
-	const params = new URLSearchParams(url.search);
-	params.delete('view');
-	redirect(301, '/calendar' + (params.size ? '?' + params : ''));
+	const request = calendarRequest(url, kstTodayStr());
+	if (!request) error(404, '유효하지 않은 연도 또는 월입니다.');
+	redirect(request.status, request.redirectTo ?? request.canonical);
 };

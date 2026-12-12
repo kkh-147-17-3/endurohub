@@ -58,6 +58,13 @@ export function raceSearchHref(filters: CalendarFilters): string {
 	return `/races${params.size ? `?${params}` : ''}`;
 }
 
+// Calendar links stay shareable without embedding the referring page in a race URL.
+// Do not intercept modified clicks (open in new tab, save link, etc.).
+export function isCalendarNavigation(event: MouseEvent): boolean {
+	return !event.defaultPrevented && event.button === 0 &&
+		!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
 /** Accept only links to a calendar on this site, including its search parameters. */
 export function readCalendarReturn(value: string | null): string | null {
 	if (!value) return null;

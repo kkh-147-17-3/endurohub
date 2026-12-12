@@ -7,6 +7,7 @@
 	import Select from '$lib/components/eh/Select.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
+	import YearScheduleArchive from './YearScheduleArchive.svelte';
 	import { splitYearSchedule } from '$lib/year-schedule';
 	import type { Race } from '$lib/types';
 
@@ -204,6 +205,10 @@
 			<p class="eh-panel empty">{active.length ? '조건에 맞는 대회가 없습니다.' : (period === 'upcoming' ? '다가오는 대회가 없습니다.' : '지난 대회가 없습니다.')}</p>
 		{/if}
 	</section>
+
+	{#if !active.length && allRaces.length}
+		<YearScheduleArchive {year} {referenceDate} {racesByMonth} visible={groups[period]} />
+	{/if}
 </div>
 
 <style>

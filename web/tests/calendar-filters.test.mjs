@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readCalendarFilters, calendarFilterParams, matchesCalendarFilters, raceSearchHref, readCalendarReturn } from '../src/lib/calendar-filters.ts';
+import { readCalendarFilters, calendarFilterParams, matchesCalendarFilters, raceSearchHref, readCalendarReturn, isCalendarNavigation } from '../src/lib/calendar-filters.ts';
 
 const sports = ['running', 'cycling'];
 const empty = readCalendarFilters(new URLSearchParams(), sports);
@@ -62,4 +62,14 @@ test('return links may retain calendar selections and cannot point off-site', ()
 	for (const external of ['//example.org', 'https://example.org/', '/races', '/calendar/map', '/calendar#fragment']) {
 		assert.equal(readCalendarReturn(external), null);
 	}
+});
+
+test('same-tab calendar state does not interfere with opening or copying a clean URL', () => {
+	const click = { button: 0 };
+	assert.equal(isCalendarNavigation(click), true);
+	for (const modifier of ['defaultPrevented', 'metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
+		assert.equal(isCalendarNavigation({ ...click, [modifier]: true }), false);
+	}
+	assert.equal(isCalendarNavigation({ button: 1 }), false);
+	assert.equal(isCalendarNavigation({ button: 2 }), false);
 });

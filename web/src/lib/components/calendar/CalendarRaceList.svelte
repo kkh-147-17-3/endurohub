@@ -13,7 +13,7 @@
 		panel = true,
 		showSport = true,
 		showRegistrationStatus = true,
-		getRaceHref = (race: Race) => raceCanonicalPath(race.slug)
+		onraceclick
 	}: {
 		rows: Race[];
 		noHead?: boolean;
@@ -21,7 +21,7 @@
 		panel?: boolean;
 		showSport?: boolean;
 		showRegistrationStatus?: boolean;
-		getRaceHref?: (race: Race) => string;
+		onraceclick?: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
 	} = $props();
 
 	const today = kstTodayStr();
@@ -87,7 +87,7 @@
 			{@const fee = feeLabel(race)}
 			{@const deadline = race.status === 'registration_open' ? race.daysUntilRegistrationEnd : null}
 			<li>
-				<a class="race-row" href={getRaceHref(race)}>
+				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
 					{#if showDate}
 						<span class="row-date eh-data">
 							{#if race.raceDate}
