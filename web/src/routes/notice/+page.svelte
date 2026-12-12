@@ -1,30 +1,29 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import type { NoticeListItem, NoticeCategory } from './notices';
+	import { page } from '$app/state';
+	import Tabs from '$lib/components/eh/Tabs.svelte';
+	import type { NoticeListItem } from './notices';
 	import { CAT_LABEL } from './notices';
 
 	let { data } = $props();
 
-	// Tabs definition
-	// Tabs mirror the design: 전체 / 공지 / 대회소식 / 이벤트 (urgent items surface
-	// in the pinned block and under 전체, so no separate 긴급 tab).
-	const tabDefs: { id: string; label: string }[] = [
-		{ id: 'all',      label: '전체' },
-		{ id: 'notice',   label: '공지' },
+	const categories = [
+		{ id: 'all', label: '전체' },
+		{ id: 'notice', label: '공지' },
 		{ id: 'racenews', label: '대회소식' },
-		{ id: 'event',    label: '이벤트' },
-	];
+		{ id: 'event', label: '이벤트' }
+	] as const;
+	const tabItems = $derived(categories.map((item) => ({ ...item, count: data.counts[item.id] })));
 
 	function setTab(id: string) {
-		const params = new URLSearchParams($page.url.searchParams);
+		const params = new URLSearchParams(page.url.searchParams);
 		if (id === 'all') {
 			params.delete('tab');
 		} else {
 			params.set('tab', id);
 		}
 		const qs = params.toString();
-		goto(`/notice${qs ? '?' + qs : ''}`, { replaceState: true });
+		goto(`/notice${qs ? '?' + qs : ''}`, { replaceState: true, noScroll: true, keepFocus: true });
 	}
 
 	// Pinned notices (shown only on "all" tab)
@@ -44,278 +43,66 @@
 	<meta name="description" content="엔듀로허브 공지사항 — 운영 안내, 대회 소식, 이벤트를 확인하세요." />
 </svelte:head>
 
-<div class="notice-wrap">
-	<!-- Page header -->
-	<div class="page-hd">
-		<h1 class="page-title eh-h1">공지사항</h1>
+{#snippet noticeRow(notice: NoticeListItem, pinned = false)}
+	<a class="notice-row" href={notice.href ?? '/notice/' + notice.id}>
+		<div class="notice-copy">
+			<div class="notice-tags">
+				<span class="tag tag--{notice.category}">{CAT_LABEL[notice.category]}</span>
+				{#if pinned}<span class="tag">고정 공지</span>{/if}
+			</div>
+			<h2>{notice.title}</h2>
+		</div>
+		<div class="notice-meta eh-data"><span>게시일 {notice.date.replaceAll('-', '.')}</span></div>
+		<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+	</a>
+{/snippet}
+
+<div class="v-container eh-page notices">
+	<header class="eh-page-head">
+		<h1 class="eh-h1">공지사항</h1>
+		<p>엔듀로허브 운영 안내와 이벤트를 확인하세요.</p>
+	</header>
+
+	<div class="categories">
+		<Tabs mode="group" label="공지 분류" items={tabItems} activeId={data.activeTab} onchange={setTab} />
 	</div>
 
-	<!-- Pinned block (all-tab only) -->
-	{#if pinned.length > 0}
-		<div class="pinned-block" aria-label="고정 공지">
-			{#each pinned as n (n.id)}
-				<a class="pinned-row" href={n.href ?? `/notice/${n.id}`}>
-					<span class="cat-tag cat-tag--{n.category}">{CAT_LABEL[n.category as NoticeCategory]}</span>
-					<span class="pinned-ttl">{n.title}</span>
-					<span class="pinned-date eh-micro eh-data">{n.date.slice(5)}</span>
-				</a>
-			{/each}
+	{#if pinned.length || list.length}
+		<div class="eh-panel notice-list">
+			{#each pinned as notice (notice.id)}{@render noticeRow(notice, true)}{/each}
+			{#each list as notice (notice.id)}{@render noticeRow(notice)}{/each}
 		</div>
-	{/if}
-
-	<!-- Tab bar -->
-	<div class="tab-bar" role="tablist">
-		{#each tabDefs as t (t.id)}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={data.activeTab === t.id}
-				class="tab-btn"
-				class:tab-btn--on={data.activeTab === t.id}
-				onclick={() => setTab(t.id)}
-			>
-				{t.label}
-				<span class="tab-count eh-data">
-					{data.counts[t.id as keyof typeof data.counts]}
-				</span>
-			</button>
-		{/each}
-	</div>
-
-	<!-- Notice list -->
-	{#if list.length === 0 && pinned.length === 0}
-		<div class="empty-state">
-			<p>등록된 공지사항이 없습니다.</p>
-		</div>
-	{:else if list.length === 0}
-		<!-- Only pinned, no regular items — nothing extra to show -->
 	{:else}
-		<div class="notice-list">
-			{#each list as n (n.id)}
-				<a class="nrow" href={n.href ?? `/notice/${n.id}`}>
-					<span class="cat-tag cat-tag--{n.category}">{CAT_LABEL[n.category as NoticeCategory]}</span>
-					<span class="nrow-ttl">{n.title}</span>
-					<span class="nrow-date eh-data">{n.date}</span>
-					<span class="nrow-views eh-data">{n.views.toLocaleString('ko-KR')}</span>
-				</a>
-			{/each}
-		</div>
+		<p class="eh-panel empty-state">등록된 공지사항이 없습니다.</p>
 	{/if}
 </div>
 
 <style>
-	.notice-wrap {
-		max-width: 860px;
-		margin: 0 auto;
-		padding: var(--sp-10) var(--sp-6) var(--sp-16);
+	.notices .eh-page-head, .categories { margin-block-end: var(--tab-section-gap); }
+	@media (max-width: 359px) {
+		.categories { --tab-inline-padding: 9px; --tab-count-gap: var(--sp-1); }
 	}
-
-	@media (max-width: 640px) {
-		.notice-wrap {
-			padding: var(--sp-6) var(--sp-4) var(--sp-12);
-		}
+	.notice-list { padding-inline: var(--sp-6); }
+	.notice-row {
+		display: grid; grid-template-columns: minmax(0, 1fr) auto 16px;
+		gap: var(--sp-3); align-items: center; padding-block: var(--sp-5); color: var(--text-strong); text-decoration: none;
 	}
-
-	/* ---- Page header ---- */
-	.page-hd {
-		padding-bottom: var(--sp-6);
-	}
-	.page-title {
-		margin: 0;
-	}
-
-	/* ---- Pinned block ---- */
-	.pinned-block {
-		border: var(--border-rule);
-		margin-bottom: var(--sp-6);
-	}
-	.pinned-row {
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		gap: var(--sp-3);
-		align-items: center;
-		padding: var(--sp-4) var(--sp-5);
-		border-bottom: var(--border-hair);
-		text-decoration: none;
-		color: inherit;
-		transition: background var(--dur-fast) var(--ease-out);
-		cursor: pointer;
-	}
-	.pinned-row:last-child {
-		border-bottom: 0;
-	}
-	.pinned-row:hover {
-		background: var(--paper-50);
-	}
-	.pinned-ttl {
-		font-weight: 700;
-		font-size: 15px;
-		color: var(--text-strong);
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.pinned-row:hover .pinned-ttl {
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-	.pinned-date {
-		color: var(--text-faint);
-		white-space: nowrap;
-	}
-
-	/* ---- Category tag (DS soft-filled status badge) ---- */
-	.cat-tag {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		height: 24px;
-		padding: 0 9px;
-		font-family: var(--font-sans);
-		font-size: 12px;
-		font-weight: 600;
-		letter-spacing: 0;
-		border-radius: var(--r-2);
-		white-space: nowrap;
-	}
-	/* urgent: soft danger */
-	.cat-tag--urgent {
-		color: var(--danger);
-		background: var(--danger-bg);
-	}
-	/* notice: closed (neutral) */
-	.cat-tag--notice {
-		color: var(--ink-500);
-		background: var(--paper-100);
-	}
-	/* racenews: upcoming (blue) */
-	.cat-tag--racenews {
-		color: var(--info);
-		background: var(--info-bg);
-	}
-	/* event: open (green) */
-	.cat-tag--event {
-		color: var(--positive);
-		background: var(--positive-bg);
-	}
-
-	/* ---- Tab bar ---- */
-	.tab-bar {
-		display: flex;
-		gap: 0;
-		border-bottom: var(--border-hair);
-		margin-bottom: 0;
-	}
-	.tab-btn {
-		display: flex;
-		align-items: baseline;
-		gap: var(--sp-1);
-		padding: var(--sp-3) var(--sp-4);
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
-		font-family: var(--font-mono);
-		font-size: 13px;
-		font-weight: 400;
-		color: var(--text-muted);
-		cursor: pointer;
-		transition: color var(--dur-fast) var(--ease-out),
-		            border-color var(--dur-fast) var(--ease-out);
-		white-space: nowrap;
-	}
-	.tab-btn:hover {
-		color: var(--text-strong);
-	}
-	.tab-btn--on {
-		color: var(--text-strong);
-		font-weight: 700;
-		border-bottom-color: var(--accent);
-	}
-	.tab-count {
-		font-size: 10px;
-		color: var(--text-faint);
-	}
-
-	/* ---- Notice rows ---- */
-	.notice-list {
-		display: flex;
-		flex-direction: column;
-		margin-top: var(--sp-2);
-	}
-	.nrow {
-		display: grid;
-		grid-template-columns: 88px 1fr 90px 70px;
-		gap: var(--sp-3);
-		align-items: center;
-		padding: var(--sp-4) var(--sp-1);
-		border-bottom: var(--border-hair);
-		text-decoration: none;
-		color: inherit;
-		transition: background var(--dur-fast) var(--ease-out);
-		cursor: pointer;
-	}
-	.nrow:hover {
-		background: var(--paper-50);
-	}
-	.nrow-ttl {
-		font-weight: 600;
-		font-size: 14.5px;
-		color: var(--text-strong);
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.nrow:hover .nrow-ttl {
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-	.nrow-date {
-		font-size: 13px;
-		color: var(--text-muted);
-		text-align: right;
-		white-space: nowrap;
-	}
-	.nrow-views {
-		font-size: 12px;
-		color: var(--text-faint);
-		text-align: right;
-	}
-
-	/* ---- Empty state ---- */
-	.empty-state {
-		border: var(--border-hair);
-		padding: var(--sp-12) var(--sp-6);
-		text-align: center;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--sp-3);
-		color: var(--text-muted);
-		margin-top: var(--sp-6);
-	}
-	.empty-state p {
-		margin: 0;
-		font-size: var(--text-body-sm);
-	}
-
-	/* ---- Responsive ---- */
-	@media (max-width: 640px) {
-		.nrow {
-			grid-template-columns: auto 1fr;
-			row-gap: var(--sp-1);
-		}
-		.nrow-date,
-		.nrow-views {
-			display: none;
-		}
-		.pinned-row {
-			grid-template-columns: auto 1fr;
-		}
-		.pinned-date {
-			display: none;
-		}
+	.notice-row + .notice-row { border-top: var(--border-hair); }
+	.notice-row:hover h2 { color: var(--text-accent); }
+	.notice-copy { display: grid; gap: var(--caption-gap); }
+	.notice-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+	.tag { padding: 3px 8px; border-radius: var(--r-pill); background: var(--paper-100); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+	.tag--urgent { color: var(--danger); background: var(--danger-bg); }
+	.tag--racenews { color: var(--info); background: var(--info-bg); }
+	.tag--event { color: var(--positive); background: var(--positive-bg); }
+	.notice-row h2 { font-size: var(--text-h3); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+	.notice-meta { color: var(--text-muted); font-size: 13px; }
+	.notice-row svg { color: var(--text-accent); }
+	.empty-state { text-align: center; padding: var(--sp-8) var(--sp-3); color: var(--text-muted); font-size: 14px; }
+	@media (max-width: 600px) {
+		.notice-list { padding-inline: 14px; }
+		.notice-row { grid-template-columns: minmax(0, 1fr) 16px; gap: 6px 8px; padding-block: 14px; }
+		.notice-meta { grid-column: 1; }
+		.notice-row svg { grid-area: 1 / 2 / 3 / 3; }
 	}
 </style>

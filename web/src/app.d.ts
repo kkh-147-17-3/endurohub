@@ -41,7 +41,9 @@ declare global {
 			isAdmin: boolean;
 			user: import('$lib/types').AuthUser | null;
 		}
-		// interface PageState {}
+		interface PageState {
+			calendarReturn?: string;
+		}
 		// interface Platform {}
 	}
 }

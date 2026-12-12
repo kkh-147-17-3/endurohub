@@ -20,17 +20,15 @@
 	<meta name="description" content={notice.title} />
 </svelte:head>
 
-<div class="detail-page">
+<div class="v-container detail-page">
 	<div class="wrap">
 
 		<!-- Breadcrumb -->
 		<nav class="crumb" aria-label="이동 경로">
-			<a href="/notice">공지사항</a>
-			<span aria-hidden="true">›</span>
-			<span class="crumb-cur">{catLabel}</span>
-			<a href="/notice" class="crumb-back">← 목록</a>
+			<a href="/notice">‹ 공지사항</a>
 		</nav>
 
+		<div class="eh-panel reading">
 		<!-- Article header -->
 		<header class="notice-hd">
 			<div class="hd-tags">
@@ -75,7 +73,9 @@
 			</div>
 		{/if}
 
-		<section class="notice-comments" aria-label="공지 댓글">
+		</div>
+
+		<section class="eh-panel notice-comments" aria-label="공지 댓글">
 			<CommentList
 				comments={notice.comments || []}
 				commentEndpoint={`/notices/${notice.id}/comments/`}
@@ -113,10 +113,10 @@
 
 <style>
 	.detail-page {
-		padding: 0 var(--sp-6) var(--sp-16);
+		padding-block: var(--sp-2) var(--sp-12);
 	}
 	.wrap {
-		max-width: 860px;
+		max-width: 760px;
 		margin: 0 auto;
 	}
 
@@ -139,13 +139,7 @@
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
-	.crumb-cur {
-		color: var(--text-muted);
-	}
-	.crumb-back {
-		margin-left: auto;
-		font-weight: 600;
-	}
+	.reading { padding: var(--sp-6); }
 
 	/* ---- Category tag (DS soft-filled status badge) ---- */
 	.cat-tag {
@@ -165,8 +159,7 @@
 
 	/* ---- Article header ---- */
 	.notice-hd {
-		padding: 32px 0 22px;
-		border-bottom: var(--border-rule);
+		padding: 0 0 var(--sp-3);
 	}
 	.hd-tags {
 		display: flex;
@@ -175,7 +168,7 @@
 		flex-wrap: wrap;
 	}
 	.notice-hd h1 {
-		margin: 14px 0 0;
+		margin: var(--heading-gap) 0 0;
 		font-size: clamp(23px, 3vw, 32px);
 		font-weight: var(--w-display);
 		letter-spacing: var(--track-display);
@@ -186,8 +179,8 @@
 	.notice-hd .meta {
 		display: flex;
 		gap: 14px;
-		margin-top: 16px;
-		font-size: 12.5px;
+		margin-top: var(--sp-3);
+		font-size: 13px;
 		color: var(--text-faint);
 		flex-wrap: wrap;
 	}
@@ -198,13 +191,14 @@
 
 	/* ---- Event hero ---- */
 	.event-hero {
-		margin-top: 28px;
-		border: 1px solid var(--ink-900);
+		margin-top: var(--sp-3);
+		border-radius: var(--r-panel);
+		overflow: hidden;
 	}
 
 	/* ---- Markdown body ---- */
 	.md {
-		padding: 30px 0 0;
+		padding: var(--sp-4) 0 0;
 		font-size: 15.5px;
 		line-height: 1.78;
 		color: var(--text-strong);
@@ -216,7 +210,7 @@
 	.md :global(h2) {
 		margin-top: 40px;
 		padding-top: 12px;
-		border-top: var(--border-rule);
+		border-top: var(--border-hair);
 		font-size: 19px;
 		font-weight: var(--w-strong);
 		letter-spacing: var(--track-heading);
@@ -257,7 +251,7 @@
 		font-size: 0.92em;
 	}
 	.md :global(th) {
-		border-top: var(--border-rule);
+		border-top: var(--border-hair);
 		border-bottom: var(--border-hair);
 		text-align: left;
 		padding: 9px 10px;
@@ -313,13 +307,13 @@
 		.notice-comments {
 			margin-top: 44px;
 			padding-top: 28px;
-			border-top: var(--border-rule);
+			border-top: var(--border-hair);
 		}
 
 	/* ---- Prev / Next ---- */
 	.pn {
 		margin-top: 44px;
-		border-top: var(--border-rule);
+		border-top: var(--border-hair);
 	}
 	.pn a {
 		display: grid;
@@ -398,4 +392,5 @@
 			display: none;
 		}
 	}
+	@media (max-width: 800px) { .reading, .notice-comments { padding: var(--sp-4); } }
 </style>

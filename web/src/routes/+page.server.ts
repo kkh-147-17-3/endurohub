@@ -20,8 +20,7 @@ function normalizeCommunity(value: unknown): HomeCommunityResponse {
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const [todayYear, todayMonth] = kstTodayStr().split('-').map(Number);
 
-	// 홈의 월 이동은 같은 라우트에서 처리한다. /calendar로 넘기면 홈 히어로가
-	// 사라지므로 쿼리를 보존한 채 이 페이지의 캘린더 데이터만 다시 불러온다.
+	// 홈의 월 이동은 쿼리를 보존한 채 해당 월의 캘린더를 불러온다.
 	const year = url.searchParams.get('year') || String(todayYear);
 	const month = url.searchParams.get('month') || String(todayMonth);
 	// Return the whole month so clearing/changing client filters never starts

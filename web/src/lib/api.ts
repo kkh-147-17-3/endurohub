@@ -99,8 +99,11 @@ export async function apiFetch<T>(
 	}
 
 	if (!response.ok) {
-		if (response.status === 404) {
-			error(404, { message: 'Not found.' });
+		// A failed read has no page data. Form actions still use JSON error
+		// bodies to render field validation and provider-specific feedback.
+		if (fetchOptions.method?.toUpperCase() === 'GET' || response.status === 404) {
+			await response.body?.cancel();
+			error(response.status, { message: response.status === 404 ? 'Not found.' : `API error: ${response.status}` });
 		}
 
 		// Try to parse error response body

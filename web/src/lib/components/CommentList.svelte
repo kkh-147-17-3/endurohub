@@ -8,11 +8,17 @@
         commentEndpoint: string;
         commentCount?: number;
     } = $props();
+
+    function countVisible(items: CommentBase[]): number {
+        return items.reduce((total, comment) => total + 1 + countVisible(comment.replies ?? []), 0);
+    }
+    const visible = $derived(countVisible(comments ?? []));
 </script>
 
 <section class="comment-section">
     <header class="comment-head">
-        <h3 class="title">댓글 <span class="count eh-data">{commentCount}</span></h3>
+        <h2 class="title">댓글</h2>
+        <span class="count eh-data">{commentCount > visible ? commentCount + '개 중 ' + visible + '개 표시' : commentCount + '개'}</span>
     </header>
 
     <div class="form-wrap">
@@ -39,8 +45,7 @@
         gap: 0;
     }
     .comment-head {
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--arena-line);
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--caption-gap);
         margin-bottom: 16px;
     }
     .count {
@@ -50,14 +55,14 @@
     }
     .title {
         font-family: var(--arena-f-display);
-        font-size: 22px;
+        font-size: var(--text-h2);
         font-weight: 700;
         letter-spacing: -0.4px;
         color: var(--arena-ink);
         margin: 0;
     }
     .form-wrap {
-        border: 1px solid var(--arena-line-soft);
+        border-radius: var(--r-2);
         background: var(--arena-paper-alt);
         padding: 14px;
         margin-bottom: 24px;
@@ -72,7 +77,8 @@
         text-align: center;
         font-family: var(--arena-f-body);
         color: var(--arena-ink-soft);
-        border: 1px solid var(--arena-line-soft);
+        border-radius: var(--r-2);
+        background: var(--bg-section);
     }
     .empty p {
         margin: 0;

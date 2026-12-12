@@ -35,7 +35,6 @@
 <CalendarBoard
     {year}
     {month}
-    startOfMonth={data.startOfMonth as string}
     racesGrouped={data.racesGrouped as Record<string, Race[]>}
     previousMonth={data.previousMonth}
     nextMonth={data.nextMonth}

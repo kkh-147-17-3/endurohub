@@ -18,7 +18,7 @@ export const scenarios: Record<Scenario, { label: string; story: string; query: 
 	calendar: { label: '여러 종목의 달력', story: 'calendar', query: '', note: '11월 8일에 다섯 종목과 여러 접수 상태가 함께 있는 경우입니다. 날짜를 눌러 목록도 확인할 수 있습니다.' },
 	'calendar-single': { label: '러닝 필터 달력', story: 'calendar-single', query: '?sport=running', note: '러닝만 선택한 상태에서 반복 종목명과 날짜 칸을 비교합니다.' },
 	'calendar-open': { label: '접수 중 필터 목록', story: 'calendar-open', query: '?status=registration_open&view=list', note: '접수 중 상태의 반복을 줄이면서 마감 임박과 남은 기간이 유지되는지 확인합니다.' },
-	map: { label: '지역별 대회 지도', story: 'map', query: '?view=map', note: '지역별 종목 정보가 색상 없이도 구분되는지 확인합니다.' }
+	map: { label: '지역별 대회 지도', story: 'map', query: '?view=map', note: '기존 지도 보기와 개편 후 월간 캘린더를 비교합니다.' }
 };
 
 export function previewStoryId(scenario: Scenario, version: ComparisonVersion): string {

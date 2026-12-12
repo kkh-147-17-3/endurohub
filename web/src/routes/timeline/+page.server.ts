@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
 import { kstTodayStr } from '$lib/date';
-import type { Race } from '$lib/types';
+import type { Race, RaceListResponse } from '$lib/types';
 
 /** Race rows from /me/season/ carry a flat participation/result overlay. */
 interface SeasonResponse {
@@ -20,9 +20,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		: currentYear;
 
 	let races: Race[] = [];
+	let publicRaces: Race[] = [];
 
-	// Only authenticated users have a season. Guests (and authed users with an
-	// empty season) get a CTA empty-state instead of a sample — no fallback fetch.
+	// Personal season data is requested only for signed-in users.
 	if (isAuthed) {
 		try {
 			const data = await apiFetch<SeasonResponse>(
@@ -34,10 +34,23 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		} catch {
 			races = [];
 		}
+	} else {
+		try {
+			const data = await apiFetch<RaceListResponse>('/races/', {}, {
+				month_from: year === currentYear ? seasonToday.slice(0, 7) : year + '-01',
+				month_to: year + '-12'
+			});
+			publicRaces = data.results
+				.filter((race) => race.raceDate && (year !== currentYear || race.raceDate >= seasonToday))
+				.slice(0, 3);
+		} catch {
+			// The guest page stays available when public race suggestions are unavailable.
+		}
 	}
 
 	return {
 		races,
+		publicRaces,
 		isAuthed,
 		seasonYear: year,
 		currentYear,

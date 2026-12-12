@@ -1,16 +1,10 @@
 <script lang="ts">
-    import { page } from '$app/stores';
-    import { clientApiFetch } from '$lib/api.client';
-    import type { OAuthLoginResponse } from '$lib/types';
-    import ProgressBar from '$lib/components/ProgressBar.svelte';
+    import { applyAction, enhance } from '$app/forms';
+    import type { SubmitFunction } from '@sveltejs/kit';
 
-    let isLoading = $state<string | null>(null);
-    let error = $state('');
+    let { form } = $props();
+    let connecting = $state('');
 
-    const appUrl = $derived($page.data.appUrl || 'https://www.endurohub.kr');
-
-    // Official provider buttons — brand colours, logos, and wording per each
-    // service's sign-in button guidelines (Kakao / Naver / Google).
     const SOCIALS = [
         {
             id: 'kakao',
@@ -29,304 +23,68 @@
         }
     ];
 
-    async function handleLogin(provider: string) {
-        if (isLoading) return;
-        isLoading = provider;
-        error = '';
-
-        try {
-            const redirectUri = `${appUrl}/auth/${provider}/callback`;
-            const result = await clientApiFetch<OAuthLoginResponse>(`/auth/${provider}/login/`, {
-                method: 'POST',
-                body: { redirect_uri: redirectUri }
-            });
-
-            if ('error' in result || 'detail' in result) {
-                error = (result as any).error || (result as any).detail || '로그인 요청에 실패했습니다.';
-                isLoading = null;
-                return;
-            }
-
-            if (!result.authorizeUrl) {
-                error = '로그인 요청에 실패했습니다. 다시 시도해주세요.';
-                isLoading = null;
-                return;
-            }
-
-            if (result.state) {
-                sessionStorage.setItem('oauth_state', result.state);
-            }
-
-            window.location.href = result.authorizeUrl;
-        } catch {
-            error = '로그인 요청에 실패했습니다. 다시 시도해주세요.';
-            isLoading = null;
+    const start: SubmitFunction = ({ submitter, cancel }) => {
+        if (connecting) {
+            cancel();
+            return;
         }
-    }
+        connecting = submitter instanceof HTMLButtonElement ? submitter.value : '';
+        return async ({ result }) => {
+            if (result.type === 'redirect') {
+                window.location.assign(result.location);
+                return;
+            }
+            connecting = '';
+            await applyAction(result);
+        };
+    };
 </script>
 
 <svelte:head>
-    <title>ENDUROHUB — 로그인</title>
-    <meta name="description" content="소셜 계정으로 엔듀로허브에 로그인하세요." />
+    <title>로그인·회원가입 — 엔듀로허브</title>
+    <meta name="description" content="소셜 계정으로 엔듀로허브에 로그인하거나 가입하세요." />
     <meta name="robots" content="noindex" />
 </svelte:head>
 
-<ProgressBar active={!!isLoading} />
+<section class="eh-panel auth-card" aria-labelledby="login-title">
+    <header>
+        <h1 class="eh-h1" id="login-title">로그인·회원가입</h1>
+        <p>소셜 계정으로 계속하세요. 처음 이용하시면 이메일 인증과 가입 안내가 이어집니다.</p>
+    </header>
 
-<div class="auth">
-    <!-- ── Left ink hero panel ── -->
-    <aside class="auth-hero">
-        <a class="hero-wordmark" href="/">ENDURO<span class="slash">/</span>HUB</a>
+    <form class="socials" method="POST" use:enhance={start} aria-busy={!!connecting}>
+        {#each SOCIALS as social (social.id)}
+            <button class="social-btn {social.id}" type="submit" name="provider" value={social.id} disabled={!!connecting}>
+                <span class="logo" aria-hidden="true">{@html social.svg}</span>
+                <span>{connecting === social.id ? '계정 연결 중…' : social.label}</span>
+            </button>
+        {/each}
+    </form>
 
-        <h1 class="hero-display">출발선까지,<br />가장 빠른 길.</h1>
-    </aside>
+    {#if form?.error}<p class="auth-error" role="alert">{form.error}</p>{/if}
 
-    <!-- ── Right form panel ── -->
-    <div class="auth-pane">
-        <span class="pane-url eh-data">WWW.ENDUROHUB.KR/AUTH/LOGIN</span>
-
-        <div class="auth-form">
-            <a class="form-brand" href="/">ENDURO<span class="slash">/</span>HUB</a>
-
-            <h2 class="auth-title">로그인</h2>
-            <p class="auth-sub">대회 일정, 시즌 플랜, 기록이 계정에 저장됩니다.</p>
-
-            <div class="social-col">
-                {#each SOCIALS as s (s.id)}
-                    <button
-                        type="button"
-                        class="social-btn {s.id}"
-                        onclick={() => handleLogin(s.id)}
-                        disabled={!!isLoading}
-                    >
-                        <span class="logo">{@html s.svg}</span>
-                        <span>{isLoading === s.id ? '연결 중…' : s.label}</span>
-                        <span></span>
-                    </button>
-                {/each}
-            </div>
-
-            {#if error}
-                <div class="auth-error" role="alert">
-                    <span class="auth-error-mark">!</span>
-                    <span>{error}</span>
-                </div>
-            {/if}
-
-            <p class="terms-note">
-                계속하면 <a href="/terms" class="terms-link">서비스 이용약관</a> 및
-                <a href="/privacy" class="terms-link">개인정보 처리방침</a>을 확인할 수 있습니다. 필수 동의는 이메일 인증 단계에서 받습니다.
-            </p>
-        </div>
-    </div>
-</div>
+    <p class="auth-links"><a href="/terms">서비스 이용약관</a><a href="/privacy">개인정보처리방침</a></p>
+</section>
 
 <style>
-    .auth {
-        min-height: 100vh;
-        display: grid;
-        grid-template-columns: minmax(380px, 44%) 1fr;
-        background: var(--bg-page);
-    }
-
-    /* ── Left ink panel — pinned dark in both themes (editorial intent) ── */
-    .auth-hero {
-        position: relative;
-        background-color: #101312;
-        background-image:
-            linear-gradient(180deg, rgba(16, 19, 18, 0.55) 0%, rgba(16, 19, 18, 0.35) 38%, rgba(16, 19, 18, 0.88) 100%),
-            url('/images/login-hero.webp');
-        background-size: cover;
-        background-position: center 30%;
-        background-repeat: no-repeat;
-        color: #fff;
-        padding: 36px 44px 40px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        min-height: 100vh;
-    }
-    .hero-wordmark {
-        font-weight: 900;
-        font-size: 18px;
-        letter-spacing: -0.02em;
-        color: #fff;
-        text-decoration: none;
-        white-space: nowrap;
-    }
-    .hero-wordmark .slash,
-    .form-brand .slash { color: var(--accent); }
-
-    .hero-display {
-        font-size: clamp(40px, 4.6vw, 64px);
-        font-weight: var(--w-display);
-        letter-spacing: var(--track-display);
-        line-height: 0.98;
-        text-wrap: balance;
-        margin: 0 0 30vh;
-    }
-
-    /* ── Right form panel ── */
-    .auth-pane {
-        display: grid;
-        place-items: center;
-        padding: 48px var(--container-pad-mobile);
-        position: relative;
-    }
-    .pane-url {
-        position: absolute;
-        top: 22px;
-        right: 28px;
-        font-size: 10px;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        color: var(--text-faint);
-    }
-    .auth-form {
-        width: 100%;
-        max-width: 380px;
-        display: flex;
-        flex-direction: column;
-    }
-    .form-brand {
-        display: none;
-        margin-bottom: 40px;
-        font-weight: 900;
-        font-size: 17px;
-        letter-spacing: -0.02em;
-        color: var(--text-strong);
-        text-decoration: none;
-    }
-
-    .auth-title {
-        font-size: clamp(30px, 4vw, 38px);
-        font-weight: var(--w-display);
-        letter-spacing: var(--track-display);
-        line-height: 1.05;
-        margin: 0;
-        color: var(--text-strong);
-    }
-    .auth-sub {
-        color: var(--text-muted);
-        font-size: 14.5px;
-        line-height: var(--leading-body);
-        margin: 12px 0 0;
-        word-break: keep-all;
-    }
-
-    /* ── Social buttons — official provider styling ── */
-    .social-col {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        margin-top: 28px;
-    }
+    .auth-card { display: grid; gap: var(--sp-5); width: min(100%, 440px); margin-inline: auto; padding: var(--sp-8); }
+    header { display: grid; gap: var(--heading-gap); }
+    header p, .auth-links { color: var(--text-muted); font-size: var(--text-body-sm); }
+    .socials { display: grid; gap: var(--sp-2); }
     .social-btn {
-        height: 48px;
-        display: grid;
-        grid-template-columns: 48px 1fr 48px;
-        align-items: center;
-        border: 1px solid transparent;
-        border-radius: var(--r-1);
-        font-family: var(--font-sans);
-        font-size: 14.5px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: filter var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+        display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center;
+        min-height: 48px; border: 1px solid transparent; border-radius: var(--r-2);
+        font-size: var(--text-body-sm); font-weight: var(--w-strong);
     }
-    .social-btn:active:not(:disabled) { transform: translateY(1px); }
-    .social-btn:disabled { cursor: not-allowed; opacity: 0.55; }
-    .social-btn .logo {
-        width: 18px;
-        height: 18px;
-        margin-left: 16px;
-        display: grid;
-        place-items: center;
-    }
-    .social-btn .logo :global(svg) { display: block; }
-
-    /* Kakao — yellow #FEE500, black symbol, label 85% black */
-    .social-btn.kakao {
-        background: #fee500;
-        color: rgba(0, 0, 0, 0.85);
-    }
-    .social-btn.kakao:hover:not(:disabled) { filter: brightness(0.96); }
-
-    /* Naver — green #03C75A, white logo + label */
-    .social-btn.naver {
-        background: #03c75a;
-        color: #ffffff;
-    }
-    .social-btn.naver:hover:not(:disabled) { filter: brightness(0.96); }
-
-    /* Google — white, neutral border, 4-colour G, #1f1f1f label */
-    .social-btn.google {
-        background: #ffffff;
-        color: #1f1f1f;
-        border-color: #747775;
-    }
-    .social-btn.google:hover:not(:disabled) {
-        background: #f7f8f8;
-        box-shadow: 0 1px 2px rgba(60, 64, 67, 0.16);
-    }
-
-    /* ── Error ── */
-    .auth-error {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-top: 16px;
-        padding: 10px 12px;
-        border: 1px solid var(--danger);
-        font-size: 12.5px;
-        color: var(--danger);
-        line-height: 1.5;
-    }
-    .auth-error-mark {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 18px;
-        height: 18px;
-        flex-shrink: 0;
-        background: var(--danger);
-        color: var(--paper-0);
-        font-weight: 700;
-    }
-
-    .terms-note {
-        margin-top: 24px;
-        padding-top: 14px;
-        border-top: var(--border-hair);
-        font-size: 12.5px;
-        color: var(--text-faint);
-        line-height: 1.6;
-        text-wrap: pretty;
-    }
-    .terms-link { color: var(--text-muted); text-decoration: underline; text-underline-offset: 2px; }
-    .terms-link:hover { color: var(--text-strong); }
-
-    @media (max-width: 880px) {
-        .auth {
-            grid-template-columns: 1fr;
-            grid-template-rows: auto 1fr;
-        }
-
-        /* Hero collapses into a top band instead of disappearing */
-        .auth-hero {
-            min-height: 0;
-            height: 40vh;
-            max-height: 340px;
-            padding: 22px 24px 26px;
-        }
-        .hero-display {
-            font-size: clamp(32px, 9.5vw, 46px);
-            margin-bottom: 0;
-        }
-
-        /* Wordmark lives in the hero band, so keep the form brand hidden */
-        .form-brand { display: none; }
-        .pane-url { display: none; }
-        .auth-pane { padding-top: 36px; align-items: start; }
-    }
+    .social-btn span:nth-child(2) { grid-column: 2; }
+    .logo { display: grid; place-items: center; }
+    .social-btn:disabled { cursor: wait; opacity: 0.65; }
+    .social-btn:hover:not(:disabled) { filter: brightness(0.95); }
+    .kakao { color: #1c1c1c; background: #fee500; }
+    .naver { color: #102718; background: #03c75a; }
+    .google { color: #1f1f1f; background: #fff; border-color: #747775; }
+    .auth-error { padding: var(--sp-3); color: var(--danger); background: var(--danger-bg); border-radius: var(--r-2); font-size: var(--text-body-sm); }
+    .auth-links { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); font-size: var(--text-caption); }
+    .auth-links a:hover { color: var(--text-accent); text-decoration: underline; }
+    @media (max-width: 800px) { .auth-card { padding: var(--sp-5); } }
 </style>

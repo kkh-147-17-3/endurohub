@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
+	import '$lib/styles/tools.css';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import ToolGuide from '$lib/components/Tools/ToolGuide.svelte';
 	import { getToolPage } from '$lib/seo/tool-pages';
@@ -14,15 +15,16 @@
 	} = $props();
 
 	const tool = $derived(getToolPage(currentPath));
-	const appUrl = $derived(($page.data.appUrl || 'https://www.endurohub.kr').replace(/\/$/, ''));
+	const isGlossary = $derived(currentPath === '/running-terms');
+	const appUrl = $derived((page.data.appUrl || 'https://www.endurohub.kr').replace(/\/$/, ''));
 	const ogImage = $derived(`${appUrl}/images/og-image.png`);
 	const tabs = [
 		{ id: 'pace', label: '페이스 계산', href: '/tools/pace-calculator' },
 		{ id: 'vo2', label: 'VDOT', href: '/tools/vo2max' },
 		{ id: 'predict', label: '기록 예측', href: '/tools/race-predictor' },
-		{ id: 'plan', label: '트레이닝 플랜', href: '/tools/training-plan' },
+		{ id: 'plan', label: '훈련 플랜', href: '/tools/training-plan' },
+		{ id: 'glossary', label: '용어 사전', href: '/running-terms' },
 	];
-	const activeId = $derived(tabs.find((t) => t.href === currentPath)?.id ?? '');
 </script>
 
 <svelte:head>
@@ -40,40 +42,26 @@
 </svelte:head>
 
 <div class="tools-shell">
-<div class="v-container">
-	<div class="hd">
-		<h1>{tool?.h1 ?? '러닝 도구'}</h1>
-		{#if tool}<p class="intro">{tool.intro}</p>{/if}
+	<div class="v-container tool-head" class:with-tabs={tool || isGlossary}>
+		<div class="eh-page-head">
+			{#if tool || isGlossary}<a href="/tools" class="back-link">‹ 러닝 도구</a>{/if}
+			<h1 class="eh-h1">{tool?.h1 ?? (isGlossary ? '러닝 용어 사전' : '러닝 도구')}</h1>
+			{#if tool}<p class="intro">{tool.intro}</p>{:else if isGlossary}<p class="intro">마라톤과 러닝에서 자주 쓰이는 용어를 찾아보세요.</p>{/if}
+		</div>
+		{#if tool || isGlossary}
+			<Tabs mode="navigation" label="러닝 도구" items={tabs} activeId={tabs.find((tab) => tab.href === currentPath)?.id ?? ''} />
+		{/if}
 	</div>
-	<div class="tabs-wrap">
-		<Tabs items={tabs} {activeId} />
-	</div>
-</div>
-
-{@render children()}
-{#if tool}<ToolGuide {tool} />{/if}
+	{@render children()}
+	{#if tool}<ToolGuide {tool} />{/if}
 </div>
 
 <style>
-	.hd { padding: 40px 0 0; }
-	.hd h1 {
-		font-size: var(--text-h1);
-		font-weight: var(--w-display);
-		letter-spacing: var(--track-display);
-		line-height: var(--leading-heading);
-		color: var(--text-strong);
-		margin: 0;
-	}
-	.intro { margin: var(--sp-3) 0 0; max-width: 68ch; font-size: var(--text-body-sm); color: var(--text-muted); line-height: var(--leading-body); }
-	.tabs-wrap { margin-top: 22px; }
-	/* 4 tabs always fit — no horizontal scrollbar; wrap on very narrow screens */
-	.tabs-wrap :global(.eh-tabs) {
-		overflow-x: visible;
-		flex-wrap: wrap;
-	}
-
-	@media (max-width: 768px) {
-		.hd { padding-top: 22px; }
-		.hd h1 { font-size: var(--text-h2); }
-	}
+	.tool-head { padding-top: var(--sp-8); }
+	.with-tabs .eh-page-head { margin-block-end: var(--tab-section-gap); }
+	.with-tabs + :global(.tool-page) { padding-block-start: var(--tab-section-gap); }
+	.back-link { width: fit-content; color: var(--text-accent); font-size: 13px; font-weight: 700; }
+	.back-link:hover { text-decoration: underline; }
+	.intro { max-width: 68ch; }
+	@media (max-width: 800px) { .tool-head { padding-top: var(--sp-5); } }
 </style>

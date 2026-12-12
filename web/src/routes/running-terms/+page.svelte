@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { SearchBar, FilterChip } from '$lib/components/eh';
+    import ToolsShell from '$lib/components/arena/ToolsShell.svelte';
+    import { SearchBar, FilterChip, Button } from '$lib/components/eh';
     import {
         glossaryCats,
         glossaryGroups,
@@ -9,13 +10,12 @@
 
     let { data } = $props();
 
-    const TOTAL = glossaryTerms.length;
     const ALPHA = glossaryGroups.map((g) => g.key);
 
     const OTHER_TOOLS = [
         { t: '페이스 계산기', d: '거리·목표 시간으로 구간 페이스 산출', href: '/tools/pace-calculator' },
         { t: '훈련 플랜', d: '목표 대회까지 주차별 단계 구성', href: '/tools/training-plan' },
-        { t: 'VO₂max 계산기', d: '최근 기록으로 유산소 능력 추정', href: '/tools/vo2max' },
+        { t: 'VDOT 계산기', d: '최근 기록의 거리별 참고 기록', href: '/tools/vo2max' },
         { t: '기록 예측기', d: 'Riegel 공식 기반 거리별 예상 기록', href: '/tools/race-predictor' }
     ];
 
@@ -84,8 +84,7 @@
         jump = key;
         const el = groupRefs[key];
         if (el) {
-            const y = el.getBoundingClientRect().top + window.scrollY - 116;
-            window.scrollTo({ top: y, behavior: 'smooth' });
+            el.scrollIntoView({ block: 'start' });
         }
     }
 
@@ -136,74 +135,54 @@
     })}</script>`}
 </svelte:head>
 
-<main class="v-container glossary">
-    <nav class="crumb" aria-label="breadcrumb">
-        <a href="/">홈</a>
-        <span>›</span>
-        <a href="/tools">도구</a>
-        <span>›</span>
-        <span class="here">러닝 용어 사전</span>
-    </nav>
+<ToolsShell currentPath="/running-terms">
+<div class="v-container tool-page glossary">
+    <section class="eh-panel tool-panel" aria-label="용어 검색과 필터">
+        <SearchBar bind:value={q} placeholder="러닝 용어를 입력하세요" ariaLabel="러닝 용어 검색" />
 
-    <header class="hd">
-        <div class="eh-micro">총 {TOTAL}개 용어</div>
-        <h1>러닝 용어 사전</h1>
-        <p class="lede">
-            마라톤과 러닝에서 자주 쓰이는 용어를 카테고리·초성별로 정리했습니다. 항목을 누르면 자세한
-            설명이 열립니다.
-        </p>
-        <div class="searchwrap">
-            <SearchBar
-                bind:value={q}
-                placeholder="용어 검색 — LSD, 테이퍼, 젖산역치…"
-                shortcutHint="/"
-            />
+        <div class="catrow" role="group" aria-label="용어 분류">
+            {#each glossaryCats as c (c.id)}
+                <FilterChip
+                    selected={activeCat === c.id}
+                    count={counts[c.id]}
+                    onclick={() => (activeCat = c.id)}
+                >
+                    {c.ko}
+                </FilterChip>
+            {/each}
         </div>
-    </header>
 
-    <div class="catrow">
-        {#each glossaryCats as c (c.id)}
-            <FilterChip
-                selected={activeCat === c.id}
-                count={counts[c.id]}
-                onclick={() => (activeCat = c.id)}
-            >
-                {c.ko}
-            </FilterChip>
-        {/each}
-    </div>
-
-    <nav class="alpha" aria-label="초성 색인">
-        {#each ALPHA as k (k)}
-            <button
-                class="ai eh-data {jump === k ? 'on' : ''}"
-                disabled={!availKeys.has(k)}
-                onclick={() => jumpTo(k)}
-            >
-                {k}
-            </button>
-        {/each}
-    </nav>
+        <nav class="alpha" aria-label="초성 색인">
+            {#each ALPHA as k (k)}
+                <button
+                    class="ai eh-data {jump === k ? 'on' : ''}"
+                    type="button"
+                    disabled={!availKeys.has(k)}
+                    onclick={() => jumpTo(k)}
+                >
+                    {k}
+                </button>
+            {/each}
+        </nav>
+    </section>
 
     <div class="resmeta">
-        <span class="n"
-            >결과 <b class="eh-data">{shown}</b>{#if activeCat !== 'all'}<span>
-                    · {catKo(activeCat)}</span
-                >{/if}{#if q}<span> · “{q}”</span>{/if}</span
-        >
+        <div class="summary">
+            <h2 class="eh-h2">검색 결과</h2><span class="tool-note" role="status">{shown}개</span>
+        </div>
         {#if shown > 0}
-            <button class="expand" onclick={toggleAll}>{allOpen ? '모두 접기' : '모두 펼치기'}</button>
+            <Button variant="secondary" size="sm" onclick={toggleAll}>{allOpen ? '모두 접기' : '모두 펼치기'}</Button>
         {/if}
     </div>
 
     {#if shown === 0}
-        <div class="empty">일치하는 용어가 없습니다. 다른 검색어나 카테고리를 시도하세요.</div>
+        <div class="eh-panel tool-panel empty">일치하는 용어가 없습니다. 다른 검색어나 카테고리를 시도하세요.</div>
     {:else}
         <div class="grouplist">
             {#each groups as g (g.key)}
-                <section class="grp" bind:this={groupRefs[g.key]}>
+                <section class="eh-panel tool-panel grp" bind:this={groupRefs[g.key]}>
                     <div class="grp-hd">
-                        <span class="gl eh-data">{g.key}</span>
+                        <h3 class="eh-h3 eh-data">{g.key}</h3>
                         <span class="gc">{g.terms.length}개</span>
                     </div>
                     <div>
@@ -211,7 +190,7 @@
                             {@const isOpen = !!open[term.ko]}
                             <div class="term {isOpen ? 'open' : ''}">
                                 <button class="term-row" onclick={() => toggle(term.ko)} aria-expanded={isOpen}>
-                                    <span class="cat">{catKo(term.cat)}</span>
+                                    {#if activeCat === 'all'}<span class="cat">{catKo(term.cat)}</span>{/if}
                                     <span class="name">
                                         <span class="ko">{term.ko}</span>
                                         {#if term.en}<span class="en">{term.en}</span>{/if}
@@ -231,13 +210,7 @@
                                         </svg>
                                     </span>
                                 </button>
-                                <div class="def">
-                                    <div class="def-clip">
-                                        <div class="def-inner">
-                                            <p>{term.def}</p>
-                                        </div>
-                                    </div>
-                                </div>
+                                {#if isOpen}<div class="definition"><p>{term.def}</p></div>{/if}
                             </div>
                         {/each}
                     </div>
@@ -246,413 +219,49 @@
         </div>
     {/if}
 
-    <section class="other">
-        <div class="sec-head">
-            <h2>다른 도구</h2>
-            <span class="eh-micro">{OTHER_TOOLS.length}개</span>
-        </div>
+    <section class="eh-panel tool-panel other">
+        <h2 class="eh-h2">다른 도구</h2>
         <div class="other-grid">
             {#each OTHER_TOOLS as o (o.href)}
                 <a href={o.href}>
-                    <span class="ot">{o.t} <span class="arr">→</span></span>
+                    <strong>{o.t}</strong>
                     <span class="od">{o.d}</span>
                 </a>
             {/each}
         </div>
     </section>
-</main>
+</div>
+</ToolsShell>
 
 <style>
-    .glossary {
-        padding-bottom: var(--sp-20);
+    .glossary, .grouplist { display: grid; gap: var(--sp-3); }
+    .catrow, .alpha, .resmeta, .summary, .grp-hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--caption-gap); }
+    .resmeta { justify-content: space-between; align-items: center; }
+    .alpha button {
+        min-width: 34px; min-height: 34px; border: var(--border-hair); border-radius: var(--r-2);
+        color: var(--text-body); background: var(--surface-card); font-size: var(--text-caption);
     }
-
-    /* ---- breadcrumb ---- */
-    .crumb {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 14px 0 0;
-        font-size: 12.5px;
-        color: var(--text-faint);
-        flex-wrap: wrap;
-    }
-    .crumb a {
-        color: var(--text-muted);
-        text-decoration: none;
-    }
-    .crumb a:hover {
-        color: var(--text-strong);
-        text-decoration: underline;
-        text-underline-offset: 3px;
-    }
-    .crumb .here {
-        color: var(--text-strong);
-        font-weight: 600;
-    }
-
-    /* ---- header ---- */
-    .hd {
-        padding: 26px 0 0;
-    }
-    .hd h1 {
-        font-size: var(--text-h1);
-        font-weight: var(--w-display);
-        letter-spacing: var(--track-display);
-        line-height: var(--leading-heading);
-        margin-top: 8px;
-        color: var(--text-strong);
-    }
-    .hd .lede {
-        color: var(--text-muted);
-        font-size: 15px;
-        margin-top: 12px;
-        max-width: 560px;
-        line-height: var(--leading-body);
-    }
-    .hd .searchwrap {
-        margin-top: 22px;
-        max-width: 560px;
-    }
-
-    /* ---- category filter row ---- */
-    .catrow {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin-top: 24px;
-        padding-bottom: 18px;
-        border-bottom: var(--border-rule);
-    }
-
-    /* ---- 초성 index bar (sticky under the 64px nav) ---- */
-    .alpha {
-        position: sticky;
-        top: 64px;
-        z-index: 40;
-        display: flex;
-        align-items: center;
-        gap: 2px;
-        flex-wrap: wrap;
-        padding: 12px 0;
-        margin: 0 0 8px;
-        background: var(--surface-glass);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        border-bottom: var(--border-hair);
-    }
-    .alpha .ai {
-        min-width: 30px;
-        height: 30px;
-        padding: 0 6px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-        color: var(--text-strong);
-        background: none;
-        border: 1px solid transparent;
-        border-radius: var(--r-2);
-        font-variant-numeric: tabular-nums;
-        transition:
-            background var(--dur-fast) var(--ease-out),
-            color var(--dur-fast) var(--ease-out),
-            border-color var(--dur-fast) var(--ease-out);
-    }
-    .alpha .ai:hover:not(:disabled) {
-        background: var(--paper-100);
-    }
-    .alpha .ai:disabled {
-        color: var(--text-faint);
-        opacity: 0.4;
-        cursor: default;
-    }
-    .alpha .ai.on {
-        background: var(--ink-900);
-        color: var(--paper-0);
-    }
-
-    /* ---- result meta ---- */
-    .resmeta {
-        display: flex;
-        align-items: baseline;
-        gap: 12px;
-        padding: 4px 0 0;
-    }
-    .resmeta .n {
-        font-size: 13px;
-        color: var(--text-faint);
-    }
-    .resmeta .n b {
-        color: var(--text-strong);
-        font-weight: 700;
-    }
-    .resmeta .expand {
-        margin-left: auto;
-        background: none;
-        border: 0;
-        padding: 0;
-        font-size: 12.5px;
-        font-weight: 600;
-        color: var(--text-accent);
-        border-bottom: 1px solid transparent;
-    }
-    .resmeta .expand:hover {
-        border-bottom-color: var(--text-accent);
-    }
-
-    /* ---- group ---- */
-    .grouplist {
-        margin-top: 4px;
-    }
-    .grp {
-        scroll-margin-top: 120px;
-    }
-    .grp + .grp {
-        margin-top: 8px;
-    }
-    .grp-hd {
-        display: flex;
-        align-items: baseline;
-        gap: 16px;
-        border-top: var(--border-rule);
-        padding: 18px 0 12px;
-        margin-top: 18px;
-    }
-    .grp-hd .gl {
-        font-size: 30px;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        line-height: 1;
-        min-width: 56px;
-        color: var(--text-strong);
-    }
-    .grp-hd .gc {
-        font-size: var(--text-micro);
-        font-weight: var(--w-strong);
-        letter-spacing: var(--track-micro);
-        text-transform: uppercase;
-        color: var(--text-faint);
-    }
-
-    /* ---- term row ---- */
-    .term {
-        border-bottom: var(--border-hair);
-    }
+    .alpha button:disabled { opacity: 0.45; }
+    .alpha button:is(.on, :hover:not(:disabled)) { color: var(--text-accent); border-color: var(--accent-border); background: var(--accent-tint); }
+    .grp { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); gap: var(--sp-2); }
+    .gc, .cat, .en, .od { color: var(--text-muted); font-size: var(--text-caption); }
+    .term + .term { border-top: var(--border-hair); }
     .term-row {
-        display: grid;
-        grid-template-columns: 88px minmax(220px, 1.1fr) minmax(0, 1.3fr) 32px;
-        gap: 18px;
-        align-items: baseline;
-        padding: 16px 6px;
-        width: 100%;
-        text-align: left;
-        background: none;
-        border: 0;
-        cursor: pointer;
-        transition: background var(--dur-fast) var(--ease-out);
+        width: 100%; min-height: 44px; padding-block: var(--sp-3); display: grid;
+        grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--value-gap) var(--sp-3);
+        text-align: left; font-size: var(--text-body-sm);
     }
-    .term-row:hover {
-        background: var(--paper-50);
-    }
-    .term .cat {
-        justify-self: start;
-        align-self: center;
-        font-size: 10.5px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--text-muted);
-        padding: 3px 8px;
-        border: 1px solid var(--line);
-        border-radius: var(--r-2);
-        white-space: nowrap;
-    }
-    .term .name {
-        min-width: 0;
-    }
-    .term .name .ko {
-        font-size: 16px;
-        font-weight: 700;
-        letter-spacing: var(--track-heading);
-        color: var(--text-strong);
-    }
-    .term .name .en {
-        display: block;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--text-faint);
-        margin-top: 3px;
-    }
-    .term .short {
-        font-size: 13.5px;
-        color: var(--text-muted);
-        line-height: 1.5;
-        align-self: center;
-    }
-    .term .tog {
-        justify-self: end;
-        align-self: center;
-        width: 26px;
-        height: 26px;
-        flex: none;
-        display: grid;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: var(--r-2);
-        color: var(--text-muted);
-        transition:
-            transform var(--dur-base) var(--ease-out),
-            border-color var(--dur-fast) var(--ease-out),
-            background var(--dur-fast) var(--ease-out);
-    }
-    .term-row:hover .tog {
-        border-color: var(--ink-900);
-        color: var(--text-strong);
-    }
-    .term.open .tog {
-        transform: rotate(45deg);
-        background: var(--ink-900);
-        color: var(--paper-0);
-        border-color: var(--ink-900);
-    }
-
-    /* ---- expanded definition (animated height via grid-rows) ---- */
-    .def {
-        display: grid;
-        grid-template-rows: 0fr;
-        transition: grid-template-rows var(--dur-base) var(--ease-out);
-    }
-    .term.open .def {
-        grid-template-rows: 1fr;
-    }
-    .def-clip {
-        overflow: hidden;
-        min-height: 0;
-    }
-    .def-inner {
-        padding: 0 0 18px;
-        margin-left: 106px;
-        border-left: 2px solid var(--ink-900);
-        padding-left: 18px;
-        max-width: 640px;
-    }
-    .def-inner p {
-        font-size: 14.5px;
-        line-height: 1.72;
-        color: var(--text-body);
-        margin: 0;
-    }
-
-    /* ---- empty ---- */
-    .empty {
-        padding: 60px 0;
-        text-align: center;
-        color: var(--text-faint);
-        font-size: 14px;
-    }
-
-    /* ---- other tools ---- */
-    .other {
-        margin-top: var(--sp-16);
-    }
-    .sec-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 16px;
-        border-bottom: var(--border-rule);
-        padding-bottom: 12px;
-    }
-    .sec-head h2 {
-        font-size: var(--text-h3);
-        font-weight: var(--w-heading);
-        letter-spacing: var(--track-heading);
-        color: var(--text-strong);
-        margin: 0;
-    }
-    .other-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 1px;
-        background: var(--line);
-        border: 1px solid var(--line);
-        border-top: none;
-        margin-top: 16px;
-    }
-    .other-grid a {
-        background: var(--paper-0);
-        padding: 20px;
-        display: flex;
-        flex-direction: column;
-        text-decoration: none;
-        color: inherit;
-        transition: background var(--dur-fast) var(--ease-out);
-    }
-    .other-grid a:hover {
-        background: var(--paper-50);
-    }
-    .other-grid .ot {
-        font-size: 16px;
-        font-weight: 700;
-        letter-spacing: var(--track-heading);
-        color: var(--text-strong);
-    }
-    .other-grid .od {
-        font-size: 12px;
-        color: var(--text-muted);
-        margin-top: 5px;
-        line-height: 1.45;
-    }
-    .other-grid a .arr {
-        color: var(--text-accent);
-        transition: transform var(--dur-base) var(--ease-out);
-        display: inline-block;
-    }
-    .other-grid a:hover .arr {
-        transform: translateX(3px);
-    }
-
-    @media (max-width: 768px) {
-        .alpha {
-            top: 52px;
-        }
-        .term-row {
-            grid-template-columns: 1fr 28px;
-            gap: 10px 12px;
-            padding: 14px 4px;
-        }
-        .term .cat {
-            grid-row: 1;
-            grid-column: 1;
-        }
-        .term .name {
-            grid-row: 2;
-            grid-column: 1;
-        }
-        .term .short {
-            grid-row: 3;
-            grid-column: 1;
-            font-size: 13px;
-        }
-        .term .tog {
-            grid-row: 1;
-            grid-column: 2;
-        }
-        .def-inner {
-            margin-left: 0;
-        }
-        .other-grid {
-            grid-template-columns: repeat(2, 1fr);
-        }
-        .grp-hd .gl {
-            font-size: 26px;
-            min-width: 44px;
-        }
-    }
+    .term-row:hover .ko, .term.open .ko { color: var(--text-accent); }
+    .cat { grid-column: 1; }
+    .name { grid-column: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--caption-gap); }
+    .ko { font-weight: var(--w-heading); color: var(--text-strong); }
+    .short { grid-column: 1; color: var(--text-muted); }
+    .tog { grid-column: 2; grid-row: 1 / span 2; color: var(--text-muted); align-self: center; }
+    .term.open .tog { color: var(--text-accent); transform: rotate(45deg); }
+    .definition { margin-bottom: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-2); background: var(--bg-section); font-size: var(--text-body-sm); color: var(--text-body); }
+    .empty { color: var(--text-muted); font-size: var(--text-body-sm); }
+    .other-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+    .other-grid a { display: grid; gap: var(--value-gap); padding: var(--sp-3); background: var(--bg-section); border-radius: var(--r-2); }
+    .other-grid a:hover strong { color: var(--text-accent); }
+    @media (max-width: 480px) { .other-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

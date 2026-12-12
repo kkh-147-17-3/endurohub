@@ -4,6 +4,7 @@
 		value = $bindable(''),
 		shortcutHint = undefined,
 		name = undefined,
+		ariaLabel = undefined,
 		onsubmit = undefined,
 		oninput = undefined
 	}: {
@@ -11,15 +12,14 @@
 		value?: string;
 		shortcutHint?: string;
 		name?: string;
+		ariaLabel?: string;
 		onsubmit?: (value: string) => void;
 		oninput?: (e: Event) => void;
 	} = $props();
 
 	function handleSubmit(e: SubmitEvent) {
-		if (onsubmit) {
-			e.preventDefault();
-			onsubmit(value);
-		}
+		if (!name || onsubmit) e.preventDefault();
+		onsubmit?.(value);
 	}
 </script>
 
@@ -38,6 +38,6 @@
 		<circle cx="11" cy="11" r="8" />
 		<path d="m21 21-4.3-4.3" />
 	</svg>
-	<input type="search" {name} {placeholder} bind:value {oninput} />
+	<input type="search" aria-label={ariaLabel} {name} {placeholder} bind:value {oninput} />
 	{#if shortcutHint}<span class="eh-search__kbd">{shortcutHint}</span>{/if}
 </form>

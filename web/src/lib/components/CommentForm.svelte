@@ -78,7 +78,7 @@
             <input
                 type="text"
                 class="text-input"
-                placeholder="닉네임 (익명)"
+                placeholder="닉네임 (익명)" aria-label="닉네임"
                 maxlength="50"
                 bind:value={nickname}
             />
@@ -86,7 +86,7 @@
                 type="password"
                 class="text-input"
                 class:error={errors.password}
-                placeholder="비밀번호 (수정/삭제용)"
+                placeholder="비밀번호 (수정/삭제용)" aria-label="수정 또는 삭제용 비밀번호"
                 minlength="4"
                 maxlength="50"
                 required
@@ -99,6 +99,7 @@
         class="textarea"
         class:error={errors.content}
         {placeholder}
+        aria-label={parentId ? '답글' : '댓글 내용'}
         maxlength="1000"
         required
         bind:value={content}
@@ -138,9 +139,10 @@
     }
     .text-input {
         flex: 1;
-        min-width: 140px;
-        border: 1px solid var(--arena-line);
-        border-radius: 0;
+        min-width: min(120px, 100%);
+        min-height: 42px;
+        border: 1px solid var(--line-control);
+        border-radius: var(--r-2);
         background: var(--arena-paper);
         padding: 8px 12px;
         font-family: var(--arena-f-body);
@@ -151,7 +153,7 @@
     }
     .text-input:focus {
         outline: none;
-        border-color: var(--arena-ink);
+        border-color: var(--text-accent);
     }
     .text-input::placeholder {
         color: var(--arena-ink-mute);
@@ -165,8 +167,8 @@
         width: 100%;
         min-height: 96px;
         resize: vertical;
-        border: 1px solid var(--arena-line);
-        border-radius: 0;
+        border: 1px solid var(--line-control);
+        border-radius: var(--r-2);
         background: var(--arena-paper);
         padding: 10px 12px;
         font-family: var(--arena-f-body);
@@ -178,7 +180,7 @@
     }
     .textarea:focus {
         outline: none;
-        border-color: var(--arena-ink);
+        border-color: var(--text-accent);
     }
     .textarea::placeholder {
         color: var(--arena-ink-mute);
@@ -227,7 +229,7 @@
         border-color: var(--arena-line);
     }
     .btn.ghost:hover {
-        border-color: var(--arena-ink);
+        border-color: var(--text-accent);
     }
 
     .error-box {

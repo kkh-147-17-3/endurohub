@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { apiFetch } from '$lib/api';
 import { APP_URL } from '$lib/env';
+import { AUTH_RETURN_COOKIE, authReturnPath, loginHref } from '$lib/auth-return';
 import type { OAuthCallbackResponse, OAuthPendingResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ params, url, cookies }) => {
@@ -9,13 +10,15 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
 	const error = url.searchParams.get('error');
+	const returnTo = authReturnPath(cookies.get(AUTH_RETURN_COOKIE));
+	const retryHref = loginHref(returnTo);
 
 	if (error) {
-		return { error: '소셜 로그인이 취소되었습니다.' };
+		return { retryHref, error: '소셜 로그인이 취소되었습니다.' };
 	}
 
 	if (!code) {
-		return { error: '인증 코드가 없습니다.' };
+		return { retryHref, error: '인증 코드가 없습니다.' };
 	}
 
 	const appUrl = APP_URL.replace(/\/$/, '') || url.origin;
@@ -33,7 +36,7 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 		);
 
 		if ('error' in result) {
-			return { error: (result as { error: string }).error };
+			return { retryHref, error: (result as { error: string }).error };
 		}
 
 		if ('pendingToken' in result) {
@@ -95,12 +98,13 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 			redirect(303, '/auth/onboarding');
 		}
 
-		redirect(303, '/');
+		cookies.delete(AUTH_RETURN_COOKIE, { path: '/auth' });
+		redirect(303, returnTo);
 	} catch (err) {
 		// Check if it's a redirect (thrown by SvelteKit's redirect())
 		if (err && typeof err === 'object' && 'status' in err) {
 			throw err;
 		}
-		return { error: '로그인 처리 중 오류가 발생했습니다.' };
+		return { retryHref, error: '로그인 처리 중 오류가 발생했습니다.' };
 	}
 };

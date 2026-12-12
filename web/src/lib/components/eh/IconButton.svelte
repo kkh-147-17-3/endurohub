@@ -6,6 +6,7 @@
 		variant = 'plain',
 		size = 'md',
 		active = false,
+		disabled = false,
 		href = undefined,
 		onclick = undefined,
 		children
@@ -14,6 +15,7 @@
 		variant?: 'plain' | 'outline';
 		size?: 'sm' | 'md';
 		active?: boolean;
+		disabled?: boolean;
 		href?: string;
 		onclick?: (e: MouseEvent) => void;
 		children: Snippet;
@@ -34,7 +36,7 @@
 {#if href}
 	<a class={cls} {href} aria-label={label} title={label}>{@render children()}</a>
 {:else}
-	<button type="button" class={cls} aria-label={label} title={label} {onclick}>
+	<button type="button" class={cls} aria-label={label} title={label} {disabled} {onclick}>
 		{@render children()}
 	</button>
 {/if}

@@ -80,7 +80,7 @@ export const calendarProps = {
 	sports,
 	regions: ['서울', '경기', '강원', '부산', '제주'],
 	showDiscovery: true,
-	basePath: '/calendar'
+	basePath: '/calendar' as const
 };
 
 /** Six occupied week rows; the other comparison scenarios keep their original November fixtures. */

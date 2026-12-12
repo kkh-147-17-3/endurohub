@@ -1,104 +1,25 @@
 <script lang="ts">
-    import ProgressBar from '$lib/components/ProgressBar.svelte';
-
+    import { Button } from '$lib/components/eh';
     let { data } = $props();
 </script>
 
 <svelte:head>
-    <title>로그인 중... - 엔듀로허브</title>
+    <title>로그인 안내 — 엔듀로허브</title>
     <meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="auth-wrap">
-    <div class="auth-shell">
-        {#if data.error}
-            <header class="auth-head">
-                <h1 class="auth-title">로그인 실패</h1>
-                <p class="auth-sub">{data.error}</p>
-            </header>
-
-            <div class="auth-actions">
-                <a href="/auth/login" class="arena-submit">
-                    <span>다시 시도</span>
-                    <span class="arena-arrow">→</span>
-                </a>
-            </div>
-        {:else}
-            <ProgressBar active={true} />
-            <header class="auth-head">
-                <h1 class="auth-title">로그인 처리 중</h1>
-                <p class="auth-sub">잠시만 기다려주세요...</p>
-            </header>
-        {/if}
+<section class="eh-panel callback-card" aria-labelledby="callback-title">
+    <h1 class="eh-h1" id="callback-title">로그인 안내</h1>
+    <p class="callback-error" role="alert">{data.error}</p>
+    <div class="actions">
+        <Button variant="signal" href={data.retryHref}>다시 로그인하기</Button>
+        <Button variant="secondary" href="/">대회 일정 보기</Button>
     </div>
-</div>
+</section>
 
 <style>
-    .auth-wrap {
-        min-height: calc(100vh - 4rem);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 56px 24px 80px;
-        background: var(--arena-paper);
-    }
-    .auth-shell {
-        width: 100%;
-        max-width: 380px;
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
-        text-align: center;
-        align-items: center;
-    }
-
-    .auth-head {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        align-items: center;
-    }
-    .auth-title {
-        font-family: var(--arena-f-display);
-        font-size: 32px;
-        font-weight: 700;
-        letter-spacing: -1px;
-        line-height: 1;
-        margin: 0 0 6px;
-        color: var(--arena-ink);
-    }
-    .auth-sub {
-        font-family: var(--arena-f-mono);
-        font-size: 12px;
-        color: var(--arena-ink-soft);
-        margin: 0;
-        line-height: 1.5;
-    }
-
-    .auth-actions { width: 100%; }
-    .arena-submit {
-        width: 100%;
-        padding: 12px 16px;
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        border: none;
-        font-family: var(--arena-f-display);
-        font-weight: 600;
-        font-size: 14px;
-        letter-spacing: -0.2px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        text-decoration: none;
-        transition: transform 0.1s;
-    }
-    .arena-submit:active { transform: translateY(1px); }
-    .arena-arrow {
-        font-family: var(--arena-f-mono);
-        font-size: 14px;
-        color: var(--arena-accent);
-    }
-
+    .callback-card { display: grid; gap: var(--sp-4); width: min(100%, 440px); margin-inline: auto; padding: var(--sp-6); }
+    .callback-error { padding: var(--sp-3); background: var(--danger-bg); color: var(--danger); border-radius: var(--r-2); font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+    @media (max-width: 800px) { .callback-card { padding: var(--sp-4); } }
 </style>

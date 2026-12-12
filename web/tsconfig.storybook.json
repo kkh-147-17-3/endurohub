@@ -5,7 +5,7 @@
       "$lib": ["./src/lib"],
       "$lib/*": ["./src/lib/*"],
       "$before/*": ["./src/stories/before/*"],
-      "@storybook/sveltekit": ["./.storybook/dependencies/node_modules/@storybook/sveltekit"]
+      "@storybook/sveltekit": ["./.storybook/dependencies/node_modules/@storybook/sveltekit/dist/index.d.ts"]
     }
   },
   "include": ["src/stories/**/*.ts", "src/stories/**/*.svelte", ".storybook/**/*.ts", "src/app.d.ts", ".svelte-kit/ambient.d.ts", ".svelte-kit/non-ambient.d.ts"],

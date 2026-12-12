@@ -1,7 +1,7 @@
 <script lang="ts">
     import { page } from '$app/stores';
     import RaceFilterBar from '$lib/components/races/RaceFilterBar.svelte';
-    import RaceResultList from '$lib/components/eh/RaceResultList.svelte';
+    import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import { sportLabels } from '$lib/race';
     import { track } from '$lib/analytics';
     import { currentPageFromUrl, getPaginationInfo } from '$lib/pagination';
@@ -96,17 +96,24 @@
     <meta name="twitter:image" content={ogImage} />
 </svelte:head>
 
-<main class="v-container races-page">
-    <h1 class="sr-only">{title}</h1>
+<div class="v-container eh-page races-page">
+    <header class="eh-page-head">
+        <a class="back-link" href="/">‹ 월간 캘린더</a>
+        <h1 class="eh-h1">대회 검색</h1>
+    </header>
 
-    <RaceFilterBar filters={data.filters} applied={data.applied} total={data.count} {title} />
+    <RaceFilterBar filters={data.filters} applied={data.applied} />
 
+    <div class="results-head">
+        <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : data.applied.monthFrom || data.applied.monthTo || data.applied.status.includes('finished') ? '검색 결과' : '다가오는 대회'}</h2>
+        <span>{data.count.toLocaleString()}개 대회</span>
+    </div>
     {#if data.results.length === 0}
-        <div class="empty">
+        <div class="eh-panel empty">
             <p>검색 조건에 맞는 대회가 없습니다. 조건을 바꿔보세요.</p>
         </div>
     {:else}
-        <RaceResultList races={data.results} showSport={!sportTitle()} />
+        <CalendarRaceList rows={data.results} showSport={!sportTitle()} />
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
@@ -125,25 +132,13 @@
             <p class="pager__info eh-micro eh-data">{info.from}–{info.to} / {info.total.toLocaleString()}</p>
         {/if}
     {/if}
-</main>
+</div>
 
 <style>
-    .races-page {
-        padding-top: var(--sp-6);
-        padding-bottom: var(--sp-16);
-    }
-
-    .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-    }
+    .back-link { width: fit-content; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+    .back-link:hover { color: var(--text-accent); text-decoration: underline; }
+    .results-head { display: flex; align-items: baseline; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-5) var(--sp-3); }
+    .results-head span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
 
     /* ── Empty ────────────────────────────────────────────────────────────── */
     .empty {
@@ -184,6 +179,7 @@
         height: 34px;
         padding: 0 10px;
         border: 1px solid var(--line);
+        border-radius: var(--r-2);
         background: var(--paper-0);
         color: var(--text-body);
         font-family: var(--font-sans);
