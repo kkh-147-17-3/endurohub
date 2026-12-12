@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Race } from '$lib/types';
 	import { formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
 	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
@@ -13,6 +14,7 @@
 		panel = true,
 		showSport = true,
 		showRegistrationStatus = true,
+		action,
 		onraceclick
 	}: {
 		rows: Race[];
@@ -21,6 +23,7 @@
 		panel?: boolean;
 		showSport?: boolean;
 		showRegistrationStatus?: boolean;
+		action?: Snippet<[Race]>;
 		onraceclick?: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
 	} = $props();
 
@@ -86,7 +89,8 @@
 			{@const details = [race.region, showSport ? race.sportLabel : '', distanceLabel(race)].filter(Boolean)}
 			{@const fee = feeLabel(race)}
 			{@const deadline = race.status === 'registration_open' ? race.daysUntilRegistrationEnd : null}
-			<li>
+			<li class:selectable={!!action}>
+				{@render action?.(race)}
 				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
 					{#if showDate}
 						<span class="row-date eh-data">
@@ -159,6 +163,7 @@
 	}
 	.day-heading h3 { font-size: 17px; color: var(--text-strong); font-weight: 700; }
 	.day-heading h3 span, .day-count { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+	.selectable { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 	.race-row {
 		display: flex; align-items: center; gap: var(--sp-2); min-height: 52px;
 		padding-block: 10px; border-radius: var(--r-1); color: var(--text-muted); text-decoration: none;

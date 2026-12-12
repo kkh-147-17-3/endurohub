@@ -24,7 +24,7 @@ export const TOOL_PAGES: readonly ToolPage[] = [
 		useCases: ['10km 50분 목표의 km당 페이스 확인', '하프·풀코스 목표 시간의 구간 통과 시간 비교'],
 		steps: [
 			'5K·10K·하프·풀코스 중 달릴 거리를 선택합니다.',
-			'목표 완주 시간을 시:분:초 또는 분:초로 입력합니다. 10km 50분은 50:00으로 입력합니다.',
+			'목표 완주 시간을 시·분·초로 나눠 입력합니다. 한 칸 입력을 선택하면 50분은 50:00, 1시간 45분은 1:45:00으로 적습니다.',
 			'km당 페이스와 평균 속도를 확인하고, 표에서 주요 지점까지의 누적 통과 시간을 읽습니다.',
 		],
 		method: {
@@ -87,7 +87,7 @@ export const TOOL_PAGES: readonly ToolPage[] = [
 		useCases: ['10km 기록을 기준으로 하프 예상 기록 비교', '하프 기록을 기준으로 풀코스 목표 검토'],
 		steps: [
 			'최근 기록의 기준 거리와 완주 시간을 입력합니다.',
-			'거리별 표에서 예상 기록과 평균 페이스를 확인합니다.',
+			'거리별 예상 기록과 평균 페이스를 확인합니다. 원하는 거리에서 구간표 보기를 선택하면 해당 기록으로 통과 시간을 계산합니다.',
 			'기준 기록의 코스와 목표 대회의 조건 차이를 함께 고려해 결과를 참고합니다.',
 		],
 		method: {
@@ -104,7 +104,7 @@ export const TOOL_PAGES: readonly ToolPage[] = [
 			{ question: '어떤 거리의 기록을 비교할 수 있나요?', answer: '현재 화면에서는 5km, 10km, 하프 21.0975km, 풀코스 42.195km를 비교합니다.' },
 		],
 		related: [
-			{ href: '/tools/pace-calculator', label: '페이스 계산기', description: '예상 기록의 주요 구간 통과 시간 확인' },
+			{ href: '/tools/pace-calculator', label: '페이스 계산기', description: '다른 목표 시간을 직접 입력해 페이스 계산' },
 			{ href: '/running', label: '마라톤 대회 일정', description: '비교한 거리의 실제 대회 찾기' },
 			{ href: '/tools/vo2max', label: 'VDOT 계산기', description: '같은 기록으로 VDOT 참고값 확인' },
 		],

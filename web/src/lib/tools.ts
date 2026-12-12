@@ -85,6 +85,18 @@ export function riegel(t1Sec: number, d1Km: number, d2Km: number, k = 1.06): num
     return Number.isFinite(result) ? result : NaN;
 }
 
+export interface PaceTarget {
+    km: number;
+    seconds: number;
+    sourceKm: number;
+    sourceSeconds: number;
+}
+
+// Use the same whole seconds for the displayed prediction, the pace and the finish split.
+export function paceTarget(sourceKm: number, sourceSeconds: number, km: number): PaceTarget {
+    return { km, seconds: Math.round(riegel(sourceSeconds, sourceKm, km)), sourceKm, sourceSeconds };
+}
+
 // VDOT (Daniels) — approximation
 //   VO2 (ml/kg/min) = -4.6 + 0.182258*v + 0.000104*v^2     (v = m/min)
 //   %VO2max = 0.8 + 0.1894393*exp(-0.012778*t) + 0.2989558*exp(-0.1932605*t)  (t = min)
@@ -172,6 +184,49 @@ export function parseTime(str: string): number {
     const total = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2]
         : parts.length === 2 ? parts[0] * 60 + parts[1] : parts[0] * 60;
     return Number.isFinite(total) && total > 0 ? total : NaN;
+}
+
+// Keep out-of-range minutes/seconds visible for correction instead of carrying them.
+export function runningTimeParts(value: string): string[] {
+    const text = value.trim();
+    if (/^\d+:\d{1,2}:\d{1,2}$/.test(text)) return text.split(':');
+    const seconds = parseTime(text);
+    if (!Number.isSafeInteger(seconds)) return ['', '', ''];
+    return [String(Math.floor(seconds / 3600)), String(Math.floor(seconds / 60) % 60).padStart(2, '0'),
+        String(seconds % 60).padStart(2, '0')];
+}
+
+export interface RunningTime {
+    seconds: number;
+    error?: string;
+    suggestion?: { value: string; label: string };
+}
+
+export function durationLabel(seconds: number): string {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor(seconds / 60) % 60;
+    const s = seconds % 60;
+    return [h && h + '시간', m && m + '분', s && s + '초'].filter(Boolean).join(' ');
+}
+
+// A deliberately generous typo check, not a performance threshold. Keep parseTime
+// distance-independent for non-tool callers and never silently reinterpret m:ss.
+export function readRunningTime(value: string, km: number): RunningTime {
+    const seconds = parseTime(value);
+    if (!Number.isSafeInteger(seconds) || !Number.isFinite(km) || km <= 0) {
+        return { seconds: NaN, error: '0보다 큰 시간을 입력해 주세요. 시:분:초에서 분과 초는 0~59까지 입력할 수 있습니다.' };
+    }
+    if (seconds / km >= 60) return { seconds };
+
+    const result: RunningTime = {
+        seconds: NaN,
+        error: `입력한 시간은 ${durationLabel(seconds)}입니다. 선택한 거리에 비해 너무 짧습니다.`,
+    };
+    if (/^\d+:\d{2}$/.test(value.trim()) && seconds * 60 / km >= 60) {
+        const corrected = seconds * 60;
+        result.suggestion = { value: fmtTime(corrected), label: durationLabel(corrected) };
+    }
+    return result;
 }
 
 // Parse pace "4:51" or "4'51\"" → seconds per km

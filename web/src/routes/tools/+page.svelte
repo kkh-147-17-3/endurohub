@@ -3,6 +3,7 @@
 	import PaceCalculator from '$lib/components/Tools/PaceCalculator.svelte';
 
 	const tools = [
+		{ href: '/races?compare=1', title: '대회 비교', description: '종목에 관계없이 대회 2~3개의 일정, 참가비, 코스와 접수 마감을 비교합니다.' },
 		{ href: '/tools/race-predictor', title: '대회 기록 예측', description: '최근 기록으로 다른 거리의 예상 완주 시간과 평균 페이스를 비교합니다.' },
 		{ href: '/tools/vo2max', title: 'VDOT 계산기', description: '러닝 거리와 기록으로 VDOT 근사값과 거리별 동등 기록을 확인합니다.' },
 		{ href: '/tools/training-plan', title: '훈련 플랜', description: '16주 예시로 준비기부터 테이퍼링까지 훈련 구성을 살펴봅니다.' },
@@ -12,14 +13,14 @@
 
 <svelte:head>
 	<title>러닝 도구실 — endurohub</title>
-	<meta name="description" content="페이스 계산기, 훈련 플랜 공개 예시, VDOT와 동등 기록, 대회 기록 예측 — 러너를 위한 도구" />
+	<meta name="description" content="대회 비교, 페이스 계산기, 훈련 플랜 공개 예시, VDOT와 동등 기록, 대회 기록 예측 — 러너를 위한 도구" />
 </svelte:head>
 
 <ToolsShell currentPath="/tools">
 	<div class="v-container hub">
 		<PaceCalculator compact />
 		<section aria-labelledby="training-tools">
-			<h2 class="eh-h2" id="training-tools">기록과 훈련</h2>
+			<h2 class="eh-h2" id="training-tools">대회와 훈련</h2>
 			<div class="eh-panel tool-list">
 				{#each tools as tool (tool.href)}
 					<a href={tool.href}>

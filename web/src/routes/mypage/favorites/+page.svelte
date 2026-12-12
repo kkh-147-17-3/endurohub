@@ -1,10 +1,14 @@
 <script lang="ts">
+    import { page } from '$app/state';
+    import { comparisonHref } from '$lib/race-compare';
+    import RaceComparison from '$lib/components/races/RaceComparison.svelte';
     import RaceRow from '$lib/components/arena/RaceRow.svelte';
     import Pagination from '$lib/components/Pagination.svelte';
     import { DEFAULT_PAGE_SIZE } from '$lib/pagination';
 
     let { data } = $props();
 
+    const comparing = $derived(page.url.searchParams.get('compare') === '1');
     let races = $derived(data.results);
     let total = $derived(data.count);
 </script>
@@ -26,9 +30,15 @@
             <div class="head-meta">
                 <span class="count-num">{total}</span>
                 <span class="count-label">저장한 대회</span>
+                {#if !comparing && total}
+                    <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref(page.url, true)} data-sveltekit-noscroll>대회 비교</a>
+                {/if}
             </div>
         </header>
 
+        {#if comparing}
+            <RaceComparison rows={races} favorites />
+        {/if}
         {#if races.length === 0}
             <section class="empty">
                 <h2 class="empty-title">저장한 대회가 없습니다</h2>
@@ -40,7 +50,7 @@
                     대회 둘러보기 <span class="arrow">→</span>
                 </a>
             </section>
-        {:else}
+        {:else if !comparing}
             <div class="race-table">
                 <div class="race-thead">
                     <span>접수마감</span>
@@ -56,11 +66,11 @@
                 {/each}
             </div>
 
-            {#if data.count > DEFAULT_PAGE_SIZE}
-                <div class="pagination-wrap">
-                    <Pagination paginated={data} showInfo scrollToTop />
-                </div>
-            {/if}
+        {/if}
+        {#if data.count > DEFAULT_PAGE_SIZE && races.length}
+            <div class="pagination-wrap">
+                <Pagination paginated={data} showInfo scrollToTop />
+            </div>
         {/if}
 
     </article>
@@ -115,6 +125,7 @@
         margin: 0;
         color: var(--arena-ink);
     }
+    .compare-link { margin-left: auto; }
     .head-meta {
         display: flex;
         align-items: baseline;

@@ -1,22 +1,25 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import '$lib/styles/tools.css';
-	import { Button, Field, FilterChip, StatBlock } from '$lib/components/eh';
+	import { FilterChip, StatBlock } from '$lib/components/eh';
+	import RunningTimeField from './RunningTimeField.svelte';
 	import Prefill from '$lib/components/eh/Prefill.svelte';
-	import { STD_DISTANCES, fmtPace, fmtTime, parseTime, type RecordPrefill } from '$lib/tools';
+	import { STD_DISTANCES, fmtPace, fmtTime, readRunningTime, durationLabel, type PaceTarget, type RecordPrefill } from '$lib/tools';
 
-	let { prefill = null, compact = false }: {
+	let { prefill = null, compact = false, target }: {
+		target?: PaceTarget;
 		prefill?: RecordPrefill | null;
 		compact?: boolean;
 	} = $props();
 
-	let km = $state(untrack(() => prefill?.distKm ?? (compact ? 10 : 21.0975)));
-	let time = $state(untrack(() => prefill?.timeStr ?? (compact ? '50:00' : '1:42:15')));
+	let km = $state(untrack(() => target?.km ?? prefill?.distKm ?? (compact ? 10 : 21.0975)));
+	let time = $state(untrack(() => target ? fmtTime(target.seconds) : prefill?.timeStr ?? (compact ? '50:00' : '1:42:15')));
 	let submitted = $state(false);
 	const showResult = $derived(!compact || submitted);
-	const sec = $derived(parseTime(time));
-	const valid = $derived(Number.isFinite(sec) && sec > 0 && Number.isFinite(km) && km > 0);
-	const showError = $derived(showResult && !valid);
+	const reading = $derived(readRunningTime(time, km));
+	const sec = $derived(reading.seconds);
+	const valid = $derived(Number.isFinite(sec));
+	const fromPrediction = $derived(target && target.km === km && target.seconds === sec);
 	const pace = $derived(valid ? sec / km : NaN);
 	const speed = $derived(valid ? km / (sec / 3600) : NaN);
 	const distanceLabel = $derived(STD_DISTANCES.find((distance) => Math.abs(distance.km - km) < 0.01)?.label ?? km + 'km');
@@ -25,7 +28,6 @@
 			.filter((mark) => mark <= km + 0.01)
 			.map((mark) => ({ at: mark, clock: pace * mark })) : []
 	);
-	const formId = $props.id();
 </script>
 
 <section class="pace-calculator" class:compact aria-label="페이스 계산기">
@@ -34,6 +36,19 @@
 		submitted = true;
 	}}>
 		<h2 class="eh-h2">{compact ? '페이스 계산기' : '목표 기록'}</h2>
+		{#if target}
+			<p class="tool-note">
+				{target.sourceKm === target.km ? '기준 기록' : '예측 기준'}
+				{STD_DISTANCES.find((d) => d.km === target.sourceKm)?.label ?? target.sourceKm + 'km'}
+				{durationLabel(target.sourceSeconds)}
+				{#if !fromPrediction}
+					<button type="button" class="restore" onclick={() => {
+						km = target.km;
+						time = fmtTime(target.seconds);
+					}}>원래 목표로 복원</button>
+				{/if}
+			</p>
+		{/if}
 		<fieldset>
 			<legend class="eh-field__label">거리</legend>
 			<div class="tool-options">
@@ -42,14 +57,7 @@
 				{/each}
 			</div>
 		</fieldset>
-		<div class="time-field">
-			<div class="time-row">
-				<Field label="목표 완주 시간" placeholder="예: 1:45:00" bind:value={time} aria-describedby={formId + '-hint' + (showError ? ' ' + formId + '-error' : '')} aria-invalid={showError} error={showError} oninput={() => (submitted = false)} />
-				{#if compact}<Button type="submit" variant="signal">페이스 계산</Button>{/if}
-			</div>
-			<p class="tool-note" id={formId + '-hint'}>50분은 50:00, 1시간 45분은 1:45:00으로 입력하세요.</p>
-			{#if showError}<p class="tool-error" id={formId + '-error'} role="status">0보다 큰 시간을 입력해 주세요. 분·초 칸은 0–59까지 사용할 수 있습니다.</p>{/if}
-		</div>
+		<RunningTimeField label="목표 완주 시간" bind:time {reading} {compact} bind:submitted />
 		{#if prefill}
 			<Prefill label={prefill.label} onApply={() => { km = prefill.distKm; time = prefill.timeStr; }} />
 		{/if}
@@ -87,17 +95,10 @@
 <style>
 	.pace-calculator { display: grid; gap: var(--sp-5); align-items: start; }
 	fieldset { min-width: 0; }
+	.restore { margin-left: 6px; color: var(--text-accent); text-decoration: underline; cursor: pointer; }
 	legend { margin-bottom: var(--field-gap); }
 	.metrics { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-4) var(--sp-6); }
-	.time-row { display: grid; gap: var(--sp-2); }
-	.compact .time-row { grid-template-columns: minmax(0, 300px) auto; justify-content: start; align-items: end; }
-	.time-row :global(.eh-input) { min-width: 0; }
-	.time-field { display: grid; gap: var(--value-gap); }
 	@media (min-width: 900px) {
 		.pace-calculator:not(.compact) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); }
-	}
-	@media (max-width: 440px) {
-		.compact .time-row { grid-template-columns: minmax(0, 1fr) auto; }
-		.time-row :global(.eh-btn) { padding-inline: 12px; }
 	}
 </style>

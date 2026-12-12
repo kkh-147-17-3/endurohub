@@ -43,6 +43,7 @@ declare global {
 		}
 		interface PageState {
 			calendarReturn?: string;
+			paceTarget?: import('$lib/tools').PaceTarget;
 		}
 		// interface Platform {}
 	}

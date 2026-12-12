@@ -1,5 +1,8 @@
 <script lang="ts">
+    import { afterNavigate } from '$app/navigation';
     import { page } from '$app/stores';
+    import RaceComparison from '$lib/components/races/RaceComparison.svelte';
+    import { comparisonHref } from '$lib/race-compare';
     import RaceFilterBar from '$lib/components/races/RaceFilterBar.svelte';
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import { sportLabels } from '$lib/race';
@@ -7,11 +10,15 @@
     import { currentPageFromUrl, getPaginationInfo } from '$lib/pagination';
 
     let { data } = $props();
+    const comparing = $derived($page.url.searchParams.get('compare') === '1');
+    // Keep saves visible when exiting and re-entering comparison on the same search.
+    let results = $derived(data.results);
 
-    // Fire a GA4/PostHog `search` event whenever the user lands on a filtered
-    // result set. Deduped by query string so re-renders don't double-count.
-    let lastSearchKey = $state('');
-    $effect(() => {
+    // Wait until the URL and applied filters belong to the same navigation.
+    // Entering or leaving comparison does not constitute a new search.
+    let lastSearchKey = '';
+    afterNavigate(({ to }) => {
+        if (!to) return;
         const a = (data.applied ?? {}) as Record<string, unknown>;
         const norm = (v: unknown) => (Array.isArray(v) ? v.join(',') : (v ?? '')) as string;
         const term = String(norm(a.name));
@@ -20,9 +27,12 @@
         const statusF = String(norm(a.status));
         const distance = String(norm(a.distanceCategory));
         const hasFilters = !!(term || sport || region || statusF || distance);
-        const key = $page.url.search;
-        if (hasFilters && key !== lastSearchKey) {
-            lastSearchKey = key;
+        const params = new URLSearchParams(to.url.search);
+        params.delete('compare');
+        const key = params.toString();
+        if (key === lastSearchKey) return;
+        lastSearchKey = key;
+        if (hasFilters) {
             track('search', {
                 search_term: term,
                 sport,
@@ -107,13 +117,19 @@
     <div class="results-head">
         <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : data.applied.monthFrom || data.applied.monthTo || data.applied.status.includes('finished') ? '검색 결과' : '다가오는 대회'}</h2>
         <span>{data.count.toLocaleString()}개 대회</span>
+        {#if !comparing}
+            <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref($page.url, true)} data-sveltekit-noscroll>대회 비교</a>
+        {/if}
     </div>
-    {#if data.results.length === 0}
+    {#if comparing}
+        <RaceComparison bind:rows={results} showSport={!sportTitle()} />
+    {/if}
+    {#if results.length === 0}
         <div class="eh-panel empty">
             <p>검색 조건에 맞는 대회가 없습니다. 조건을 바꿔보세요.</p>
         </div>
     {:else}
-        <CalendarRaceList rows={data.results} showSport={!sportTitle()} />
+        {#if !comparing}<CalendarRaceList rows={results} showSport={!sportTitle()} />{/if}
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
@@ -137,7 +153,8 @@
 <style>
     .back-link { width: fit-content; color: var(--text-muted); font-size: 13px; font-weight: 600; }
     .back-link:hover { color: var(--text-accent); text-decoration: underline; }
-    .results-head { display: flex; align-items: baseline; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-5) var(--sp-3); }
+    .compare-link { margin-left: auto; }
+    .results-head { display: flex; align-items: center; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-5) var(--sp-3); }
     .results-head span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
 
     /* ── Empty ────────────────────────────────────────────────────────────── */

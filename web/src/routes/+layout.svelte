@@ -8,6 +8,8 @@
     import { page } from '$app/state';
     import { afterNavigate, beforeNavigate } from '$app/navigation';
     import { onMount } from 'svelte';
+    import { setComparison } from '$lib/components/races/comparison-context';
+    import type { ComparisonItem } from '$lib/race-compare';
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
     import { track } from '$lib/analytics';
     import { readCalendarReturn } from '$lib/calendar-filters';
@@ -18,6 +20,9 @@
     import { isDismissed } from '$lib/popup';
 
     let { data, children } = $props();
+
+    const comparison = $state<{ items: ComparisonItem[] }>({ items: [] });
+    setComparison(comparison);
 
     let currentYear = $derived(data.currentYear);
     let feedbackFormUrl = $derived(data.feedbackFormUrl);

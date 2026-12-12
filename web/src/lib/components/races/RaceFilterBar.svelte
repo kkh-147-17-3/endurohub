@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { Button, FilterChip, Select } from '$lib/components/eh';
 	import { kstTodayStr } from '$lib/date';
@@ -6,6 +7,7 @@
 
 	let { filters, applied }: Pick<RaceListResponse, 'filters' | 'applied'> = $props();
 
+	const comparing = $derived(page.url.searchParams.get('compare') === '1');
 	const STATUSES = [
 		{ value: 'registration_open', label: '접수 중' },
 		{ value: 'closing_soon', label: '마감 임박' },
@@ -52,6 +54,7 @@
 	function apply(changes: Partial<RaceListResponse['applied']> = {}) {
 		const values = { ...applied, ...changes };
 		const params = new URLSearchParams();
+		if (comparing) params.set('compare', '1');
 		for (const { key } of fields) {
 			for (const value of values[key] ?? []) params.append(key, value);
 		}
@@ -132,7 +135,7 @@
 				</fieldset>
 			</div>
 		</details>
-		{#if hasFilters}<a href="/races" data-sveltekit-noscroll>조건 초기화</a>{/if}
+		{#if hasFilters}<a href={comparing ? '/races?compare=1' : '/races'} data-sveltekit-noscroll>조건 초기화</a>{/if}
 	</div>
 </section>
 

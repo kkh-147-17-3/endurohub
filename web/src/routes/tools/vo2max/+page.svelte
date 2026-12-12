@@ -4,7 +4,7 @@
 	import RunningRecordInput from '$lib/components/Tools/RunningRecordInput.svelte';
 	import ToolsShell from '$lib/components/arena/ToolsShell.svelte';
 	import StatBlock from '$lib/components/eh/StatBlock.svelte';
-	import { STD_DISTANCES, fmtPace, fmtTime, parseTime, timeFromVdot, vdot } from '$lib/tools';
+	import { STD_DISTANCES, fmtPace, fmtTime, readRunningTime, timeFromVdot, vdot } from '$lib/tools';
 
 	let { data } = $props();
 	const pf = $derived(data.prefill);
@@ -12,8 +12,8 @@
 	let km = $state(untrack(() => pf?.distKm ?? 21.0975));
 	let time = $state(untrack(() => pf?.timeStr ?? '1:42:15'));
 
-	const sec = $derived(parseTime(time));
-	const v = $derived(vdot(km, sec));
+	const reading = $derived(readRunningTime(time, km));
+	const v = $derived(vdot(km, reading.seconds));
 	const valid = $derived(Number.isFinite(v) && v > 0);
 	const equivalents = $derived(valid ? STD_DISTANCES.map((d) => ({ ...d, sec: timeFromVdot(v, d.km) })) : []);
 </script>
@@ -21,8 +21,7 @@
 <ToolsShell currentPath={page.url.pathname}>
 	<div class="v-container tool-page tool-layout">
 		<RunningRecordInput bind:km bind:time prefill={pf} label="최근 완주 기록"
-			hint="최근 평탄한 코스의 기록을 시:분:초 또는 분:초로 입력하세요."
-			error={!valid ? '거리와 완주 시간을 확인해 주세요. 분과 초는 0–59 사이의 값으로 입력하세요.' : undefined}>
+			{reading} error={!valid ? '이 기록으로는 VDOT를 계산할 수 없습니다. 거리와 시간을 확인해 주세요.' : undefined}>
 			<p class="tool-note">Daniels &amp; Gilbert 근사식을 적용합니다. <a href="https://support.vdoto2.com/v-o2-faq/" target="_blank" rel="noopener noreferrer">VDOT 공식 설명</a></p>
 		</RunningRecordInput>
 

@@ -107,7 +107,7 @@
 .eh-stat--md .eh-stat__value { font-size: 28px; }
 .eh-stat--lg .eh-stat__value { font-size: 40px; }
 .eh-stat--xl .eh-stat__value { font-size: 56px; }
-.eh-stat--accent .eh-stat__value { color: var(--accent-strong); }
+.eh-stat--accent .eh-stat__value { color: var(--text-accent); }
 
 /* ---- FilterChip ---- */
 .eh-chip {

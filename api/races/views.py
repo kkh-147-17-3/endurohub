@@ -1193,18 +1193,25 @@ class ReviewLikeToggleView(APIView):
 
 
 class RaceFavoriteToggleView(APIView):
-    """POST /api/v1/races/<slug>/favorite/ — toggle favorite for authenticated user."""
+    """PUT saves a favorite idempotently. POST retains the existing toggle behavior."""
 
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
 
-    def post(self, request: Request, slug: str) -> Response:
+    def _get_race(self, slug: str) -> Race:
         try:
-            race = resolve_race(slug)
+            return resolve_race(slug)
         except Race.DoesNotExist:
-            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+            raise NotFound('Not found.') from None
 
-        # permission_classes=[IsAuthenticated] 가 이미 인증을 보장하므로 좁혀서 사용
+    def put(self, request: Request, slug: str) -> Response:
+        race = self._get_race(slug)
+        user = cast(User, request.user)
+        RaceFavorite.objects.get_or_create(user=user, race=race)
+        return Response({'success': True, 'favorited': True})
+
+    def post(self, request: Request, slug: str) -> Response:
+        race = self._get_race(slug)
         user = cast(User, request.user)
         existing = RaceFavorite.objects.filter(user=user, race=race).first()
         if existing:

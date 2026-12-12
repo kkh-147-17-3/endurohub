@@ -1,0 +1,179 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { loginHref } from '$lib/auth-return';
+	import { clientApiFetch } from '$lib/api.client';
+	import { formatDate, formatDateDay } from '$lib/date';
+	import { raceCanonicalPath } from '$lib/seo/race-url';
+	import { courseLabel, datesOverlap, feeText, officialSite, type ComparisonItem } from '$lib/race-compare';
+	import type { FavoriteToggleResponse, Race } from '$lib/types';
+
+	let { items, onsaved }: { items: ComparisonItem[]; onsaved: (id: number) => void } = $props();
+	const columns = $derived(items.map(({ race, course }) => ({
+		race,
+		distance: race.distances?.[course],
+		overlap: items.some(other => other.race.id !== race.id && datesOverlap(race, other.race)),
+		official: officialSite(race.officialUrl),
+	})));
+	let pending = $state<Record<number, boolean>>({});
+	let errors = $state<Record<number, boolean>>({});
+
+	async function save(race: Race) {
+		if (pending[race.id] || race.isFavorited) return;
+		pending[race.id] = true;
+		errors[race.id] = false;
+		try {
+			const response = await clientApiFetch<FavoriteToggleResponse>(
+				raceCanonicalPath(race.slug) + '/favorite/', { method: 'PUT' }
+			);
+			if (!response.success || !response.favorited) errors[race.id] = true;
+			else onsaved(race.id);
+		} catch {
+			errors[race.id] = true;
+		} finally {
+			pending[race.id] = false;
+		}
+	}
+</script>
+
+<div class="options">
+	{#if items.some(item => (item.race.distances?.length ?? 0) > 1)}
+		<span>코스별 참가비와 출발 시간을 확인하세요.</span>
+	{/if}
+	{#if columns.length === 3}<span class="swipe">옆으로 밀어 세 대회를 확인하세요.</span>{/if}
+</div>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the table in both directions.) -->
+<div class="scroll" tabindex="0" role="region" aria-label="코스별 비교">
+	<table class:three={columns.length === 3}>
+		<thead>
+			<tr>
+				<th scope="col">대회명</th>
+				{#each columns as {race} (race.id)}
+					<th scope="col">
+						<a href={raceCanonicalPath(race.slug)}>{race.title}</a>
+						<span class="sport">{race.sportLabel}</span>
+					</th>
+				{/each}
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<th scope="row">코스</th>
+				{#each items as item (item.race.id)}
+					{@const courses = item.race.distances ?? []}
+					<td>
+						{#if courses.length > 1}
+							<select class="eh-select" aria-label={item.race.title + ' 코스'} bind:value={item.course}>
+								{#each courses as course, index}
+									<option value={index}>{courseLabel(course, index, courses)}</option>
+								{/each}
+							</select>
+						{:else}
+							{courses.length ? courseLabel(courses[0], 0) : '미확인'}
+						{/if}
+					</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">참가비</th>
+				{#each columns as {distance, race} (race.id)}
+					<td class="fee" aria-live="polite">{feeText(distance?.fee)}</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">일정</th>
+				{#each columns as {race, overlap} (race.id)}
+					<td>
+						{#if race.raceDate}
+							{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})
+							{#if race.raceEndDate && race.raceEndDate !== race.raceDate}
+								<br />~ {formatDate(race.raceEndDate)} ({formatDateDay(race.raceEndDate)})
+							{/if}
+							{#if overlap}<strong class="warning">일정 겹침</strong>{/if}
+						{:else}미확인{/if}
+					</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">접수 마감</th>
+				{#each columns as {race} (race.id)}
+					<td>
+						{#if race.status === 'cancelled'}<strong class="warning">대회 취소</strong>
+						{:else if race.status === 'finished'}종료
+						{:else}
+							{race.registrationEnd ? formatDate(race.registrationEnd) : '미확인'}
+							<span class:open={race.status === 'registration_open'}>{race.statusLabel}</span>
+						{/if}
+					</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">장소</th>
+				{#each columns as {race} (race.id)}
+					<td>{race.location || race.address || race.region || '미확인'}</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">출발</th>
+				{#each columns as {race, distance} (race.id)}
+					<td>{(distance?.startTime || race.startTime || '미확인').replace(/^(\d\d:\d\d):00$/, '$1')}</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">제한 시간</th>
+				{#each columns as {race, distance} (race.id)}
+					<td>{distance?.cutoff || '미확인'}</td>
+				{/each}
+			</tr>
+			<tr>
+				<th scope="row">대회 안내</th>
+				{#each columns as {race, official} (race.id)}
+					<td>
+						<a class="more" href={raceCanonicalPath(race.slug)}>상세 보기</a>
+						{#if official}
+							<a class="more" href={official} target="_blank" rel="noopener noreferrer">공식 홈페이지</a>
+						{/if}
+						{#if !page.data.user}
+							<a class="more" href={loginHref(raceCanonicalPath(race.slug))}>로그인 후 관심 저장</a>
+						{:else if race.isFavorited}
+							<span class="open">관심 대회에 저장됨</span>
+						{:else}
+							<button type="button" class="more" disabled={pending[race.id]} onclick={() => save(race)}>
+								{pending[race.id] ? '저장 중' : '관심 저장'}
+							</button>
+							{#if errors[race.id]}<span role="alert">관심 저장을 확인해 주세요.</span>{/if}
+						{/if}
+					</td>
+				{/each}
+			</tr>
+		</tbody>
+	</table>
+</div>
+
+<style>
+	.options { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; padding: 12px 20px; color: var(--text-muted); font-size: 13px; }
+	.swipe { display: none; }
+	.scroll { overflow: auto; overscroll-behavior: contain; max-height: calc(90dvh - 130px); padding-bottom: env(safe-area-inset-bottom); }
+	table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 14px; text-align: left; }
+	th, td { padding: 12px 18px; border-top: var(--border-hair); vertical-align: top; overflow-wrap: anywhere; word-break: keep-all; font-variant-numeric: tabular-nums; }
+	th { color: var(--text-strong); background: var(--bg-section); font-weight: 600; }
+	th:first-child { position: sticky; left: 0; width: 108px; font-size: 13px; color: var(--text-muted); }
+	thead th { position: sticky; top: 0; z-index: 1; font-size: 16px; }
+	thead th:first-child { z-index: 2; }
+	.sport, td span, .warning { display: block; font-weight: 600; font-size: 13px; margin-top: 3px; color: var(--text-muted); }
+	.fee { font-size: 17px; font-weight: 700; color: var(--text-strong); }
+	.warning, [role="alert"] { color: var(--caution); }
+	.open, .more { color: var(--text-accent); }
+	.more { display: block; padding: 6px 0; text-align: left; font-weight: 600; cursor: pointer; }
+	.more:hover, th a:hover { text-decoration: underline; }
+	.eh-select { width: 100%; height: 38px; padding: 0 6px; font-size: 14px; appearance: auto; }
+	@media (max-width: 660px) {
+		table { min-width: 320px; font-size: 13px; }
+		.three { min-width: 530px; }
+		th, td { padding: 10px 8px; }
+		th:first-child { width: 72px; font-size: 12px; }
+		thead th, .fee { font-size: 14px; }
+		.options { padding: 10px 14px; }
+		.swipe { display: block; }
+		.scroll { max-height: calc(92dvh - 126px); }
+	}
+</style>
