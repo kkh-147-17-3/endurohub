@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { loginHref } from '$lib/auth-return';
+	import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
 	import { clientApiFetch } from '$lib/api.client';
 	import { formatDate, formatDateDay } from '$lib/date';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
@@ -15,20 +15,24 @@
 		official: officialSite(race.officialUrl),
 	})));
 	let pending = $state<Record<number, boolean>>({});
-	let errors = $state<Record<number, boolean>>({});
+	let errors = $state<Record<number, string>>({});
 
 	async function save(race: Race) {
+		if (!page.data.user) {
+			errors[race.id] = updateGuestFavorites({ add: race.id });
+			return;
+		}
 		if (pending[race.id] || race.isFavorited) return;
 		pending[race.id] = true;
-		errors[race.id] = false;
+		errors[race.id] = '';
 		try {
 			const response = await clientApiFetch<FavoriteToggleResponse>(
 				raceCanonicalPath(race.slug) + '/favorite/', { method: 'PUT' }
 			);
-			if (!response.success || !response.favorited) errors[race.id] = true;
-			else onsaved(race.id);
+			if (!response.success || !response.favorited) throw new Error('Favorite update failed');
+			onsaved(race.id);
 		} catch {
-			errors[race.id] = true;
+			errors[race.id] = '관심 저장을 확인해 주세요.';
 		} finally {
 			pending[race.id] = false;
 		}
@@ -132,15 +136,15 @@
 						{#if official}
 							<a class="more" href={official} target="_blank" rel="noopener noreferrer">공식 홈페이지</a>
 						{/if}
-						{#if !page.data.user}
-							<a class="more" href={loginHref(raceCanonicalPath(race.slug))}>로그인 후 관심 저장</a>
-						{:else if race.isFavorited}
+						{#if !page.data.user && $guestFavorites.ids.includes(race.id)}
+							<a class="more" href="/mypage/favorites">이 브라우저에 저장됨</a>
+						{:else if page.data.user && race.isFavorited}
 							<span class="open">관심 대회에 저장됨</span>
 						{:else}
 							<button type="button" class="more" disabled={pending[race.id]} onclick={() => save(race)}>
-								{pending[race.id] ? '저장 중' : '관심 저장'}
+								{pending[race.id] ? '저장 중' : page.data.user ? '관심 저장' : '이 브라우저에 저장'}
 							</button>
-							{#if errors[race.id]}<span role="alert">관심 저장을 확인해 주세요.</span>{/if}
+							{#if errors[race.id]}<span role="alert">{errors[race.id]}</span>{/if}
 						{/if}
 					</td>
 				{/each}

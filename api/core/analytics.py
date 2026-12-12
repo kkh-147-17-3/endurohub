@@ -11,6 +11,8 @@ from .utils import hash_ip, is_bot_request
 logger = logging.getLogger(__name__)
 
 SESSION_COOKIE = 'ehub_sid'
+BROWSER_ACTIONS = ('guest_favorite_add', 'guest_favorite_import', 'calendar_expand_search', 'registration_schedule_click', 'register_click')
+BROWSER_EVENTS = frozenset({'page_view', *BROWSER_ACTIONS})
 
 
 def _get_session_id(request: HttpRequest | None) -> str:
@@ -34,13 +36,22 @@ def track(event_type: str, request: HttpRequest | None = None,
     if is_bot_request(request):
         return
 
-    ip = hash_ip(request) if request else ''
     session_id = _get_session_id(request)
-
-    if user is None and request and hasattr(request, 'user'):
-        u = request.user
-        if u and u.is_authenticated:
-            user = u
+    if event_type in BROWSER_EVENTS:
+        # 순 브라우저 집계에는 로그인 계정, IP, 페이지 URL이나 개별 대회 정보가 필요 없다.
+        session_id = session_id.strip()
+        if not session_id:
+            return
+        ip = item_id = item_type = ''
+        user = None
+        detail = event_type == 'page_view' and (properties or {}).get('section') == 'race_detail'
+        properties = {'section': 'race_detail'} if detail else {}
+    else:
+        ip = hash_ip(request) if request else ''
+        if user is None and request and hasattr(request, 'user'):
+            u = request.user
+            if u and u.is_authenticated:
+                user = u
 
     _item_id = str(item_id) if item_id else ''
     _item_type = str(item_type) if item_type else ''

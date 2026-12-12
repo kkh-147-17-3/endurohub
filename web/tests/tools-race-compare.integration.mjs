@@ -42,6 +42,14 @@ test('compare is discoverable from tools and search without changing the default
     assert.ok(!server.requests.some(({ path }) => /^\/api\/v1\/races\/.+/.test(path)));
 });
 
+test('guest favorites can open without login or a request for private account data', async () => {
+    const before = server.requests.length;
+    const favorites = await html('/mypage/favorites');
+    assert.match(favorites, /이 브라우저에만 저장됩니다/);
+    assert.match(favorites, /noindex/);
+    assert.ok(!server.requests.slice(before).some(r => r.path.includes('/me/favorites')));
+});
+
 test('signed-in search and favorites allow switching source without a new detail request', async () => {
     const search = await html('/races?compare=1', true);
     assert.match(search, /href="\/mypage\/favorites\?compare=1"/);

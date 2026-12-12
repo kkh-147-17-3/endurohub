@@ -43,6 +43,13 @@
         }
     });
 
+    const upcomingOnly = $derived(!data.applied.monthFrom && !data.applied.monthTo && !data.applied.status.includes('finished'));
+    const nameOnlyLink = $derived.by(() => {
+        const params = new URLSearchParams();
+        if (data.applied.name) params.set('name', data.applied.name);
+        if (comparing) params.set('compare', '1');
+        return '/races' + (params.size ? '?' + params : '');
+    });
     let closingSoon = $derived(Array.isArray(data.applied.status) && data.applied.status.includes('closing_soon'));
 
     let sportTitle = $derived(() => {
@@ -117,7 +124,7 @@
     <div class="results-head">
         <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : data.applied.monthFrom || data.applied.monthTo || data.applied.status.includes('finished') ? '검색 결과' : '다가오는 대회'}</h2>
         <span>{data.count.toLocaleString()}개 대회</span>
-        {#if !comparing}
+        {#if !comparing && results.length}
             <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref($page.url, true)} data-sveltekit-noscroll>대회 비교</a>
         {/if}
     </div>
@@ -126,7 +133,12 @@
     {/if}
     {#if results.length === 0}
         <div class="eh-panel empty">
-            <p>검색 조건에 맞는 대회가 없습니다. 조건을 바꿔보세요.</p>
+            <p>{upcomingOnly ? '오늘 이후 열리는 대회 중 조건에 맞는 대회가 없습니다.' : '선택한 기간과 조건에 맞는 대회가 없습니다.'}</p>
+            {#if data.applied.name && (data.applied.sport.length || data.applied.region.length || data.applied.status.length || !upcomingOnly)}
+                <a class="eh-btn eh-btn--secondary" href={nameOnlyLink} data-sveltekit-noscroll>대회명만으로 다시 찾기</a>
+            {:else}
+                <a class="eh-btn eh-btn--secondary" href={comparing ? '/races?compare=1' : '/races'} data-sveltekit-noscroll>다가오는 대회 모두 보기</a>
+            {/if}
         </div>
     {:else}
         {#if !comparing}<CalendarRaceList rows={results} showSport={!sportTitle()} />{/if}
@@ -161,7 +173,8 @@
     .empty {
         border: var(--border-hair);
         background: var(--surface-card);
-        padding: 56px 24px;
+        padding: 40px 24px;
+        gap: var(--sp-4);
         text-align: center;
         display: flex;
         flex-direction: column;

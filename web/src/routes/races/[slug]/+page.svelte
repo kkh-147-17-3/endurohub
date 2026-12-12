@@ -11,6 +11,7 @@
     import { copyWithNotice, notify } from '$lib/notify';
     import ShareDialog from '$lib/components/eh/ShareDialog.svelte';
     import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
+    import { raceListReturn } from '$lib/race-return';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
     import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
@@ -29,6 +30,8 @@
     import { buildRaceEventSchema, serializeJsonLd } from '$lib/seo/race-event';
     import { raceCanonicalUrl } from '$lib/seo/race-url';
     import { track, trackOutboundClick } from '$lib/analytics';
+    import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
+    import { raceCanonicalPath } from '$lib/seo/race-url';
     import { clientApiFetch } from '$lib/api.client';
 
     let { data, form } = $props();
@@ -123,6 +126,7 @@
     // Clean links carry their source in the history entry. Bookmarks made before
     // the switch may still include a calendar query parameter.
     const calendarReturn = $derived(readCalendarReturn(page.state.calendarReturn ?? page.url.searchParams.get('calendar')));
+    const listReturn = $derived(raceListReturn(page.state.raceListReturn));
     const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
     const returnLabel = $derived.by(() => {
         if (calendarView === 'list' || !race.raceDate) return '월간 대회 목록으로';
@@ -149,15 +153,19 @@
 
     afterNavigate(({ from, type, delta }) => {
         const source = from ? from.url.pathname + from.url.search : null;
-        if (calendarReturn && source === calendarReturn && (type === 'link' || (type === 'popstate' && (delta ?? 0) > 0))) {
+        // Capture normal links from both the race list and the comparison dialog.
+        // Popstate already carries the original entry, including filters and page.
+        if (type === 'link' && raceListReturn(source)) {
+            replaceState('', { ...page.state, raceListReturn: source! });
+        } else if (calendarReturn && source === calendarReturn && (type === 'link' || (type === 'popstate' && (delta ?? 0) > 0))) {
             replaceState('', { ...page.state, calendarReturn });
         }
         void showLinkedPanel(page.url.hash);
     });
 
-    function returnToCalendar(event: MouseEvent) {
+    function returnToList(event: MouseEvent) {
         if (!isCalendarNavigation(event)) return;
-        if (calendarReturn && page.state.calendarReturn === calendarReturn) {
+        if (listReturn || (calendarReturn && page.state.calendarReturn === calendarReturn)) {
             event.preventDefault();
             window.history.back();
         }
@@ -265,7 +273,8 @@
     let descExpanded = $state(false);
 
     let favoriteOverride = $state<boolean | null>(null);
-    const isFavorited = $derived(favoriteOverride ?? race.isFavorited);
+    let favoriteError = $state('');
+    const isFavorited = $derived(page.data.user ? (favoriteOverride ?? race.isFavorited) : $guestFavorites.ids.includes(race.id));
     let isTogglingFavorite = $state(false);
 
     $effect(() => {
@@ -274,14 +283,18 @@
         shareModalOpen = false;
         reviewModalOpen = false;
         favoriteOverride = null;
+        favoriteError = '';
+        isTogglingFavorite = false;
         likeOverrides = {};
         descExpanded = false;
     });
 
     async function toggleFavorite() {
         if (isTogglingFavorite) return;
+        const id = race.id;
+        favoriteError = '';
         if (!page.data.user) {
-            goto(`/auth/login?next=${encodeURIComponent(page.url.pathname)}`);
+            favoriteError = updateGuestFavorites(isFavorited ? { remove: [id] } : { add: id });
             return;
         }
         const prevOverride = favoriteOverride;
@@ -290,15 +303,18 @@
         isTogglingFavorite = true;
         try {
             const res = await clientApiFetch<FavoriteToggleResponse>(
-                `/races/${race.slug}/favorite/`,
-                { method: 'POST' },
+                raceCanonicalPath(race.slug) + '/favorite/',
+                { method: nextValue ? 'PUT' : 'POST' },
             );
-            if (res.success) favoriteOverride = res.favorited;
-            else favoriteOverride = prevOverride;
+            if (!res.success || res.favorited !== nextValue) throw new Error('Favorite update failed');
+            if (race.id === id) favoriteOverride = res.favorited;
         } catch {
-            favoriteOverride = prevOverride;
+            if (race.id === id) {
+                favoriteOverride = prevOverride;
+                favoriteError = '관심 대회를 변경하지 못했습니다. 새로고침 후 다시 시도해 주세요.';
+            }
         } finally {
-            isTogglingFavorite = false;
+            if (race.id === id) isTogglingFavorite = false;
         }
     }
 
@@ -383,9 +399,11 @@
         }
     }
 
-    function copyLink(message?: string) {
-        track('share', { method: 'copy_link', race_slug: race.slug });
-        return copyWithNotice(pageUrl, message);
+    async function copyLink(message?: string) {
+        const slug = race.slug;
+        if (await copyWithNotice(pageUrl, message)) {
+            track('share', { method: 'copy_link', race_slug: slug });
+        }
     }
 
     async function shareKakao() {
@@ -641,8 +659,10 @@
 <section id="race-top" class="rd-hero">
     <div class="v-container rd-hero__inner">
         <div class="rd-hero__top">
-            {#if calendarReturn}
-                <a class="rd-back" href={calendarReturn + (calendarView === 'list' ? '#calendar-list' : '#calendar-day')} onclick={returnToCalendar}>‹ {returnLabel}</a>
+            {#if listReturn}
+                <a class="rd-back" href={listReturn} onclick={returnToList}>‹ {listReturn.startsWith('/mypage/favorites') ? '관심 대회로' : '검색 결과로'}</a>
+            {:else if calendarReturn}
+                <a class="rd-back" href={calendarReturn + (calendarView === 'list' ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
             {:else}
                 <a class="rd-back" href="/races">‹ 대회 검색</a>
             {/if}
@@ -748,9 +768,21 @@
                         aria-pressed={isFavorited}
                         disabled={isTogglingFavorite}
                     >
-                        {isFavorited ? '♥' : '♡'} 관심 대회 저장
+                        <span aria-hidden="true">{isFavorited ? '♥' : '♡'}</span>
+                        {isFavorited ? '관심 대회 해제' : '관심 대회 저장'}
                     </button>
                     <button class="rd-reg__act" aria-haspopup="dialog" onclick={() => (shareModalOpen = true)}>↗ 공유하기</button>
+                </div>
+                <div class="save-note" role="status">
+                    {#if favoriteError}
+                        <span class="save-error">{favoriteError}</span>
+                        <a href="/mypage/favorites">관심 대회 보기</a>
+                    {:else if isFavorited && !isTogglingFavorite}
+                        {page.data.user ? '계정에 저장했습니다.' : '이 브라우저에 저장했습니다.'}
+                        <a href="/mypage/favorites">관심 대회 보기</a>
+                    {:else if !page.data.user}
+                        로그인 없이 이 브라우저에 저장할 수 있어요.
+                    {/if}
                 </div>
             </section>
 
@@ -1443,6 +1475,11 @@
         border: var(--border-hair); border-radius: var(--r-2); font-size: 13px;
     }
     .rd-reg__act:hover { border-color: var(--text-accent); color: var(--text-accent); }
+    .rd-reg__act[aria-pressed="true"] { color: var(--text-accent); border-color: var(--accent-border); background: var(--accent-tint); }
+    .save-note { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+    .save-note:not(:empty) { margin-top: var(--sp-2); }
+    .save-note a { color: var(--text-accent); font-weight: 700; text-underline-offset: 3px; }
+    .save-error { color: var(--danger); }
     .rd-reg__act:disabled { opacity: 0.5; cursor: not-allowed; }
     @media (max-width: 800px) { .rd-reg { padding: var(--sp-4); } }
 

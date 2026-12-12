@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { calendarFilterParams, isCalendarNavigation, matchesCalendarFilters, readCalendarFilters, type CalendarFilters, type CalendarView } from '$lib/calendar-filters';
+	import {
+		applyCalendarFilters, calendarFilterParams, filteredCalendarDays, hasCalendarFilters,
+		isCalendarNavigation, readCalendarFilters, type CalendarFilters, type CalendarView
+	} from '$lib/calendar-filters';
 	import { kstTodayStr } from '$lib/date';
 	import { calendarPath } from '$lib/seo/calendar-url';
 	import type { Race, SportOption } from '$lib/types';
@@ -9,11 +12,14 @@
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from './CalendarRaceList.svelte';
+	import type { RegistrationFeed } from '$lib/registration-feed';
+	import RegistrationSchedule from './RegistrationSchedule.svelte';
+	import SavedRaceUpdate from './SavedRaceUpdate.svelte';
 	import CalendarDiscovery from './CalendarDiscovery.svelte';
 
 	let {
 		year, month, racesGrouped, previousMonth, nextMonth, sports,
-		regions = [], basePath = '/', initialView = 'cal'
+		registrations, regions = [], basePath = '/', initialView = 'cal'
 	}: {
 		year: number;
 		month: number;
@@ -21,6 +27,7 @@
 		previousMonth: { year: number; month: number } | null;
 		nextMonth: { year: number; month: number } | null;
 		sports: SportOption[];
+		registrations?: RegistrationFeed | null;
 		regions?: string[];
 		basePath?: '/' | '/calendar';
 		initialView?: Exclude<CalendarView, 'map'>;
@@ -40,27 +47,23 @@
 	const daysInMonth = $derived(new Date(year, month, 0).getDate());
 	const cells = $derived(Array.from({ length: Math.ceil((leading + daysInMonth) / 7) * 7 }, (_, index) => index - leading + 1));
 	const filters = $derived(readCalendarFilters(page.url.searchParams, sports.map((sport) => sport.value), initialView));
-	const hasFilters = $derived(!!filters.name || filters.regions.length > 0 || filters.openOnly || filters.sports.length > 0);
+	const hasFilters = $derived(hasCalendarFilters(filters));
 	const showSport = $derived(filters.sports.length !== 1);
 	const sportChips = $derived(sports.map((sport) => ({
 		...sport,
 		label: sport.value === 'running' ? '마라톤' : sport.value === 'cycling' ? '사이클' : sport.value === 'trail_running' ? '트레일러닝' : sport.label
 	})));
 
-	const racesByDay = $derived.by(() => {
-		const days = new Map<number, Race[]>();
-		for (const [date, races] of Object.entries(racesGrouped)) {
-			const filtered = races.filter((race) => matchesCalendarFilters(race, filters));
-			if (filtered.length) days.set(Number(date.slice(-2)), filtered);
-		}
-		return days;
-	});
+	const racesByDay = $derived(filteredCalendarDays(racesGrouped, filters));
 	const listRaces = $derived([...racesByDay.values()].flat());
+	const matchingDay = $derived.by(() => {
+		const populated = [...racesByDay.keys()].sort((a, b) => a - b);
+		return populated.find((day) => day >= (todayDay ?? 1)) ?? populated.at(-1);
+	});
 	const selected = $derived.by(() => {
 		const day = Number(page.url.searchParams.get('day'));
 		if (Number.isInteger(day) && day >= 1 && day <= daysInMonth) return day;
-		const populated = [...racesByDay.keys()].sort((a, b) => a - b);
-		return populated.find((day) => day >= (todayDay ?? 1)) ?? populated.at(-1) ?? todayDay ?? 1;
+		return matchingDay ?? todayDay ?? 1;
 	});
 	const dayRaces = $derived(racesByDay.get(selected) ?? []);
 	const resetFilters = { name: '', regions: [], sports: [], openOnly: false };
@@ -71,7 +74,7 @@
 	}
 
 	function applyFilters(changes: Partial<CalendarFilters>) {
-		const params = calendarFilterParams(page.url.searchParams, { ...filters, ...changes }, initialView);
+		const params = applyCalendarFilters(page.url.searchParams, filters, changes, racesGrouped, initialView);
 		return goto(calendarUrl(params), { noScroll: true, keepFocus: true });
 	}
 
@@ -115,7 +118,13 @@
 	<header class="eh-page-head">
 		<h1 class="eh-h1">전국 지구력 대회 일정</h1>
 	</header>
-	<CalendarDiscovery {month} {filters} {regions} onapply={applyFilters} />
+	{#if basePath === '/' && !hasFilters}
+		<div class="updates">
+			<SavedRaceUpdate />
+			<RegistrationSchedule feed={registrations ?? null} />
+		</div>
+	{/if}
+	<CalendarDiscovery {month} {filters} {regions} noMatches={hasFilters && !listRaces.length} onapply={applyFilters} />
 
 	<div class="month-header">
 		<div class="month-label">
@@ -182,6 +191,11 @@
 					</div>
 					{#if dayRaces.length}
 						<CalendarRaceList rows={dayRaces} noHead {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
+					{:else if hasFilters && matchingDay}
+						<div class="empty">
+							<p>이날은 조건에 맞는 대회가 없습니다.</p>
+							<button type="button" class="matching-day" onclick={() => selectDay(matchingDay)}>{month}월 {matchingDay}일 대회 보기</button>
+						</div>
 					{:else}
 						<p class="empty">{hasFilters ? '선택한 조건에 맞는 대회가 없습니다.' : '이 날짜에 등록된 대회가 없습니다.'}</p>
 					{/if}
@@ -212,6 +226,8 @@
 </div>
 
 <style>
+	.updates { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+	.updates:has(> :global(*)) { margin-bottom: var(--sp-4); }
 	.calendar-page { padding-block: 28px var(--sp-8); }
 	.calendar-page .eh-page-head { margin-bottom: 18px; }
 	.month-header, .month-label, .month-nav, .month-arrows, .toolbar, .sport-filters {
@@ -230,6 +246,7 @@
 	.sport-filters { gap: 5px; flex-wrap: wrap; }
 	.sport-filters :global(.eh-chip) { padding-inline: 10px; height: 30px; font-size: 12px; }
 	.applied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; margin: -4px 0 10px; font-size: 13px; color: var(--text-muted); }
+	.applied span { overflow-wrap: anywhere; }
 	.applied button { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
 	.calendar-layout { display: grid; grid-template-columns: minmax(0, 2.18fr) minmax(0, 1fr); align-items: start; gap: var(--sp-4); }
 	.calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: hidden; }
@@ -262,6 +279,7 @@
 	.day-heading h2 { font-size: 18px; line-height: 1.3; font-weight: 700; color: var(--text-strong); }
 	#calendar-day, #calendar-list { scroll-margin-top: calc(var(--header-height) + 12px); }
 	.empty { padding: var(--sp-5) var(--sp-2); text-align: center; color: var(--text-muted); font-size: 14px; }
+	.matching-day { min-height: 44px; color: var(--text-accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 	.month-list { margin-top: var(--sp-5); }
 	.month-list summary { padding: var(--sp-2) 4px; font-size: 14px; font-weight: 700; color: var(--text-body); cursor: pointer; }
 	.month-list summary span { margin-left: var(--caption-gap); color: var(--text-muted); font-size: 12px; font-weight: 600; }

@@ -27,6 +27,7 @@ function buildUrl(path: string, params?: Record<string, string | string[] | numb
 }
 
 export interface FetchOptions {
+	signal?: AbortSignal;
 	method?: string;
 	body?: unknown;
 	headers?: Record<string, string>;
@@ -73,6 +74,7 @@ export async function apiFetch<T>(
 
 	const fetchOptions: RequestInit = {
 		method: options.method || 'GET',
+		signal: options.signal,
 		headers
 	};
 

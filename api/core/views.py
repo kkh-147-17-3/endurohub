@@ -5,15 +5,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .analytics import track
+from .analytics import BROWSER_EVENTS, track
 
-ALLOWED_EVENT_TYPES = frozenset({
-    'page_view',
+ALLOWED_EVENT_TYPES = BROWSER_EVENTS | {
     'outbound_click',
     'share',
     'tool_use',
     'calendar_view',
-})
+}
 
 MAX_PROPERTIES_SIZE = 20
 
@@ -32,8 +31,10 @@ class EventTrackView(APIView):
 
         saved = 0
         for event in events:
+            if not isinstance(event, dict):
+                continue
             event_type = event.get('event_type') or event.get('eventType')
-            if not event_type or event_type not in ALLOWED_EVENT_TYPES:
+            if not isinstance(event_type, str) or event_type not in ALLOWED_EVENT_TYPES:
                 continue
 
             properties = event.get('properties', {})

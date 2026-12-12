@@ -54,5 +54,6 @@
     nextMonth={data.nextMonth}
     sports={data.sports as SportOption[]}
     regions={data.regions}
+    registrations={data.registrations}
     basePath="/"
 />

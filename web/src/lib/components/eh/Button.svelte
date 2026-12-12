@@ -34,7 +34,7 @@
 </script>
 
 {#if href}
-	<a class={cls} {href} aria-disabled={disabled} {...rest}>{@render children()}</a>
+	<a class={cls} {href} {onclick} aria-disabled={disabled} {...rest}>{@render children()}</a>
 {:else}
 	<button class={cls} {type} {disabled} {onclick} {...rest}>{@render children()}</button>
 {/if}

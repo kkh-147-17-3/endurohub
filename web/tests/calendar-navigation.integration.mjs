@@ -12,6 +12,14 @@ const canonicalRace = '/races/' + encodeURIComponent(slug);
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path }) {
+        if (path === '/api/v1/home/today/') {
+            const date = kstTodayStr();
+            res.end(JSON.stringify({ date, opening: [], closing: [{
+                id: 8, title: '마감 검증 대회', slug: 'closing-run', status: 'registration_open',
+                registrationEnd: date, region: '경기'
+            }], nextOpening: [], nextClosing: [] }));
+            return true;
+        }
         if (path === '/api/v1/home/community/') {
             const race = { id: 2, title: '한강 달리기', slug: 'hangang-run', sport: 'running', raceDate: '2026-04-05' };
             res.end(JSON.stringify({
@@ -94,6 +102,38 @@ test('month arrows use canonical month paths and carry filters across the home b
     assert.ok(home.includes(archive + '&sport=running&view=list'));
     const previousMonth = await calendarLinks(archive + '&day=4&sport=running&view=list');
     assert.ok(previousMonth.includes('/?sport=running&view=list'));
+});
+
+test('empty monthly results offer upcoming races with the same search conditions', async () => {
+    for (const path of ['/?day=4', archive + '&view=list']) {
+        const html = await calendarHtml(path + '&sport=running&region=서울&name=새해일출런&status=registration_open');
+        const monthLabel = path.startsWith(archive) ? previous.month : month;
+        assert.ok(html.includes('placeholder="' + monthLabel + '월 대회명 검색"'));
+        assert.ok(html.includes(monthLabel + '월에는 조건에 맞는 대회가 없습니다.'));
+        const href = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>다른 달에서 찾기 \(오늘 이후\)<\/a>/)?.[1];
+        assert.ok(href, path);
+        const url = new URL(href.replaceAll('&amp;', '&'), server.baseUrl);
+        assert.equal(url.pathname, '/races');
+        assert.deepEqual(Object.fromEntries(url.searchParams), {
+            sport: 'running', region: '서울', name: '새해일출런', status: 'registration_open'
+        });
+    }
+});
+
+test('a deliberately selected empty day still points to results in the same month', async () => {
+    const html = await calendarHtml('/?day=6&name=테스트달리기');
+    assert.ok(html.includes(month + '월 6일 대회'));
+    assert.ok(html.includes(month + '월 4일 대회 보기'));
+    assert.ok(!html.includes('다른 달에서 찾기'));
+});
+
+test('the daily registration feed is discoverable on home without polluting filters or archives', async () => {
+    const home = await calendarHtml('/');
+    assert.match(home, /href="\/races\/closing-run"/);
+    assert.match(home, /오늘 마감/);
+    for (const target of [archive, '/?name=달리기', '/?sport=running']) {
+        assert.ok(!(await calendarHtml(target)).includes('href="/races/closing-run"'));
+    }
 });
 
 test('the full month list starts expanded on home and archive calendars', async () => {

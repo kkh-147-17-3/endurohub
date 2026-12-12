@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readCalendarFilters, calendarFilterParams, matchesCalendarFilters, raceSearchHref, readCalendarReturn, isCalendarNavigation } from '../src/lib/calendar-filters.ts';
+import {
+	applyCalendarFilters, calendarFilterParams, filteredCalendarDays, isCalendarNavigation,
+	matchesCalendarFilters, raceSearchHref, readCalendarFilters, readCalendarReturn
+} from '../src/lib/calendar-filters.ts';
 
 const sports = ['running', 'cycling'];
 const empty = readCalendarFilters(new URLSearchParams(), sports);
@@ -50,6 +53,34 @@ test('advanced search carries discovery conditions without restricting to a cale
 	assert.equal(url.searchParams.get('status'), 'registration_open');
 	assert.equal(url.searchParams.has('view'), false);
 	assert.equal(url.searchParams.has('month'), false);
+});
+
+test('a new calendar query unpins an empty day only if another day has a match', () => {
+	const params = new URLSearchParams('year=2027&month=1&day=4');
+	const groups = {
+		'2027-01-04': [{ ...race, region: '경기', title: '호수 달리기', status: 'registration_closed' }],
+		'2027-01-15': [race]
+	};
+	for (const changes of [{ name: '하프' }, { regions: ['서울'] }, { openOnly: true }]) {
+		const next = applyCalendarFilters(params, empty, changes, groups);
+		assert.equal(next.has('day'), false);
+		assert.equal(next.get('month'), '1');
+		assert.equal(next.get('year'), '2027');
+		assert.deepEqual([...filteredCalendarDays(groups, readCalendarFilters(next, sports)).keys()], [15]);
+	}
+	for (const changes of [{ name: '호수' }, { name: '결과 없음' }, { sports: ['running'] }]) {
+		assert.equal(applyCalendarFilters(params, empty, changes, groups).get('day'), '4');
+	}
+	assert.equal(params.get('day'), '4');
+});
+
+test('switching views and resetting keep a deliberately selected empty day', () => {
+	const current = new URLSearchParams('day=7&name=하프');
+	const groups = { '2027-01-15': [race] };
+	for (const changes of [{ view: 'list' }, { name: '' }]) {
+		const next = applyCalendarFilters(current, readCalendarFilters(current, sports), changes, groups);
+		assert.equal(next.get('day'), '7');
+	}
 });
 
 test('the removed map view falls back to the monthly calendar', () => {

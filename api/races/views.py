@@ -47,7 +47,7 @@ from posts.serializers import PostListSerializer
 
 from .constants import DISTANCE_CATEGORIES, REGIONS, SPORTS
 from .models import DeviceToken, Race, RaceFavorite, RacePendingChange, Review, ReviewLike
-from .resolution import resolve_race
+from .resolution import resolve_race, resolve_race_ids
 from .status import cancellation_query
 
 
@@ -84,7 +84,9 @@ from .serializers import (
     DeviceTokenSerializer,
     DeviceTokenUpdateSerializer,
     HomeRaceRecordSerializer,
+    HomeRegistrationSerializer,
     HomeReviewSerializer,
+    RaceFavoriteIdsSerializer,
     RaceListSerializer,
     RaceSerializer,
     ReviewCreateSerializer,
@@ -149,6 +151,79 @@ class HomeView(APIView):
         for key in ('closingSoon', 'upcomingRaces', 'recentlyAdded'):
             _inject_is_favorited(request, response_data.get(key) or [])
         return Response(response_data)
+
+
+def _has_public_schedule(race: Race) -> bool:
+    if race.title.strip() in {'', '0'} or not race.slug.strip():
+        return False
+    # Legacy imports may predate validation in Race.save().
+    try:
+        Race.validate_public_slug(race.slug)
+    except ValidationError:
+        return False
+
+    # On-site registration and signups during multi-day events are valid.
+    last_day = race.race_end_date or race.race_date
+    return all(
+        day is None or day <= last_day
+        for day in (race.registration_start, race.registration_end)
+    )
+
+
+class HomeTodayView(APIView):
+    """Registration starts and deadlines for today and the next seven KST dates."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        with timezone.override('Asia/Seoul'):
+            return Response(self._schedule(timezone.localdate()))
+
+    @staticmethod
+    def _schedule(today: date) -> dict[str, Any]:
+        until = today + timedelta(days=7)
+        pending = RacePendingChange.objects.filter(
+            status='pending',
+            field_name__in=[
+                'race_date', 'race_end_date', 'registration_start', 'registration_end',
+                'registration_phases', 'status',
+            ],
+        ).values('race_id')
+        candidates = Race.objects.filter(
+            Q(registration_start__range=(today, until)) | Q(registration_end__range=(today, until)),
+            registration_start__lte=F('registration_end'),
+            registration_end__gte=today,
+        ).exclude(pk__in=pending).only(
+            'slug', 'title', 'sport', 'region', 'description', 'status',
+            'race_date', 'race_end_date', 'registration_start', 'registration_end',
+        ).order_by('race_date', 'pk')
+
+        groups: dict[str, list[tuple[date, Race]]] = {
+            'opening': [], 'closing': [], 'nextOpening': [], 'nextClosing': [],
+        }
+        for race in candidates:
+            start, close = race.registration_start, race.registration_end
+            if not start or not close or not _has_public_schedule(race):
+                continue
+            if race.race_end_date and race.race_end_date < race.race_date:
+                continue
+            # A cancellation, early closure or contradictory manual override
+            # must not be promoted based solely on the original dates.
+            expected = 'registration_open' if start <= today else 'upcoming'
+            if race.computed_status != expected:
+                continue
+            if today <= start <= until:
+                groups['opening' if start == today else 'nextOpening'].append((start, race))
+            if today <= close <= until:
+                groups['closing' if close == today else 'nextClosing'].append((close, race))
+
+        data: dict[str, Any] = {'date': today.isoformat()}
+        for key, events in groups.items():
+            # Python's stable sort preserves race date and ID for ties.
+            events.sort(key=lambda event: event[0])
+            data[key] = HomeRegistrationSerializer([race for _, race in events[:5]], many=True).data
+        return data
 
 
 class HomeCommunityView(APIView):
@@ -1192,6 +1267,57 @@ class ReviewLikeToggleView(APIView):
         })
 
 
+class RaceFavoritePreviewView(APIView):
+    """Refresh browser bookmarks without counting them as detail visits."""
+
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = RaceFavoriteIdsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data['ids']
+        resolved = resolve_race_ids(ids)
+        races = {race.pk: race for race in resolved.values()}
+        context = {'favorite_race_ids': _favorite_race_ids(request, races)}
+        return Response({
+            'results': RaceSerializer(list(races.values()), many=True, context=context).data,
+            'aliases': {str(pk): race.pk for pk, race in resolved.items() if pk != race.pk},
+            'missing': [pk for pk in ids if pk not in resolved],
+        })
+
+
+class RaceFavoriteImportView(APIView):
+    """Add bookmarks to this account. Acknowledgements use the browser's IDs."""
+
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = RaceFavoriteIdsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data['ids']
+        # Another tab can switch the JWT cookie after the user opens the preview.
+        user = cast(User, request.user)
+        account_id = request.data.get('account_id') if isinstance(request.data, dict) else None
+        if type(account_id) is not int or not 1 <= account_id <= 2**63 - 1:
+            return Response({'errors': {'account_id': ['로그인한 계정을 확인해 주세요.']}},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if account_id != user.pk:
+            return Response({'detail': '로그인한 계정이 바뀌었습니다. 새로고침해 주세요.'},
+                            status=status.HTTP_409_CONFLICT)
+        with transaction.atomic():
+            resolved = resolve_race_ids(ids, for_update=True)
+            RaceFavorite.objects.bulk_create([
+                RaceFavorite(user=user, race_id=pk)
+                for pk in sorted({race.pk for race in resolved.values()})
+            ], ignore_conflicts=True)
+        return Response({
+            'saved': list(resolved),
+            'missing': [pk for pk in ids if pk not in resolved],
+        })
+
+
 class RaceFavoriteToggleView(APIView):
     """PUT saves a favorite idempotently. POST retains the existing toggle behavior."""
 
@@ -1223,23 +1349,6 @@ class RaceFavoriteToggleView(APIView):
 
 
 class SitemapView(APIView):
-    @staticmethod
-    def _include_race(race: Race) -> bool:
-        if race.title.strip() in {'', '0'} or not race.slug.strip():
-            return False
-        # Legacy imports may predate validation in Race.save().
-        try:
-            Race.validate_public_slug(race.slug)
-        except ValidationError:
-            return False
-
-        # On-site registration and signups during multi-day events are valid.
-        last_day = race.race_end_date or race.race_date
-        return all(
-            day is None or day <= last_day
-            for day in (race.registration_start, race.registration_end)
-        )
-
     def get(self, request: Request) -> Response:
         candidates = Race.objects.order_by('-updated_at').only(
             'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
@@ -1248,7 +1357,7 @@ class SitemapView(APIView):
         races = []
         populated = set()
         for race in candidates.iterator():
-            if self._include_race(race):
+            if _has_public_schedule(race):
                 races.append({'slug': race.slug, 'updatedAt': race.updated_at})
                 populated.add((race.race_date.year, race.race_date.month))
 

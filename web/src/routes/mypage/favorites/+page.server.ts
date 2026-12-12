@@ -1,11 +1,10 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
-import { redirect } from '@sveltejs/kit';
 import type { PaginatedResponse, Race } from '$lib/types';
 
-export const load: PageServerLoad = async ({ url, locals }) => {
-	if (!locals.authToken) {
-		redirect(303, '/auth/login?next=/mypage/favorites');
+export const load: PageServerLoad = async ({ url, locals, parent }) => {
+	if (!locals.authToken || !(await parent()).user) {
+		return { count: 0, results: [] as Race[], previous: null, next: null };
 	}
 
 	const params: Record<string, string> = {};

@@ -53,10 +53,17 @@ function requeueBatch(batch: QueueItem[]) {
 }
 
 function flushQueue() {
+	if (flushTimer) clearTimeout(flushTimer);
 	flushTimer = null;
-	if (queue.length === 0) return;
+	// Django accepts at most ten events. Drain every pending batch, including
+	// the tail when the tab is hidden, without consuming retries in this loop.
+	const pending = queue.splice(0);
+	for (let offset = 0; offset < pending.length; offset += 10) {
+		sendBatch(pending.slice(offset, offset + 10));
+	}
+}
 
-	const batch = queue.splice(0, 10);
+function sendBatch(batch: QueueItem[]) {
 	const payload = JSON.stringify(
 		batch.map((e) => ({ event_type: e.eventType, properties: e.properties }))
 	);
@@ -76,6 +83,12 @@ function flushQueue() {
 			requeueBatch(batch);
 		});
 	}
+}
+
+/** GA and PostHog handle their own page views. Keep the local metric URL-free. */
+export function recordBrowserVisit(route: string | null) {
+	if (!route || /^\/(admin|auth)(\/|$)/.test(route)) return;
+	sendToAPI('page_view', route === '/races/[slug]' ? { section: 'race_detail' } : {});
 }
 
 export function track(eventType: string, properties: EventProperties = {}) {

@@ -11,6 +11,7 @@ urlpatterns = [
 
     # Home
     path('home/', views.HomeView.as_view(), name='home'),
+    path('home/today/', views.HomeTodayView.as_view(), name='home-today'),
     path('home/community/', views.HomeCommunityView.as_view(), name='home-community'),
 
     # Races
@@ -22,6 +23,8 @@ urlpatterns = [
     path('races/regions/', views.RaceRegionsView.as_view(), name='race-regions'),
     path('races/recommendations/', views.RecommendationsView.as_view(), name='race-recommendations'),
     path('races/year/<int:year>/', views.RaceYearlyView.as_view(), name='race-yearly'),
+    path('races/favorites/preview/', views.RaceFavoritePreviewView.as_view(), name='race-favorite-preview'),
+    path('races/favorites/import/', views.RaceFavoriteImportView.as_view(), name='race-favorite-import'),
     path('races/<str:slug>/', views.RaceDetailView.as_view(), name='race-detail'),
     path('races/<str:slug>/reviews/', views.ReviewCreateView.as_view(), name='review-create'),
     path('races/<str:slug>/reviews/<int:review_id>/like/', views.ReviewLikeToggleView.as_view(), name='review-like-toggle'),

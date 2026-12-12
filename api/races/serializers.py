@@ -40,6 +40,19 @@ class RaceParticipationWriteData(TypedDict):
     note: NotRequired[str]
 
 
+class RaceFavoriteIdsSerializer(serializers.Serializer[dict[str, list[int]]]):
+    # IntegerField also accepts numeric strings and floats. Only JSON integers
+    # are valid identifiers for locally saved races.
+    ids = serializers.JSONField()
+
+    def validate_ids(self, value: Any) -> list[int]:
+        if not isinstance(value, list) or not 1 <= len(value) <= 50:
+            raise serializers.ValidationError('대회 ID를 1개에서 50개까지 보내 주세요.')
+        if any(type(pk) is not int or not 1 <= pk <= 2**63 - 1 for pk in value):
+            raise serializers.ValidationError('대회 ID는 양의 정수여야 합니다.')
+        return list(dict.fromkeys(value))
+
+
 class RaceSerializer(serializers.ModelSerializer[Race]):
     sport_label = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
@@ -145,6 +158,17 @@ class RaceSerializer(serializers.ModelSerializer[Race]):
         if favorite_ids is None:
             return False
         return obj.id in favorite_ids
+
+
+class HomeRegistrationSerializer(RaceSerializer):
+    """Public, non-personalized fields for the daily registration list."""
+
+    class Meta(RaceSerializer.Meta):
+        fields = [
+            'id', 'slug', 'title', 'sport', 'sport_label', 'region',
+            'race_date', 'race_end_date', 'registration_start', 'registration_end',
+            'status', 'status_label', 'is_registration_open', 'days_until_registration_end', 'url',
+        ]
 
 
 class RaceListSerializer(serializers.ModelSerializer[Race]):

@@ -11,7 +11,8 @@
     import { setComparison } from '$lib/components/races/comparison-context';
     import type { ComparisonItem } from '$lib/race-compare';
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
-    import { track } from '$lib/analytics';
+    import { recordBrowserVisit, track } from '$lib/analytics';
+    import { guestFavorites, watchGuestFavorites } from '$lib/guest-favorites-store';
     import { readCalendarReturn } from '$lib/calendar-filters';
     import { loginHref } from '$lib/auth-return';
     import { getTheme, toggleTheme, type Theme } from '$lib/theme';
@@ -157,15 +158,13 @@
         if (mobileMenuOpen) mobileMenu?.showModal();
     });
 
+    onMount(watchGuestFavorites);
+
     onMount(() => {
         mounted = true;
         theme = getTheme();
         initPostHog();
         syncPostHogUser(user);
-
-        const initialPath = page.url.pathname + page.url.search;
-        capturePostHogPageView(page.url.pathname, page.url.search, document.referrer);
-        lastTrackedPath = initialPath;
 
         if (kakaoJsKey && !document.querySelector('script[src*="kakao_js_sdk"]')) {
             const script = document.createElement('script');
@@ -210,11 +209,13 @@
         popupClosedContext = '';
         const pathWithSearch = `${page.url.pathname}${page.url.search}`;
         if (lastTrackedPath !== pathWithSearch) {
+            if (!errorPage && !data.isAdmin) recordBrowserVisit(page.route.id);
             capturePostHogPageView(page.url.pathname, page.url.search, document.referrer);
+            // The inline gtag configuration already sends the initial view.
+            if (lastTrackedPath && googleAnalyticsId && typeof gtag === 'function') {
+                gtag('config', googleAnalyticsId, { page_path: page.url.pathname });
+            }
             lastTrackedPath = pathWithSearch;
-        }
-        if (googleAnalyticsId && typeof gtag === 'function') {
-            gtag('config', googleAnalyticsId, { page_path: page.url.pathname });
         }
         fireAuthEvent();
         mobileMenuOpen = false;
@@ -254,6 +255,7 @@
 
     const otherMenuRoutes = [...sportLinks,
         { href: '/about', label: '서비스 소개' },
+        { href: '/mypage/favorites', label: '관심 대회' },
         { href: '/mypage', label: '마이페이지' }
     ];
     const menuSection = $derived.by(() => {
@@ -299,9 +301,15 @@
         </nav>
 
         <div class="eh-nav__right">
+            {#if $guestFavorites.ids.length}
+                <a href="/mypage/favorites" class="saved-link" aria-label={'이 브라우저에 저장한 관심 대회 ' + $guestFavorites.ids.length + '개'}>
+                    <span aria-hidden="true">♥</span> {$guestFavorites.ids.length}
+                </a>
+            {:else}
             <a class="eh-iconbtn eh-nav__searchbtn" href="/races" aria-label="검색" title="검색">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
             </a>
+            {/if}
 
             {#if user}
                 <div class="eh-user" use:menuButton={(open) => (userMenuOpen = open)}>
@@ -456,6 +464,7 @@
                     <a href="/mypage/favorites" class="eh-sheet__link">관심 대회</a>
                     <form method="POST" action="/auth/logout"><button type="submit" class="eh-sheet__link">로그아웃</button></form>
                 {:else}
+                    <a href="/mypage/favorites" class="eh-sheet__link">관심 대회</a>
                     <a href={signIn} class="eh-sheet__link">로그인</a>
                 {/if}
             </div>
@@ -467,6 +476,8 @@
 <style>
     :global(.eh-main) { flex: 1; }
 
+    .saved-link { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; min-height: 40px; color: var(--text-accent); font-weight: 700; font-size: 14px; text-decoration: none; }
+    .saved-link span { font-size: 18px; }
     .eh-nav__searchbtn { display: none; }
     .eh-nav__right .eh-btn { min-height: 38px; }
     .theme-control { color: var(--text-muted); padding: var(--sp-2); border-radius: var(--r-2); }

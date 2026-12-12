@@ -1,0 +1,71 @@
+<section aria-labelledby="browser-activity-title" style="margin-bottom:24px; background:#fff; color:#111827; border:1px solid #e5e7eb; border-radius:12px; padding:20px; font-variant-numeric:tabular-nums;">
+    <header style="display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <h2 id="browser-activity-title" style="margin:0; font-size:16px; font-weight:700;">일일 활성 브라우저</h2>
+        <span style="font-size:12px; color:#4b5563;">{{ end_date|date:"Y.m.d" }} (한국 시간)</span>
+    </header>
+    <dl style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:16px; margin:16px 0;">
+        <div>
+            <dt>오늘 (집계 중)</dt>
+            <dd style="margin:4px 0 0;">
+                <strong style="font-size:24px; color:#166534;">{% if daily.today is None %}—{% else %}{{ daily.today }}개{% endif %}</strong>
+                <div style="font-size:13px; color:#4b5563;">목표 {{ daily.goal }}개{% if daily.today_gap %}까지 {{ daily.today_gap }}개 남음{% elif daily.today_gap == 0 %} 달성{% endif %}</div>
+            </dd>
+        </div>
+        <div>
+            <dt>어제</dt>
+            <dd style="margin:4px 0 0;">
+                <strong style="font-size:24px;">{% if daily.yesterday is None %}—{% else %}{{ daily.yesterday }}개{% endif %}</strong>
+                <div style="font-size:13px; color:#4b5563;">
+                    전일 대비 {% if daily.change is None %}—{% else %}{% if daily.change > 0 %}+{% endif %}{{ daily.change }}개{% endif %}
+                    {% if daily.yesterday_gap %}({{ daily.yesterday_gap }}개 부족){% elif daily.yesterday_gap == 0 %}(목표 달성){% endif %}
+                </div>
+            </dd>
+        </div>
+        <div>
+            <dt>최근 {{ daily.trend|length }}일 목표 달성</dt>
+            <dd style="margin:4px 0 0;">
+                <strong style="font-size:24px;">{% if daily.measured_days %}{{ daily.goal_days }}일 / {{ daily.measured_days }}일{% else %}—{% endif %}</strong>
+                <div style="font-size:13px; color:#4b5563;">어제까지 집계한 날짜 기준</div>
+            </dd>
+        </div>
+    </dl>
+    <div style="overflow-x:auto; margin-bottom:16px;">
+        <table aria-label="어제까지 일별 활성 브라우저 수와 목표 달성률" style="width:100%; min-width:308px; table-layout:fixed; text-align:center; font-size:13px;">
+            <thead><tr>
+                {% for day, total in daily.trend %}
+                    <th scope="col" style="color:#4b5563; font-weight:500;">{{ day|date:"n/j" }}</th>
+                {% endfor %}
+            </tr></thead>
+            <tbody><tr>
+                {% for day, total in daily.trend %}
+                    <td style="padding:4px; vertical-align:top;">
+                        {% if total is None %}—{% else %}
+                            <strong>{{ total }}개</strong>
+                            <progress aria-label="{{ day|date:'n월 j일' }} 목표 진척도" value="{% if total > daily.goal %}{{ daily.goal }}{% else %}{{ total }}{% endif %}" max="{{ daily.goal }}" style="display:block; width:100%; height:8px; margin-top:4px; accent-color:#168458;"></progress>
+                        {% endif %}
+                    </td>
+                {% endfor %}
+            </tr></tbody>
+        </table>
+    </div>
+    <details style="padding:12px 0; border-top:1px solid #e5e7eb;">
+        <summary style="cursor:pointer; font-size:14px; font-weight:600;">
+            최근 {{ window_days }}일 활성 브라우저 {% if daily.started %}{{ active }}개{% else %}—{% endif %}
+            <span style="font-weight:400; font-size:12px; color:#4b5563;">({{ start_date|date:"Y.m.d" }} ~ {{ end_date|date:"Y.m.d" }})</span>
+        </summary>
+        <dl style="display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:16px; margin:12px 0 0;">
+            {% for label, count in metrics %}
+                <div>
+                    <dt style="font-size:13px; color:#4b5563;">{{ label }}</dt>
+                    <dd style="margin:4px 0 0; font-size:18px; font-weight:700;">{% if daily.started %}{{ count }}개{% else %}—{% endif %}</dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </details>
+    <p style="margin:0; font-size:12px; line-height:1.6; color:#4b5563;">
+        페이지를 한 번 이상 연 브라우저를 기간별로 한 번씩 셉니다. 기기나 쿠키가 바뀌면 한 사람이 여러 번 집계될 수 있습니다.
+        GA4의 일일 활성 사용자(DAU)와는 식별 및 활동 기준이 달라 수치가 다를 수 있습니다.
+        {% if daily.started %}첫 조회일은 {{ daily.started|date:"Y.m.d" }}입니다.{% else %}아직 조회 기록이 없습니다.{% endif %}
+        —는 첫 조회 전이나 비교 자료가 없는 경우이며, 0개는 집계 시작 후 조회가 없던 날입니다.
+    </p>
+</section>

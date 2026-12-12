@@ -53,6 +53,36 @@ export function matchesCalendarFilters(race: Race, filters: CalendarFilters): bo
 	);
 }
 
+export function hasCalendarFilters(filters: CalendarFilters): boolean {
+	return !!filters.name || filters.regions.length > 0 || filters.openOnly || filters.sports.length > 0;
+}
+
+export function filteredCalendarDays(racesGrouped: Record<string, Race[]>, filters: CalendarFilters) {
+	const days = new Map<number, Race[]>();
+	for (const [date, races] of Object.entries(racesGrouped)) {
+		const filtered = races.filter((race) => matchesCalendarFilters(race, filters));
+		if (filtered.length) days.set(Number(date.slice(-2)), filtered);
+	}
+	return days;
+}
+
+/** A new filter may make a pinned day empty. Leave the date alone when changing views or clearing filters. */
+export function applyCalendarFilters(
+	current: URLSearchParams,
+	filters: CalendarFilters,
+	changes: Partial<CalendarFilters>,
+	racesGrouped: Record<string, Race[]>,
+	defaultView: CalendarView = 'cal'
+): URLSearchParams {
+	const next = { ...filters, ...changes };
+	const params = calendarFilterParams(current, next, defaultView);
+	if (params.has('day') && !changes.view && hasCalendarFilters(next)) {
+		const days = filteredCalendarDays(racesGrouped, next);
+		if (days.size && !days.has(Number(params.get('day')))) params.delete('day');
+	}
+	return params;
+}
+
 export function raceSearchHref(filters: CalendarFilters): string {
 	const params = calendarFilterParams(new URLSearchParams(), { ...filters, view: 'cal' });
 	return `/races${params.size ? `?${params}` : ''}`;

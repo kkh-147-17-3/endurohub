@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { guestFavorites } from '$lib/guest-favorites-store';
 	import { untrack } from 'svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
 	import Button from '$lib/components/eh/Button.svelte';
@@ -58,7 +59,7 @@
 		<span>{count === MAX_COMPARISONS ? '대회를 바꾸려면 선택을 해제하세요.' : '비교할 대회를 2~3개 선택하세요.'}</span>
 		{#if favorites}
 			<a href="/races?compare=1">검색에서 추가</a>
-		{:else if page.data.user}
+		{:else if page.data.user || $guestFavorites.ids.length}
 			<a href="/mypage/favorites?compare=1">관심 대회에서 추가</a>
 		{/if}
 	</div>

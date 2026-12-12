@@ -44,7 +44,7 @@
 		{ label: '6개월', from: currentMonth, to: monthAt(5) },
 		{ label: '올해', from: year + '-01', to: year + '-12' },
 		{ label: '내년', from: (year + 1) + '-01', to: (year + 1) + '-12' },
-		{ label: '전체', from: year + '-01', to: '' }
+		{ label: '올해 1월부터', from: year + '-01', to: '' }
 	]);
 
 	function toggle(list: string[], value: string): string[] {

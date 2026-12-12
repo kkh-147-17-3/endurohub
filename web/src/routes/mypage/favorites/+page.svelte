@@ -1,16 +1,89 @@
 <script lang="ts">
     import { page } from '$app/state';
+    import { invalidateAll } from '$app/navigation';
     import { comparisonHref } from '$lib/race-compare';
+    import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
+    import { clientApiFetch } from '$lib/api.client';
+    import { track } from '$lib/analytics';
+    import { loginHref } from '$lib/auth-return';
+    import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import RaceComparison from '$lib/components/races/RaceComparison.svelte';
-    import RaceRow from '$lib/components/arena/RaceRow.svelte';
     import Pagination from '$lib/components/Pagination.svelte';
     import { DEFAULT_PAGE_SIZE } from '$lib/pagination';
+    import type { Race } from '$lib/types';
 
     let { data } = $props();
-
+    type Preview = { results: Race[]; missing: number[]; aliases: Record<string, number> };
+    let preview = $state<Preview | null>(null);
+    let loadFailed = $state(false);
+    let refresh = $state(0);
+    let importing = $state(false);
+    let message = $state('');
+    let problem = $state('');
+    const ids = $derived($guestFavorites.ids);
     const comparing = $derived(page.url.searchParams.get('compare') === '1');
-    let races = $derived(data.results);
-    let total = $derived(data.count);
+    const user = $derived(data.user);
+    const localRows = $derived(preview?.results ?? []);
+    const rows = $derived(user ? data.results : localRows);
+    const count = $derived(user ? data.count : localRows.length);
+    const loading = $derived(!$guestFavorites.ready || (ids.length > 0 && !preview && !loadFailed));
+
+    // Refresh status and dates from the public catalog. A failed preview never
+    // removes bookmarks. Discard stale responses after a tab or account change.
+    $effect(() => {
+        const requested = ids;
+        refresh;
+        user;
+        preview = null;
+        loadFailed = false;
+        if (!requested.length) return;
+        let current = true;
+        clientApiFetch<Preview>('/races/favorites/preview/', {
+            method: 'POST', body: { ids: requested }
+        }).then(result => {
+            if (!current) return;
+            if (!Array.isArray(result.results) || !Array.isArray(result.missing) || !result.aliases) {
+                loadFailed = true;
+                return;
+            }
+            preview = result;
+        }).catch(() => { if (current) loadFailed = true; });
+        return () => { current = false; };
+    });
+
+    function remove(remove: number[]) {
+        message = '';
+        problem = updateGuestFavorites({ remove });
+    }
+
+    async function importToAccount() {
+        if (!user || !preview || importing || !localRows.length) return;
+        const requested = ids.filter(id => !preview?.missing.includes(id));
+        const account = user.id;
+        importing = true;
+        message = problem = '';
+        try {
+            const result = await clientApiFetch<{ saved: number[]; missing: number[] }>(
+                '/races/favorites/import/', { method: 'POST', body: { ids: requested, account_id: account } }
+            );
+            if (!Array.isArray(result.saved) || !result.saved.length) {
+                problem = '계정과 대회 정보를 확인할 수 없습니다. 새로고침 후 다시 시도해 주세요.';
+                return;
+            }
+            const saved = requested.filter(id => result.saved.includes(id));
+            if (!saved.length) throw new Error('No saves acknowledged');
+            track('guest_favorite_import');
+            const error = updateGuestFavorites({ remove: saved });
+            message = '계정의 관심 대회에 저장했습니다.';
+            if (error) problem = '이 브라우저의 저장 목록은 정리하지 못했습니다.';
+            else if (saved.length < requested.length) problem = '옮기지 못한 대회는 이 브라우저에 남아 있습니다.';
+            await invalidateAll();
+        } catch {
+            problem = message ? '계정 목록을 새로고침해 주세요.' : '가져오지 못했습니다. 이 브라우저에 저장한 대회는 그대로 있습니다.';
+        } finally {
+            importing = false;
+        }
+    }
 </script>
 
 <svelte:head>
@@ -18,216 +91,105 @@
     <meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="page-wrap">
-    <article class="page-shell">
+{#snippet localList()}
+    {#if localRows.length}
+        <CalendarRaceList rows={localRows} groupByDate={false}>
+            {#snippet action(race)}
+                <button class="remove" disabled={importing} aria-label={race.title + ' 브라우저에서 삭제'}
+                    onclick={() => remove(ids.filter(id => (preview?.aliases[id] ?? id) === race.id))}>
+                    <span aria-hidden="true">×</span>
+                </button>
+            {/snippet}
+        </CalendarRaceList>
+    {/if}
+{/snippet}
 
-        <header class="page-head">
-            <div class="head-top">
-                <div class="arena-kicker">계정</div>
-                <a href="/mypage" class="back-link">← 마이페이지</a>
-            </div>
-            <h1 class="page-title">관심 대회</h1>
-            <div class="head-meta">
-                <span class="count-num">{total}</span>
-                <span class="count-label">저장한 대회</span>
-                {#if !comparing && total}
-                    <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref(page.url, true)} data-sveltekit-noscroll>대회 비교</a>
-                {/if}
-            </div>
-        </header>
-
-        {#if comparing}
-            <RaceComparison rows={races} favorites />
+<div class="v-container eh-page favorites">
+    <header class="eh-page-head">
+        <a class="back" href={user ? '/mypage' : '/races'}>‹ {user ? '마이페이지' : '대회 검색'}</a>
+        <div class="heading">
+            <h1 class="eh-h1">관심 대회</h1>
+            {#if user || count}<span class="total eh-data">{count}개</span>{/if}
+            {#if !comparing && count}
+                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={comparisonHref(page.url, true)} data-sveltekit-noscroll>대회 비교</a>
+            {/if}
+        </div>
+        {#if !user}
+            <p>이 브라우저에만 저장됩니다. 사이트 데이터를 지우면 목록도 사라집니다.</p>
         {/if}
-        {#if races.length === 0}
-            <section class="empty">
-                <h2 class="empty-title">저장한 대회가 없습니다</h2>
-                <p class="empty-desc">
-                    대회 카드의 하트 아이콘을 눌러 관심 있는 대회를 저장해보세요.<br />
-                    저장한 대회는 이 페이지에서 한눈에 모아볼 수 있습니다.
-                </p>
-                <a href="/races" class="empty-cta">
-                    대회 둘러보기 <span class="arrow">→</span>
-                </a>
+    </header>
+
+    {#if message}<p class="message" role="status">{message}</p>{/if}
+    {#if problem}<p class="issue" role="alert">{problem}</p>{/if}
+    {#if $guestFavorites.unavailable}
+        <p class="issue" role="alert">브라우저 저장소를 열 수 없습니다. 사이트 데이터 설정을 확인해 주세요.</p>
+    {:else if loadFailed}
+        <div class="notice" role="alert">
+            <p>저장한 대회의 최신 정보를 불러오지 못했습니다.</p>
+            <button class="eh-btn eh-btn--secondary eh-btn--sm" onclick={() => refresh++}>다시 시도</button>
+        </div>
+    {:else if loading && (!user || ids.length)}
+        <p role="status">저장한 대회를 불러오는 중입니다.</p>
+    {:else if preview}
+        {#if user && localRows.length}
+            <section class="transfer" aria-label="브라우저에서 가져오기">
+                <h2 class="eh-h2">이 브라우저에 저장한 대회</h2>
+                <p>아래 대회를 {user.nickname || '현재 로그인한 회원'}님의 계정으로 옮깁니다. 이미 저장한 대회는 한 번만 남습니다.</p>
+                {@render localList()}
+                <button class="eh-btn eh-btn--signal eh-btn--md" disabled={importing} onclick={importToAccount}>
+                    {importing ? '옮기는 중' : localRows.length + '개 대회 계정으로 옮기기'}
+                </button>
             </section>
-        {:else if !comparing}
-            <div class="race-table">
-                <div class="race-thead">
-                    <span>접수마감</span>
-                    <span>대회명</span>
-                    <span>일정</span>
-                    <span>종목</span>
-                    <span>거리</span>
-                    <span>지역</span>
-                    <span>참가비</span>
-                </div>
-                {#each races as race (race.id)}
-                    <RaceRow {race} />
-                {/each}
-            </div>
-
-        {/if}
-        {#if data.count > DEFAULT_PAGE_SIZE && races.length}
-            <div class="pagination-wrap">
-                <Pagination paginated={data} showInfo scrollToTop />
+        {:else if !user && localRows.length}
+            <div class="notice">
+                <p>다른 기기에서도 확인하려면 로그인 후 계정으로 옮겨 주세요.</p>
+                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={loginHref('/mypage/favorites')}>로그인</a>
             </div>
         {/if}
+        {#if preview.missing.length}
+            <div class="notice">
+                <p>더 이상 조회할 수 없는 대회가 {preview.missing.length}개 있습니다.</p>
+                <button class="eh-btn eh-btn--secondary eh-btn--sm" disabled={importing}
+                    onclick={() => remove(preview?.missing ?? [])}>조회 불가 항목 지우기</button>
+            </div>
+        {/if}
+    {/if}
 
-    </article>
+    {#if user && localRows.length}<h2 class="eh-h2">계정에 저장한 대회</h2>{/if}
+    {#if comparing}
+        <RaceComparison {rows} favorites />
+    {:else if user && rows.length}
+        <CalendarRaceList {rows} groupByDate={false} />
+    {:else if !user && rows.length}
+        {@render localList()}
+    {:else if user || (!loading && !ids.length && !$guestFavorites.unavailable)}
+        <section class="eh-panel empty">
+            <h2 class="eh-h2">아직 저장한 대회가 없습니다</h2>
+            <p>대회 상세에서 ‘관심 대회 저장’을 누르면 여기서 접수 일정을 확인할 수 있어요.</p>
+            <a href="/races" class="eh-btn eh-btn--signal eh-btn--md">대회 둘러보기</a>
+        </section>
+    {/if}
+    {#if user && data.count > DEFAULT_PAGE_SIZE && rows.length}
+        <Pagination paginated={data} showInfo scrollToTop />
+    {/if}
 </div>
 
 <style>
-    .page-wrap {
-        background: var(--arena-paper);
-        padding: 56px 24px 80px;
-    }
-    .page-shell {
-        max-width: 1200px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 40px;
-    }
-
-    .page-head {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        padding-bottom: 24px;
-        border-bottom: 1px solid var(--arena-line);
-    }
-    .head-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-    }
-    .back-link {
-        font-family: var(--arena-f-mono);
-        font-size: 11px;
-        letter-spacing: 0.5px;
-        color: var(--arena-ink-soft);
-        text-decoration: none;
-        padding: 4px 10px;
-        border: 1px solid var(--arena-line-soft);
-    }
-    .back-link:hover {
-        color: var(--arena-ink);
-        background: var(--arena-paper-alt);
-        border-color: var(--arena-line);
-    }
-    .page-title {
-        font-family: var(--arena-f-display);
-        font-size: 56px;
-        font-weight: 700;
-        letter-spacing: -2px;
-        line-height: 1;
-        margin: 0;
-        color: var(--arena-ink);
-    }
-    .compare-link { margin-left: auto; }
-    .head-meta {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-    }
-    .count-num {
-        font-family: var(--arena-f-mono);
-        font-size: 22px;
-        font-weight: 600;
-        color: var(--arena-accent-deep);
-        letter-spacing: -0.5px;
-    }
-    .count-label {
-        font-family: var(--arena-f-body);
-        font-size: 13px;
-        color: var(--arena-ink-soft);
-    }
-
-    /* Race table — same structure as /races */
-    .race-table {
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper);
-    }
-    .race-thead {
-        display: grid;
-        grid-template-columns: 56px 1fr 90px 60px 100px 110px 90px;
-        gap: 16px;
-        padding: 10px 20px;
-        background: var(--arena-paper-alt);
-        border-bottom: 1px solid var(--arena-line);
-        font-family: var(--arena-f-mono);
-        font-size: 11px;
-        letter-spacing: 0.3px;
-        color: var(--arena-ink-soft);
-    }
-    @media (max-width: 879px) {
-        .race-thead {
-            display: none;
-        }
-    }
-
-    /* Empty state */
-    .empty {
-        padding: 60px 24px;
-        background: var(--arena-paper);
-        border: 1px dashed var(--arena-line);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 14px;
-        text-align: center;
-    }
-    .empty-title {
-        font-family: var(--arena-f-display);
-        font-size: 22px;
-        font-weight: 600;
-        letter-spacing: -0.5px;
-        color: var(--arena-ink);
-        margin: 0;
-    }
-    .empty-desc {
-        font-family: var(--arena-f-body);
-        font-size: 13px;
-        line-height: 1.7;
-        color: var(--arena-ink-soft);
-        margin: 0;
-        max-width: 44ch;
-        word-break: keep-all;
-    }
-    .empty-cta {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        padding: 12px 18px;
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        font-family: var(--arena-f-display);
-        font-weight: 600;
-        font-size: 13px;
-        letter-spacing: -0.2px;
-        text-decoration: none;
-        margin-top: 8px;
-    }
-    .empty-cta .arrow {
-        font-family: var(--arena-f-mono);
-        color: var(--arena-accent);
-    }
-
-    .pagination-wrap {
-        display: flex;
-        justify-content: center;
-        padding-top: 16px;
-        border-top: 1px solid var(--arena-line-soft);
-    }
-
-    @media (max-width: 640px) {
-        .page-title {
-            font-size: 40px;
-            letter-spacing: -1.5px;
-        }
-        .count-num {
-            font-size: 18px;
-        }
-    }
+    .favorites { max-width: 960px; }
+    .back { width: fit-content; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+    .back:hover { color: var(--text-accent); text-decoration: underline; }
+    .heading, .notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
+    .heading a { margin-left: auto; }
+    .total, p { color: var(--text-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+    .notice, .transfer { background: var(--bg-section); border-radius: var(--r-panel); padding: var(--sp-4); margin-bottom: var(--sp-4); }
+    .notice { justify-content: space-between; }
+    .notice p { flex: 1 1 180px; }
+    .transfer, .empty { display: grid; gap: var(--sp-3); }
+    .transfer > button { justify-self: start; }
+    .remove { font-size: 22px; color: var(--text-muted); width: 44px; min-height: 44px; margin-left: -10px; cursor: pointer; }
+    .remove:hover { color: var(--danger); }
+    .empty { padding: var(--sp-7) var(--sp-4); justify-items: center; text-align: center; }
+    .message, .issue, .favorites > h2 { margin-bottom: var(--sp-3); }
+    .message { color: var(--text-accent); }
+    .issue { color: var(--danger); }
 </style>
