@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { calendarPath } from '$lib/seo/calendar-url';
 	import type { HomeCommunityResponse } from '$lib/types';
 	import type { LayoutData } from '../routes/$types';
 	import RootLayout from '../routes/+layout.svelte';
-	import Home from '../routes/+page.svelte';
+	import CalendarLayout from '../routes/(calendar)/+layout.svelte';
+	import Home from '../routes/(calendar)/+page.svelte';
 	import Search from '../routes/races/+page.svelte';
 	import Season from '../routes/timeline/+page.svelte';
 	import Community from '../routes/community/+page.svelte';
 	import { reviews, records } from './fixtures';
-	import Calendar from '../routes/calendar/+page.svelte';
+	import Calendar from '../routes/(calendar)/calendar/+page.svelte';
 	import RaceDetail from '../routes/races/[slug]/+page.svelte';
 	import YearSchedule from '../routes/races/year/[year]/+page.svelte';
 	import Notice from '../routes/notice/+page.svelte';
@@ -36,8 +38,19 @@
 {@html `<style data-public-preview>${currentComponents}</style>`}
 <div class="capsule-preview">
 	<RootLayout data={layout}>
-		{#if path === '/'}
-			<Home data={{ ...layout, ...calendarData(page.url), ...activity }} />
+		{#if path === '/' || path === '/calendar'}
+			{@const data = { ...layout, ...calendarData(page.url), ...activity }}
+			<CalendarLayout {data}>
+				{#if path === '/'}
+					<Home {data} />
+				{:else}
+					<Calendar data={{
+						...data,
+						canonicalCalendarPath: calendarPath(data.year, data.month, referenceDate),
+						emptyArchive: !Object.keys(data.racesGrouped).length
+					}} />
+				{/if}
+			</CalendarLayout>
 		{:else if path === '/races'}
 			<Search data={{ ...layout, ...searchData(page.url, toolDate) }} />
 		{:else if path === '/timeline'}
@@ -45,8 +58,6 @@
 				seasonToday: toolDate, races: [], publicRaces: searchData(page.url, toolDate).results.slice(0, 3) }} />
 		{:else if path === '/community'}
 			<Community data={{ ...layout, ...communityData(page.url) }} />
-		{:else if path === '/calendar'}
-			<Calendar data={{ ...layout, ...calendarData(page.url) }} />
 		{:else if path.startsWith('/races/year/')}
 			<YearSchedule data={{ ...layout, ...schedule }} />
 		{:else if path.startsWith('/races/')}

@@ -13,7 +13,16 @@ let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path }) {
         if (path === '/api/v1/home/community/') {
-            res.end(JSON.stringify({ recentReviews: [], recentRecords: [] }));
+            const race = { id: 2, title: '한강 달리기', slug: 'hangang-run', sport: 'running', raceDate: '2026-04-05' };
+            res.end(JSON.stringify({
+                recentReviews: [{
+                    id: 1, race, nickname: '러너', rating: 5, comment: '강변 코스가 좋았어요.',
+                    createdAt: '2026-04-05T12:00:00Z', likeCount: 0, hasLiked: false
+                }],
+                recentRecords: [{
+                    id: 2, race, nickname: '완주자', sport: 'running', courseLabel: '10K', time: '00:48:12'
+                }]
+            }));
             return true;
         }
         if (path !== '/api/v1/races/calendar/') return false;
@@ -35,10 +44,14 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
-async function calendarLinks(path) {
+async function calendarHtml(path) {
     const response = await fetch(server.baseUrl + path);
-    assert.equal(response.status, 200);
-    const html = await response.text();
+    assert.equal(response.status, 200, path);
+    return response.text();
+}
+
+async function calendarLinks(path) {
+    const html = await calendarHtml(path);
     return [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((match) => match[1].replaceAll('&amp;', '&'));
 }
 
@@ -57,4 +70,20 @@ test('month arrows use canonical month paths and carry filters across the home b
     assert.ok(home.includes(archive + '&sport=running&view=list'));
     const previousMonth = await calendarLinks(archive + '&day=4&sport=running&view=list');
     assert.ok(previousMonth.includes('/?sport=running&view=list'));
+});
+
+test('the full month list starts expanded on home and archive calendars', async () => {
+    for (const path of ['/', archive]) {
+        const html = await calendarHtml(path);
+        const details = html.match(/<details\b[^>]*\bid="calendar-list"[^>]*>/)?.[0];
+        assert.match(details ?? '', /\sopen\b/, path);
+    }
+});
+
+test('recent reviews and finish times appear across months and list views', async () => {
+    for (const path of ['/', archive, '/?view=list', archive + '&view=list']) {
+        const html = await calendarHtml(path);
+        assert.ok(/<p\b[^>]*>강변 코스가 좋았어요\.<\/p>/.test(html), 'missing review on ' + path);
+        assert.ok(/<dd\b[^>]*>00:48:12<\/dd>/.test(html), 'missing finish time on ' + path);
+    }
 });

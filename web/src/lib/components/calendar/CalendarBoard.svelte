@@ -189,10 +189,12 @@
 			</div>
 
 			{#if listRaces.length}
-				<details class="month-list" id="calendar-list">
-					<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-					<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
-				</details>
+				{#key `${year}-${month}`}
+					<details class="month-list" id="calendar-list" open>
+						<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
+						<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
+					</details>
+				{/key}
 			{/if}
 		{/if}
 	</div>
