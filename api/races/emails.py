@@ -64,7 +64,6 @@ def _build_updated_items(updated_races: list[dict[str, Any]]) -> list[dict[str, 
         items.append({
             'race': item['race'],
             'applied_changes': _build_change_list(item.get('applied_changes', {})),
-            'pending_changes': _build_change_list(item.get('pending_changes', {})),
         })
     return items
 

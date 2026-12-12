@@ -1,4 +1,5 @@
 # Python
+/crawler/store/
 venv/
 __pycache__/
 *.pyc

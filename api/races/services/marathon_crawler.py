@@ -474,11 +474,20 @@ class MarathonCrawlerService:
         }
         # 연말 접수에서 원문 마감 연도가 잘못되면 접수 중인 대회가 마감으로 표시될 수 있다.
         start, end = race_data['registration_start'], race_data['registration_end']
+        review = None
         if start and end and end < start:
+            review = {
+                'title': race_data['title'], 'discipline': race_data['sport'],
+                'event_date': str(race_data['race_date']), 'source_url': race_data['source_url'],
+                'reason': f'접수 마감일({end})이 시작일({start})보다 빨라 두 날짜 모두 반영하지 않았습니다.',
+            }
             logger.warning('Ignoring invalid Roadrun registration period for %s: %s to %s', external_id, start, end)
             race_data['registration_start'] = existing.registration_start if existing else None
             race_data['registration_end'] = existing.registration_end if existing else None
-        return self._save_race_record(existing, race_data, detailed=True)
+        result = self._save_race_record(existing, race_data, detailed=True)
+        if review:
+            result['review'] = review
+        return result
 
     def _save_race_record(self, existing: Race | None, race_data: dict[str, Any], detailed: bool) -> dict[str, Any]:
         if existing:
@@ -613,9 +622,12 @@ class MarathonCrawlerService:
         skipped = 0
         created_races = []
         updated_races = []
+        review = []
 
         for race_data in races:
             result = save_func(race_data)
+            if result.get('review'):
+                review.append(result['review'])
             if result['status'] == 'created':
                 created += 1
                 created_races.append(result['race'])
@@ -637,6 +649,7 @@ class MarathonCrawlerService:
             'skipped': skipped,
             'createdRaces': created_races,
             'updatedRaces': updated_races,
+            'review': review,
         }
 
     def _fetch_list_html(self, year: int, month: int | None) -> str:

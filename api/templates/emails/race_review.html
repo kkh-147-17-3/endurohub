@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#f4f4ee;color:#1a2520;font:15px/1.6 -apple-system,'Malgun Gothic',sans-serif">
+<table role="presentation" align="center" style="width:100%;max-width:640px;border-collapse:collapse;background:#fff">
+    {% include "emails/_header.html" with header_meta="대회 검토 대기" %}
+    <tr><td style="padding:24px">
+        <strong style="font-size:20px">{{ summary }}</strong>
+        <div style="color:#53665b">{{ source }}{% if checked %} · {{ checked }}{% endif %}</div>
+        {% if notice %}<p>{{ notice }}</p>{% endif %}
+    </td></tr>
+    {% for item in cards %}
+    <tr><td style="padding:20px 24px;border-top:1px solid #d7dfd9;overflow-wrap:anywhere">
+        <div style="color:#346344;font-weight:bold">{{ item.category }}</div>
+        <strong style="font-size:17px">{{ item.title }}</strong>
+        {% for detail in item.details %}<div>{{ detail }}</div>{% endfor %}
+        {% if item.admin_url %}<p><a style="color:#205635;font-weight:bold" href="{{ item.admin_url }}">관리자 화면에서 검토</a></p>{% endif %}
+        {% for url in item.links %}<div><a href="{{ url }}" style="font-size:13px;color:#205635;word-break:break-all">{{ url }}</a></div>{% endfor %}
+    </td></tr>
+    {% endfor %}
+</table>
+</body>
+</html>

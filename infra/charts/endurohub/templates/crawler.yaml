@@ -51,6 +51,10 @@ spec:
                   key: ADMIN_SECRET
             - name: CRAWLER_MODEL
               value: "gpt-5.4-nano"
+            - name: CRAWLER_EXTRACTION_MODEL
+              value: {{ .Values.crawler.extractionModel | quote }}
+            - name: CRAWLER_EXTRACTION_REASONING_EFFORT
+              value: {{ .Values.crawler.extractionReasoningEffort | quote }}
             - name: CRAWLER_API_BASE
               value: "http://api:8000"
           resources:

@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 from celery.schedules import crontab
 import sentry_sdk
@@ -20,7 +21,10 @@ SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'insecure-dev-key-change-me')
 DEBUG = os.environ.get('DJANGO_DEBUG', 'true').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,api').split(',')
-print(f"[settings.py] ALLOWED_HOSTS={ALLOWED_HOSTS}  (raw env={os.environ.get('DJANGO_ALLOWED_HOSTS', 'UNSET')!r})")
+print(
+    f"[settings.py] ALLOWED_HOSTS={ALLOWED_HOSTS}  (raw env={os.environ.get('DJANGO_ALLOWED_HOSTS', 'UNSET')!r})",
+    file=sys.stderr,
+)
 
 # cloudflared 는 항상 평문으로 오리진에 붙으므로 Django 는 자기가 http 로 서비스된다고
 # 믿는다. 그 결과 APPEND_SLASH 리다이렉트가 http:// 절대 URL 을 내보내고 있었다
@@ -257,6 +261,14 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {
+    'race-review-hourly': {
+        'task': 'races.tasks.notify_race_review',
+        'schedule': crontab(minute=20),
+    },
+    'triathlon-preview-daily': {
+        'task': 'races.tasks.preview_triathlon_task',
+        'schedule': crontab(hour=10, minute=35),
+    },
     'crawl-marathon-hourly': {
         'task': 'races.tasks.crawl_marathon_task',
         'schedule': crontab(minute=0),
@@ -291,6 +303,13 @@ CELERY_BEAT_SCHEDULE = {
         'options': {'queue': 'crawler'},
     },
 }
+
+if os.environ.get('OFFICIAL_RACE_PREVIEW_ENABLED', '').strip().lower() in ('1', 'true', 'yes'):
+    CELERY_BEAT_SCHEDULE['official-races-daily'] = {
+        'task': 'crawler.official_preview',
+        'schedule': crontab(hour=10, minute=15),  # KST, after the daily detail enrichment
+        'options': {'queue': 'crawler'},
+    }
 
 # Logging
 LOGGING = {

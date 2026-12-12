@@ -8,8 +8,8 @@
 
 흐름 (대회당, Playwright 브라우저 1개 재사용):
   1. 공식 페이지 로드 → 렌더링된 본문 텍스트
-  2. 텍스트 LLM 추출 (structured_call) → 원문 실존 검증 통과분만 인정
-  3. 텍스트로 못 채운 필드는 포스터/요강 이미지 vision 폴백 (_pick_image_el 재사용)
+  2. OpenAI API로 본문 추출 → 원문 검증을 통과한 값만 인정
+  3. 본문에서 찾지 못한 필드는 OpenAI API에 포스터/요강 캡처를 첨부해 판독
   4. 코스 지도: alt/src/class에 코스 키워드가 있는 이미지를 찾아 실제로 다운로드한 뒤
      admin 이미지 업로드 API(kind=course)로 올린다 — 외부 URL을 저장하지 않고
      로컬 경로(course_image_uploads)로 관리 (webp 변환 파이프라인 재사용)
@@ -31,8 +31,8 @@ from playwright.sync_api import (
 )
 
 from . import config
+from .extraction_api import extract_poster, extract_text
 from .models import EnrichExtraction
-from .llm import structured_call, vision_extract
 from .extract import _pick_image_el
 
 logger = logging.getLogger("marathon_crawler")
@@ -264,7 +264,11 @@ def _vision_fallback(page: Page, field: str, cache: dict) -> str | None:
         return None
     h = f"{hashlib.sha256(img).hexdigest()}:{field}"
     if h not in cache:
-        cache[h] = vision_extract(img, _VISION_FIELDS[field])
+        try:
+            cache[h] = extract_poster(img, _VISION_FIELDS[field])
+        except Exception as exc:
+            logger.warning("  포스터 판독 실패 (%s): %s", field, exc)
+            return None
     return cache[h]
 
 
@@ -377,9 +381,9 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
             f"--- 페이지 원문 ---\n{text}"
         )
         try:
-            extraction = structured_call(_SYSTEM, user, EnrichExtraction)
+            extraction = extract_text(_SYSTEM, user)
         except Exception as exc:
-            logger.warning("  [%s] 텍스트 추출 실패: %s", race["slug"], exc)
+            logger.warning("  [%s] 본문 추출 실패: %s", race["slug"], exc)
 
     # distances (종목 자체가 없음)
     if "distances" in remaining:

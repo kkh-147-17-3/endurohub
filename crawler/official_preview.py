@@ -1,0 +1,271 @@
+"""Read-only discovery of amateur races from Korean organizers and entry operators."""
+
+import argparse
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import asdict, replace
+from datetime import date, datetime, timedelta
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+from typing import TypeVar
+
+import requests
+from pydantic import BaseModel
+
+from . import config, instagram_official, official_cycling, official_swimming, official_trail
+from .instagram_client import InstagramClient
+from .instagram_extract import InstagramExtraction, extract_leads
+from .instagram_preview import Candidate, DISCIPLINES, _SEOUL, _load_accounts, collect_posts, read_race_rows
+from .official_comparison import attach_leads, compare, group_leads, same_event, unverified_entry
+from .official_extract import Assessment, OfficialRace, assess
+from .official_source import OfficialFetcher, OfficialPage, allowed_url
+
+
+SOURCES = {"trail_running": official_trail, "swimming": official_swimming, "cycling": official_cycling}
+_WATCHLIST = Path(__file__).with_name("instagram_accounts.json")
+_Result = TypeVar("_Result", bound=BaseModel)
+
+
+def write_report(path: Path, report: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(report, file, ensure_ascii=False, indent=2)
+            file.write("\n")
+            file.flush()
+            os.fsync(file.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def _cached(cache: Path | None, inputs: list, schema: type[_Result], extract: Callable[[], _Result]) -> _Result:
+    if not cache:
+        return extract()
+    # Hash content, never temporary Instagram CDN URLs. Always refresh the DB comparison.
+    key = [config.EXTRACTION_MODEL, config.EXTRACTION_EFFORT, *inputs]
+    digest = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+    path = cache / f"{digest}.json"
+    if path.is_file():
+        try:
+            return schema.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    result = extract()
+    write_report(path, result.model_dump(mode="json"))
+    return result
+
+
+def _instagram_leads(sports: set[str], now: datetime, lower: date, posts: int,
+                     report: dict, cache: Path | None) -> list[Candidate]:
+    accounts = [a for a in _load_accounts(_WATCHLIST) if sports.intersection(a.disciplines)]
+    token = os.getenv("INSTAGRAM_ACCESS_TOKEN", "")
+    user_id = os.getenv("INSTAGRAM_IG_USER_ID", "")
+    if not token or not user_id:
+        report["issues"].append({"message": "인스타그램 조회 설정이 없습니다"})
+        return []
+    client = InstagramClient(token, user_id)
+
+    def extract(caption: str, image: bytes | None) -> InstagramExtraction:
+        inputs = ["instagram-v2", caption, hashlib.sha256(image).hexdigest() if image else None]
+        return _cached(cache, inputs, InstagramExtraction, lambda: extract_leads(caption, image))
+
+    candidates, accounts_checked, issues = collect_posts(
+        client, accounts, now - timedelta(days=120), lower, posts, 1, extractor=extract,
+    )
+    report["instagram_accounts"] = accounts_checked
+    report["issues"].extend(issues)
+    return [candidate for candidate in candidates if candidate.event.discipline in sports]
+
+
+def _current_status(race: OfficialRace, today: date) -> OfficialRace:
+    # A static countdown may still be in the HTML after entries have opened.
+    start, end = race.registration_start, race.registration_end
+    day = today.isoformat()
+    if ((race.registration_status == "upcoming" and start and day > start)
+            or (race.registration_status == "open" and (start and day < start or end and day > end))):
+        return race.model_copy(update={"registration_status": "unknown", "registration_status_evidence": None})
+    return race
+
+
+def _collect(sport: str, years: set[int], lower: date, limit: int | None,
+             cache: Path | None, report: dict, today: date) -> list[tuple[Candidate, tuple[str, ...]]]:
+    adapter = SOURCES[sport]
+    issues = report["issues"]
+    candidates = []
+    with requests.Session() as session:
+        session.trust_env = False
+        session.headers["User-Agent"] = "EnduroHubPreview/1.0"
+        fetch = OfficialFetcher(session, adapter.HOSTS, issues)
+        pages = {page.url: page for page in adapter.discover(fetch, years)}
+        for page in pages.values():
+            if not page.event_date:
+                report["review"].append({"title": page.title, "source_url": page.url, "discipline": sport,
+                                         "reason": "공식 페이지에서 개최 날짜를 확인할 수 없음"})
+        active = sorted(
+            (page for page in pages.values()
+             if page.event_date and (page.event_end_date or page.event_date) >= lower.isoformat()),
+            key=lambda page: (page.event_date, page.url),
+        )
+        selected = active[:limit]
+        report["discovery"][sport] = {
+            "found": len(pages), "in_period": len(active), "selected": len(selected),
+            "organizers": dict(Counter(page.organizer for page in pages.values())),
+        }
+        for page in selected:
+            if result := _assess_page(page, sport, fetch, years, lower, cache, report, today):
+                candidates.append(result)
+    return candidates
+
+
+def _assess_page(page: OfficialPage, sport: str, fetch: OfficialFetcher, years: set[int], lower: date,
+                 cache: Path | None, report: dict, today: date) -> tuple[Candidate, tuple[str, ...]] | None:
+    issues = report["issues"]
+    links = (*page.evidence_urls, *page.image_urls[:2])
+    source = {"source_url": page.url, "title": page.title, "discipline": sport,
+              "event_date": page.event_date, "event_end_date": page.event_end_date,
+              "organizer": page.organizer, "sources": [page.url, *links]}
+    if not allowed_url(page.url, fetch.hosts) or page.discipline != sport:
+        issues.append({**source, "message": "공식 출처 또는 종목 불일치"})
+        return None
+    images = tuple(fetch.poster(url) for url in page.image_urls[:2])
+    if not all(images):
+        report["review"].append({**source, "reason": "공식 요강 이미지 조회 실패"})
+        return None
+    try:
+        inputs = ["official-v4", asdict(page), [hashlib.sha256(image).hexdigest() for image in images]]
+        result = _cached(cache, inputs, Assessment, lambda: assess(page, images))
+    except (RuntimeError, ValueError) as exc:
+        issues.append({**source, "message": f"공식 요강 판독 실패 ({type(exc).__name__})"})
+        return None
+    race = result.event
+    if result.decision != "amateur" or not race:
+        report["excluded" if result.decision == "excluded" else "review"].append(
+            {**source, "reason": result.reason},
+        )
+        return None
+    if int(race.event_date[:4]) not in years or (race.event_end_date or race.event_date) < lower.isoformat():
+        return None
+    organizer = race.host_organizer or page.organizer
+    return Candidate(_current_status(race, today), page.url, organizer), links
+
+
+def _verify_posts(leads: list[Candidate], verified: list[tuple[Candidate, tuple[str, ...]]], rows: list[dict],
+                  years: set[int], lower: date, cache: Path | None, report: dict, today: date) -> list[Candidate]:
+    """Keep social claims separate from the organizer evidence used to build each proposal."""
+    remaining = []
+    with requests.Session() as session:
+        session.trust_env = False
+        session.headers["User-Agent"] = "EnduroHubPreview/1.0"
+        fetch = OfficialFetcher(session, instagram_official.HOSTS, report["issues"],
+                                allowed_urls=instagram_official.URLS)
+        for group in group_leads(leads):
+            if any(same_event(group[0].event, item.event) for item, _ in verified):
+                remaining.extend(group)
+                continue
+            # Prefer an explicit link for generic titles such as '롱런'.
+            lead = max(group, key=lambda c: (c.event.registration_url in instagram_official.URLS,
+                                             c.verification_url in instagram_official.URLS, bool(c.organizer)))
+            page = instagram_official.verify_lead(lead, rows, fetch)
+            if not page:
+                remaining.extend(group)
+                continue
+            before = len(report["review"])
+            result = _assess_page(page, page.discipline, fetch, years, lower, cache, report, today)
+            if result:
+                verified.append(result)
+                # An independently matched alias can now use the canonical organizer title.
+                remaining.extend(replace(item, event=item.event.model_copy(update={"title": page.title}))
+                                 for item in group)
+            elif len(report["review"]) > before:
+                entry = report["review"][-1]
+                entry["matches"] = unverified_entry(group, rows)["matches"]
+                attach_leads(entry, group)
+            elif not any(item["source_url"] == page.url for item in report["excluded"]):
+                remaining.extend(group)
+    return remaining
+
+
+def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_from: date | None = None,
+        limit: int | None = None, instagram_posts: int = 0, cache: Path | None = None) -> dict:
+    now = datetime.now(_SEOUL)
+    sports = sports or set(DISCIPLINES if instagram_posts else SOURCES)
+    years = years or {now.year, now.year + 1}
+    lower = event_from or now.date()
+    if not sports <= DISCIPLINES.keys() or len(years) > 3 or not 2000 <= min(years) <= max(years) <= 2099:
+        raise ValueError("종목 또는 조회 연도 오류 (2000~2099년 중 최대 3개)")
+    if (limit is not None and limit < 1) or not 0 <= instagram_posts <= 50:
+        raise ValueError("종목별 판독 한도는 1 이상, 인스타그램 게시물은 0~50개로 지정하세요")
+    if not instagram_posts and sports.difference(SOURCES):
+        raise ValueError("인스타그램 전용 종목에는 --instagram-posts 1 이상이 필요합니다")
+    if not os.getenv("OPENAI_API_KEY", "").strip():
+        raise RuntimeError("OPENAI_API_KEY가 필요합니다")
+
+    report = {
+        "source": "official_organizers", "checked_at": now.isoformat(), "db_write": False,
+        "years": sorted(years), "event_from": lower.isoformat(), "discovery": {},
+        "model": config.EXTRACTION_MODEL, "reasoning_effort": config.EXTRACTION_EFFORT,
+        "issues": [], "excluded": [], "review": [],
+    }
+    verified = []
+    for sport in sorted(sports.intersection(SOURCES)):
+        verified.extend(_collect(sport, years, lower, limit, cache, report, now.date()))
+    leads = []
+    if instagram_posts:
+        try:
+            leads = _instagram_leads(sports, now, lower, instagram_posts, report, cache)
+        except ValueError:
+            report["issues"].append({"message": "인스타그램 설정을 확인하세요"})
+    leads = [lead for lead in leads if int(lead.event.event_date[:4]) in years]
+    # An incomplete baseline must stop the comparison instead of reporting every race as new.
+    rows = read_race_rows([item for item, _ in verified] + leads, full_years=True)
+    if leads:
+        leads = _verify_posts(leads, verified, rows, years, lower, cache, report, now.date())
+    report.update(compare(verified, leads, rows, now.date(), report["review"]))
+    report["discipline_counts"] = {
+        sport: {key: sum((item.get("event") or item)["discipline"] == sport for item in report[key])
+                for key in (*report["counts"], "review", "excluded")}
+        for sport in sorted(sports)
+    }
+    report["status"] = "partial" if report["issues"] else "ok"
+    if report["issues"] and not verified and not report["review"] and not report["excluded"]:
+        report["status"] = "failed"
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="주최사 공식 아마추어 대회 수집 및 DB 대조 (읽기 전용)")
+    parser.add_argument("--sport", action="append", choices=sorted(DISCIPLINES), help="여러 번 지정 가능, 기본값 전체")
+    parser.add_argument("--year", action="append", type=int, help="개최연도 (기본 올해와 내년)")
+    parser.add_argument("--event-from", type=date.fromisoformat, help="종료일 하한 (기본 한국 시간 오늘)")
+    parser.add_argument("--limit", type=int, help="종목별 공식 대회 판독 수 제한")
+    parser.add_argument("--instagram-posts", type=int, default=0, help="추적 계정별 보조 확인 게시물 수 (0~50)")
+    parser.add_argument("--output", type=Path, help="검토용 JSON 파일 경로 (기본 표준 출력)")
+    parser.add_argument("--cache-dir", type=Path, help="동일 공지의 판독 결과 재사용 경로")
+    parser.add_argument("--notify-admin", action="store_true", help="관리자 검토 메일을 발송 대기열에 등록")
+    options = parser.parse_args()
+    try:
+        report = run(sports=set(options.sport or []), years=set(options.year or []),
+                     event_from=options.event_from, limit=options.limit, instagram_posts=options.instagram_posts,
+                     cache=options.cache_dir)
+        if options.output:
+            write_report(options.output, report)
+            print(json.dumps({"output": str(options.output), "status": report["status"], "counts": report["counts"],
+                              "review": len(report["review"]), "issues": len(report["issues"])}, ensure_ascii=False))
+        else:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        if options.notify_admin:
+            from .celery_app import queue_review_report
+
+            queue_review_report(report)
+        return 2 if report["status"] == "failed" else 0
+    except (OSError, RuntimeError, ValueError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

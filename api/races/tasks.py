@@ -1,13 +1,63 @@
+from io import StringIO
 import logging
 from typing import Any
 
 from celery import shared_task
+from django.conf import settings
 from django.core.management import call_command
+from django.db import OperationalError
+from django.urls import reverse
+from django.utils import timezone
 
 from races.emails import send_crawl_report_email
+from races.models import RacePendingChange
+from races.review_mail import ReviewMailError, send_review_report
 from races.services import MarathonCrawlerService
 
 logger = logging.getLogger(__name__)
+
+
+def _pending_review_report() -> dict[str, Any]:
+    changes = RacePendingChange.objects.filter(status='pending').select_related('race')
+    pending = []
+    for change in changes:
+        race = change.race
+        path = reverse('admin:races_racependingchange_change', args=[change.pk])
+        pending.append({
+            'pending_id': change.pk,
+            'title': race.title,
+            'discipline': race.sport,
+            'event_date': race.race_date.isoformat(),
+            'source_url': race.source_url or race.official_url,
+            'admin_url': settings.APP_URL.rstrip('/') + path,
+            'changes': {change.field_name: {'old': change.old_value, 'new': change.new_value}},
+            'reason': f'{change.field_label} 변경을 승인하거나 거부해 주세요.',
+        })
+    return {'source': 'race_pending_changes', 'checked_at': timezone.now().isoformat(), 'pending': pending}
+
+
+@shared_task(
+    ignore_result=True,
+    autoretry_for=(ReviewMailError, OperationalError),
+    retry_backoff=60,
+    retry_kwargs={'max_retries': 4},
+)
+def notify_race_review(report: dict[str, Any] | None = None) -> bool:
+    """A scheduled run rechecks all open requests, including image uploads and pending-only crawls."""
+    return send_review_report(_pending_review_report() if report is None else report)
+
+
+@shared_task(ignore_result=True)
+def preview_triathlon_task() -> None:
+    try:
+        call_command('preview_triathlon', notify_admin=True, stdout=StringIO())
+    except Exception:
+        message = '대한철인3종협회 미리보기 작업에 실패했습니다.'
+        notify_race_review.delay({
+            'source': 'triathlon_federation', 'status': 'failed', 'checked_at': timezone.now().isoformat(),
+            'issues': [{'message': message}],
+        })
+        raise RuntimeError(message) from None
 
 
 @shared_task(ignore_result=True)
@@ -35,6 +85,11 @@ def crawl_marathon_task(year: int | None = None, month: int | None = None, with_
     result['success'] = not errors
     for key in ('createdRaces', 'updatedRaces'):
         result[key] = [item for batch in results.values() for item in batch[key]]
+    review = [entry for batch in results.values() for entry in batch.get('review', [])]
+    if review:
+        notify_race_review.delay({
+            'source': 'marathon_crawler', 'checked_at': timezone.now().isoformat(), 'review': review,
+        })
     email_sent = send_crawl_report_email(
         result,
         crawl_type='detailed' if with_details else 'basic',

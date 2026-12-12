@@ -116,6 +116,7 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-celery-beat
+      OFFICIAL_RACE_PREVIEW_ENABLED: ${OFFICIAL_RACE_PREVIEW_ENABLED:-true}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       DATABASE_HOST: ${DATABASE_HOST:-localhost}
@@ -164,8 +165,16 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CRAWLER_MODEL: ${CRAWLER_MODEL:-gpt-5.4-nano}
+      CRAWLER_EXTRACTION_MODEL: ${CRAWLER_EXTRACTION_MODEL:-gpt-6.1-terra}
+      CRAWLER_EXTRACTION_REASONING_EFFORT: ${CRAWLER_EXTRACTION_REASONING_EFFORT:-high}
       ADMIN_SECRET: ${ADMIN_SECRET:-}
       CRAWLER_API_BASE: http://api:8000
+      INSTAGRAM_ACCESS_TOKEN: ${INSTAGRAM_ACCESS_TOKEN:-}
+      INSTAGRAM_IG_USER_ID: ${INSTAGRAM_IG_USER_ID:-}
+      OFFICIAL_RACE_INSTAGRAM_POSTS: ${OFFICIAL_RACE_INSTAGRAM_POSTS:-1}
+      OFFICIAL_RACE_REPORT_DIR: /var/lib/endurohub/official
+    volumes:
+      - crawler_previews:/var/lib/endurohub/official
     depends_on:
       - api
     extra_hosts:
@@ -230,6 +239,7 @@ networks:
     name: endurohub_obs
 
 volumes:
+  crawler_previews:
   api_static:
   api_media:
   # nginx 가 기록하고 관측성 프로젝트의 promtail 이 읽는 공유 볼륨(프로젝트 간 공유 → external).

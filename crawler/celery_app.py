@@ -5,7 +5,9 @@ api 컨테이너와 브로커(redis)만 공유하고 코드는 공유하지 않�
   - 이 워커: celery -A crawler.celery_app worker -Q crawler
 DB 접근은 admin API(HTTP)로만 한다 — Django 비의존 원칙 유지.
 """
+from datetime import datetime, timezone
 import os
+from pathlib import Path
 
 from celery import Celery
 
@@ -35,8 +37,47 @@ app.conf.update(
 )
 
 
+def queue_review_report(report: dict) -> bool:
+    """Send only actionable rows to Django. The recipient is configured on the API worker."""
+    payload = {key: report[key] for key in ("source", "checked_at", "status", "notice") if key in report}
+    groups = ("pending", "review", "duplicates", "changes", "new", "issues")
+    for key in groups:
+        items = [item for item in report.get(key, []) if item.get("kind") != "filtered"]
+        if items:
+            payload[key] = items
+    if not payload.keys() & set(groups) and payload.get("status") not in ("failed", "blocked"):
+        return False
+    app.send_task("races.tasks.notify_race_review", args=[payload], queue="celery",
+                  ignore_result=True, argsrepr="(race review report,)")
+    return True
+
+
 @app.task(name="crawler.enrich")
 def enrich_task(limit=None, dry_run=False):
     from .enrich import run
 
     return run(limit=limit, dry_run=dry_run)
+
+
+@app.task(name="crawler.official_preview")
+def official_preview_task():
+    """Write reports only. This worker has no path to the approval command."""
+    from .official_preview import run, write_report
+
+    directory = Path(os.getenv("OFFICIAL_RACE_REPORT_DIR") or config.STORE_DIR / "official")
+    try:
+        posts = int(os.environ.get("OFFICIAL_RACE_INSTAGRAM_POSTS", "1"))
+        report = run(cache=directory / "cache", instagram_posts=posts)
+        name = "failed.json" if report["status"] == "failed" else "latest.json"
+        write_report(directory / name, report)
+    except Exception as exc:
+        queue_review_report({
+            "source": "official_organizers", "checked_at": datetime.now(timezone.utc).isoformat(),
+            "status": "failed", "issues": [{"message": f"공식 대회 수집·대조 또는 보고서 저장 실패 ({type(exc).__name__})"}],
+        })
+        raise
+    queue_review_report(report)
+    if report["status"] == "failed":
+        raise RuntimeError("주최사 대회 수집 실패. failed.json을 확인하세요.")
+    return {"status": report["status"], "counts": report["counts"],
+            "review": len(report["review"]), "issues": len(report["issues"])}

@@ -1,0 +1,246 @@
+[
+  {
+    "username": "runkorea",
+    "organizer": "런코리아",
+    "disciplines": ["marathon"],
+    "verification_url": "https://www.emarathon.or.kr/bbs/board.php?bo_table=board01_8051&wr_id=24"
+  },
+  {
+    "username": "seoul_marathon",
+    "organizer": "서울마라톤",
+    "disciplines": ["marathon"],
+    "verification_url": "https://www.seoul-marathon.com/"
+  },
+  {
+    "username": "sunyang_returns",
+    "organizer": "선양 맨몸마라톤",
+    "disciplines": ["marathon"],
+    "verification_url": "https://www.sunyangsoju.co.kr/"
+  },
+  {
+    "username": "jeonmahyeop",
+    "organizer": "전국마라톤협회",
+    "disciplines": ["marathon"],
+    "verification_url": "https://mara1080.com/"
+  },
+  {
+    "username": "jangsutrailrace",
+    "organizer": "장수트레일레이스",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://rocknrun.kr/JTR/"
+  },
+  {
+    "username": "ecoline_ocean",
+    "organizer": "에코라인",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://eco-line.co.kr/"
+  },
+  {
+    "username": "ktra.kr",
+    "organizer": "대한트레일러닝협회",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://ktra.kr/"
+  },
+  {
+    "username": "go_dgl",
+    "organizer": "대관령 시리즈",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://daegwallyeongrun.com/ko"
+  },
+  {
+    "username": "mudeung_trail_official",
+    "organizer": "무등산 더블하트 국제 트레일런",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://cuk-sports.com/"
+  },
+  {
+    "username": "descenterunning",
+    "organizer": "데상트 러닝",
+    "disciplines": ["marathon", "duathlon"],
+    "verification_url": "https://linktr.ee/DescenteRunning"
+  },
+  {
+    "username": "koreatriathlon",
+    "organizer": "대한철인3종협회",
+    "disciplines": ["triathlon", "duathlon", "aquathlon"],
+    "verification_url": "https://triathlon.or.kr/"
+  },
+  {
+    "username": "ubc_ulsan",
+    "organizer": "ubc 울산방송",
+    "disciplines": ["aquathlon"],
+    "verification_url": "https://www.ubc.co.kr/"
+  },
+  {
+    "username": "korea.aquatics",
+    "organizer": "대한수영연맹",
+    "disciplines": ["swimming"],
+    "verification_url": "https://www.korswim.co.kr/15"
+  },
+  {
+    "username": "speed_agency",
+    "organizer": "스피드에이전시",
+    "disciplines": ["cycling", "trail_running"],
+    "verification_url": "https://www.speedagency.kr/info2.html"
+  },
+  {
+    "username": "thebiketv",
+    "organizer": "더바이크",
+    "disciplines": ["cycling"],
+    "verification_url": "https://www.thebike.co.kr/race/race"
+  },
+  {
+    "username": "youngjoo_peach",
+    "account_type": "creator",
+    "display_name": "러너피치",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "drtour31",
+    "account_type": "creator",
+    "display_name": "김작가",
+    "disciplines": ["marathon", "trail_running", "triathlon", "duathlon", "aquathlon", "swimming"]
+  },
+  {
+    "username": "totoolike",
+    "account_type": "creator",
+    "display_name": "안정은",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "daily__dear",
+    "account_type": "creator",
+    "display_name": "방구석 운동가 디어 · 조별하",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "jinusean3000",
+    "account_type": "creator",
+    "display_name": "션",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "run___cop",
+    "account_type": "creator",
+    "display_name": "런콥",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "aeseon1126",
+    "account_type": "creator",
+    "display_name": "산타삐야",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "haru3ppang_run",
+    "account_type": "creator",
+    "display_name": "하루삼빵 · 조소영",
+    "disciplines": ["marathon", "trail_running"]
+  },
+  {
+    "username": "stone_running",
+    "account_type": "creator",
+    "display_name": "스톤러닝 · 원형석",
+    "disciplines": ["marathon", "trail_running"]
+  },
+  {
+    "username": "namtae90",
+    "account_type": "creator",
+    "display_name": "남태런 · 남태령",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "ahnsta_",
+    "account_type": "creator",
+    "display_name": "은태",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "maranic.tv",
+    "account_type": "creator",
+    "display_name": "마라닉TV",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "runner_zeze",
+    "account_type": "creator",
+    "display_name": "러너제제 · 김주은",
+    "disciplines": ["marathon", "trail_running"]
+  },
+  {
+    "username": "che__3",
+    "account_type": "creator",
+    "display_name": "체체체가 달린다",
+    "disciplines": ["trail_running"]
+  },
+  {
+    "username": "great__mountain",
+    "account_type": "creator",
+    "display_name": "큰산 · 한재훈",
+    "disciplines": ["trail_running"]
+  },
+  {
+    "username": "euddeume_",
+    "account_type": "creator",
+    "display_name": "심으뜸",
+    "disciplines": ["marathon", "trail_running"]
+  },
+  {
+    "username": "cltoo.run",
+    "account_type": "platform",
+    "display_name": "클투",
+    "disciplines": ["marathon", "trail_running"]
+  },
+  {
+    "username": "hugrun.kr",
+    "account_type": "organizer",
+    "organizer": "동방사회복지회 허그런",
+    "disciplines": ["marathon"],
+    "verification_url": "https://www.hugrun.kr/"
+  },
+  {
+    "username": "runable.original",
+    "account_type": "platform",
+    "display_name": "러너블",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "dongmaclub",
+    "account_type": "platform",
+    "display_name": "동마클럽",
+    "disciplines": ["marathon"]
+  },
+  {
+    "username": "runners_hood",
+    "account_type": "community",
+    "display_name": "러너스후드",
+    "disciplines": ["marathon", "trail_running"]
+  },
+  {
+    "username": "jeju_oreum_trailrun",
+    "account_type": "organizer",
+    "organizer": "제주오름트레일런",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://www.jejuoreumtrailrunning.com/shop_view/?idx=2"
+  },
+  {
+    "username": "korea50k",
+    "account_type": "organizer",
+    "organizer": "KOREA50K",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://www.korea50k.com/"
+  },
+  {
+    "username": "utnp2026",
+    "account_type": "organizer",
+    "organizer": "울주트레일나인피크",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://www.utnp.kr/"
+  },
+  {
+    "username": "rungyeonggi_official",
+    "account_type": "community",
+    "display_name": "런경기",
+    "disciplines": ["marathon", "trail_running"]
+  }
+]

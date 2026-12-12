@@ -113,6 +113,8 @@ celeryBeat:
 
 crawler:
   replicas: 1
+  extractionModel: gpt-6.1-terra
+  extractionReasoningEffort: high
   resources:
     limits:
       memory: 1536Mi

@@ -18,6 +18,8 @@ _load_env()
 
 MODEL: str = os.environ.get("CRAWLER_MODEL", "gpt-5.4-nano")
 EFFORT_FAST: str = "low"               # vision(비도구 호출)용 reasoning_effort
+EXTRACTION_MODEL: str = os.environ.get("CRAWLER_EXTRACTION_MODEL", "").strip() or "gpt-6.1-terra"
+EXTRACTION_EFFORT: str = os.environ.get("CRAWLER_EXTRACTION_REASONING_EFFORT", "").strip() or "high"
 TARGET_FIELDS: list[str] = ["name", "date", "location", "reg_open", "reg_close", "register_url", "fee"]
 STORE_DIR: Path = Path(os.environ.get("CRAWLER_STORE", Path(__file__).resolve().parent / "store"))
 
