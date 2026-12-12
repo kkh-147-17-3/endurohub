@@ -1,157 +1,19 @@
-<!DOCTYPE html>
-<html lang="ko" xmlns:v="urn:schemas-microsoft-com:vml">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
-    <meta name="supported-color-schemes" content="light">
-    <title>ENDUROHUB에 오신 것을 환영합니다</title>
-    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable.css" rel="stylesheet">
-    <!--[if mso]>
-    <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
-    <![endif]-->
-    <style>
-    /* @import is honored by clients that load web fonts (Apple Mail, iOS Mail,
-       Naver/Daum apps). Gmail and Outlook ignore custom web fonts entirely and
-       fall back to the inline system stack — that is expected, not a bug. */
-    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
-    /* Endurohub design system — Pretendard only, one signal color (green),
-       hairline rules + 2px ink rules. Styling is duplicated inline on each
-       element because most email clients strip class-based styles. The rules
-       below only provide mobile width adjustments via @media, which cannot be
-       expressed inline. !important is required to beat inline styles. */
-    @media only screen and (max-width: 600px) {
-        .container { width: 100% !important; }
-        .header, .hero, .section, .cta-wrapper, .footer {
-            padding-left: 20px !important;
-            padding-right: 20px !important;
-        }
-        .hero { padding-top: 36px !important; padding-bottom: 30px !important; }
-        .hero h1 { font-size: 32px !important; }
-        .section-title { font-size: 21px !important; }
-        .row-table tr td { padding: 12px 8px !important; }
-        .row-table td.dday { width: 60px !important; padding-left: 12px !important; padding-right: 6px !important; }
-    }
-</style>
-</head>
-<body style="margin: 0; padding: 0; width: 100%; background: #f7f7f4; color: #2c322f; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
-    <div style="width: 100%; background: #f7f7f4;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; background: #f7f7f4;">
-            <tr>
-                <td align="center" style="padding: 40px 16px;">
-                    <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="border: 1px solid #101312; max-width: 600px; margin: 0 auto; background: #ffffff; border-collapse: collapse;">
-
-                        <!-- Masthead -->
-                        <tr>
-                            <td class="header" style="padding: 18px 32px; border-bottom: 2px solid #101312; background: #ffffff;">
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
-                                    <tr>
-                                        <td align="left" valign="middle">
-                                            <span style="font-weight: 900; font-size: 19px; letter-spacing: -0.02em; color: #101312;">ENDURO<span style="color: #43a564;">/</span>HUB</span>
-                                        </td>
-                                        <td align="right" valign="middle">
-                                            <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: #565e5a;">환영합니다</span>
-                                        </td>
-                                    </tr>
-                                </table>
-                            </td>
-                        </tr>
-
-                        <!-- Hero -->
-                        <tr>
-                            <td class="hero" style="padding: 44px 32px 38px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #565e5a;">00 · 시작하기</div>
-                                <h1 style="font-weight: 800; font-size: 40px; letter-spacing: -0.035em; line-height: 1.0; margin: 16px 0 0; color: #101312;">{{ nickname }}님,<br><span style="color: #2f7d49;">환영합니다.</span></h1>
-                                <p style="margin: 20px 0 0; font-size: 15px; line-height: 1.6; color: #565e5a;">다음 레이스를 함께 찾아드립니다. 관심 종목과 지역을 기반으로 큐레이션한 대회입니다.</p>
-                            </td>
-                        </tr>
-
-                        {% if preferred_sport_labels or preferred_regions %}
-                        <!-- Interests -->
-                        <tr>
-                            <td class="section" style="padding: 32px 32px 28px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #565e5a;">관심 종목</div>
-                                <div style="margin-top: 14px;">{% for sport in preferred_sport_labels %}<span style="display: inline-block; padding: 5px 14px; border: 1px solid #101312; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: #ffffff; margin: 3px 6px 3px 0; background: #101312;">{{ sport }}</span>{% endfor %}{% for region in preferred_regions %}<span style="display: inline-block; padding: 5px 14px; border: 1px solid #e2e2dc; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: #2c322f; margin: 3px 6px 3px 0; background: transparent;">{{ region }}</span>{% endfor %}</div>
-                            </td>
-                        </tr>
-                        {% endif %}
-
-                        {% if closing_soon_races %}
-                        <!-- Closing Soon -->
-                        <tr>
-                            <td class="section" style="padding: 36px 32px 30px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #565e5a;">01 · 마감 임박</div>
-                                <div class="section-title" style="font-weight: 700; font-size: 24px; letter-spacing: -0.02em; line-height: 1.2; color: #101312; margin: 8px 0 20px;">마감 임박<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: #c93a2a; margin-left: 10px; vertical-align: 3px;">D-7 이내</span></div>
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="row-table" style="width: 100%; border-top: 2px solid #101312; border-bottom: 2px solid #101312; border-collapse: collapse;">
-                                    {% for race in closing_soon_races %}
-                                    <tr>
-                                        <td width="74" class="dday" style="padding: 14px 12px;{% if not forloop.last %} border-bottom: 1px solid #e2e2dc;{% endif %} vertical-align: middle; line-height: 1.1;">
-                                            <small style="display: block; font-size: 9px; font-weight: 600; letter-spacing: 0.06em; margin-bottom: 3px; color: #c93a2a;">접수</small>
-                                            <span style="font-size: 18px; font-weight: 800; letter-spacing: -0.01em; color: #c93a2a; font-variant-numeric: tabular-nums;">{% if race.days_until_registration_end is not None and race.days_until_registration_end >= 0 %}{% if race.days_until_registration_end == 0 %}오늘{% else %}D-{{ race.days_until_registration_end }}{% endif %}{% else %}&ndash;{% endif %}</span>
-                                        </td>
-                                        <td style="padding: 14px 12px;{% if not forloop.last %} border-bottom: 1px solid #e2e2dc;{% endif %} vertical-align: middle;">
-                                            <div style="font-weight: 700; font-size: 14px; letter-spacing: -0.01em; color: #101312;"><a href="{{ app_url }}/races/{{ race.slug }}?utm_source=email&amp;utm_medium=welcome" style="color: #101312; text-decoration: none;">{{ race.title }}</a></div>
-                                            <div style="margin-top: 5px; font-size: 12px; color: #565e5a; font-variant-numeric: tabular-nums; letter-spacing: 0.01em;">대회일 {{ race.race_date|date:"n.j" }} · {{ race.location }}{% if race.registration_end %} · 접수마감 {{ race.registration_end|date:"n.j" }}{% endif %}</div>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </table>
-                            </td>
-                        </tr>
-                        {% endif %}
-
-                        {% if recommended_races %}
-                        <!-- Recommended -->
-                        <tr>
-                            <td class="section" style="padding: 36px 32px 30px; border-bottom: 1px solid #e2e2dc; background: #ffffff;">
-                                <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #565e5a;">02 · 추천</div>
-                                <div class="section-title" style="font-weight: 700; font-size: 24px; letter-spacing: -0.02em; line-height: 1.2; color: #101312; margin: 8px 0 20px;">{{ nickname }}님을 위한 추천</div>
-
-                                {% for race in recommended_races %}
-                                <!-- EventCard -->
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border: 1px solid #e2e2dc; background: #ffffff; border-collapse: collapse;{% if not forloop.last %} margin-bottom: 14px;{% endif %}">
-                                    <tr>
-                                        <td style="padding: 18px 18px 16px;">
-                                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
-                                                <tr>
-                                                    <td align="left" valign="middle"><span style="font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: #8c6b2a;">{{ race.sport_label }}</span></td>
-                                                    <td align="right" valign="middle"><span style="font-size: 12px; font-weight: 600; color: #565e5a; font-variant-numeric: tabular-nums; letter-spacing: 0.01em;">{{ race.race_date|date:"Y.n.j" }}{% if race.race_end_date and race.race_end_date != race.race_date %}&ndash;{{ race.race_end_date|date:"n.j" }}{% endif %}</span></td>
-                                                </tr>
-                                            </table>
-                                            <div style="font-weight: 800; font-size: 21px; line-height: 1.2; letter-spacing: -0.025em; margin: 12px 0 6px; color: #101312;"><a href="{{ app_url }}/races/{{ race.slug }}?utm_source=email&amp;utm_medium=welcome" style="color: #101312; text-decoration: none;">{{ race.title }}</a></div>
-                                            <div style="font-size: 13px; color: #565e5a; font-variant-numeric: tabular-nums; letter-spacing: 0.01em;">{{ race.location }}</div>
-                                            {% if race.distances %}
-                                            <div style="margin-top: 14px; padding-top: 13px; border-top: 1px solid #e2e2dc;">{% for d in race.distances|slice:":3" %}<span style="display: inline-block; padding: 4px 11px; border: 1px solid #e2e2dc; border-radius: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; color: #2c322f; margin: 2px 6px 2px 0; font-variant-numeric: tabular-nums;">{{ d.name }}</span>{% endfor %}</div>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                </table>
-                                {% endfor %}
-                            </td>
-                        </tr>
-                        {% endif %}
-
-                        <!-- CTA -->
-                        <tr>
-                            <td class="cta-wrapper" style="text-align: center; padding: 30px 32px 38px; background: #ffffff; border-bottom: 1px solid #e2e2dc;">
-                                <a href="{{ app_url }}/races?utm_source=email&amp;utm_medium=welcome" style="display: inline-block; background: #101312; color: #ffffff; font-weight: 600; font-size: 14px; letter-spacing: -0.01em; padding: 14px 24px; text-decoration: none; border: 1px solid #101312; border-radius: 2px; white-space: nowrap;">전체 대회 둘러보기&nbsp;&nbsp;→</a>
-                            </td>
-                        </tr>
-
-                        <!-- Footer -->
-                        <tr>
-                            <td class="footer" style="padding: 26px 32px; background: #ffffff; font-size: 12px; color: #565e5a;">
-                                <div style="font-weight: 900; font-size: 15px; letter-spacing: -0.02em; color: #101312; margin-bottom: 10px;">ENDURO<span style="color: #43a564;">/</span>HUB</div>
-                                <p style="margin: 4px 0; line-height: 1.6;">지구력 스포츠 대회 큐레이션 플랫폼 · 본 메일은 수신 동의하신 분께만 발송됩니다.</p>
-                                <p style="margin: 4px 0; line-height: 1.6;">수신 거부 <a href="{{ app_url }}/mypage" style="color: #101312; text-decoration: underline; text-underline-offset: 3px;">마이페이지</a> · <a href="{{ app_url }}/privacy" style="color: #101312; text-decoration: underline; text-underline-offset: 3px;">개인정보처리방침</a></p>
-                                <p style="margin: 14px 0 4px; line-height: 1.6; font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: #79817c;">© {% now "Y" %} ENDUROHUB</p>
-                            </td>
-                        </tr>
-
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </div>
-</body>
-</html>
+{% extends "emails/_base.html" %}
+{% block title %}가입을 환영합니다{% endblock %}
+{% block preview %}{{ nickname }}님, 엔듀로허브에서 다음 대회를 찾아보세요.{% endblock %}
+{% block heading %}{{ nickname }}님, 환영합니다{% endblock %}
+{% block intro %}
+    {% if recommended_races or closing_soon_races %}다가오는 대회와 접수 일정을 한곳에서 확인하세요.{% else %}대회 일정에서 원하는 종목과 지역을 골라보세요.{% endif %}
+    {% if preferred_sport_labels or preferred_regions %}
+        <div style="margin-top:12px;font-size:14px;">
+            {% if preferred_sport_labels %}<div><strong class="eh-ink" style="color:#202824;font-weight:600;">관심 종목</strong>&emsp;{{ preferred_sport_labels|join:", " }}</div>{% endif %}
+            {% if preferred_regions %}<div><strong class="eh-ink" style="color:#202824;font-weight:600;">관심 지역</strong>&emsp;{{ preferred_regions|join:", " }}</div>{% endif %}
+        </div>
+    {% endif %}
+{% endblock %}
+{% block content %}
+    {% include "emails/_race_list.html" with heading="접수 마감 임박" races=closing_soon_races medium="welcome" %}
+    {% include "emails/_race_list.html" with heading="추천 대회" races=recommended_races medium="welcome" %}
+    {% include "emails/_button.html" with medium="welcome" label="전체 대회 보기" %}
+{% endblock %}
+{% block footer %}{% include "emails/_footer.html" with kind="welcome" %}{% endblock %}

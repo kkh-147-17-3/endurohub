@@ -12,6 +12,13 @@ class UserProfile(models.Model):
     profile_image = models.URLField(blank=True, default='')
     email_verified = models.BooleanField(default=False)
     email_updates_opt_in = models.BooleanField(default=False)
+    email_registration_open = models.BooleanField(default=False)
+    email_race_changes = models.BooleanField(default=False)
+    email_race_eve = models.BooleanField(default=False)
+    email_registration_closing = models.BooleanField(default=False)
+    email_record_reminder = models.BooleanField(default=False)
+    email_season_recap = models.BooleanField(default=False)
+    email_changes_since = models.DateTimeField(null=True, editable=False)
     preferred_sports = models.JSONField(null=True, blank=True)
     preferred_regions = models.JSONField(null=True, blank=True)
     onboarding_completed = models.BooleanField(default=False)
@@ -165,3 +172,32 @@ class EmailVerification(models.Model):
 
     def __str__(self) -> str:
         return f'{self.email} ({self.code})'
+
+
+class RaceEmailChange(models.Model):
+    """Published edits for notification, never unreviewed crawler proposals."""
+
+    race = models.ForeignKey('races.Race', on_delete=models.CASCADE)
+    changes = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['race', 'id'], condition=models.Q(processed_at__isnull=True),
+                         name='pending_race_email_changes'),
+        ]
+
+
+class EmailDelivery(models.Model):
+    """The unique row reserves a single notification, including across workers."""
+
+    profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE)
+    event_key = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['profile', 'event_key'], name='unique_profile_email_event'),
+        ]

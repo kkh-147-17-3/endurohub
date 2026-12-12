@@ -270,6 +270,16 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'accounts.tasks.send_new_races_alert_task',
         'schedule': crontab(minute=5),  # Every hour at :05 (after crawl at :00)
     },
+    'member-race-notifications': {
+        'task': 'accounts.tasks.send_scheduled_notifications_task',
+        # Repeat within the scheduled hour for failed deliveries. DB reservations
+        # suppress duplicates, including the opening-day fallback.
+        'schedule': crontab(hour='9,18', minute='0,15,30,45'),
+    },
+    'reviewed-race-changes': {
+        'task': 'accounts.tasks.send_change_notifications_task',
+        'schedule': crontab(minute='*'),
+    },
     'fetch-weather-daily': {
         'task': 'races.tasks.fetch_weather_task',
         'schedule': crontab(hour=6, minute=30),  # Daily 6:30 AM KST

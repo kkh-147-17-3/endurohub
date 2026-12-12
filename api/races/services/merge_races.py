@@ -7,8 +7,9 @@ from typing import Any
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, Model, Q
+from django.utils import timezone
 
-from accounts.models import RaceRecord
+from accounts.models import RaceEmailChange, RaceRecord
 from core.models import AnalyticsEvent
 from posts.models import PostRace
 from races.models import (
@@ -35,7 +36,7 @@ def _invalidate_cache() -> None:
 
 RELATION_MODELS: tuple[type[Model], ...] = (
     Review, RaceRecord, RaceFavorite, RaceParticipation, RacePendingChange,
-    PostRace, RaceAlias,
+    PostRace, RaceAlias, RaceEmailChange,
 )
 
 
@@ -241,6 +242,10 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
             else:
                 PostRace.objects.filter(pk=link.pk).update(race=target)
         RacePendingChange.objects.filter(race=source).update(race=target)
+        # The target's metadata wins. Retain audit history but never distribute
+        # a pending notice about the duplicate's superseded details.
+        RaceEmailChange.objects.filter(race=source, processed_at__isnull=True).update(processed_at=timezone.now())
+        RaceEmailChange.objects.filter(race=source).update(race=target)
 
         RaceAlias.objects.filter(race=source).update(race=target)
         for name in alias_names:

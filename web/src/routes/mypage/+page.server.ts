@@ -2,6 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { apiFetch, isApiError } from '$lib/api';
 import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import type { ApiErrors, MeResponse, ProfileUpdateResponse } from '$lib/types';
+import { emailOptions } from './email-settings';
 
 function parseCheckboxValue(value: FormDataEntryValue | null): boolean {
 	return value === 'on' || value === 'true' || value === '1';
@@ -35,21 +36,23 @@ export const actions: Actions = {
 		}
 
 		const formData = await request.formData();
-		const emailUpdatesOptIn = parseCheckboxValue(formData.get('email_updates_opt_in'));
+		const fields = ['email_updates_opt_in', ...emailOptions.map(({ name }) => name)];
+		const preferences = Object.fromEntries(
+			fields.map((name) => [name, parseCheckboxValue(formData.get(name))])
+		);
 
 		const result = await apiFetch<ProfileUpdateResponse | ApiErrors>('/auth/preferences/', {
 			method: 'POST',
-			body: { email_updates_opt_in: emailUpdatesOptIn },
+			body: preferences,
 			authToken: locals.authToken
 		});
 
 		if (isApiError(result)) {
-			return fail(400, { errors: result.errors, emailUpdatesOptIn });
+			return fail(400, { errors: result.errors, preferences });
 		}
 
 		return {
 			successMessage: result.message,
-			emailUpdatesOptIn: result.user.emailUpdatesOptIn,
 			user: result.user
 		};
 	}

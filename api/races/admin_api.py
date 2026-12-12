@@ -18,6 +18,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from typing import Any, cast
 
+from accounts.race_changes import reviewed_race_edit
+
 from .image_utils import delete_upload, get_webp_path, process_image, save_upload
 from .models import Race, RaceAlias
 from .resolution import resolve_race
@@ -219,8 +221,12 @@ class RaceAdminDetailView(APIView):
                 {'errors': serializer.errors},
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
+        # The crawler uses the same bearer token. Only the authenticated web
+        # editor marks its PATCH as reviewed, independently of payload fields.
+        reviewed = request.headers.get('X-EnduroHub-Editor') == 'admin'
         try:
-            serializer.save()
+            with reviewed_race_edit(race, serializer.validated_data.keys() if reviewed else ()):
+                serializer.save()
         except DjangoValidationError as exc:
             errors = exc.message_dict if hasattr(exc, 'message_dict') else {'non_field_errors': exc.messages}
             return Response({'errors': errors}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)

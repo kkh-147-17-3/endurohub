@@ -1,34 +1,19 @@
 <script lang="ts">
     import { enhance } from '$app/forms';
+    import type { PageProps } from './$types';
+    import { emailOptions } from './email-settings';
 
-    let { data, form } = $props();
+    let { data, form }: PageProps = $props();
 
     let user = $derived(form?.user || data.user);
-    let emailUpdatesOptIn = $state(false);
+    let emailUpdatesOptIn = $derived(form?.preferences?.email_updates_opt_in ?? user.emailUpdatesOptIn ?? false);
     let isSubmitting = $state(false);
-    let errors = $derived(flattenErrors(form?.errors));
-    let successMessage = $derived(form?.successMessage || '');
+    let edited = $state(false);
+    let errorMessage = $derived(Object.values(form?.errors ?? {}).flat()[0]);
 
     let initials = $derived(
         (user.nickname || user.email || '?').slice(0, 1).toUpperCase()
     );
-
-    function flattenErrors(errs: Record<string, string[]> | undefined): Record<string, string> {
-        if (!errs) return {};
-        const flat: Record<string, string> = {};
-        for (const [key, msgs] of Object.entries(errs)) {
-            flat[key] = Array.isArray(msgs) ? msgs[0] : msgs;
-        }
-        return flat;
-    }
-
-    $effect(() => {
-        if (form?.emailUpdatesOptIn !== undefined) {
-            emailUpdatesOptIn = !!form.emailUpdatesOptIn;
-        } else if (user?.emailUpdatesOptIn !== undefined) {
-            emailUpdatesOptIn = !!user.emailUpdatesOptIn;
-        }
-    });
 </script>
 
 <svelte:head>
@@ -145,7 +130,7 @@
         </section>
 
         <!-- ── 03 · 알림 설정 ── -->
-        <section class="mp-section">
+        <section class="mp-section" id="email-settings">
             <div class="v-sechead">
                 <span class="eh-h3">알림 설정</span>
             </div>
@@ -154,50 +139,72 @@
                 method="POST"
                 class="notif-form"
                 style="margin-top: var(--sp-4)"
+                onchange={() => edited = true}
                 use:enhance={() => {
                     isSubmitting = true;
                     return async ({ update }) => {
-                        isSubmitting = false;
-                        await update();
+                        try {
+                            await update({ reset: false });
+                            edited = false;
+                        } finally {
+                            isSubmitting = false;
+                        }
                     };
                 }}
             >
-                <div class="v-table">
-                    <!-- Table head -->
-                    <div class="v-thead notif-head">
-                        <span>유형</span>
-                        <span style="display:none"></span>
-                        <span style="text-align:center">EMAIL</span>
-                    </div>
-                    <!-- Single row (existing backend field) -->
-                    <label class="v-trow notif-row">
+                <div class="v-table" inert={isSubmitting}>
+                    <label class="v-trow notif-row notif-master">
                         <span>
                             <span class="notif-name">이메일 알림 수신</span>
+                            <span class="notif-desc">주간 대회 소식과 신규 대회, 이벤트 안내를 받습니다.</span>
                         </span>
-                        <span class="notif-desc">대회 소식 · 일정 업데이트 · 이벤트 안내</span>
                         <span class="notif-toggle-wrap">
-                            <span class="v-sw" class:on={emailUpdatesOptIn}>
-                                <span class="knob"></span>
-                            </span>
                             <input
                                 type="checkbox"
                                 name="email_updates_opt_in"
                                 bind:checked={emailUpdatesOptIn}
                                 class="sw-hidden"
                             />
+                            <span class="v-sw"><span class="knob"></span></span>
                         </span>
                     </label>
+                    <p class="notif-note">
+                        {#if emailUpdatesOptIn}
+                            추가로 받을 알림을 선택하세요. 발송 시간은 한국 시간 기준입니다.
+                        {:else}
+                            이메일 수신을 켜면 아래 알림을 선택할 수 있습니다. 수신을 꺼도 선택한 항목은 유지됩니다.
+                        {/if}
+                    </p>
+                    <!-- Inert keeps checked options in FormData while delivery is paused. -->
+                    <div class="notif-options" inert={!emailUpdatesOptIn}>
+                        {#each emailOptions as option (option.name)}
+                            <label class="v-trow notif-row">
+                                <span>
+                                    <span class="notif-name">{option.title}</span>
+                                    <span class="notif-desc">{option.description}</span>
+                                </span>
+                                <span class="notif-toggle-wrap">
+                                    <input
+                                        type="checkbox"
+                                        name={option.name}
+                                        checked={form?.preferences?.[option.name] ?? user[option.field] ?? false}
+                                        class="sw-hidden"
+                                    />
+                                    <span class="v-sw"><span class="knob"></span></span>
+                                </span>
+                            </label>
+                        {/each}
+                    </div>
                 </div>
 
                 <p class="notif-fine">
-                    계정 보안 · 인증 등 필수 안내는 동의 여부와 관계없이 발송됩니다.
+                    계정 보안 및 인증 등 필수 안내는 수신 설정과 관계없이 발송됩니다.
                 </p>
 
-                {#if successMessage}
-                    <div class="status-bar ok">{successMessage}</div>
-                {/if}
-                {#if errors.profile || errors.email_updates_opt_in}
-                    <div class="status-bar err">{errors.profile || errors.email_updates_opt_in}</div>
+                {#if !edited && form?.successMessage}
+                    <div class="status-bar ok" role="status">{form.successMessage}</div>
+                {:else if !edited && errorMessage}
+                    <div class="status-bar err" role="alert">{errorMessage}</div>
                 {/if}
 
                 <div style="margin-top: var(--sp-4); display: flex; justify-content: flex-end">
@@ -444,19 +451,34 @@
     }
 
     /* ── Notifications ── */
-    .notif-head {
-        grid-template-columns: 1.4fr 1fr 80px;
-    }
+    #email-settings { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); }
     .notif-row {
-        grid-template-columns: 1.4fr 1fr 80px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--sp-4);
         cursor: pointer;
+        word-break: keep-all;
     }
+    .notif-master { border-bottom: var(--border-rule); }
+    .notif-note {
+        padding: var(--sp-3) 18px;
+        margin: 0;
+        color: var(--text-muted);
+        background: var(--paper-50);
+        font-size: var(--text-caption);
+        border-bottom: var(--border-hair);
+        word-break: keep-all;
+    }
+    .notif-options[inert] { background: var(--paper-50); }
+    .notif-options[inert] .notif-name { color: var(--text-muted); }
+    .notif-options[inert] .v-sw { filter: grayscale(1); opacity: .55; }
     .notif-name {
         font-size: var(--text-body-sm);
         font-weight: var(--w-strong);
         color: var(--text-strong);
     }
     .notif-desc {
+        display: block;
+        margin-top: var(--sp-1);
         font-size: 12px;
         color: var(--text-muted);
         line-height: 1.5;
@@ -488,8 +510,9 @@
         border-radius: var(--r-1);
         transition: left var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
     }
-    .v-sw.on { background: var(--accent); border-color: var(--accent-strong); }
-    .v-sw.on .knob { left: 18px; background: #fff; }
+    .sw-hidden:checked + .v-sw { background: var(--accent); border-color: var(--accent-strong); }
+    .sw-hidden:checked + .v-sw .knob { left: 18px; background: #fff; }
+    .sw-hidden:focus-visible + .v-sw { outline: 2px solid var(--ink-900); outline-offset: 3px; }
     .sw-hidden {
         position: absolute;
         inset: 0;
@@ -592,8 +615,6 @@
         .mp-wrap { padding-top: var(--sp-6); }
         .info-row { grid-template-columns: 1fr auto; }
         .info-key { display: none; }
-        .notif-row, .notif-head { grid-template-columns: 1fr 80px; }
-        .notif-desc { display: none; }
     }
     @media (max-width: 540px) {
         .shortcuts { grid-template-columns: 1fr 1fr; }

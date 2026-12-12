@@ -156,6 +156,12 @@ export interface AuthUser {
 	profileImage: string;
 	emailVerified: boolean;
 	emailUpdatesOptIn: boolean;
+	emailRegistrationOpen: boolean;
+	emailRegistrationClosing: boolean;
+	emailRaceChanges: boolean;
+	emailRaceEve: boolean;
+	emailRecordReminder: boolean;
+	emailSeasonRecap: boolean;
 	preferredSports: string[] | null;
 	preferredRegions: string[] | null;
 	onboardingCompleted: boolean;

@@ -1,25 +1,39 @@
+{% comment %}
+    Mirrors web/src/lib/styles/eh-tokens.css. Keep the light theme inline
+    for readers that discard the head. No external fonts or images required.
+{% endcomment %}
 <style>
-    /* Inline styles are used for everything except responsive overrides.
-       Most email clients (Gmail mobile, Yahoo, etc.) strip class-based styles,
-       so styling is duplicated inline on each element. The rules below only
-       provide mobile width adjustments via @media queries, which cannot be
-       expressed inline. !important is required to beat inline styles. */
-    @media only screen and (max-width: 600px) {
-        .container { width: 100% !important; }
-        .header, .hero, .section, .cta-wrapper, .footer {
-            padding-left: 16px !important;
-            padding-right: 16px !important;
-        }
-        .hero { padding-top: 32px !important; padding-bottom: 28px !important; }
-        .hero h1 { font-size: 28px !important; }
-        .section-title { font-size: 19px !important; }
-        .stats td { padding: 16px 8px !important; }
-        .stat-num { font-size: 26px !important; }
-        .race-card-img { height: 120px !important; }
-        .row-table tr td { padding: 10px 8px !important; }
-        .simple-row-table tr td { font-size: 11px !important; }
-        .simple-row-table .row .name { font-size: 12px !important; }
-        .row-table .col-date { width: 50px !important; padding-right: 10px !important; }
-        .row-table tr td.dday { width: 64px !important; padding-left: 10px !important; padding-right: 4px !important; }
+    .eh-sheet table { font:inherit; color:inherit; }
+    .eh-sheet a:focus-visible { outline:2px solid #16a779; outline-offset:3px; }
+    .eh-race:hover { color:#087856 !important; text-decoration:underline !important; }
+    @media only screen and (max-width:600px) {
+        .eh-frame { padding:0 !important; }
+        .eh-sheet { border:0 !important; border-radius:0 !important; }
+        .eh-pad, .eh-main { padding-left:16px !important; padding-right:16px !important; }
+        .eh-main { padding-top:24px !important; padding-bottom:24px !important; }
+        .eh-brand { font-size:22px !important; }
+        .eh-main h1 { font-size:26px !important; }
+        .eh-main h2 { font-size:20px !important; }
+        .eh-code { font-size:36px !important; }
+        .eh-list { padding:0 12px !important; }
+        .eh-date { width:56px !important; font-size:14px !important; }
+        .eh-name { font-size:15px !important; }
+        .eh-meta { font-size:12px !important; }
+        .eh-state { width:78px !important; }
+        .eh-metric { font-size:22px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+        .eh-canvas { background-color:#101312 !important; }
+        .eh-sheet { background-color:#181b1a !important; color:#c9cec9 !important; }
+        .eh-rule { border-color:#39443e !important; }
+        .eh-ink { color:#f2f3f0 !important; }
+        .eh-muted { color:#9ca8a0 !important; }
+        .eh-slash { color:#49c191 !important; }
+        .eh-accent, .eh-race:hover { color:#6fc78d !important; }
+        .eh-soft { background-color:#262a28 !important; }
+        .eh-tint { background-color:#1b2a21 !important; }
+        .eh-open { color:#5cc07e !important; background-color:#16241c !important; }
+        .eh-closing { color:#e0a23c !important; background-color:#2a2113 !important; }
+        .eh-cancelled { color:#e1736e !important; background-color:#361f20 !important; }
     }
 </style>

@@ -16,6 +16,8 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin
 
+from accounts.race_changes import reviewed_race_edit, set_reviewed_status
+
 from .forms import RaceAdminForm
 from .models import (
     DeviceToken,
@@ -517,7 +519,8 @@ class RaceAdmin(ModelAdmin):
 
         self._auto_lock_edited_fields(request, obj, form, change)
 
-        super().save_model(request, obj, form, change)
+        with reviewed_race_edit(obj, form.changed_data if change else ()):
+            super().save_model(request, obj, form, change)
 
     def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: RaceAdminForm, change: bool) -> None:
         """편집된 크롤러 추적 필드를 locked_fields 에 자동 추가.
@@ -619,11 +622,11 @@ class RaceAdmin(ModelAdmin):
 
     @admin.action(description='선택된 대회 접수마감 처리')
     def close_registration(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
-        queryset.update(status='registration_closed')
+        set_reviewed_status(queryset, 'registration_closed')
 
     @admin.action(description='선택된 대회 취소 처리')
     def cancel_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
-        queryset.update(status='cancelled', updated_at=timezone.now())
+        set_reviewed_status(queryset, 'cancelled')
 
     actions = ['verify_races', 'close_registration', 'cancel_races']
 
@@ -730,8 +733,8 @@ class RacePendingChangeAdmin(ModelAdmin):
             user = 'admin'
         count = 0
         for change in queryset.filter(status='pending'):
-            change.approve(reviewed_by=user)
-            count += 1
+            if change.approve(reviewed_by=user):
+                count += 1
         self.message_user(request, f'{count}건의 변경이 승인되었습니다.')
 
     @admin.action(description='선택된 변경사항 일괄 거부')
