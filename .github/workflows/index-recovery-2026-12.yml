@@ -1,0 +1,39 @@
+name: December indexing recovery
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployment and inspect sanitized indexing history
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            umask 077
+            cd "$DEPLOY_PATH"
+            export COMPOSE_REMOVE_ORPHANS=0
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- scripts/curation/index_diagnostics.py
+            docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20s' api python - < scripts/curation/index_diagnostics.py
+            docker compose exec -T nginx tail -c 104857600 /var/log/nginx/access.json |
+              python3 scripts/curation/index_diagnostics.py --nginx
