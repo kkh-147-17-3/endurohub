@@ -95,6 +95,15 @@ BAD_DATES = {'registration_start': ('2026-06-01', '2026-11-01'),
              'registration_end': ('2026-06-19', '2026-11-10')}
 
 
+def matches(race: Race, name: str, expected: Any) -> bool:
+    actual = getattr(race, name)
+    if name == 'verified_at' and actual is not None and timezone.is_naive(actual):
+        # Match the public DRF DateTimeField representation of a legacy
+        # timestamp without time zone. Never change the stored review time.
+        actual = timezone.make_aware(actual, timezone.get_default_timezone())
+    return bool(actual == expected)
+
+
 def value(item: Any) -> str | None:
     if item is None:
         return None
@@ -119,15 +128,16 @@ class Command(BaseCommand):
             race = rows.get(key)
             if race is None:
                 raise CommandError(f'{key} missing')
-            if all(getattr(race, k) == v for k, v in {**original, **patch}.items()):
+            if all(matches(race, k, v) for k, v in {**original, **patch}.items()):
                 continue
-            mismatches = [k for k, v in original.items() if getattr(race, k) != v]
-            reviewed_deadline = (key == 91 and race.verified_at == original['verified_at']
+            mismatches = [k for k, v in original.items() if not matches(race, k, v)]
+            reviewed_deadline = (key == 91 and matches(race, 'verified_at', original['verified_at'])
                                  and patch == {'registration_end': None})
             if (mismatches or race.registration_phases or race.schedule_under_review
                     or (race.verified_at and not reviewed_deadline)
                     or (key != 422 and not reviewed_deadline and set(patch).intersection(race.locked_fields or []))):
-                raise CommandError(f'{key} was edited or protected. Recheck before applying. {mismatches}')
+                raise CommandError(f'{key} was edited or protected. Recheck before applying. {mismatches} '
+                                   f'verified_at={race.verified_at!s} locked={sorted(set(patch).intersection(race.locked_fields or []))}')
             changes[key] = patch
         for proposal in pending:
             name = proposal.field_name

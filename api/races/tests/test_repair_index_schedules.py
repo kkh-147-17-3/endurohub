@@ -9,7 +9,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 from django.urls import reverse
 
-from races.management.commands.repair_index_schedules import BAD_DATES, BATCH
+from races.management.commands.repair_index_schedules import BAD_DATES, BATCH, matches
 from races.models import Race, RacePendingChange
 
 
@@ -80,6 +80,14 @@ class RepairIndexSchedulesTests(TestCase):
         with self.assertRaises(CommandError):
             self.invoke()
         self.assertEqual(Race.objects.get(pk=422).title, '0')
+
+    def test_legacy_review_clock_matches_the_public_serializer_without_rewriting_it(self) -> None:
+        expected = BATCH[91][0]['verified_at']
+        stamp = expected.replace(tzinfo=None)
+        row = Race(verified_at=stamp)
+        self.assertTrue(matches(row, 'verified_at', expected))
+        self.assertEqual(row.verified_at, stamp)
+        self.assertFalse(matches(row, 'verified_at', expected + timedelta(seconds=1)))
 
     def test_newer_verification_blocks_the_specific_deadline_repair(self) -> None:
         Race.objects.filter(pk=91).update(verified_at=BATCH[91][0]['verified_at'] + timedelta(seconds=1))
