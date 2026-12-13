@@ -233,7 +233,13 @@ class OfficialRaceImportTests(TestCase):
         self.item['event'].update(registration_status='unknown', registration_status_evidence=None)
         report = self.snapshot()
         original = deepcopy(report)
-        with patch('races.tasks.send_review_report') as send:
+        # CI uses the real Celery configuration. Deliver each report locally
+        # so this assertion cannot read an earlier call or enqueue real mail.
+        with (
+            patch('races.tasks.send_review_report') as send,
+            patch.object(notify_race_review, 'delay', side_effect=notify_race_review.run),
+            self.settings(RACE_AUTO_IMPORT_ENABLED=True),
+        ):
             notify_race_review.run(report)
             self.assertFalse(Race.objects.exists())
             with self.settings(RACE_AUTO_IMPORT_ENABLED=False):
@@ -246,6 +252,7 @@ class OfficialRaceImportTests(TestCase):
                 self.assertEqual(remaining['new'], [])
                 self.assertEqual(remaining['issues'], report['issues'])
                 self.assertEqual(report, original)
+            self.assertEqual(send.call_count, 4)
         race = Race.objects.get()
         self.assertEqual((race.registration_start, race.registration_end), (None, None))
         self.assertEqual(race.source, 'official_organizer')
