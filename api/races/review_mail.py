@@ -25,7 +25,8 @@ class ReviewMailError(RuntimeError):
 
 
 _BUCKETS = {
-    'pending': '변경 승인 대기', 'review': '확인 필요', 'duplicates': '중복 후보',
+    'pending': '변경 승인 대기', 'instagram_review': '인스타그램 검토 대기',
+    'review': '확인 필요', 'duplicates': '중복 후보',
     'new': '신규 후보', 'changes': '변경 후보', 'issues': '수집 오류',
 }
 _SOURCES = {

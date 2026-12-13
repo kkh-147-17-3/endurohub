@@ -19,6 +19,7 @@ from django.utils import timezone
 from races.constants import REGIONS
 from races.models import Race, RaceAlias
 from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration, lock_official_imports, title_year_mismatch
+from races.services.instagram_review_intake import is_instagram_entry
 
 logger = logging.getLogger(__name__)
 
@@ -276,6 +277,8 @@ def _check_automatic(report: dict[str, Any], item: dict[str, Any], checked: date
 def process_entry(report: dict[str, Any], approval: str, *, apply: bool,
                   automatic: bool = False) -> tuple[str, Race, list[str] | None]:
     bucket, item, checked = select_entry(report, approval)
+    if (apply or automatic) and is_instagram_entry(item):
+        raise CommandError('인스타그램 후보는 관리자 검토 화면에서 승인해 주세요.')
     if automatic:
         _check_automatic(report, {**item, 'approval_id': approval}, checked)
     if apply:
@@ -291,6 +294,9 @@ def import_scheduled(report: dict[str, Any]) -> dict[str, Any]:
     remaining = {**report, 'new': [], 'changes': []}
     for bucket in ('new', 'changes'):
         for entry in report.get(bucket, []):
+            if is_instagram_entry(entry):
+                remaining[bucket].append(entry)
+                continue
             try:
                 _, race, fields = process_entry(report, entry['approval_id'], apply=True, automatic=True)
             except (CommandError, ValidationError, Race.DoesNotExist, IntegrityError,

@@ -1,0 +1,106 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+  .ig-review { --line: #d9e0e8; --bg: #f5f7fa; --ink: #152332; --link: #1556ac; --warning: #9a3412;
+    max-width: 70rem; margin: 1rem auto; color: var(--ink); overflow-wrap: anywhere; font-size: .875rem; }
+  .dark .ig-review { --line: #425267; --bg: #202c40; --ink: #e2e8f0; --link: #93c5fd; --warning: #fdba74; color-scheme: dark; }
+  .ig-review h2 { font-size: 1.35rem; line-height: 1.4; font-weight: 700; margin: .5rem 0; }
+  .ig-review h3 { font-size: 1rem; font-weight: 700; margin: 1.6rem 0 .5rem; }
+  .ig-review a { text-decoration: underline; text-underline-offset: .15em; color: var(--link); }
+  .ig-review small { font-size: .8rem; }
+  .ig-review p, .ig-review li { margin-block: .4rem; }
+  .ig-review .notice { padding: .8rem 1rem; background: var(--bg); border-radius: .5rem; margin-block: 1rem; }
+  .ig-review .errorlist, .ig-review [role="alert"] { color: var(--warning); font-weight: 600; }
+  .ig-review .compare { overflow-x: auto; border: 1px solid var(--line); border-radius: .5rem; }
+  .ig-review table { width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
+  .ig-review td, .ig-review th { min-width: 12rem; max-width: 25rem; padding: .55rem .75rem; border-bottom: 1px solid var(--line); }
+  .ig-review th { background: var(--bg); font-weight: 600; }
+  .ig-review th:first-child { min-width: 6rem; width: 8rem; }
+  .ig-review .fields { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(17rem,100%), 1fr)); margin-top: .9rem; }
+  .ig-review .fields input, .ig-review textarea, .ig-review select { display: block; width: 100%; min-height: 2.6rem;
+    padding: .5rem .7rem; background: var(--bg); border: 1px solid var(--line); border-radius: .4rem; margin-top: .25rem; }
+  .ig-review .choice { display: flex; gap: .6rem; margin: .7rem 0; align-items: baseline; }
+  .ig-review .choice input { accent-color: #165cbc; }
+  .ig-review .buttons { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1rem 0 2rem; }
+  .ig-review button { border-radius: .5rem; font-weight: 600; padding: .65rem 1.2rem; cursor: pointer; }
+  .ig-review .approve { background: #1858ad; color: white; }
+  .ig-review .exclude { border: 1px solid var(--line); color: var(--warning); }
+</style>
+<article class="ig-review">
+  <a href="{% url 'admin:races_instagramracereview_changelist' %}">← 검토 목록</a>
+  <h2>{{ proposal }}</h2>
+  <small>{{ category }} · {{ review.get_status_display }} · 최근 수집 {{ review.last_seen|date:"Y.m.d H:i" }}</small>
+  {% if reason %}<p class="notice">{{ reason }}</p>{% endif %}
+
+  <h3>게시물과 공식 안내</h3>
+  {% if reporters %}<p>게시 계정 {% for name in reporters %}@{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <ul>
+    {% for link in links %}
+      <li><a href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ link }}</a></li>
+    {% empty %}<li>확인할 수 있는 공개 링크가 없습니다.</li>{% endfor %}
+  </ul>
+  {% for label, evidence_text in evidence %}<p><strong>{{ label }}</strong> {{ evidence_text }}</p>{% endfor %}
+  {% for label, start, end, state in updates %}<p><strong>{{ label }}</strong> {{ start }} ~ {{ end }} · {{ state }}</p>{% endfor %}
+
+  <h3>등록 정보 대조</h3>
+  {% if missing_matches %}<p role="alert">수집 당시의 기존 대회 중 일부를 지금 조회할 수 없습니다. 병합 또는 삭제 여부를 확인해 주세요.</p>{% endif %}
+  {% if not matches and not missing_matches %}<p>일치하는 기존 대회를 찾지 못했습니다.</p>{% endif %}
+  <div class="compare" tabindex="0" role="region" aria-label="수집한 정보와 현재 대회 정보 비교">
+    <table>
+      <thead><tr>
+        <th scope="col">항목</th><th scope="col">수집한 정보</th>
+        {% for race in matches %}
+          <th scope="col"><a href="{% url 'admin:races_race_change' race.pk %}" target="_blank" rel="noopener noreferrer">기존 대회 #{{ race.pk }}</a></th>
+        {% endfor %}
+      </tr></thead>
+      <tbody>
+        {% for label, value, current in rows %}
+          <tr><th scope="row">{{ label }}</th><td>{{ value }}</td>{% for old in current %}<td>{{ old }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if changes %}
+    <h3>수집 시점의 변경 제안</h3>
+    {% for label, old, new in changes %}<p><strong>{{ label }}</strong> {{ old }} → {{ new }}</p>{% endfor %}
+  {% endif %}
+
+  {% if review.decided_at %}
+    <h3>처리 결과</h3>
+    <p>{{ review.get_status_display }} · {{ review.decided_at|date:"Y.m.d H:i" }} · {{ review.decided_by|default:"처리자 정보 없음" }}</p>
+    {% if review.race_id %}<a href="{% url 'admin:races_race_change' review.race_id %}">{{ review.race.title }} #{{ review.race_id }}</a>{% endif %}
+    {% if review.decision_note %}<p>{{ review.decision_note }}</p>{% endif %}
+  {% elif can_decide %}
+    <form method="post">
+      {% csrf_token %}
+      <h3>검토 결과</h3>
+      {% if errors %}<div class="notice" role="alert">{{ errors|join:" " }}</div>{% endif %}
+      {% if can_create or targets %}
+        <fieldset>
+          <legend>반영할 대회를 선택해 주세요.</legend>
+          {% if can_create %}
+            <label class="choice"><input type="radio" name="target" value="new" required {% if selected == 'new' %}checked{% endif %}>신규 대회 등록</label>
+          {% endif %}
+          {% for race in targets %}
+            <input type="hidden" name="version_{{ race.pk }}" value="{{ race.updated_at.isoformat }}">
+            <label class="choice"><input type="radio" name="target" value="{{ race.pk }}" required {% if selected == race.pk|stringformat:"s" %}checked{% endif %}>기존 대회 #{{ race.pk }} 수정 · {{ race.title }} ({{ race.race_date|date:"Y-m-d" }})</label>
+          {% endfor %}
+        </fieldset>
+        <p>{% if can_create %}대회명, 종목, 시작일, 지역, 장소, 주최사, 공식 안내 주소가 필요합니다.{% else %}기존 대회는 입력한 항목만 수정합니다. 기존 값을 유지하려면 해당 칸을 비워 두세요.{% endif %}</p>
+        <p>듀애슬론과 아쿠아슬론은 철인3종으로 등록합니다. 추가 접수 일정은 일반 접수 기간에 입력하지 마세요.</p>
+        <div class="fields">
+          {% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+        </div>
+        <label class="choice"><input type="checkbox" name="confirmed" required>공식 안내에서 주최사, 국내 개최 일정, 일반 참가 자격과 접수 정보를 확인했습니다.</label>
+      {% endif %}
+      <label for="decision-note">검토 메모 (선택)</label>
+      <textarea id="decision-note" rows="2" name="note" maxlength="1000">{{ note }}</textarea>
+      <div class="buttons">
+        {% if can_create or targets %}<button class="approve" type="submit" name="action" value="approve">승인하고 대회에 반영</button>{% endif %}
+        <button class="exclude" type="submit" name="action" value="exclude" formnovalidate>후보 제외</button>
+      </div>
+    </form>
+  {% endif %}
+</article>
+{% endblock %}

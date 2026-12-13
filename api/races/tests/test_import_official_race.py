@@ -173,7 +173,7 @@ class OfficialRaceImportTests(TestCase):
             ('https://www.jejuoreumtrailrunning.com/', '제주오름트레일런', 'trail_running', 'trail_running'),
         ):
             with self.subTest(url=url):
-                self.item.update(source_url=url, sources=[url, 'https://www.instagram.com/p/abc/'])
+                self.item.update(source_url=url, sources=[url])
                 self.item['event'].update(title=title, discipline=discipline, registration_phase='general')
                 approval = self.write()
                 self.assertIn('dry-run', self.run_command(approval))

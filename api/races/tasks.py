@@ -13,6 +13,7 @@ from races.emails import send_crawl_report_email
 from races.models import RacePendingChange
 from races.review_mail import ReviewMailError, send_review_report
 from races.services import MarathonCrawlerService
+from races.services.instagram_review_intake import link_instagram_reviews, pending_instagram_cards
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,11 @@ def _pending_review_report() -> dict[str, Any]:
 )
 def notify_race_review(report: dict[str, Any] | None = None) -> bool:
     """A scheduled run rechecks all open requests, including image uploads and pending-only crawls."""
-    return send_review_report(_pending_review_report() if report is None else report)
+    if report is None:
+        report = {**_pending_review_report(), 'instagram_review': pending_instagram_cards()}
+    else:
+        report = link_instagram_reviews(report)
+    return send_review_report(report)
 
 
 @shared_task(ignore_result=True, autoretry_for=(OperationalError,), retry_backoff=60, retry_kwargs={'max_retries': 4})

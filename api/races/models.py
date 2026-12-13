@@ -965,6 +965,46 @@ class RacePendingChange(models.Model):
         return True
 
 
+class InstagramRaceReview(models.Model):
+    """Preserve a decision across repeated imports of the same Instagram proposal."""
+
+    STATUS_PENDING = 'pending'
+    STATUS_APPROVED = 'approved'
+    STATUS_EXCLUDED = 'excluded'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, '검토 대기'),
+        (STATUS_APPROVED, '승인'),
+        (STATUS_EXCLUDED, '제외'),
+    ]
+
+    fingerprint = models.CharField('후보 식별값', max_length=64, unique=True)
+    bucket = models.CharField('분류', max_length=16)
+    payload = models.JSONField('후보 정보', default=dict)
+    status = models.CharField(
+        '상태', max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True,
+    )
+    first_seen = models.DateTimeField('최초 수집일시', auto_now_add=True)
+    last_seen = models.DateTimeField('최근 수집일시', auto_now=True)
+    decided_at = models.DateTimeField('처리일시', null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='처리자',
+    )
+    race = models.ForeignKey(
+        Race, on_delete=models.SET_NULL, null=True, blank=True, related_name='+', verbose_name='대회',
+    )
+    decision_note = models.TextField('처리 사유', blank=True, default='')
+
+    class Meta:
+        db_table = 'instagram_race_reviews'
+        verbose_name = '인스타그램 대회 검토'
+        verbose_name_plural = '인스타그램 대회 검토'
+        ordering = ['-last_seen', '-pk']
+
+    def __str__(self) -> str:
+        return f'인스타그램 대회 검토 #{self.pk}'
+
+
 class DeviceToken(models.Model):
     token = models.CharField(max_length=255, unique=True)
     platform = models.CharField(max_length=10)
