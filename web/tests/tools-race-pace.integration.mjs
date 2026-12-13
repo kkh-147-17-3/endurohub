@@ -73,3 +73,104 @@ test('race-specific pace card updates after edits, shares only current values an
     assert.match(await plan.getByLabel('복사할 구간표').inputValue(), /결승  50:00/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
 });
+
+const planRace = {
+    id: 71, slug: 'river', title: '한강 달리기', raceDate: '2099-05-02', region: '서울',
+    sport: 'running', sportLabel: '러닝', status: 'upcoming', statusLabel: '예정',
+    startTime: '08:00:00', distances: [{ name: '10K', distanceMeter: 10000 }],
+};
+const planRaces = [
+    planRace,
+    { ...planRace, id: 72, slug: 'cancelled', status: 'cancelled' },
+    { ...planRace, id: 73, slug: 'past', raceDate: '2000-01-01' },
+    { ...planRace, id: 74, slug: 'missing', distances: [{ name: '미정' }] },
+    { ...planRace, id: 75, slug: 'review', scheduleUnderReview: true },
+    { ...planRace, id: 76, slug: 'park', title: '호수공원 마라톤', region: '경기',
+        distances: [], publishedCourses: [{ name: '하프', distanceMeter: 21097.5 }] },
+];
+
+function startPlanServer() {
+    return startToolsServer({ respond(req, res, { path }) {
+        if (path === '/api/v1/races/') {
+            const query = new URL(req.url, 'http://fixture.local').searchParams;
+            const first = query.get('page') === '1';
+            res.end(JSON.stringify({
+                count: planRaces.length, next: first ? '?page=2' : null,
+                results: first ? planRaces.slice(0, 3) : planRaces.slice(3)
+            }));
+            return true;
+        }
+        const race = planRaces.find(item => path === '/api/v1/races/' + item.slug + '/');
+        if (!race) return false;
+        res.end(JSON.stringify({ race, relatedRaces: [], reviews: [], reviewStats: { count: 0 }, seasonRecords: [] }));
+        return true;
+    } });
+}
+
+test('the picker and detail shortcut offer the same eligible races, including later pages', async t => {
+    const server = await startPlanServer();
+    t.after(() => server.close());
+    const load = async path => {
+        const res = await fetch(server.baseUrl + path);
+        assert.equal(res.status, 200, path);
+        return (await res.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
+    };
+    const picker = await load('/tools/race-plan');
+    for (const { slug } of planRaces) {
+        const eligible = ['river', 'park'].includes(slug);
+        assert.equal(picker.includes('/races/' + slug + '#pace-plan'), eligible, slug);
+        const detail = await load('/races/' + slug);
+        assert.equal(detail.includes('aria-controls="pace-plan"'), eligible, slug);
+        assert.equal(detail.includes('id="pace-plan"'), eligible, slug);
+    }
+});
+
+test('tool menu opens the chosen race plan and the top shortcut restores it from another tab', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const server = await startPlanServer();
+    t.after(() => server.close());
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    page.setDefaultTimeout(8000);
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/tools');
+    await page.locator('.tool-head').getByRole('link', { name: '구간표 만들기' }).click();
+    const search = page.getByRole('searchbox', { name: '대회명 또는 지역' });
+    await search.fill('검색결과없음');
+    await page.getByRole('button', { name: '전체 대회 보기' }).click();
+    assert.equal(await page.locator('.picker li').count(), 2);
+    await search.fill('호수 공원');
+    assert.equal(await page.locator('.picker li').count(), 1);
+    await search.fill('서울');
+    await page.getByRole('link', { name: /한강 달리기/ }).click();
+    await page.waitForURL('**/races/river#pace-plan');
+    const launch = page.locator('#pace-plan');
+    const start = page.getByLabel('내 출발 시각');
+    await start.waitFor();
+    assert.equal(await start.inputValue(), '08:00');
+    assert.equal(await launch.getAttribute('aria-expanded'), 'true');
+    await page.reload();
+    await start.waitFor();
+    await start.fill('08:25');
+    await page.getByRole('tab', { name: '출발 시간' }).click();
+    assert.equal(await start.isVisible(), false);
+    await page.getByRole('button', { name: '구간표 만들기', exact: true }).click();
+    await start.waitFor();
+    assert.equal(await start.inputValue(), '08:25');
+    await page.setViewportSize({ width: 320, height: 780 });
+    await launch.click();
+    await page.getByRole('button', { name: '구간표 만들기', exact: true }).click();
+    await start.waitFor();
+    assert.ok(await launch.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return document.activeElement === node && box.top >= document.querySelector('.rd-tabs').getBoundingClientRect().bottom
+            && box.bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth;
+    }));
+    await page.getByRole('button', { name: '메뉴', exact: true }).click();
+    await page.getByRole('dialog', { name: '전체 메뉴' }).getByRole('link', { name: '구간표 만들기' }).click();
+    await search.waitFor();
+});
