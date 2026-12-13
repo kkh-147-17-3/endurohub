@@ -49,6 +49,7 @@ from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
 from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors
 from .resolution import resolve_race, resolve_race_ids
 from .services.crawl_policy import title_year_mismatch
+from .services.race_editions import race_options
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
 from .status import cancellation_query
 
@@ -568,7 +569,11 @@ class RaceDetailView(APIView):
             'region': race.region,
         }, item_id=str(race.id), item_type='race')
 
-        related_race_slots = related_recommendations(race)
+        next_edition, nearby = race_options(race)
+        shown = [r.pk for r in nearby]
+        if next_edition:
+            shown.append(next_edition.pk)
+        related_race_slots = related_recommendations(race, shown=shown)
 
         # Related posts
         comment_count_sq, like_count_sq = post_count_subqueries()
@@ -624,6 +629,8 @@ class RaceDetailView(APIView):
 
         return Response({
             'race': RaceSerializer(race, context=ctx).data,
+            'nextEdition': RecommendationPreviewSerializer(next_edition).data if next_edition else None,
+            'nearbyRaces': RecommendationPreviewSerializer(nearby, many=True).data,
             'relatedRaces': [
                 {
                     'label': slot['label'],

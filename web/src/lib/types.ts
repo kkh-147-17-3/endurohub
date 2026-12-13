@@ -422,6 +422,8 @@ export interface SeasonRecord {
 
 export interface RaceDetailResponse {
 	race: Race;
+	nextEdition?: Race | null;
+	nearbyRaces?: Race[];
 	relatedRaces: { label: string; races: Race[] }[];
 	relatedPosts: Post[];
 	reviews: Review[];

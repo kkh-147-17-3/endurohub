@@ -1,5 +1,7 @@
 import { reviews } from '../../src/stories/fixtures';
 
+export class ClientApiError extends Error {}
+
 const likedPaths = new Map<string, boolean>();
 
 /** Local deterministic responses for reversible preview interactions. */
