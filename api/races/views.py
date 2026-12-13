@@ -48,6 +48,7 @@ from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
 from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors
 from .resolution import resolve_race, resolve_race_ids
+from .publication import preferred_slug, public_races
 from .services.crawl_policy import title_year_mismatch
 from .services.race_editions import race_options
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
@@ -117,12 +118,12 @@ class HomeView(APIView):
 
         today = timezone.localdate()
 
-        closing_soon = Race.objects.closing_soon(7)[:6]
+        closing_soon = public_races().closing_soon(7)[:6]
 
-        upcoming = Race.objects.upcoming().filter(schedule_under_review=False).exclude(cancellation_query())
+        upcoming = public_races().upcoming().filter(schedule_under_review=False).exclude(cancellation_query())
         upcoming_races = upcoming[:12]
 
-        recently_added = Race.objects.order_by('-created_at')[:8]
+        recently_added = public_races().order_by('-created_at')[:8]
 
         comment_count_sq, like_count_sq = post_count_subqueries()
         recent_posts = Post.objects.prefetch_related('races').annotate(
@@ -135,7 +136,7 @@ class HomeView(APIView):
         )
         sport_counts = {item['sport']: item['count'] for item in sport_counts_qs}
 
-        total_upcoming = Race.objects.registration_open().count()
+        total_upcoming = public_races().registration_open().count()
 
         data = {
             'closingSoon': RaceSerializer(closing_soon, many=True).data,
@@ -189,7 +190,7 @@ class HomeTodayView(APIView):
             status='pending',
             field_name__in=SCHEDULE_FIELDS,
         ).values('race_id')
-        candidates = Race.objects.filter(
+        candidates = public_races().filter(
             Q(registration_start__range=(today, until)) | Q(registration_end__range=(today, until)),
             schedule_under_review=False,
             registration_start__lte=F('registration_end'),
@@ -381,7 +382,7 @@ class RaceListView(APIView):
         except ValueError:
             return Response({'detail': '마감 일수와 페이지당 대회 수를 확인해 주세요.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        qs = Race.objects.all()
+        qs = public_races()
 
         # Unqualified searches show current/future races, not races that already
         # ended earlier this month. Explicit month bounds (or finished status)
@@ -495,7 +496,7 @@ class RaceNlSearchView(APIView):
         month_from = parsed['month_from'] or today.strftime('%Y-%m')
         month_to = parsed['month_to'] or None
 
-        qs = Race.objects.all()
+        qs = public_races()
         if statuses:
             qs = qs.by_status(statuses)
         if sports:
@@ -569,6 +570,7 @@ class RaceDetailView(APIView):
             'region': race.region,
         }, item_id=str(race.id), item_type='race')
 
+        canonical = preferred_slug(race)
         next_edition, nearby = race_options(race)
         shown = [r.pk for r in nearby]
         if next_edition:
@@ -629,6 +631,7 @@ class RaceDetailView(APIView):
 
         return Response({
             'race': RaceSerializer(race, context=ctx).data,
+            **({'canonicalSlug': canonical} if canonical else {}),
             'nextEdition': RecommendationPreviewSerializer(next_edition).data if next_edition else None,
             'nearbyRaces': RecommendationPreviewSerializer(nearby, many=True).data,
             'relatedRaces': [
@@ -725,7 +728,7 @@ class RaceYearlyView(APIView):
                 _inject_is_favorited(request, races_in_month)
             return Response(data)
 
-        races = _calendar_entries(Race.objects.filter(
+        races = _calendar_entries(public_races().filter(
             race_date__gte=date(year, 1, 1),
             race_date__lte=date(year, 12, 31),
         ).order_by('race_date'))
@@ -854,7 +857,7 @@ class RaceCalendarView(APIView):
         start_date = f'{year}-{month:02d}-01'
         end_date = f'{year}-{month:02d}-{last_day}'
 
-        qs = Race.objects.filter(
+        qs = public_races().filter(
             race_date__gte=start_date,
             race_date__lte=end_date,
         ).order_by('race_date')
@@ -1174,7 +1177,7 @@ class RaceFavoriteToggleView(APIView):
 
 class SitemapView(APIView):
     def get(self, request: Request) -> Response:
-        candidates = Race.objects.order_by('-updated_at').only(
+        candidates = public_races().order_by('-updated_at').only(
             'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
             'registration_start', 'registration_end', 'schedule_under_review',
         )

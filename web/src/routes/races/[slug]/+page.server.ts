@@ -30,7 +30,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		redirect(301, canonicalRacePath);
 	}
 
-	return { ...data, canonicalRacePath };
+	// Keep the original record accessible to its participants. Only its search
+	// and sharing URL follows a reviewed duplicate, never the write actions.
+	return { ...data, canonicalRacePath: data.canonicalSlug ? raceCanonicalPath(data.canonicalSlug) : canonicalRacePath };
 };
 
 export const actions: Actions = {

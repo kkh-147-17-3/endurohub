@@ -1,4 +1,4 @@
-import type { Sport } from '$lib/types';
+import type { Race, Sport } from '$lib/types';
 
 /**
  * 종목별 랜딩 페이지(/running, /swimming, …)의 고정 콘텐츠.
@@ -41,7 +41,7 @@ export interface SportLandingContent {
 	/** 사람이 읽는 종목명 */
 	label: string;
 	h1: string;
-	/** {year} 는 렌더 시점의 연도로 치환된다. */
+	/** {year}는 실제로 목록에 표시되는 대회의 연도로 치환된다. */
 	metaTitle: string;
 	metaDescription: string;
 	ogImage: string;
@@ -311,7 +311,28 @@ export function sportLandingPath(sport: Sport): string {
 	return BY_SPORT.get(sport)?.path ?? '/races';
 }
 
-/** {year} 자리표시자를 실제 연도로 치환한다. */
-export function withYear(text: string, year: number): string {
-	return text.replaceAll('{year}', String(year));
+export function sportMetadata(
+	content: SportLandingContent,
+	races: Pick<Race, 'raceDate' | 'status' | 'scheduleUnderReview'>[],
+) {
+	const years = new Set<string>();
+	for (const { raceDate, status, scheduleUnderReview } of races) {
+		if (scheduleUnderReview || status === 'cancelled' || status === 'finished' || !raceDate) continue;
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(raceDate)) continue;
+		const time = Date.parse(raceDate);
+		if (Number.isFinite(time) && new Date(time).toISOString().startsWith(raceDate)) {
+			years.add(raceDate.slice(0, 4));
+		}
+	}
+	if (!years.size) {
+		return {
+			title: content.label + ' 대회 일정과 거리별 참가 가이드',
+			description: '현재 일정이 확인된 ' + content.label + ' 예정 대회가 없습니다. 지난 대회와 주요 개최 시기, 거리별 특징을 확인하세요.',
+		};
+	}
+	const year = [...years].sort().join('·');
+	return {
+		title: content.metaTitle.replace('{year}', year),
+		description: content.metaDescription.replace('{year}', year),
+	};
 }

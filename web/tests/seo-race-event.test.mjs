@@ -17,6 +17,18 @@ const schemaFor = (changes = {}, settings = {}) => JSON.parse(serializeJsonLd(
     buildRaceEventSchema({ ...race, ...changes }, { ...options, ...settings }),
 ));
 
+test('invalid windows do not advertise an offer, but registration during a multi-day race is valid', () => {
+    assert.equal(schemaFor({ registrationStart: '2026-11-13', status: 'registration_open' }).offers, undefined);
+    assert.equal(schemaFor({ registrationEnd: '2026-11-16' }).offers, undefined);
+    assert.equal(schemaFor({ registrationEnd: '2026-11-16', raceEndDate: '2026-11-16' }).offers.validThrough, '2026-11-16');
+});
+
+test('placeholder venues do not become real places', () => {
+    assert.equal(schemaFor({ location: '장소 미정', address: '추후 공지' }).location, undefined);
+    assert.equal(schemaFor({ location: '미정' }).location.address.streetAddress, race.address);
+    assert.equal(schemaFor({ address: '미정' }).location.address.streetAddress, undefined);
+});
+
 test('registration before opening has the known dates and is not declared sold out', () => {
     const schema = schemaFor();
     assert.equal(schema.offers.price, '50000');

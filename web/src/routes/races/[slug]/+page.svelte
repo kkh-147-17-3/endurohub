@@ -100,7 +100,7 @@
     const reviewNickname = $derived(
         page.data.user?.nickname || page.data.user?.email?.split('@')[0] || '',
     );
-    const pageUrl = $derived(raceCanonicalUrl(appUrl, race.slug));
+    const pageUrl = $derived(raceCanonicalUrl(appUrl, data.canonicalSlug || race.slug));
 
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
@@ -561,7 +561,7 @@
     });
 
     const descBody = $derived(race.description?.trim() || '');
-    const descNeedsClamp = $derived(descBody.replace(/<[^>]+>/g, '').length > 140);
+    const descNeedsClamp = $derived(descBody.length > 140);
     const hasOverview = $derived(!!aiSummary || !!descBody || overviewRows.length > 0);
 
     // ── 시즌 기록 ─────────────────────────────────────────
@@ -654,7 +654,7 @@
         >{race.title} | {underReview ? '일정 확인 필요' : race.raceDate ? formatDateFull(race.raceDate) : ''} {race.sportLabel} - 엔듀로허브</title
     >
     <meta name="description" content={metaDesc()} />
-    {#if !underReview}
+    {#if !underReview && !data.canonicalSlug && race.raceDate && (!race.raceEndDate || race.raceEndDate >= race.raceDate)}
         {@html `<script type="application/ld+json">${serializeJsonLd(eventSchema)}</script>`}
     {/if}
     {@html `<script type="application/ld+json">${serializeJsonLd(breadcrumbSchema)}</script>`}
@@ -681,6 +681,9 @@
             {#if lastUpdated}<span class="rd-hero__updated">마지막 업데이트 {lastUpdated}</span>{/if}
         </div>
 
+        {#if data.canonicalSlug}
+            <a class="rd-back" href={data.canonicalRacePath}>이 대회의 대표 페이지에서 상세 정보 보기 →</a>
+        {/if}
         <div class="rd-profile">
             {#if race.imageSrcThumb || race.imageSrc}
                 <img src={race.imageSrcThumb || race.imageSrc} alt="" width="56" height="56" />
@@ -863,7 +866,7 @@
                             class="rd-prose rd-ov-desc"
                             class:rd-ov-desc--clamp={descNeedsClamp && !descExpanded}
                         >
-                            {@html descBody.replace(/\n/g, '<br>')}
+                            {descBody}
                         </div>
                         {#if descNeedsClamp}
                             <button class="rd-more" onclick={() => (descExpanded = !descExpanded)}>
@@ -1276,7 +1279,7 @@
         color: var(--text-muted);
         margin-bottom: var(--sp-2);
     }
-    .rd-ov-desc { white-space: normal; word-break: break-word; }
+    .rd-ov-desc { white-space: pre-line; word-break: break-word; }
     .rd-ov-desc--clamp {
         display: -webkit-box;
         -webkit-line-clamp: 4;

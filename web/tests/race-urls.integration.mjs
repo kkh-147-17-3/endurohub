@@ -35,6 +35,10 @@ before(async () => {
             res.writeHead(503).end(JSON.stringify({ detail: 'Service unavailable' }));
         } else if (identifier === 'missing-payload') {
             res.end(JSON.stringify({}));
+        } else if (identifier === 'secondary') {
+            res.end(JSON.stringify({ race: { ...race, slug: identifier, id: 88, description: '안내 <b>원문</b> 🏃' },
+                canonicalSlug: slug, relatedRaces: [], relatedPosts: [], reviews: [],
+                reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [] }));
         } else if ([slug, '87', 'previous-slug'].includes(identifier)) {
             res.end(JSON.stringify({ race, relatedRaces: [], relatedPosts: [], reviews: [],
                 reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [] }));
@@ -59,6 +63,17 @@ function assertCanonical(html) {
     assert.equal(schemas.find((schema) => schema['@type'] === 'SportsEvent').url, canonical);
     assert.equal(schemas.find((schema) => schema['@type'] === 'BreadcrumbList').itemListElement.at(-1).item, canonical);
 }
+
+test('a reviewed secondary keeps its detail but only the preferred URL is promoted', async () => {
+    const response = await fetch(server.baseUrl + '/races/secondary', { redirect: 'manual' });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(headOf(html).includes(`rel="canonical" href="${canonical}"`));
+    assert.ok(headOf(html).includes(`property="og:url" content="${canonical}"`));
+    assert.doesNotMatch(headOf(html), /"@type":"SportsEvent"/);
+    assert.ok(html.includes(`href="${path}"`));
+    assert.ok(html.includes('안내 &lt;b>원문&lt;/b> 🏃') || html.includes('안내 &lt;b&gt;원문&lt;/b&gt; 🏃'));
+});
 
 test('representative race has one canonical shared by metadata, schema and sitemap', async () => {
     const response = await fetch(`${server.baseUrl}${path}`);

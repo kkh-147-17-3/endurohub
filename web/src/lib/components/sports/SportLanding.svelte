@@ -1,7 +1,8 @@
 <script lang="ts">
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import RaceResultList from '$lib/components/eh/RaceResultList.svelte';
-	import { withYear, type SportLandingContent } from '$lib/seo/sport-landing';
+	import { sportMetadata, type SportLandingContent } from '$lib/seo/sport-landing';
+	import { serializeJsonLd } from '$lib/seo/race-event';
 	import type { Race } from '$lib/types';
 
 	let {
@@ -10,19 +11,16 @@
 		total,
 		openTotal,
 		appUrl,
-		year,
 	}: {
 		content: SportLandingContent;
 		races: Race[];
 		total: number;
 		openTotal: number | null;
 		appUrl: string;
-		year: number;
 	} = $props();
 
 	let pageUrl = $derived(`${appUrl}${content.path}`);
-	let title = $derived(withYear(content.metaTitle, year));
-	let description = $derived(withYear(content.metaDescription, year));
+	const { title, description } = $derived(sportMetadata(content, races));
 
 	// ── JSON-LD ───────────────────────────────────────────────────────────────
 	// 목록 페이지이므로 CollectionPage + ItemList 로 표현한다. 개별 대회의
@@ -70,9 +68,9 @@
 <svelte:head>
 	<title>{title} - 엔듀로허브</title>
 	<meta name="description" content={description} />
-	{@html `<script type="application/ld+json">${JSON.stringify(collectionSchema)}</script>`}
-	{@html `<script type="application/ld+json">${JSON.stringify(breadcrumbSchema)}</script>`}
-	{@html `<script type="application/ld+json">${JSON.stringify(faqSchema)}</script>`}
+	{@html `<script type="application/ld+json">${serializeJsonLd(collectionSchema)}</script>`}
+	{@html `<script type="application/ld+json">${serializeJsonLd(breadcrumbSchema)}</script>`}
+	{@html `<script type="application/ld+json">${serializeJsonLd(faqSchema)}</script>`}
 </svelte:head>
 
 <ShareMeta title={title} {description} image={content.ogImage} imageAlt={content.h1} />
@@ -113,7 +111,11 @@
 			<h2 id="upcoming" class="sl-h2">
 				<span class="eh-micro eh-data sl-n">01</span> 다가오는 {content.label} 대회
 			</h2>
-			<a class="sl-more eh-micro" href="/races?sport={content.sport}">전체 {total.toLocaleString()}개 보기 →</a>
+			{#if total > 0}
+				<a class="sl-more eh-micro" href="/races?sport={content.sport}">{content.label} 대회 {total.toLocaleString()}개 보기 →</a>
+			{:else}
+				<a class="sl-more eh-micro" href="/races?sport={content.sport}&period=all">지난 {content.label} 대회 보기 →</a>
+			{/if}
 		</div>
 
 		{#if races.length === 0}

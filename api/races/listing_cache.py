@@ -9,7 +9,7 @@ _GENERATION = 'public-race-list-version'
 
 def listing_key(key: str) -> str:
     generation = cache.get_or_set(_GENERATION, lambda: uuid4().hex, timeout=None)
-    return f'{generation}:{key}'
+    return f'published-v1:{generation}:{key}'
 
 
 def invalidate_listings() -> None:

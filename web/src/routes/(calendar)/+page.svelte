@@ -16,7 +16,8 @@
     let websiteSchema = $derived({
         '@context': 'https://schema.org',
         '@type': 'WebSite',
-        name: 'endurohub',
+        name: '엔듀로허브',
+        alternateName: 'EnduroHub',
         url: appUrl,
         description:
             '국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 일정과 접수 정보를 한곳에서 확인하세요.',

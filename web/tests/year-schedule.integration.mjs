@@ -153,7 +153,7 @@ test('a failed yearly route import leaves the canonical schedule readable in Chr
     await page.goto(server.baseUrl + path);
     await page.getByText('필터를 사용하려면', { exact: false }).first().waitFor({ timeout: 7000 });
     assert.ok(blocked > 0);
-    assert.equal(await page.title(), year + '년 대회 일정 - 엔듀로허브');
+    assert.equal(await page.title(), year + '년 마라톤 대회 일정과 접수 정보 - 엔듀로허브');
     assert.deepEqual(await page.locator('head link[rel="canonical"]').evaluateAll(els => els.map(el => el.href)),
         ['https://www.endurohub.kr' + path]);
     assert.equal(await page.locator('head meta[content*="noindex" i]').count(), 0);

@@ -5,6 +5,7 @@ import re
 import unicodedata
 from datetime import date
 from heapq import nsmallest
+from urllib.parse import urlsplit
 
 from django.db.models import Q
 from django.utils import timezone
@@ -28,24 +29,44 @@ def _series(race: Race) -> tuple[str, int | None]:
     text = re.sub(rf'(?<!\d){race.race_date.year}(?!\d|\s*k?m\b)년?', '', text)
     number = _EDITION.search(text) or _EDITION.search((race.edition or '').casefold())
     ordinal = int(number[1] or number[3]) if number else None
-    return re.sub(r'[\W_]', '', _EDITION.sub('', text)), ordinal
+    return re.sub(r'[\W_]', '', _EDITION.sub('', text)).removesuffix('대회'), ordinal
+
+
+def _official_host(race: Race) -> str:
+    try:
+        link = urlsplit(race.official_url or '')
+        if link.scheme in ('http', 'https') and link.hostname:
+            return link.hostname.removeprefix('www.')
+    except ValueError:
+        pass
+    return ''
 
 
 def _next_edition(race: Race) -> Race | None:
     name, number = _series(race)
-    if race.region not in REGIONS or len(name) < 4 or name in ('마라톤대회', '전국마라톤대회', '하프마라톤', '트레일러닝'):
+    if race.region not in REGIONS or len(name) < 3 or name in ('마라톤', '전국마라톤', '하프마라톤', '트레일러닝', '철인3종'):
         return None
+    host = _official_host(race)
+    if len(name) == 3 and not host:
+        return None
+    # Short names need both a matching region and an official host. A long,
+    # distinctive name may lack a region on the new edition, never contradict it.
+    regions = [race.region]
+    if host and len(name) >= 7:
+        regions.append('기타')
     # Match before any popularity cutoff. Defer heavy fields for non-matches.
     rows = eligible_races(include_closed=True).filter(
-        sport=race.sport, region=race.region, race_date__gt=race.race_end_date or race.race_date,
+        sport=race.sport, region__in=regions, race_date__gt=race.race_end_date or race.race_date,
         race_date__gte=timezone.localdate(),
-    ).only('title', 'slug', 'race_date', 'edition').order_by('race_date', 'pk')
+    ).only('title', 'slug', 'race_date', 'edition', 'region', 'official_url').order_by('race_date', 'pk')
     matches: list[Race] = []
     for other in rows:
         if matches and other.race_date.year > matches[0].race_date.year:
             break
         stem, ordinal = _series(other)
         if stem != name or not public_link(other.title, other.slug):
+            continue
+        if (len(name) == 3 or race.region != other.region) and _official_host(other) != host:
             continue
         if number is not None and ordinal is not None:
             if ordinal <= number:

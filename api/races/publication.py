@@ -1,0 +1,133 @@
+"""Reviewed public listings. Personal records and write actions keep their own race IDs."""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from html import unescape
+from typing import Any
+
+from bs4 import BeautifulSoup
+from django.db.models import Exists, F, Q
+from django.db.models.functions import Coalesce
+
+from .models import Race, RaceQuerySet
+from .status import cancellation_query
+
+
+@dataclass(frozen=True)
+class EditionPair:
+    day: date
+    sport: str
+    region: str
+    secondary: str
+    preferred: str
+    official: str
+
+    def target(self) -> RaceQuerySet:
+        # If a source changes, a race disappears, or its dates become suspect,
+        # fall back to independent pages instead of publishing a dead canonical.
+        return Race.objects.filter(
+            slug=self.preferred, race_date=self.day, sport=self.sport, region=self.region,
+            official_url=self.official, schedule_under_review=False,
+        ).alias(last_day=Coalesce('race_end_date', 'race_date')).exclude(
+            Q(title__in=['', '0', '.', '...', '…']) | Q(race_end_date__lt=self.day)
+            | Q(registration_start__gt=F('registration_end'))
+            | Q(registration_start__gt=F('last_day')) | Q(registration_end__gt=F('last_day'))
+            | cancellation_query()
+        )
+
+
+# Same edition, organizer, venue and registration dates checked 2026-12-13.
+# Do not infer duplicates from a shared event calendar or normalized name alone.
+WINTER = EditionPair(
+    date(2027, 1, 30), 'trail_running', '강원', '대관령시리즈-겨울편-트레일런트레킹',
+    '2027-대관령-시리즈-겨울편-in-하늘목장-트레일런트레킹', 'https://daegwallyeongrun.com/ko/races/go-winter',
+)
+PAIRS = (
+    WINTER,
+    EditionPair(date(2026, 10, 3), 'trail_running', '충남', '제-2회-아산이순신-트레일',
+                '제2회-아산이순신-트레일', 'http://isunshintrail.com'),
+    EditionPair(date(2026, 4, 11), 'running', '서울', '제15회-행복한가게마라톤',
+                '소외계층돕기-제15회-행복한가게-마라톤', 'http://www.kksports.kr/'),
+)
+
+
+def public_races() -> RaceQuerySet:
+    rows = Race.objects.all()
+    for pair in PAIRS:
+        rows = rows.exclude(
+            Exists(pair.target()), slug=pair.secondary, race_date=pair.day,
+            sport=pair.sport, region=pair.region,
+        )
+    return rows
+
+
+def preferred_slug(race: Race) -> str | None:
+    for pair in PAIRS:
+        if (race.slug == pair.secondary and race.race_date == pair.day
+                and race.sport == pair.sport and race.region == pair.region and pair.target().exists()):
+            return pair.preferred
+    return None
+
+
+# Some legacy feeds stripped <style> tags but retained a whole, flattened stylesheet.
+_STYLE = re.compile(
+    r"""(?:@import\s+url\([^)]*\)\s*;\s*)?(?:/\*[^*]*\*/\s*)?\bbody\s*\{\s*font-family\s*:""",
+    re.I,
+)
+_TAG = re.compile(r'<(?:/?[a-z][^>]*|!--.*?--)>', re.I | re.S)
+
+
+def public_description(raw: str) -> str:
+    if _TAG.search(raw):
+        soup = BeautifulSoup(raw, 'html.parser')
+        for element in soup.select('script, style, template, noscript, head'):
+            element.decompose()
+        for element in soup.select('br, p, li, div'):
+            element.insert_after('\n')
+        text = soup.get_text()
+    else:
+        text = unescape(raw)
+    start = _STYLE.search(text)
+    if start:
+        end = text.rfind('}')
+        text = text[:start.start()].rstrip() + ('\n' + text[end + 1:].lstrip() if end > start.end() else '')
+    return text.strip()
+
+
+def review_public_copy(data: dict[str, Any]) -> None:
+    if data.get('description'):
+        data['description'] = public_description(data['description']) or None
+    # Only suppress the copied Seoul campaign text. Retain any corrected summary.
+    if (data.get('slug') == '2026-평창-대관령-알몸-마라톤'
+            and (data.get('ai_summary') or '').startswith('봄철 산불 예방 캠페인을 겸해 서울 도심')):
+        data['ai_summary'] = None
+
+    # Official schedule at WINTER.official. The importer repeated the 11K price
+    # for 5K. Keep the course identifiers used by the participant record forms.
+    if (data.get('slug') not in (WINTER.secondary, WINTER.preferred)
+            or data.get('race_date') != WINTER.day.isoformat() or data.get('sport') != WINTER.sport):
+        return
+    if 'address' in data and not data['address']:
+        data['address'] = '강원특별자치도 평창군 대관령면 꽃밭양지길 458-23'
+    courses = data.get('distances') or []
+    if not any(d.get('name') in ('스노우트레일런 5K', '5km') and d.get('fee') == 80000 for d in courses):
+        return
+    data['distances'] = [
+        {**row, 'fee': 50000} if row.get('name') in ('스노우트레일런 5K', '5km') and row.get('fee') == 80000 else row
+        for row in courses
+    ]
+    if 'entry_fee' in data:
+        # Supplement price ranges without creating unrecordable course IDs.
+        data['entry_fee'] = [
+            {'distance': row.get('name', ''), 'fee': str(row['fee'])}
+            for row in data['distances'] if row.get('fee') is not None
+        ]
+        for label in ('트레킹', '키즈런'):
+            if not any(label in (row.get('name') or '') for row in courses):
+                data['entry_fee'].append({'distance': label, 'fee': '30000'})
+    if 'description' in data and not data['description']:
+        data['description'] = (
+            '대관령 하늘목장에서 스노우트레일런 11K와 5K, 선자령 트레킹, 키즈런 600m와 1.2km가 열립니다. '
+            '참가비는 11K 8만 원, 5K 5만 원, 트레킹과 키즈런 각각 3만 원입니다.'
+        )

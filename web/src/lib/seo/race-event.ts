@@ -19,13 +19,23 @@ export function buildRaceEventSchema(race: RaceEventInput, options: RaceEventOpt
     const { appUrl, pageUrl, officialUrl, minFee } = options;
     const organizer = race.organizer?.trim();
     const hasCoordinates = race.latitude != null && race.longitude != null;
+    const finish = race.raceEndDate || race.raceDate;
+    const { registrationStart: start, registrationEnd: end } = race;
+    const invalidWindow = (start && end && start > end)
+        || (finish && ((start && start > finish) || (end && end > finish)));
+    const venue = (value: string | null) => {
+        const text = value?.trim();
+        return !text || /^(?:장소\s*)?(?:미정|추후\s*공지|확인\s*중|TBD)$/i.test(text) ? undefined : text;
+    };
+    const location = venue(race.location);
+    const address = venue(race.address);
 
     return {
         '@context': 'https://schema.org',
         '@type': 'SportsEvent',
         name: race.title,
-        description: race.description?.trim().slice(0, 200)
-            || [race.title, race.location, race.sportLabel, '대회'].filter(Boolean).join(' · '),
+        description: Array.from(race.description?.replace(/\s+/g, ' ').trim() || '').slice(0, 200).join('')
+            || [race.title, location, race.sportLabel, '대회'].filter(Boolean).join(' · '),
         startDate: race.raceDate || undefined,
         endDate: race.raceEndDate || race.raceDate || undefined,
         // A past event remains scheduled; only an explicit cancellation changes this status.
@@ -35,12 +45,12 @@ export function buildRaceEventSchema(race: RaceEventInput, options: RaceEventOpt
         eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
         url: pageUrl,
         sport: race.sportLabel,
-        location: race.location || race.address ? {
+        location: location || address ? {
             '@type': 'Place',
-            name: race.location || undefined,
+            name: location,
             address: {
                 '@type': 'PostalAddress',
-                streetAddress: race.address || undefined,
+                streetAddress: address,
                 addressRegion: race.region || undefined,
                 addressCountry: 'KR',
             },
@@ -54,7 +64,7 @@ export function buildRaceEventSchema(race: RaceEventInput, options: RaceEventOpt
             race.imageSrc || `/images/og-${race.sport.replace('_', '-')}.png`, appUrl,
         ).href,
         sameAs: officialUrl || undefined,
-        offers: race.status !== 'cancelled' && minFee != null && Number.isFinite(minFee) && minFee >= 0 ? {
+        offers: !invalidWindow && race.status !== 'cancelled' && minFee != null && Number.isFinite(minFee) && minFee >= 0 ? {
             '@type': 'Offer',
             url: officialUrl || pageUrl,
             // Upcoming, closed and finished states do not tell us whether capacity sold out.

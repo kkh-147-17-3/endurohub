@@ -9,7 +9,8 @@ from accounts.models import RaceRecord
 from accounts.courses import course_rows, finish_metric
 from accounts.serializers import RaceResultInputSerializer
 
-from .models import DeviceToken, Race, RaceParticipation, Review
+from .models import DeviceToken, Race, RaceParticipation, Review, schedule_errors
+from .publication import review_public_copy
 from .status import CANCELLATION_ONLY, PLACEHOLDER_PHONE
 
 
@@ -65,6 +66,7 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
             return data
         if isinstance(data.get('distances'), list):
             data['distances'] = course_rows(data['distances'])
+        review_public_copy(data)
         if CANCELLATION_ONLY.fullmatch(instance.title):
             hint = instance.slug.replace('-', ' ').strip()
             if (re.search(r'[가-힣a-zA-Z]', hint)
@@ -75,7 +77,22 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
                 data['title'] = '대회명 확인 중'
         if 'status' not in data:
             return data
-        if instance.schedule_under_review and data['status'] != 'cancelled':
+        invalid = schedule_errors(instance.race_date, instance.race_end_date,
+                                  instance.registration_start, instance.registration_end)
+        if invalid:
+            for field in ('registration_start', 'registration_end', 'registration_phases', 'days_until_registration_end'):
+                if field in data:
+                    data[field] = None
+            if 'is_registration_open' in data:
+                data['is_registration_open'] = False
+            if data['status'] != 'cancelled':
+                if data['status'] != 'finished':
+                    data['status'] = 'upcoming'
+                if 'status_label' in data:
+                    data['status_label'] = '일정 확인 중'
+                if 'is_verified' in data:
+                    data['is_verified'] = False
+        if (instance.schedule_under_review or invalid) and data['status'] != 'cancelled':
             data['schedule_under_review'] = True
         if data['status'] == 'cancelled':
             for field in ('location', 'address', 'organizer', 'organizer_contact'):

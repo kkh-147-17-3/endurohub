@@ -97,9 +97,9 @@
 			<span class="placeholder-title"></span>
 		</div>
 	{:else}
-		<span class="race summary">관심 대회</span>
+		<span class="race summary">저장한 일정</span>
 	{/if}
-	<a class="all" href="/mypage/favorites" aria-label="관심 대회 전체 보기">전체 보기</a>
+	<a class="all" href="/mypage/favorites">관심 대회 전체 보기</a>
 </aside>
 
 <style>

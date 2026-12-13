@@ -53,6 +53,29 @@ class RaceEditionTests(APITestCase):
         self.assertEqual(data['nextEdition']['status'], 'registration_open')
         self.assertEqual(data['nearbyRaces'], [])
 
+    def test_optional_event_suffix_preserves_region_and_edition_checks(self) -> None:
+        old = self.archive('제11회 김대중 평화 마라톤 대회')
+        match = self.race('next', '제12회 김대중 평화 마라톤')
+        self.race('other', '제12회 김대중 평화 마라톤 대회', region='부산')
+        self.assertEqual(self.detail(old)['nextEdition']['id'], match.pk)
+
+    def test_short_names_need_the_same_official_host_and_region(self) -> None:
+        old = self.race('old', '버닝런', race_date=self.previous, official_url='http://www.example.org/')
+        self.race('other', '버닝런', official_url='https://other.org')
+        self.race('elsewhere', '버닝런', official_url='https://example.org/', region='서울')
+        self.assertIsNone(self.detail(old)['nextEdition'])
+        match = self.race('match', '버닝런 대회', official_url='https://example.org/event')
+        self.assertEqual(self.detail(old)['nextEdition']['id'], match.pk)
+
+    def test_unspecified_new_region_needs_a_distinct_name_and_official_host(self) -> None:
+        title = '고성 아이언맨 70.3'
+        old = self.race('old', title, race_date=self.previous, region='경남', official_url='https://www.example.org/')
+        self.race('different', title, region='기타', official_url='https://example.net/')
+        self.race('malformed', title, region='기타', official_url='https://[unclosed')
+        self.assertIsNone(self.detail(old)['nextEdition'])
+        match = self.race('next', title + ' 대회', region='기타', official_url='https://example.org/schedule')
+        self.assertEqual(self.detail(old)['nextEdition']['id'], match.pk)
+
     def test_upcoming_numbered_edition_is_kept_without_suggesting_registration(self) -> None:
         old = self.archive('제 27 회 이천 도자기 마라톤')
         match = self.race('next', '제28회 이천도자기마라톤', registration_start=self.today + timedelta(days=5))

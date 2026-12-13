@@ -422,6 +422,7 @@ export interface SeasonRecord {
 
 export interface RaceDetailResponse {
 	race: Race;
+	canonicalSlug?: string;
 	nextEdition?: Race | null;
 	nearbyRaces?: Race[];
 	relatedRaces: { label: string; races: Race[] }[];

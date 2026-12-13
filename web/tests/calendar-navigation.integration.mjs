@@ -160,7 +160,7 @@ test('home reserves the favorites update after the calendar for guests and loadi
         const [update] = html.match(slot) ?? [];
         assert.ok(update);
         assert.match(update, new RegExp('aria-busy="' + busy + '"'));
-        assert.match(update, /href="\/mypage\/favorites"/);
+        assert.match(update, /href="\/mypage\/favorites"[^>]*>관심 대회 전체 보기<\/a>/);
         const agenda = html.indexOf('id="calendar-day"');
         assert.ok(agenda >= 0 && html.indexOf(update) > agenda);
     }

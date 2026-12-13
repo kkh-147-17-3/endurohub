@@ -10,5 +10,4 @@
 	total={data.total}
 	openTotal={data.openTotal}
 	appUrl={data.appUrl}
-	year={data.currentYear}
 />

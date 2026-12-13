@@ -16,6 +16,7 @@ from core.models import AnalyticsEvent
 
 from ..constants import REGIONS, SCHEDULE_FIELDS, SPORT_LABELS
 from ..models import Race, RaceFavorite, RaceParticipation, RacePendingChange
+from ..publication import public_races
 
 LOOKBACK_DAYS = 30
 MAX_EVENTS = 100
@@ -106,7 +107,7 @@ def eligible_races(*, include_closed: bool = False) -> QuerySet[Race]:
     if include_closed:
         statuses.append('registration_closed')
     candidates = (
-        Race.objects.upcoming().by_status(statuses)
+        public_races().upcoming().by_status(statuses)
         .filter(schedule_under_review=False)
         .exclude(pk__in=RacePendingChange.objects.filter(
             status='pending', field_name__in=SCHEDULE_FIELDS,
