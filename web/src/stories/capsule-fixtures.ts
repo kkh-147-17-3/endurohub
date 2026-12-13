@@ -52,33 +52,35 @@ const otherDates = [
 }));
 const races = [otherDates[1], primary, ...sameDay, ...otherDates.filter((_, i) => i !== 1), ...samples];
 
-function groupRaces(datePrefix: string, key: (date: string) => string) {
+function groupRaces(datePrefix: string, key: (date: string) => string, source: Race[]) {
 	const groups: Record<string, Race[]> = {};
-	for (const race of races) {
+	for (const race of source) {
 		if (race.raceDate?.startsWith(datePrefix)) (groups[key(race.raceDate)] ??= []).push(race);
 	}
 	return groups;
 }
 
-export function calendarData(url: URL): CalendarResponse {
-	const year = Number(url.searchParams.get('year') ?? 2026);
-	const month = Number(url.searchParams.get('month') ?? 12);
+export function calendarData(url: URL, today = referenceDate, source = races): CalendarResponse {
+	const year = Number(url.searchParams.get('year') ?? today.slice(0, 4));
+	const month = Number(url.searchParams.get('month') ?? today.slice(5, 7));
 	const prefix = year + '-' + String(month).padStart(2, '0');
 	const monthAt = (delta: number) => {
 		const date = new Date(year, month - 1 + delta, 1);
 		return { year: date.getFullYear(), month: date.getMonth() + 1 };
 	};
 	return {
-		year, month, startOfMonth: prefix + '-01', racesGrouped: groupRaces(prefix, (date) => date),
+		year, month, startOfMonth: prefix + '-01', racesGrouped: groupRaces(prefix, (date) => date, source),
 		previousMonth: monthAt(-1), nextMonth: monthAt(1), sport: [], region: [],
 		sports, regions: ['서울', '경기', '강원', '전남', '부산', '제주']
 	};
 }
 
-export const yearData = {
-	year: 2026, referenceDate, totalCount: races.length,
-	races: groupRaces('2026-', (date) => String(Number(date.slice(5, 7))))
-};
+export function yearDataFor(year: number, today = referenceDate, source = races) {
+	const groups = groupRaces(year + '-', date => String(Number(date.slice(5, 7))), source);
+	return { year, referenceDate: today, totalCount: Object.values(groups).flat().length, races: groups };
+}
+
+export const yearData = yearDataFor(2026);
 
 const reviews: Review[] = [
 	{ id: 21, nickname: '한강러너', rating: 4.5, comment: '아침 공기가 맑고 코스 안내도 꼼꼼했습니다. 급수대 간격도 편했어요.',
@@ -92,8 +94,8 @@ const seasonRecords: SeasonRecord[] = [
 	{ id: 82, nickname: '새벽러너', courseCode: '10k', courseLabel: '10km', time: '0:50:21', pace: '5’02”', date: '2026-12-08', durationSeconds: 3021, me: false },
 	{ id: 83, nickname: '페이스메이커', courseCode: 'half', courseLabel: '하프', time: '1:54:00', pace: '5’24”', date: '2026-12-09', durationSeconds: 6840, me: false }
 ];
-export function raceData(path: string) {
-	const race = races.find((entry) => raceCanonicalPath(entry.slug) === path) ?? primary;
+export function raceData(path: string, source = races) {
+	const race = source.find((entry) => raceCanonicalPath(entry.slug) === path) ?? primary;
 	return {
 		race, canonicalRacePath: raceCanonicalPath(race.slug), hasReviewed: false,
 		reviews: race === primary ? reviews : [], seasonRecords: race === primary ? seasonRecords : [],
@@ -115,14 +117,14 @@ export function noticeData(url: URL) {
 }
 
 
-export function searchData(url: URL, today: string): RaceListResponse {
+export function searchData(url: URL, today: string, source = races): RaceListResponse {
 	const q = url.searchParams;
 	const applied = {
 		sport: q.getAll('sport'), region: q.getAll('region'), status: q.getAll('status'),
 		name: q.get('name'), distanceCategory: q.getAll('distance_category'),
 		monthFrom: q.get('month_from'), monthTo: q.get('month_to')
 	};
-	const results = races.filter((race) => {
+	const results = source.filter((race) => {
 		const date = race.raceDate ?? '';
 		const month = date.slice(0, 7);
 		return (!applied.name || race.title.includes(applied.name))
@@ -132,11 +134,11 @@ export function searchData(url: URL, today: string): RaceListResponse {
 				|| (applied.status.includes('closing_soon') && race.registrationEnd === today))
 			&& (!applied.monthFrom || month >= applied.monthFrom)
 			&& (!applied.monthTo || month <= applied.monthTo)
-			&& (applied.monthFrom || applied.monthTo || applied.status.includes('finished') || date >= today);
+			&& (applied.monthFrom || applied.monthTo || applied.status.includes('finished') || q.get('period') === 'all' || date >= today);
 	}).sort((a, b) => (a.raceDate ?? '').localeCompare(b.raceDate ?? ''));
 	return {
 		count: results.length, next: null, previous: null, results, applied,
-		filters: { sports, regions: [...new Set(races.map((r) => r.region).filter((s): s is string => !!s))], distanceCategories: {} }
+		filters: { sports, regions: [...new Set(source.map((r) => r.region).filter((s): s is string => !!s))], distanceCategories: {} }
 	};
 }
 

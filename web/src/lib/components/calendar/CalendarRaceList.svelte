@@ -98,7 +98,11 @@
 	<ul class="rows">
 		{#each items as race (race.id)}
 			{@const registration = badge(race)}
-			{@const details = [!race.scheduleUnderReview && isRegion(race.region) ? race.region : '', showSport ? sportLabels[race.sport] ?? race.sportLabel : '', distanceLabel(race)].filter(Boolean)}
+			{@const details = [
+				!race.scheduleUnderReview && isRegion(race.region) ? race.region : '',
+				showSport ? sportLabels[race.sport] ?? race.sportLabel : '',
+				race.scheduleUnderReview ? '' : distanceLabel(race)
+			].filter(Boolean)}
 			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : feeLabel(race)}
 			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
 			<li class:selectable={!!action}>
@@ -123,7 +127,7 @@
 							<span class="row-details">{details.join(' · ')}</span>
 						{/if}
 						{#if fee}
-							<span class="row-details row-fee" class:row-fee--separate={details.length > 0}>참가비 {fee}{#if race.minimumCondition} ({race.minimumCondition}){/if}</span>
+							<span class="row-details row-fee">참가비 {fee}{#if race.minimumCondition} ({race.minimumCondition}){/if}</span>
 						{/if}
 					</span>
 					{#if showRegistrationStatus || registration.status !== 'open' || (deadline != null && deadline >= 0)}
@@ -204,9 +208,8 @@
 	.row-date, .row-name { grid-row: 1; color: var(--text-strong); font-size: 15px; font-weight: 700; line-height: 1.35; }
 	.row-date, .row-weekday { grid-column: 1; white-space: nowrap; }
 	.row-date--unknown, .row-weekday, .row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
-	.row-weekday, .row-details { grid-row: 2; }
+	.row-weekday { grid-row: 2; }
 	.row-fee { font-variant-numeric: tabular-nums; }
-	.row-fee--separate { grid-row: 3; }
 	.row-status { flex: none; display: grid; justify-items: end; gap: 4px; }
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
 	.row-deadline { color: var(--text-accent); font-size: 11px; }

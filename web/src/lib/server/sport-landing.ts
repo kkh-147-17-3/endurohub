@@ -32,12 +32,16 @@ export async function loadSportLanding(
 		apiFetch<RaceListResponse>('/races/', auth, {
 			sport: content.sport,
 			status: 'registration_open',
+			per_page: 1,
 		}).catch(() => null),
 	]);
 
 	return {
 		content,
-		races: upcoming.results,
+		// 날짜별 목록처럼 검토 중인 대회는 구조화 데이터에서도 마지막에 둔다.
+		races: upcoming.results.toSorted((a, b) =>
+			Number(!a.raceDate || a.scheduleUnderReview === true) - Number(!b.raceDate || b.scheduleUnderReview === true)
+		),
 		total: upcoming.count,
 		openTotal: open?.count ?? null,
 	};

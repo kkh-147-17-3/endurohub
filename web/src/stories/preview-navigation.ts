@@ -1,3 +1,4 @@
+import { SPORT_LANDINGS } from '$lib/seo/sport-landing';
 import { page } from '$app/state';
 import type { AuthUser } from '$lib/types';
 import { tick } from 'svelte';
@@ -6,6 +7,7 @@ import { layoutData, referenceDate } from './capsule-fixtures';
 const toolPaths = '^/(?:tools(?:/(?:pace-calculator|vo2max|race-predictor|training-plan))?|running-terms)/?(?:[?#].*)?$';
 
 function routeId(path: string) {
+	if (SPORT_LANDINGS.some(sport => sport.path === path)) return '/(sports)' + path;
 	if (path.startsWith('/races/year/')) return '/races/year/[year]';
 	if (path.startsWith('/races/')) return '/races/[slug]';
 	return path;
@@ -40,8 +42,10 @@ export function previewRoute(path: string, user: AuthUser | null = null, date = 
 			state: { page: snapshot },
 			navigation: { goto: setPreviewUrl, afterNavigate: { from: null, type: 'enter' } },
 			hrefs: {
+				...Object.fromEntries(SPORT_LANDINGS.map(({ path }) => [path, { callback: setPreviewUrl }])),
+				'#distances': { callback: setPreviewUrl },
 				[toolPaths]: { asRegex: true, callback: setPreviewUrl },
-				'^/(?:calendar|notice|timeline|community|races|races/year/2026|races/[a-z0-9-]+)?(?:[?#].*)?$': { asRegex: true, callback: setPreviewUrl }
+				'^/(?:calendar|notice|timeline|auth/login|community|races|races/year/[0-9]{4}|races/[a-z0-9-]+)?(?:[?#].*)?$': { asRegex: true, callback: setPreviewUrl }
 			}
 		}
 	};

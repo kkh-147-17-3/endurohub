@@ -364,7 +364,7 @@
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
-<main class="eh-main" class:eh-public={!!activeNavId || errorPage}>
+<main class="eh-main" class:eh-public={!!activeNavId || errorPage || page.route.id?.startsWith('/(sports)/')}>
     {@render children()}
 </main>
 

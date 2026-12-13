@@ -119,7 +119,7 @@
             {/if}
         </div>
         {#if !user}
-            <p>이 브라우저에만 저장됩니다. 사이트 데이터를 지우면 목록도 사라집니다.</p>
+            <p>이 브라우저에만 저장됩니다. <span>사이트 데이터를 지우면 목록도 사라집니다.</span></p>
         {/if}
     </header>
 
@@ -186,21 +186,39 @@
 </div>
 
 <style>
-    .favorites { max-width: 960px; }
-    .back { width: fit-content; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+    .back {
+        width: fit-content;
+        scroll-margin-top: calc(var(--header-height) + var(--sp-3));
+        color: var(--text-muted);
+        font-size: var(--text-caption);
+        font-weight: var(--w-strong);
+    }
     .back:hover { color: var(--text-accent); text-decoration: underline; }
     .seasons { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
     .heading, .notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
     .heading a { margin-left: auto; }
+    .eh-page-head p span { display: inline-block; }
     .total, p { color: var(--text-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
     .notice, .transfer { background: var(--bg-section); border-radius: var(--r-panel); padding: var(--sp-4); margin-bottom: var(--sp-4); }
     .notice { justify-content: space-between; }
     .notice p { flex: 1 1 180px; }
-    .transfer, .empty { display: grid; gap: var(--sp-3); }
+    .transfer { display: grid; gap: var(--sp-3); }
     .transfer > button { justify-self: start; }
     .remove { font-size: 22px; color: var(--text-muted); width: 44px; min-height: 44px; margin-left: -10px; cursor: pointer; }
     .remove:hover { color: var(--danger); }
-    .empty { padding: var(--sp-7) var(--sp-4); justify-items: center; text-align: center; }
+    .empty {
+        display: grid;
+        justify-items: center;
+        gap: var(--heading-gap);
+        padding: var(--sp-12) var(--sp-6);
+        text-align: center;
+        word-break: keep-all;
+        text-wrap: balance;
+    }
+    .empty a { margin-top: var(--heading-gap); }
+    @media (max-width: 800px) {
+        .empty { padding: var(--sp-8) var(--sp-4); }
+    }
     .message, .issue, .favorites > h2 { margin-bottom: var(--sp-3); }
     .message { color: var(--text-accent); }
     .issue { color: var(--danger); }

@@ -23,7 +23,7 @@ export interface SportDistance {
 	/** 종목/코스 이름 (예: '하프') */
 	label: string;
 	/** 거리 표기 (예: '21.0975km') */
-	spec: string;
+	spec?: string;
 	note: string;
 }
 
@@ -45,7 +45,7 @@ export interface SportLandingContent {
 	metaTitle: string;
 	metaDescription: string;
 	ogImage: string;
-	/** 첫 문단 — 이 종목의 국내 대회 판을 한 문단으로 */
+	/** 코스 가이드 소개 */
 	lede: string;
 	/** 시즌 분포 한 줄 */
 	season: string;
@@ -69,12 +69,12 @@ const TOOL_PREDICT: SportRelatedLink = {
 const TOOL_PLAN: SportRelatedLink = {
 	href: '/tools/training-plan',
 	label: '훈련 플랜',
-	desc: '목표 대회까지 남은 주차를 단계별로 구성',
+	desc: '목표 대회에 맞춰 주차별 훈련 구성',
 };
 const TOOL_VO2: SportRelatedLink = {
 	href: '/tools/vo2max',
-	label: 'VO₂max 계산기',
-	desc: '기록으로 유산소 능력 추정',
+	label: 'VDOT 계산기',
+	desc: '최근 기록으로 다른 거리의 동등 기록 계산',
 };
 const LINK_CALENDAR: SportRelatedLink = {
 	href: '/',
@@ -97,11 +97,11 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		metaDescription:
 			'{year}년 국내 마라톤 대회 일정을 한곳에서. 5K·10K·하프·풀코스 종목과 접수 시작·마감일, 참가비를 대회별로 정리했습니다.',
 		ogImage: '/images/og-running.png',
-		lede: '국내 마라톤 대회는 봄(3~4월)과 가을(9~11월)에 가장 촘촘하게 열립니다. 같은 대회라도 5km·10km·하프·풀코스로 종목이 나뉘고, 접수는 보통 대회일 2~3개월 전에 열려 인기 대회는 오픈 며칠 만에 마감되기도 합니다. 엔듀로허브는 대회별 접수 시작·마감일과 종목별 참가비를 모아 갱신합니다.',
-		season: '봄(3~4월)과 가을(9~11월)에 집중되고, 한여름에는 야간 대회가 늘어납니다.',
+		lede: '대회마다 참가할 수 있는 거리가 다릅니다. 여름에는 야간 대회도 있으니 코스별 출발 시각과 제한 시간을 확인하세요.',
+		season: '주로 3~4월과 9~11월에 열립니다.',
 		distances: [
-			{ label: '5K', spec: '5km', note: '첫 대회로 가장 많이 선택하는 거리' },
-			{ label: '10K', spec: '10km', note: '참가 인원이 가장 많은 대중적인 거리' },
+			{ label: '5km', note: '첫 대회로 가장 많이 선택하는 거리' },
+			{ label: '10km', note: '참가 인원이 가장 많은 대중적인 거리' },
 			{ label: '하프', spec: '21.0975km', note: '풀코스 전 단계. 12~16주 준비를 권장' },
 			{ label: '풀코스', spec: '42.195km', note: '표준 마라톤 거리. 컷오프는 5시간 안팎이 일반적' },
 			{ label: '울트라', spec: '50km 이상', note: '표준 거리가 없고 대회마다 코스가 다름' },
@@ -142,12 +142,12 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		metaDescription:
 			'{year}년 국내 수영 대회 일정을 한곳에서. 바다·호수 오픈워터와 실내 경영 대회의 접수 기간, 거리별 종목과 참가비를 정리했습니다.',
 		ogImage: '/images/og-swimming.png',
-		lede: '국내 수영 대회는 실내 수영장에서 열리는 경영 대회와, 바다·호수·강에서 열리는 오픈워터로 나뉩니다. 야외 대회는 수온이 오르는 6~9월에 몰려 있고 1.5km·3km·5km 구성이 일반적입니다. 오픈워터는 벽도 레인도 없어, 같은 거리라도 실내 기록보다 느려지는 것이 정상입니다.',
-		season: '오픈워터는 수온이 오르는 6~9월에 집중되고, 실내 경영 대회는 연중 열립니다.',
+		lede: '실내 수영장에서는 경영 대회가, 바다와 호수에서는 오픈워터 대회가 열립니다. 아래는 오픈워터 대회에서 흔히 볼 수 있는 거리입니다.',
+		season: '실내는 연중, 오픈워터는 6~9월에 많습니다.',
 		distances: [
-			{ label: '1.5K', spec: '1.5km', note: '오픈워터 입문 거리. 철인3종 표준 코스의 수영 구간과 동일' },
-			{ label: '3K', spec: '3km', note: '실내에서 3km를 쉬지 않고 헤엄칠 수 있으면 도전 가능' },
-			{ label: '5K', spec: '5km', note: '장거리 오픈워터. 조류·파도 대응 경험이 필요' },
+			{ label: '1.5km', note: '오픈워터 입문 거리. 철인3종 표준 코스의 수영 구간과 동일' },
+			{ label: '3km', note: '실내에서 3km를 쉬지 않고 헤엄칠 수 있으면 도전 가능' },
+			{ label: '5km', note: '장거리 오픈워터. 조류·파도 대응 경험이 필요' },
 		],
 		checklist: [
 			'수온과 웻슈트 착용 허용/의무 여부',
@@ -181,8 +181,8 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		metaDescription:
 			'{year}년 국내 자전거 대회 일정을 한곳에서. 그란폰도·메디오폰도·업힐 대회의 접수 기간과 코스 거리, 참가비를 정리했습니다.',
 		ogImage: '/images/og-cycling.png',
-		lede: '국내 자전거 대회는 순위를 다투는 경기보다, 정해진 코스를 제한 시간 안에 완주하는 그란폰도·랠리 형식이 주를 이룹니다. 4~10월에 열리고 100km 안팎의 메디오와 150km 이상의 그란폰도로 나뉘는 경우가 많습니다. 업힐 대회는 거리가 짧은 대신 경사와 누적 상승고도가 난이도를 결정합니다.',
-		season: '4~10월에 집중되며, 한여름에는 이른 아침 출발이나 고지대 코스가 많습니다.',
+		lede: '그란폰도와 메디오폰도는 정해진 시간 안에 코스를 완주하는 대회입니다. 업힐은 거리와 함께 경사와 누적 상승고도를 확인하세요.',
+		season: '주로 4~10월에 열립니다.',
 		distances: [
 			{ label: '메디오폰도', spec: '60~110km', note: '하루 라이딩 경험이 있으면 완주할 만한 구간' },
 			{ label: '그란폰도', spec: '130~200km', note: '보급과 페이스 배분이 중요해지는 장거리' },
@@ -220,10 +220,10 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		metaDescription:
 			'{year}년 국내 철인3종 대회 일정을 한곳에서. 스프린트·올림픽(표준)·하프·풀 코스의 접수 기간과 구간별 거리, 참가비를 정리했습니다.',
 		ogImage: '/images/og-triathlon.png',
-		lede: '철인3종은 수영·사이클·달리기를 쉬지 않고 이어 치르는 종목입니다. 국내 대회는 수온이 오르는 5~9월에 집중되고, 거리 구성에 따라 스프린트·올림픽(표준)·하프·풀로 나뉩니다. 세 종목 기록만큼이나 종목 사이 전환구간(트랜지션) 운영이 총 기록에 크게 작용합니다.',
-		season: '수온이 오르는 5~9월에 집중됩니다.',
+		lede: '수영, 사이클, 달리기 순서로 진행합니다. 종목 사이에 장비를 교체하는 시간도 기록에 포함됩니다.',
+		season: '수온이 오르는 5~9월에 대회가 많습니다.',
 		distances: [
-			{ label: '스프린트', spec: '수영 750m · 사이클 20km · 달리기 5km', note: '입문자용 표준 구성' },
+			{ label: '스프린트', spec: '750m · 20km · 5km', note: '입문자용 표준 구성' },
 			{ label: '올림픽(표준)', spec: '1.5km · 40km · 10km', note: '국내 대회에서 가장 흔한 구성' },
 			{ label: '하프', spec: '1.9km · 90km · 21.1km', note: '보급·페이스 전략이 필요한 장거리' },
 			{ label: '풀', spec: '3.8km · 180km · 42.2km', note: '하루 종일 이어지는 최장 구성' },
@@ -260,8 +260,8 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		metaDescription:
 			'{year}년 국내 트레일러닝 대회 일정을 한곳에서. 거리별 코스와 누적 상승고도, 접수 기간과 참가비, 필수 장비 확인 사항을 정리했습니다.',
 		ogImage: '/images/og-trail-running.png',
-		lede: '트레일러닝은 산길·임도처럼 포장되지 않은 코스를 달리는 종목입니다. 같은 거리라도 누적 상승고도(D+)에 따라 체감 난이도가 크게 달라지기 때문에, 거리보다 고도와 컷오프를 먼저 확인해야 합니다. 국내 대회는 봄과 가을에 몰려 있고, 대부분 필수 장비 검사를 거쳐 출발합니다.',
-		season: '봄(4~6월)과 가을(9~11월)에 집중됩니다.',
+		lede: '산길과 임도를 달리는 코스는 거리가 같아도 난이도가 다릅니다. 누적 상승고도(D+)와 구간별 제한 시간을 함께 확인하세요.',
+		season: '주로 4~6월과 9~11월에 열립니다.',
 		distances: [
 			{ label: '입문', spec: '10~20km', note: '등산 경험이 있으면 도전할 만한 구간' },
 			{ label: '중거리', spec: '25~35km', note: '보급과 페이스 배분이 필요해지는 지점' },

@@ -1,3 +1,5 @@
+import { isHttpError } from '@sveltejs/kit';
+import type { SeasonEntry } from '$lib/season';
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
 import { kstTodayStr } from '$lib/date';
@@ -7,12 +9,12 @@ import type { Race, RaceListResponse } from '$lib/types';
 interface SeasonResponse {
 	year: number;
 	latestYear?: number;
-	races: Race[];
+	races: SeasonEntry[];
 	stats: unknown;
 }
 
 export const load: PageServerLoad = async ({ locals, url }) => {
-	const isAuthed = !!locals.authToken;
+	let isAuthed = !!locals.authToken;
 	const seasonToday = kstTodayStr();
 	const currentYear = Number(seasonToday.slice(0, 4));
 	const requestedYear = Number(url.searchParams.get('year'));
@@ -21,7 +23,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		: currentYear;
 
 	let latestYear = currentYear + 1;
-	let races: Race[] = [];
+	let seasonUnavailable = false;
+	let races: SeasonEntry[] = [];
 	let publicRaces: Race[] = [];
 
 	// Personal season data is requested only for signed-in users.
@@ -34,10 +37,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			);
 			races = data.races ?? [];
 			latestYear = Math.max(latestYear, data.latestYear ?? currentYear);
-		} catch {
-			races = [];
+		} catch (cause) {
+			// An expired session can still browse public suggestions and sign in again.
+			if (isHttpError(cause, 401) || isHttpError(cause, 403)) isAuthed = false;
+			else seasonUnavailable = true;
 		}
-	} else {
+	}
+	if (!isAuthed) {
 		try {
 			// Filter before pagination, including next year's races already open for entry.
 			const period = year === currentYear
@@ -48,7 +54,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				(race.status === 'registration_open' && !race.scheduleUnderReview && race.raceDate && race.raceDate >= seasonToday))
 				.slice(0, 3);
 		} catch {
-			// The guest page stays available when public race suggestions are unavailable.
+			seasonUnavailable = true;
 		}
 	}
 
@@ -56,6 +62,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		races,
 		publicRaces,
 		isAuthed,
+		seasonUnavailable,
 		seasonYear: year,
 		latestYear,
 		currentYear,

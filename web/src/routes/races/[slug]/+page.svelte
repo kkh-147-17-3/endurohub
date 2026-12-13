@@ -616,7 +616,9 @@
     const showRecordCourse = $derived(recCourse === null && displayedCourses.size > 1);
     const singleRecordCourse = $derived(recCourse === null && displayedCourses.size === 1 ? recDisplay[0]?.courseLabel : null);
     const canLog = $derived(finishAllowed(race, today));
-    const seasonHref = $derived(race.raceDate ? '/timeline?year=' + race.raceDate.slice(0, 4) : '/timeline');
+    const seasonHref = $derived(race.raceDate
+        ? '/timeline?year=' + race.raceDate.slice(0, 4) + '#season-' + encodeURIComponent(race.slug)
+        : '/timeline');
     const hasMyRecord = $derived(seasonRecords.some((record) => record.me));
     const hasCourseFilter = $derived(seasonRecords.length > 0 && recCourseOpts.length > 1);
     const hasRecordControls = $derived(hasCourseFilter || seasonRecords.length > 1);
@@ -1059,7 +1061,7 @@
                     <h2 id="race-records-title" class="eh-h2">회원 완주 기록</h2>
                     {#if seasonRecords.length > 0}<span class="rd-sh__aux" aria-live="polite">{recDisplay.length}건</span>{/if}
                 </div>
-                {#if canLog && !hasMyRecord && race.isFavorited}
+                {#if canLog && !hasMyRecord && page.data.user && isFavorited}
                     <Button variant="secondary" href={seasonHref}>시즌에서 기록 남기기</Button>
                 {/if}
             </header>

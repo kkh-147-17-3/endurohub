@@ -6,7 +6,8 @@
 	import RaceDetail from '../routes/races/[slug]/+page.svelte';
 	import PostDetail from '../routes/posts/[id]/+page.svelte';
 	import PostCreate from '../routes/posts/create/+page.svelte';
-	import Timeline from '../routes/timeline/+page.svelte';
+	import TimelinePreview from './TimelinePreview.svelte';
+	import type { TimelineRace } from './timeline-fixtures';
 	import Annual from '../routes/races/year/[year]/+page.svelte';
 	import EventPopup from '$lib/components/EventPopup.svelte';
 	import EditableField from '$lib/components/admin/EditableField.svelte';
@@ -24,10 +25,10 @@
 		...detail.race, status: 'finished' as const, statusLabel: '종료', raceDate: '2026-12-10',
 		raceEndDate: null, daysUntilRace: -2, isRegistrationOpen: false, giveawayImageSrcs: images
 	};
-	const races = [
+	const races: TimelineRace[] = [
 		{ ...race, userStatus: 'unknown' },
 		{ ...race, id: 102, slug: 'autumn-half', title: '가을 하프 마라톤', raceDate: '2026-10-21',
-			userStatus: 'logged', loggedCode: '하프', result: { time: '01:47:11', pace: '5′05″', public: true } }
+			userStatus: 'logged', loggedCode: '하프', plannedCodes: ['하프'], result: { time: '1:47:11', pace: '', public: true } }
 	];
 	const posts = $derived(communityData(page.url).results);
 	const comment = {
@@ -67,7 +68,7 @@
 		<PostDetail data={{ ...layout, post, hasLiked: false, prevPost: null, nextPost: posts[1],
 			sidebar: { popularPosts: posts, upcomingRaces: [], sameRacePosts: [] } }} />
 	{:else if path === '/timeline'}
-		<Timeline data={{ ...layout, races, isAuthed: true, seasonYear: layout.currentYear, latestYear: layout.currentYear + 1, seasonToday: referenceDate, publicRaces: [] }} />
+		<TimelinePreview {layout} {races} today={referenceDate} />
 	{:else if path === '/races/winter-han-river-half'}
 		<RaceDetail data={{ ...layout, ...detail, race }} form={null} />
 	{:else}

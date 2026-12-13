@@ -1,8 +1,11 @@
 <script lang="ts">
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
-	import RaceResultList from '$lib/components/eh/RaceResultList.svelte';
-	import { sportMetadata, type SportLandingContent } from '$lib/seo/sport-landing';
+	import Button from '$lib/components/eh/Button.svelte';
+	import Tabs from '$lib/components/eh/Tabs.svelte';
+	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
 	import { serializeJsonLd } from '$lib/seo/race-event';
+	import { raceCanonicalUrl } from '$lib/seo/race-url';
+	import { SPORT_LANDINGS, sportMetadata, type SportLandingContent } from '$lib/seo/sport-landing';
 	import type { Race } from '$lib/types';
 
 	let {
@@ -19,7 +22,11 @@
 		appUrl: string;
 	} = $props();
 
-	let pageUrl = $derived(`${appUrl}${content.path}`);
+	const sportTabs = SPORT_LANDINGS.map(({ sport, label, path }) => ({ id: sport, label, href: path }));
+	const longList = $derived(races.length >= 6);
+	const openFilterCount = $derived(openTotal && openTotal < total ? openTotal : null);
+	const searchUrl = $derived('/races?sport=' + content.sport);
+	const pageUrl = $derived(`${appUrl}${content.path}`);
 	const { title, description } = $derived(sportMetadata(content, races));
 
 	// ── JSON-LD ───────────────────────────────────────────────────────────────
@@ -39,7 +46,7 @@
 				'@type': 'ListItem',
 				position: i + 1,
 				name: race.title,
-				url: `${appUrl}/races/${encodeURIComponent(race.slug)}`,
+				url: raceCanonicalUrl(appUrl, race.slug),
 			})),
 		},
 	});
@@ -75,396 +82,191 @@
 
 <ShareMeta title={title} {description} image={content.ogImage} imageAlt={content.h1} />
 
-<main class="sl v-container">
-	<!-- ── 헤더 ────────────────────────────────────────────────────────────── -->
-	<header class="sl-head">
-		<nav class="sl-crumb eh-micro" aria-label="breadcrumb">
-			<a href="/">홈</a><span class="sl-crumb__sep">/</span>
-			<a href="/races">대회</a><span class="sl-crumb__sep">/</span>
-			<span class="sl-crumb__cur">{content.label}</span>
-		</nav>
-
-		<h1 class="sl-h1">{content.h1}</h1>
-		<p class="sl-lede">{content.lede}</p>
-
-		<dl class="sl-stats">
-			<div class="sl-stat">
-				<dt class="eh-micro">예정 대회</dt>
-				<dd class="eh-data">{total.toLocaleString()}<small>개</small></dd>
+<div class="v-container eh-page">
+	<header class="eh-page-head">
+		<div class="intro">
+			<h1 class="eh-h1">{content.h1}</h1>
+			<div class="season">
+				<p>{content.season}</p>
+				{#if longList}<a href="#distances">코스 안내{@render chevron()}</a>{/if}
 			</div>
-			{#if openTotal !== null}
-				<div class="sl-stat">
-					<dt class="eh-micro">접수 중</dt>
-					<dd class="eh-data">{openTotal.toLocaleString()}<small>개</small></dd>
-				</div>
-			{/if}
-			<div class="sl-stat sl-stat--wide">
-				<dt class="eh-micro">시즌</dt>
-				<dd class="sl-stat__text">{content.season}</dd>
-			</div>
-		</dl>
+		</div>
+		<Tabs mode="navigation" label="종목별 대회" items={sportTabs} activeId={content.sport} />
 	</header>
 
-	<!-- ── 다가오는 대회 ───────────────────────────────────────────────────── -->
-	<section class="sl-sec" aria-labelledby="upcoming">
-		<div class="v-sechead">
-			<h2 id="upcoming" class="sl-h2">
-				<span class="eh-micro eh-data sl-n">01</span> 다가오는 {content.label} 대회
-			</h2>
-			{#if total > 0}
-				<a class="sl-more eh-micro" href="/races?sport={content.sport}">{content.label} 대회 {total.toLocaleString()}개 보기 →</a>
+	<div class="schedule" class:long-list={longList}>
+		<section aria-labelledby="upcoming">
+			<div class="section-heading">
+				<h2 id="upcoming" class="eh-h2">
+					다가오는 대회
+					{#if total > 0}<span class="eh-data">{total.toLocaleString('ko-KR')}개</span>{/if}
+				</h2>
+				{#if openFilterCount !== null}
+					<Button variant="secondary" size="sm" href={searchUrl + '&status=registration_open'}>
+						접수 중 {openFilterCount.toLocaleString('ko-KR')}개 보기
+					</Button>
+				{:else if races.length}
+					<Button variant="secondary" size="sm" href={searchUrl}>상세 검색</Button>
+				{/if}
+			</div>
+
+			{#if races.length}
+				<CalendarRaceList rows={races} showYear showSport={false} hideSingleCount />
+				{#if openFilterCount !== null || total > races.length}
+					<div class="more">
+						<Button variant="secondary" fullWidth href={searchUrl}>
+							{total > races.length ? '전체 ' + total.toLocaleString('ko-KR') + '개 대회 보기' : '상세 조건으로 대회 검색'}
+						</Button>
+					</div>
+				{/if}
 			{:else}
-				<a class="sl-more eh-micro" href="/races?sport={content.sport}&period=all">지난 {content.label} 대회 보기 →</a>
+				<div class="eh-panel empty">
+					<p>아직 예정된 {content.label} 대회가 없습니다.</p>
+					<Button variant="secondary" href={searchUrl + '&period=all'}>전체 기간에서 찾기</Button>
+				</div>
 			{/if}
-		</div>
+		</section>
 
-		{#if races.length === 0}
-			<p class="sl-empty">현재 등록된 예정 대회가 없습니다. 새 일정이 확인되는 대로 갱신됩니다.</p>
-		{:else}
-			<RaceResultList {races} showSport={false} />
-		{/if}
-	</section>
+		<div class="guide">
+			<section aria-labelledby="distances">
+				<div class="section-heading">
+					<h2 id="distances" class="eh-h2">코스별 거리</h2>
+				</div>
+				<div class="eh-panel">
+					<p class="course-intro">{content.lede}</p>
+					<dl>
+						{#each content.distances as course (course.label)}
+							<div class="course">
+								<dt>{course.label}</dt>
+								{#if course.spec}<dd class="eh-data">{course.spec}</dd>{/if}
+								<dd class="note">{course.note}</dd>
+							</div>
+						{/each}
+					</dl>
+				</div>
+			</section>
 
-	<!-- ── 거리 가이드 ─────────────────────────────────────────────────────── -->
-	<section class="sl-sec" aria-labelledby="distances">
-		<div class="v-sechead">
-			<h2 id="distances" class="sl-h2">
-				<span class="eh-micro eh-data sl-n">02</span> {content.label} 거리와 종목 가이드
-			</h2>
-		</div>
-		<ul class="sl-dists">
-			{#each content.distances as d (d.label)}
-				<li class="sl-dist">
-					<span class="sl-dist__label">{d.label}</span>
-					<span class="sl-dist__spec eh-data">{d.spec}</span>
-					<span class="sl-dist__note">{d.note}</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
+			<section aria-labelledby="checklist">
+				<div class="section-heading">
+					<h2 id="checklist" class="eh-h2">신청 전 확인사항</h2>
+				</div>
+				<ul class="eh-panel checklist">
+					{#each content.checklist as item (item)}
+						<li>{item}</li>
+					{/each}
+				</ul>
+			</section>
 
-	<!-- ── 요강 체크리스트 ─────────────────────────────────────────────────── -->
-	<section class="sl-sec" aria-labelledby="checklist">
-		<div class="v-sechead">
-			<h2 id="checklist" class="sl-h2">
-				<span class="eh-micro eh-data sl-n">03</span> 신청 전 확인할 것
-			</h2>
-		</div>
-		<ul class="sl-check">
-			{#each content.checklist as item, i (item)}
-				<li class="sl-check__item">
-					<span class="eh-micro eh-data sl-check__n">{String(i + 1).padStart(2, '0')}</span>
-					<span>{item}</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
+			<section aria-labelledby="faq">
+				<div class="section-heading">
+					<h2 id="faq" class="eh-h2">자주 묻는 질문</h2>
+				</div>
+				<div class="eh-panel">
+					{#each content.faqs as faq (faq.q)}
+						<details>
+							<summary>{faq.q}{@render chevron()}</summary>
+							<p>{faq.a}</p>
+						</details>
+					{/each}
+				</div>
+			</section>
 
-	<!-- ── FAQ ─────────────────────────────────────────────────────────────── -->
-	<section class="sl-sec" aria-labelledby="faq">
-		<div class="v-sechead">
-			<h2 id="faq" class="sl-h2">
-				<span class="eh-micro eh-data sl-n">04</span> 자주 묻는 질문
-			</h2>
+			<nav aria-labelledby="related">
+				<div class="section-heading">
+					<h2 id="related" class="eh-h2">함께 보기</h2>
+				</div>
+				<ul class="eh-panel">
+					{#each content.related as link (link.href)}
+						<li>
+							<a href={link.href}>
+								<span>{link.label}<small>{link.desc}</small></span>
+								{@render chevron()}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</nav>
 		</div>
-		<div class="sl-faqs">
-			{#each content.faqs as f (f.q)}
-				<details class="sl-faq">
-					<summary class="sl-faq__q">{f.q}</summary>
-					<p class="sl-faq__a">{f.a}</p>
-				</details>
-			{/each}
-		</div>
-	</section>
+	</div>
+</div>
 
-	<!-- ── 관련 ────────────────────────────────────────────────────────────── -->
-	<section class="sl-sec" aria-labelledby="related">
-		<div class="v-sechead">
-			<h2 id="related" class="sl-h2">
-				<span class="eh-micro eh-data sl-n">05</span> 함께 보면 좋은 것
-			</h2>
-		</div>
-		<div class="sl-related">
-			{#each content.related as r (r.href)}
-				<a class="sl-rel" href={r.href}>
-					<span class="sl-rel__label">{r.label}</span>
-					<span class="sl-rel__desc">{r.desc}</span>
-				</a>
-			{/each}
-		</div>
-	</section>
-</main>
+{#snippet chevron()}
+	<svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+{/snippet}
 
 <style>
-	.sl {
-		padding-top: var(--sp-8);
-		padding-bottom: var(--sp-20);
+	.eh-page-head { align-items: center; gap: var(--sp-4); }
+	.intro { display: grid; gap: var(--heading-gap); }
+	.season { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+	.season a { display: none; }
+	#distances { scroll-margin-top: calc(var(--header-height) + var(--sp-4)); }
+	.schedule, .guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+	.section-heading, h2 {
+		display: flex; flex-wrap: wrap; align-items: center; gap: var(--caption-gap);
+	}
+	.section-heading { justify-content: space-between; min-height: 34px; margin-bottom: var(--sp-3); }
+	h2 span, .note, small {
+		font-size: var(--text-caption); font-weight: var(--w-body); color: var(--text-muted); letter-spacing: var(--track-body);
+	}
+	.more { margin-top: var(--sp-3); }
+	.empty {
+		display: grid; justify-items: center; text-align: center; gap: var(--sp-4);
+		padding: var(--sp-8) var(--sp-4); color: var(--text-muted); font-size: var(--text-body-sm);
 	}
 
-	/* ── header ── */
-	.sl-crumb {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-2);
-		color: var(--text-muted);
+	.guide .eh-panel { padding-inline: var(--sp-4); font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+	.course-intro { padding-block: var(--sp-4); color: var(--text-muted); }
+	.course, details + details, li + li { border-top: var(--border-hair); }
+	.course {
+		display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+		gap: var(--value-gap) var(--sp-3); padding-block: var(--sp-3);
 	}
-	.sl-crumb a {
-		color: var(--text-muted);
-		text-decoration: none;
+	dt, .course .eh-data, summary, .guide a { color: var(--text-strong); font-weight: var(--w-heading); }
+	.course .eh-data { color: var(--text-accent); }
+	.note { flex-basis: 100%; }
+	.guide ul { list-style: none; margin: 0; }
+	.checklist li { padding-block: var(--sp-3); }
+
+	summary, .guide a {
+		display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
+		min-height: 48px; margin-inline: calc(-1 * var(--sp-2)); padding: var(--sp-3) var(--sp-2);
+		border-radius: var(--r-2); list-style: none; cursor: pointer; text-decoration: none;
 	}
-	.sl-crumb a:hover {
-		color: var(--text-accent);
-	}
-	.sl-crumb__sep {
-		color: var(--text-faint);
-	}
-	.sl-crumb__cur {
-		color: var(--text-strong);
+	summary::-webkit-details-marker { display: none; }
+	svg { flex: none; color: var(--text-muted); }
+	summary svg, .season svg { transform: rotate(90deg); }
+	details[open] svg { transform: rotate(-90deg); }
+	details p { padding-bottom: var(--sp-4); color: var(--text-muted); }
+	small { display: block; margin-top: var(--value-gap); }
+	@media (hover: hover) and (pointer: fine) {
+		summary:hover, .guide a:hover { background: var(--paper-100); color: var(--text-accent); }
 	}
 
-	.sl-h1 {
-		margin: var(--sp-4) 0 0;
-		font-size: var(--text-h1);
-		font-weight: var(--w-display);
-		line-height: var(--leading-display);
-		letter-spacing: var(--track-display);
-		color: var(--text-strong);
+	@media (min-width: 801px) {
+		.eh-page-head { grid-template-columns: minmax(0, 1fr) auto; }
+		.guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		/* 한두 건뿐인 종목은 안내를 목록 아래에 두어 긴 빈 열이 생기지 않게 한다. */
+		.long-list { grid-template-columns: minmax(0, 1fr) minmax(320px, 35%); }
+		.long-list .guide { grid-template-columns: minmax(0, 1fr); }
 	}
-	.sl-lede {
-		margin: var(--sp-4) 0 0;
-		max-width: 68ch;
-		font-size: var(--font-size-body);
-		line-height: var(--leading-body);
-		color: var(--text-muted);
+	@media (max-width: 960px) {
+		.eh-page-head { --tab-inline-padding: var(--sp-3); }
 	}
-
-	.sl-stats {
-		margin: var(--sp-6) 0 0;
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--sp-4);
-		border-top: var(--border-rule);
-		padding-top: var(--sp-4);
-	}
-	@media (min-width: 720px) {
-		.sl-stats {
-			grid-template-columns: auto auto 1fr;
-			gap: var(--sp-8);
+	@media (max-width: 800px) {
+		.season a {
+			display: inline-flex; flex: none; align-items: center; gap: var(--sp-1);
+			min-height: 44px; margin-block: -11px; font-size: var(--text-caption);
+			font-weight: var(--w-heading); text-decoration: none; color: var(--text-accent);
 		}
+		.season svg { color: inherit; }
 	}
-	.sl-stat dt {
-		color: var(--text-muted);
+	@media (max-width: 460px) {
+		.eh-page-head { --tab-inline-padding: var(--sp-1); }
+		.eh-page-head :global(.eh-tabs) { width: 100%; gap: var(--sp-1); }
+		.eh-page-head :global(.eh-tab) { flex-grow: 1; min-width: 44px; }
+		.guide { gap: var(--sp-5); }
 	}
-	.sl-stat dd {
-		margin: var(--sp-1) 0 0;
-		font-size: var(--text-h3);
-		font-weight: var(--w-heading);
-		color: var(--text-strong);
-	}
-	.sl-stat dd small {
-		font-size: var(--text-body-sm);
-		font-weight: var(--w-body);
-		color: var(--text-muted);
-		margin-left: 2px;
-	}
-	.sl-stat--wide {
-		grid-column: 1 / -1;
-	}
-	@media (min-width: 720px) {
-		.sl-stat--wide {
-			grid-column: auto;
-		}
-	}
-	.sl-stat__text {
-		font-size: var(--text-body-sm);
-		font-weight: var(--w-body);
-		line-height: var(--leading-body);
-		color: var(--text-muted);
-		max-width: 46ch;
-	}
-
-	/* ── sections ── */
-	.sl-sec {
-		margin-top: var(--sp-12);
-	}
-	.sl-h2 {
-		margin: 0;
-		font-size: var(--text-h3);
-		font-weight: var(--w-heading);
-		letter-spacing: var(--track-heading);
-		color: var(--text-strong);
-		display: flex;
-		align-items: baseline;
-		gap: var(--sp-3);
-	}
-	.sl-n {
-		color: var(--text-accent);
-	}
-	.sl-more {
-		color: var(--text-muted);
-		text-decoration: none;
-		white-space: nowrap;
-	}
-	.sl-more:hover {
-		color: var(--text-accent);
-	}
-	.sl-sec > :global(*:nth-child(2)) {
-		margin-top: var(--sp-5);
-	}
-	.sl-empty {
-		font-size: var(--text-body-sm);
-		color: var(--text-muted);
-	}
-
-	/* ── distances ── */
-	.sl-dists {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: var(--border-hair);
-		background: var(--surface-card);
-	}
-	.sl-dist {
-		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: var(--sp-1) var(--sp-4);
-		padding: var(--sp-4) var(--sp-5);
-		border-bottom: var(--border-hair);
-	}
-	.sl-dist:last-child {
-		border-bottom: 0;
-	}
-	@media (min-width: 720px) {
-		.sl-dist {
-			grid-template-columns: 140px minmax(0, 260px) 1fr;
-			align-items: baseline;
-		}
-	}
-	.sl-dist__label {
-		font-weight: var(--w-strong);
-		color: var(--text-strong);
-		font-size: var(--text-body-sm);
-	}
-	.sl-dist__spec {
-		font-size: var(--text-body-sm);
-		color: var(--text-accent);
-		text-align: right;
-	}
-	@media (min-width: 720px) {
-		.sl-dist__spec {
-			text-align: left;
-		}
-	}
-	.sl-dist__note {
-		grid-column: 1 / -1;
-		font-size: var(--text-body-sm);
-		color: var(--text-muted);
-		line-height: var(--leading-body);
-	}
-	@media (min-width: 720px) {
-		.sl-dist__note {
-			grid-column: auto;
-		}
-	}
-
-	/* ── checklist ── */
-	.sl-check {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		gap: var(--sp-3);
-	}
-	@media (min-width: 720px) {
-		.sl-check {
-			grid-template-columns: 1fr 1fr;
-			gap: var(--sp-3) var(--sp-8);
-		}
-	}
-	.sl-check__item {
-		display: flex;
-		align-items: baseline;
-		gap: var(--sp-3);
-		padding-bottom: var(--sp-3);
-		border-bottom: var(--border-hair);
-		font-size: var(--text-body-sm);
-		color: var(--text-body);
-		line-height: var(--leading-body);
-	}
-	.sl-check__n {
-		color: var(--text-faint);
-		flex: none;
-	}
-
-	/* ── faq ── */
-	.sl-faqs {
-		border-top: var(--border-hair);
-	}
-	.sl-faq {
-		border-bottom: var(--border-hair);
-	}
-	.sl-faq__q {
-		cursor: pointer;
-		list-style: none;
-		padding: var(--sp-4) 0;
-		font-size: var(--text-body-sm);
-		font-weight: var(--w-strong);
-		color: var(--text-strong);
-		display: flex;
-		justify-content: space-between;
-		gap: var(--sp-4);
-	}
-	.sl-faq__q::-webkit-details-marker {
-		display: none;
-	}
-	.sl-faq__q::after {
-		content: '+';
-		color: var(--text-muted);
-		flex: none;
-	}
-	.sl-faq[open] .sl-faq__q::after {
-		content: '−';
-	}
-	.sl-faq__a {
-		margin: 0;
-		padding: 0 0 var(--sp-5);
-		max-width: 68ch;
-		font-size: var(--text-body-sm);
-		line-height: var(--leading-body);
-		color: var(--text-muted);
-	}
-
-	/* ── related ── */
-	.sl-related {
-		display: grid;
-		gap: var(--sp-3);
-	}
-	@media (min-width: 720px) {
-		.sl-related {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-	.sl-rel {
-		display: flex;
-		flex-direction: column;
-		gap: var(--sp-1);
-		padding: var(--sp-4) var(--sp-5);
-		border: var(--border-hair);
-		background: var(--surface-card);
-		text-decoration: none;
-		transition: border-color var(--dur-base) var(--ease-out);
-	}
-	.sl-rel:hover {
-		border-color: var(--ink-900);
-	}
-	.sl-rel__label {
-		font-size: var(--text-body-sm);
-		font-weight: var(--w-strong);
-		color: var(--text-strong);
-	}
-	.sl-rel__desc {
-		font-size: var(--text-caption);
-		color: var(--text-muted);
-		line-height: var(--leading-body);
+	@media (max-width: 359px) {
+		.eh-page-head :global(.eh-tab) { font-size: var(--text-caption); }
 	}
 </style>

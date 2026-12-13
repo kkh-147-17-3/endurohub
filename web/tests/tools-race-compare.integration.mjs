@@ -50,6 +50,33 @@ test('guest favorites can open without login or a request for private account da
     assert.ok(!server.requests.slice(before).some(r => r.path.includes('/me/favorites')));
 });
 
+test('empty favorites align with the header and keep clear space around the heading and action', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/mypage/favorites');
+    const title = page.getByRole('heading', { name: '아직 저장한 대회가 없습니다' });
+    const panel = page.locator('main section').filter({ has: title });
+    const action = panel.getByRole('link', { name: '대회 둘러보기' });
+    await action.waitFor();
+    for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const logo = await page.getByRole('banner').getByRole('link', { name: 'ENDURO/HUB' }).boundingBox();
+        const box = await panel.boundingBox();
+        const top = (await title.boundingBox()).y - box.y;
+        const button = await action.boundingBox();
+        const bottom = box.y + box.height - button.y - button.height;
+        assert.ok(Math.abs(box.x - logo.x) < 1, 'header alignment at ' + width);
+        assert.ok(top >= 32 && Math.abs(top - bottom) < 1, 'balanced padding at ' + width);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+});
+
 test('signed-in search and favorites allow switching source without a new detail request', async () => {
     const search = await html('/races?compare=1', true);
     assert.match(search, /href="\/mypage\/favorites\?compare=1"/);
