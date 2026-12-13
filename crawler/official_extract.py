@@ -1,6 +1,6 @@
 """Turn one official event page into a supported amateur race or a review item."""
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 import json
 import re
 from typing import Literal
@@ -25,6 +25,14 @@ class Assessment(BaseModel):
     event: OfficialRace | None
 
 
+@dataclass(frozen=True)
+class VerifiedRegistrationDeadline:
+    url: str
+    end_date: str
+    deadline: str
+    superseded_dates: tuple[str, ...] = ()
+
+
 _PROMPT = """주최사 공식 대회 안내 1건을 검토한다. 다음 JSON과 첨부된 요강만 근거로 사용한다.
 - 국내에서 개최되는 마라톤·로드 러닝 대회(기부런·브랜드 행사 포함, marathon),
   트레일러닝(trail_running), 수영 경영·오픈워터(swimming), 로드·그란폰도·MTB(cycling), 철인3종(triathlon),
@@ -32,15 +40,21 @@ _PROMPT = """주최사 공식 대회 안내 1건을 검토한다. 다음 JSON과
 - 일반 참가, 동호인, 누구나 신청, 마스터즈 참가자 또는 일반 연령 기준 등 아마추어 출전 근거가 명확해야 amateur다.
   전문선수·학생선수 전용, 대표 선발전, 강습·훈련·투어·테스트, 친목 모임, 결과 글, 해외 대회는 excluded다.
   온라인 전용 행사, 러닝 크루 모임, 홍보·경품 추첨도 excluded다. 오프라인 대회 모집 근거가 필요하다.
-  혼합 대회는 일반부 조건과 접수가 분리된 경우에 한해 일반부만 추출한다. 참가자격 불명, 정보 충돌,
+  혼합 대회는 일반부 조건과 접수가 분리된 경우에 한해 일반부만 추출한다. 수영의 지역 거주, 동호인 등록, 연령 제한은
+  조건을 충족하는 일반 참가자 또는 동호회에 공개 접수된 경우 포함할 수 있다. 시·도 대표로 선발·지명된 사람만
+  출전할 수 있는 경우는 제외한다. 실업·대학의 일반부라는 표기만으로 생활체육을 인정하지 않는다.
+  참가자격 불명, 정보 충돌,
   취소·연기, 일정 미확정은 review다. 연령 규정이 코스별로 다른 경우, 일반 참가가 확실한 성인 코스만 포함할 수 있다. amateur 외에는 event=null을 반환하고 reason에 간단히 사유를 쓴다.
 - 제목이나 종목이 비었다면 공식 요강이나 포스터의 명시적 근거에서만 추출한다.
   대회가 여럿이거나 홈페이지에서 어느 대회인지 특정할 수 없으면 review다.
 - 입력의 title과 discipline에 해당하는 대회 한 건만 추출한다. 다른 대회나 다른 연도 정보를 섞지 않는다.
   event_date는 공식 행사 첫날, event_end_date는 마지막 날(하루는 null)이다. 사이트가 지정한 기간을 우선한다.
   개최 연도를 추측하지 않는다. 날짜는 YYYY-MM-DD. 접수기간은 일반 접수 기준이며 선착순이라는 이유로 종료일을 만들지 않는다.
+  첨부 공식 요강과 게시판 목록의 동일 참가 부문 일정이 다르면 review다. 개정 공지가 어떤 내용을 대체하는지 명확할 때만 사용한다.
+  첨부 요강에서 일반 참가 근거를 찾아도 제목에 아마추어 표현이 없다는 이유만으로 제외하지 않는다.
   registration_phase는 일반 접수(general), 추가 모집·취소분·재접수(additional), 불명(unknown)으로 구분한다.
   추가 모집 일정이나 마감 상태를 일반 접수 정보에 섞지 않는다. 구분하기 어렵다면 review다.
+  추가 신청 불가, 수정 기간, 선착순 대기 또는 일반 접수 마감 뒤 예외 처리 안내만으로 추가 모집으로 판정하지 않는다.
 - event_evidence에는 개최일 또는 해당 대회에 대한 짧은 구절, amateur_evidence에는 일반 참가가 가능한
   근거 구절을 원문 그대로 인용한다. 포스터 글자도 동일하게 인용한다. 생략 기호를 넣거나 문구를 고쳐 쓰지 않는다.
 - host_organizer는 '주최' 항목에서 확인한 실제 주최 기관만 쓴다. 포스터에 있으면 그대로 읽고
@@ -50,6 +64,12 @@ _PROMPT = """주최사 공식 대회 안내 1건을 검토한다. 다음 JSON과
 - registration_status는 명시적 접수예정(upcoming), 접수중(open), 접수마감(closed), 정원마감(sold_out)만 인정한다.
   상태 근거는 registration_status_evidence로 원문 그대로 인용한다. 날짜만 있을 때는 unknown, 근거는 null이다.
   registration_url은 실제 명시된 신청 URL만 기록한다. 확인 불가능한 항목은 null로 둔다.
+"""
+
+_DEADLINE_UPDATE_PROMPT = """별도 공식 공지로 확인한 일반 접수 마감 변경은 verified_registration_deadline에 있다.
+같은 대회의 일반 접수 마감은 end_date를 사용한다. superseded_dates에 명시된 날짜는 이전 마감으로 이미 대체되었다.
+이 마감 변경만으로 review로 돌리지 않는다. 참가자격, 부문별 접수 기간, 추가 모집, 개최일이나 다른 정보의 충돌은
+그대로 검토한다. 공지가 적용되는 일반 접수 시작일과 상태는 원래대로 공식 근거를 확인한다.
 """
 
 _PARTICIPATION = re.compile(
@@ -76,20 +96,26 @@ def _fee_in_text(fee: int, text: str) -> bool:
     return any(re.search(rf"(?<![\d.]){re.escape(amount)}\s*(?:원|krw)", prices) for amount in amounts)
 
 
-def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
+def assess(page: OfficialPage, images: tuple[bytes, ...] = (), *,
+           deadline_update: VerifiedRegistrationDeadline | None = None) -> Assessment:
     if page.registration_conflict:
         return _review("부문별 접수 기간 또는 마감 상태가 달라 확인 필요")
     if _RESTRICTED.search(page.title) or _PRO_ONLY.search(page.title):
         return Assessment(decision="excluded", reason="참가 제한 또는 대회 외 공지", event=None)
     payload = asdict(page)
-    del payload["image_urls"], payload["evidence_urls"]
+    del payload["image_urls"], payload["evidence_urls"], payload["attachments"]
+    prompt = _PROMPT
+    if deadline_update:
+        payload["verified_registration_deadline"] = asdict(deadline_update)
+        prompt += _DEADLINE_UPDATE_PROMPT
     # Send the public race text, never cookies, access tokens or unrelated site content.
     payload["text"] = page.text[:28000]
-    if _ADDITIONAL.search(page.title) or _ADDITIONAL.search(page.text):
+    if (_ADDITIONAL.search(page.title)
+            or (not (page.discipline == "swimming" and page.attachments) and _ADDITIONAL.search(page.text))):
         return _review("추가 모집과 일반 접수 정보 구분 필요")
     if _RESTRICTED.search(payload["text"]) or _EXCLUDED.search(payload["text"]) or _PRO_ONLY.search(payload["text"]):
         return _review("공식 안내에 참가 제한 또는 선발전 문구가 있음")
-    result = _extract(_PROMPT + json.dumps(payload, ensure_ascii=False), Assessment, images)
+    result = _extract(prompt + json.dumps(payload, ensure_ascii=False), Assessment, images)
     race = result.event
     if result.decision != "amateur":
         return result.model_copy(update={"event": None})
@@ -113,8 +139,17 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
 
     if page.event_date and race.event_end_date and race.event_end_date != (page.event_end_date or page.event_date):
         return _review("목록과 요강의 종료일이 다름")
+    end_dates = {deadline_update.end_date, *deadline_update.superseded_dates} if deadline_update else set()
+    # A same-race general extension can replace the previously listed deadline without repeating it.
+    if (deadline_update and not deadline_update.superseded_dates and page.registration_end
+            and page.registration_end <= deadline_update.end_date):
+        end_dates.add(page.registration_end)
     for key in ("registration_start", "registration_end"):
         listed, extracted = getattr(page, key), getattr(race, key)
+        if key == "registration_end" and deadline_update:
+            if any(day and day not in end_dates for day in (listed, extracted)):
+                return _review("별도 접수 변경 공지로 해결되지 않은 마감일 차이가 있음")
+            continue
         if listed and extracted and listed != extracted:
             return _review("목록과 요강의 접수 기간이 다름")
     fields = race.model_dump()
@@ -122,6 +157,8 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
     for name in ("event_date", "event_end_date", "registration_start", "registration_end", "location"):
         if getattr(page, name):
             fields[name] = getattr(page, name)
+    if deadline_update:
+        fields["registration_end"] = deadline_update.end_date
     if fields["event_date"] == fields["event_end_date"]:
         fields["event_end_date"] = None
     if not fields["location"] or fields["region"] not in _REGIONS:

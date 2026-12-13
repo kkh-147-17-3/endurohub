@@ -9,20 +9,24 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
+from urllib.parse import urlsplit
 from typing import TypeVar
 
 import requests
 from pydantic import BaseModel
 
-from . import config, instagram_official, official_cycling, official_swimming, official_trail
+from . import config, instagram_official, official_cycling, official_swimming, official_swimming_notices, official_trail
 from .instagram_client import InstagramClient
 from .instagram_extract import InstagramExtraction, extract_leads
 from .instagram_preview import Candidate, DISCIPLINES, PostLink, _SEOUL, _load_accounts, build_report, collect_posts, read_race_rows
 from .official_comparison import attach_leads, compare, group_leads, same_event, unverified_entry
-from .official_extract import Assessment, OfficialRace, assess
-from .official_source import OfficialFetcher, OfficialPage, allowed_url
+from .official_documents import read_document
+from .official_extract import Assessment, OfficialRace, VerifiedRegistrationDeadline, assess
+from .official_source import OfficialAttachment, OfficialFetcher, OfficialPage, allowed_url
 from .official_link_discovery import Verified, resolve_post_links
+from .official_swimming_notice_match import select_notice, superseded_ends
 
 
 SOURCES = {"trail_running": official_trail, "swimming": official_swimming, "cycling": official_cycling}
@@ -94,7 +98,7 @@ def _current_status(race: OfficialRace, today: date) -> OfficialRace:
 
 
 def _collect(sport: str, years: set[int], lower: date, limit: int | None,
-             cache: Path | None, report: dict, today: date) -> list[tuple[Candidate, tuple[str, ...]]]:
+             cache: Path | None, report: dict, now: datetime) -> list[tuple[Candidate, tuple[str, ...]]]:
     adapter = SOURCES[sport]
     issues = report["issues"]
     candidates = []
@@ -104,58 +108,195 @@ def _collect(sport: str, years: set[int], lower: date, limit: int | None,
         fetch = OfficialFetcher(session, adapter.HOSTS, issues)
         pages = {page.url: page for page in adapter.discover(fetch, years)}
         for page in pages.values():
-            if not page.event_date:
+            if not page.event_date and sport != "swimming":
                 report["review"].append({"title": page.title, "source_url": page.url, "discipline": sport,
                                          "reason": "공식 페이지에서 개최 날짜를 확인할 수 없음"})
         active = sorted(
             (page for page in pages.values()
-             if page.event_date and (page.event_end_date or page.event_date) >= lower.isoformat()),
-            key=lambda page: (page.event_date, page.url),
+             if ((page.event_date and (page.event_end_date or page.event_date) >= lower.isoformat())
+                 or (sport == "swimming" and not page.event_date))),
+            key=lambda page: (page.event_date or "9999", page.url),
         )
         selected = active[:limit]
         report["discovery"][sport] = {
             "found": len(pages), "in_period": len(active), "selected": len(selected),
             "organizers": dict(Counter(page.organizer for page in pages.values())),
         }
+        notices = ()
+        incomplete_notice_hosts = set()
+        if sport == "swimming" and selected:
+            hosts = {host for page in selected if (host := urlsplit(page.url).hostname)}
+            issue_start = len(issues)
+            notices = tuple(official_swimming_notices.discover_notices(fetch, years, hosts=hosts))
+            incomplete_notice_hosts = {
+                urlsplit(issue["source_url"]).hostname for issue in issues[issue_start:]
+            }
         for page in selected:
-            if result := _assess_page(page, sport, fetch, years, lower, cache, report, today):
+            if urlsplit(page.url).hostname in incomplete_notice_hosts:
+                notice, deadline_issue = None, "공식 접수 변경 공지를 완전히 확인하지 못했습니다."
+            else:
+                notice, deadline_issue = select_notice(page, notices) if notices else (None, "")
+            deadline_update = None
+            if notice and notice.registration_end:
+                deadline_update = VerifiedRegistrationDeadline(
+                    notice.url, notice.registration_end, notice.deadline or notice.registration_end,
+                    superseded_ends(page, notices, notice),
+                )
+                report.setdefault("registration_deadline_notices", []).append({
+                    "source_url": page.url,
+                    "title": page.title,
+                    "notice_url": notice.url,
+                    "published_at": notice.posted_at,
+                    "previous_deadline": notice.previous_deadline or notice.previous_end,
+                    "deadline": deadline_update.deadline,
+                })
+            if result := _assess_page(
+                page, sport, fetch, years, lower, cache, report, now.date(),
+                deadline_update=deadline_update, deadline_issue=deadline_issue, checked_at=now,
+            ):
                 candidates.append(result)
     return candidates
 
 
-def _assess_page(page: OfficialPage, sport: str, fetch: OfficialFetcher, years: set[int], lower: date,
-                 cache: Path | None, report: dict, today: date) -> tuple[Candidate, tuple[str, ...]] | None:
+_SWIM_DOCUMENT_LIMIT = 6
+_SWIM_IMAGE_LIMIT = 4
+_DOCUMENT_TEXT_LIMIT = 28000
+
+
+_REVISED_GUIDE = re.compile(r"[_\s(]*(?:재공지|수정본?|변경본?)\s*([0-9]+차)?\)?$")
+_DOCUMENT_FORMAT = {"pdf": 0, "hwpx": 1, "hwp": 2, "image": 3}
+
+
+def _swim_document_groups(items: tuple[OfficialAttachment, ...]) -> list[list[OfficialAttachment]]:
+    # The same organizer often embeds identical PDF and Hancom versions of a guide.
+    # A marked revision supersedes only the original with the same name in the same notice.
+    groups: dict[tuple[str, str], list[tuple[int, OfficialAttachment]]] = {}
+    for item in dict.fromkeys(items):
+        stem = Path(item.name).stem
+        key = item.url
+        revision = 0
+        if stem and item.kind in {"pdf", "hwp", "hwpx"}:
+            if match := _REVISED_GUIDE.search(stem):
+                stem = stem[:match.start()]
+                revision = int((match[1] or "1차")[:-1])
+            key = "".join(stem.split())
+        groups.setdefault((item.page_url, key), []).append((revision, item))
+    result = []
+    for members in groups.values():
+        latest = max(version for version, _ in members)
+        result.append(sorted((item for version, item in members if version == latest),
+                             key=lambda item: _DOCUMENT_FORMAT.get(item.kind, 4)))
+    return result
+
+
+def _swim_attachments(page: OfficialPage, fetch: OfficialFetcher, report: dict
+                      ) -> tuple[OfficialPage, tuple[bytes, ...], str]:
+    if not page.attachments:
+        return page, (), ""
+    texts = [page.text]
+    evidence = list(page.evidence_urls)
+    images: list[bytes] = []
+    problems = []
+    reads = report.setdefault("attachment_reads", [])
+    documents = _swim_document_groups(page.attachments)
+    if len(documents) > _SWIM_DOCUMENT_LIMIT:
+        problems.append("일부 첨부 요강이 판독 한도를 초과했습니다.")
+    for alternatives in documents[:_SWIM_DOCUMENT_LIMIT]:
+        for item in alternatives:
+            recorded = {"source_url": item.page_url or page.url, "kind": item.kind, "status": "read"}
+            safe_link = official_swimming.attachment_url(item.url)
+            if safe_link and not urlsplit(safe_link).query:
+                recorded["url"] = safe_link
+            reads.append(recorded)
+            try:
+                body = fetch.attachment(item, official_swimming.attachment_url)
+                text, visuals = read_document(item.kind, body)
+            except (OSError, ValueError, requests.RequestException):
+                recorded["status"] = "unread"
+                continue
+            if text:
+                texts.append(text)
+            if len(visuals) + len(images) > _SWIM_IMAGE_LIMIT:
+                recorded["status"] = "partial"
+                problems.append("일부 첨부 이미지가 판독 한도를 초과했습니다.")
+            images.extend(visuals[:max(0, _SWIM_IMAGE_LIMIT - len(images))])
+            if link := recorded.get("url"):
+                evidence.append(link)
+            elif item.page_url and allowed_url(item.page_url, fetch.hosts):
+                evidence.append(item.page_url)
+            break
+        else:
+            problems.append("읽지 못한 첨부 요강이 있습니다.")
+    text = "\n\n".join(texts)
+    if len(text) > _DOCUMENT_TEXT_LIMIT:
+        problems.append("공식 본문과 첨부 요강이 함께 판독할 수 있는 길이를 초과했습니다.")
+        per_source = max(1, (_DOCUMENT_TEXT_LIMIT - len(texts) * 2) // len(texts))
+        text = "\n\n".join(part[:per_source] for part in texts)
+    enriched = replace(page, text=text, evidence_urls=tuple(dict.fromkeys(evidence)))
+    return enriched, tuple(images), " ".join(dict.fromkeys(problems))
+
+
+def _assess_page(
+    page: OfficialPage, sport: str, fetch: OfficialFetcher, years: set[int], lower: date,
+    cache: Path | None, report: dict, today: date, *,
+    deadline_update: VerifiedRegistrationDeadline | None = None,
+    deadline_issue: str = "", checked_at: datetime | None = None,
+) -> tuple[Candidate, tuple[str, ...]] | None:
     issues = report["issues"]
+    if not allowed_url(page.url, fetch.hosts) or page.discipline != sport:
+        issues.append({"source_url": page.url, "title": page.title, "discipline": sport or "unknown",
+                       "message": "공식 출처 또는 종목 불일치"})
+        return None
+    document_images = ()
+    incomplete = ""
+    if sport == "swimming":
+        page, document_images, incomplete = _swim_attachments(page, fetch, report)
     links = (*page.evidence_urls, *page.image_urls[:2])
+    if deadline_update:
+        links = tuple(dict.fromkeys((*links, deadline_update.url)))
     source = {"source_url": page.url, "title": page.title or "공식 링크 대회명 확인", "discipline": sport or "unknown",
               "event_date": page.event_date, "event_end_date": page.event_end_date,
               "organizer": page.organizer, "sources": [page.url, *links],
               "location": page.location, "registration_start": page.registration_start,
-              "registration_end": page.registration_end, "registration_status": page.status,
+              "registration_end": deadline_update.end_date if deadline_update else page.registration_end,
+              "registration_status": page.status,
               "registration_url": page.registration_url}
-    if not allowed_url(page.url, fetch.hosts) or page.discipline != sport:
-        issues.append({**source, "message": "공식 출처 또는 종목 불일치"})
+    if deadline_issue:
+        report["review"].append({**source, "reason": " ".join(filter(None, [deadline_issue, incomplete]))})
         return None
-    images = tuple(fetch.poster(url) for url in page.image_urls[:2])
+    images = (*tuple(fetch.poster(url) for url in page.image_urls[:2]), *document_images)
     if not all(images):
         report["review"].append({**source, "reason": "공식 요강 이미지 조회 실패"})
         return None
     try:
-        inputs = ["official-v5", asdict(page), [hashlib.sha256(image).hexdigest() for image in images]]
-        result = _cached(cache, inputs, Assessment, lambda: assess(page, images))
+        materials = asdict(page)
+        del materials["attachments"]
+        version = "official-swimming-documents-v2" if sport == "swimming" else "official-v5"
+        inputs = [version, materials, [hashlib.sha256(image).hexdigest() for image in images]]
+        if deadline_update:
+            inputs += ["registration-deadline-notice-v1", asdict(deadline_update)]
+        result = _cached(cache, inputs, Assessment, lambda: assess(page, images, deadline_update=deadline_update))
     except (RuntimeError, ValueError) as exc:
         issues.append({**source, "message": f"공식 요강 판독 실패 ({type(exc).__name__})"})
         return None
     race = result.event
     if result.decision != "amateur" or not race:
-        report["excluded" if result.decision == "excluded" else "review"].append(
-            {**source, "reason": result.reason},
-        )
+        bucket = "excluded" if result.decision == "excluded" and not incomplete else "review"
+        report[bucket].append({**source, "reason": " ".join(filter(None, [result.reason, incomplete]))})
         return None
     if int(race.event_date[:4]) not in years or (race.event_end_date or race.event_date) < lower.isoformat():
         return None
     organizer = race.host_organizer or page.organizer
-    return Candidate(_current_status(race, today), page.url, organizer), links
+    if sport == "swimming" and not page.event_date:
+        incomplete = " ".join(filter(None, [incomplete, "요강에서 읽은 개최일을 확인해 주세요."]))
+    if deadline_update and race.registration_status in {"closed", "sold_out"}:
+        deadline = datetime.fromisoformat(deadline_update.deadline)
+        pending = (checked_at < deadline if checked_at and deadline.tzinfo
+                   else deadline_update.end_date >= today.isoformat())
+        if pending:
+            incomplete = " ".join(filter(None, [incomplete, "연장 마감 전 접수 마감 표시를 확인해 주세요."]))
+            race = race.model_copy(update={"registration_status": "unknown", "registration_status_evidence": None})
+    return Candidate(_current_status(race, today), page.url, organizer, review_reason=incomplete), links
 
 
 def _discover_links(links: list[PostLink], verified: list[Verified], sports: set[str], years: set[int],
@@ -278,7 +419,7 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
     }
     verified = []
     for sport in sorted(sports.intersection(SOURCES)):
-        verified.extend(_collect(sport, years, lower, limit, cache, report, now.date()))
+        verified.extend(_collect(sport, years, lower, limit, cache, report, now))
     leads = []
     post_links: list[PostLink] = []
     if instagram_posts:

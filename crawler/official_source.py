@@ -9,6 +9,14 @@ from bs4 import BeautifulSoup
 
 
 @dataclass(frozen=True)
+class OfficialAttachment:
+    url: str
+    kind: str
+    name: str = ""
+    page_url: str = ""
+
+
+@dataclass(frozen=True)
 class OfficialPage:
     discipline: str
     organizer: str
@@ -25,6 +33,7 @@ class OfficialPage:
     image_urls: tuple[str, ...] = ()
     registration_conflict: bool = False
     registration_url: str | None = None
+    attachments: tuple[OfficialAttachment, ...] = ()
 
 
 def allowed_url(url: str, hosts: Iterable[str]) -> bool:
@@ -34,6 +43,19 @@ def allowed_url(url: str, hosts: Iterable[str]) -> bool:
                 and parts.username is None and "\\" not in url and not any(c.isspace() for c in url))
     except ValueError:
         return False
+
+
+_IMAGES = {"image/jpeg", "image/png", "image/webp"}
+_DOWNLOAD_TYPES = {"application/octet-stream", "application/download", "application/x-download",
+                   "binary/octet-stream", "file/unknown"}
+_DOCUMENT_TYPES = {
+    "pdf": {"application/pdf", "application/x-pdf"},
+    "hwp": {"application/haansofthwp", "application/x-hwp", "application/vnd.hancom.hwp",
+            "application/vnd.hancom.hanword", "application/hwp"},
+    "hwpx": {"application/zip", "application/hwpx", "application/x-hwpx",
+             "application/vnd.hancom.hwpx", "application/vnd.hancom.hanword", "application/x-zip-compressed"},
+    "image": _IMAGES,
+}
 
 
 class OfficialFetcher:
@@ -49,10 +71,23 @@ class OfficialFetcher:
         self.issues = issues
         self._cache: dict[str, bytes] = {}
 
-    def _read(self, url: str, *, image: bool) -> bytes:
+    def _read(self, url: str, *, image: bool,
+              attachment: OfficialAttachment | None = None,
+              document_policy: Callable[[str], str | None] | None = None) -> bytes:
         target = url
-        limit = (8 if image else 4) * 1024 * 1024
+        limit = (8 if image or attachment else 4) * 1024 * 1024
+        origin = urlsplit(url).hostname if attachment else None
+        headers = {}
+        if attachment and attachment.page_url and allowed_url(attachment.page_url, self.hosts):
+            referer = urlsplit(attachment.page_url)
+            if referer.hostname == origin and not referer.query and not referer.fragment:
+                headers["Referer"] = attachment.page_url
         for _ in range(4):
+            if attachment:
+                safe = document_policy(target) if document_policy else None
+                if not safe or urlsplit(safe).hostname != origin:
+                    raise ValueError("공개 요강 첨부 경로를 확인할 수 없음")
+                target = safe
             if self.link_policy:
                 safe_url = self.link_policy(target)
                 if not safe_url:
@@ -61,16 +96,23 @@ class OfficialFetcher:
             if (not allowed_url(target, self.hosts)
                     or (self.allowed_urls is not None and target not in self.allowed_urls)):
                 raise ValueError("공식 출처 범위를 벗어난 주소")
-            with self.session.get(target, stream=True, timeout=(5, 15), allow_redirects=False) as response:
+            request_headers = {"headers": headers} if headers else {}
+            with self.session.get(target, stream=True, timeout=(5, 15), allow_redirects=False,
+                                  **request_headers) as response:
                 if response.is_redirect:
                     target = urljoin(target, response.headers["Location"])
                     continue
                 if response.status_code != 200:
                     raise ValueError(f"HTTP {response.status_code}")
                 mime = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
-                if image and mime not in {"image/jpeg", "image/png", "image/webp"}:
-                    raise ValueError("포스터 이미지 형식을 확인할 수 없음")
-                if not image and mime not in {"text/html", "application/xhtml+xml"}:
+                if attachment:
+                    if attachment.kind not in _DOCUMENT_TYPES or (mime not in _DOWNLOAD_TYPES
+                            and mime not in _DOCUMENT_TYPES[attachment.kind]):
+                        raise ValueError("요강 첨부 형식을 확인할 수 없음")
+                elif image:
+                    if mime not in _IMAGES:
+                        raise ValueError("포스터 이미지 형식을 확인할 수 없음")
+                elif mime not in {"text/html", "application/xhtml+xml"}:
                     raise ValueError("HTML 응답이 아님")
                 buffer = bytearray()
                 for chunk in response.iter_content(65536):
@@ -103,3 +145,7 @@ class OfficialFetcher:
 
     def poster(self, url: str) -> bytes:
         return self._download(url, image=True)
+
+    def attachment(self, item: OfficialAttachment, policy: Callable[[str], str | None]) -> bytes:
+        """Read a publicly linked document on its organizer's host, including same-host redirects."""
+        return self._read(item.url, image=False, attachment=item, document_policy=policy)

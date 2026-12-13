@@ -6,3 +6,8 @@ pydantic>=2.8
 python-dotenv>=1.0
 langchain-openai>=0.3.26
 langchain-core>=0.3
+# Public swimming rules and scanned documents
+olefile>=0.47,<1
+defusedxml>=0.7.1,<1
+pypdfium2>=5.5,<6
+Pillow>=12.1.1,<14
