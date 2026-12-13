@@ -1,6 +1,6 @@
 import io
 import json
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -17,6 +17,8 @@ class RepairIndexSchedulesTests(TestCase):
     def setUp(self) -> None:
         for pk, (original, _) in BATCH.items():
             defaults = {'region': '전북', 'location': '강원도 태백시', **original}
+            if pk == 91:
+                defaults['locked_fields'] = ['registration_start', 'registration_end']
             if pk == 422:
                 defaults['locked_fields'] = ['title', 'race_date', 'race_end_date', 'registration_start',
                                              'registration_end', 'official_url', 'description']
@@ -55,6 +57,8 @@ class RepairIndexSchedulesTests(TestCase):
             self.assertIsNone(race.registration_end)
             self.assertEqual(race.registration_start, BATCH[pk][0]['registration_start'])
             self.assertTrue(race.is_field_locked('registration_end'))
+        self.assertEqual(Race.objects.get(pk=91).verified_at, BATCH[91][0]['verified_at'])
+        self.assertTrue(Race.objects.get(pk=91).is_field_locked('registration_start'))
         self.assertEqual(Race.objects.get(pk=21).computed_status, 'cancelled')
         for pk, start, end in [(435, date(2026, 5, 28), date(2026, 6, 11)), (588, None, date(2026, 12, 6))]:
             race = Race.objects.get(pk=pk)
@@ -76,6 +80,12 @@ class RepairIndexSchedulesTests(TestCase):
         with self.assertRaises(CommandError):
             self.invoke()
         self.assertEqual(Race.objects.get(pk=422).title, '0')
+
+    def test_newer_verification_blocks_the_specific_deadline_repair(self) -> None:
+        Race.objects.filter(pk=91).update(verified_at=BATCH[91][0]['verified_at'] + timedelta(seconds=1))
+        with self.assertRaises(CommandError):
+            self.invoke()
+        self.assertEqual(Race.objects.get(pk=91).registration_end, date(2026, 1, 7))
 
     def test_unexpected_source_edit_stops_the_whole_batch(self) -> None:
         Race.objects.filter(pk=742).update(locked_fields=['registration_end'])

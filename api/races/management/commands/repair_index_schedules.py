@@ -1,6 +1,6 @@
 """Reviewed schedule corrections from the December 13 annual schedule comparison."""
 
-from datetime import date
+from datetime import date, datetime
 import hashlib
 import json
 from typing import Any
@@ -65,7 +65,10 @@ BATCH.update({
         dict(registration_end=None),  # Cancelled. The reported 2005 deadline predates this edition.
     ),
     91: (
-        dict(slug='제15회-양천마라톤', title='제15회 양천마라톤', sport='running',
+        # Preserve the existing review and opening date. Only the impossible
+        # deadline in this particular verified version was rechecked.
+        dict(verified_at=datetime.fromisoformat('2026-02-03T15:26:18+09:00'),
+             slug='제15회-양천마라톤', title='제15회 양천마라톤', sport='running',
              race_date=date(2026, 4, 11), registration_start=date(2026, 1, 8), registration_end=date(2026, 1, 7)),
         dict(registration_end=None),  # https://yangcheon.newstool.co.kr/view.php?aid=17087&eid=8993
     ),
@@ -119,8 +122,11 @@ class Command(BaseCommand):
             if all(getattr(race, k) == v for k, v in {**original, **patch}.items()):
                 continue
             mismatches = [k for k, v in original.items() if getattr(race, k) != v]
-            if (mismatches or race.verified_at or race.registration_phases or race.schedule_under_review
-                    or (key != 422 and set(patch).intersection(race.locked_fields or []))):
+            reviewed_deadline = (key == 91 and race.verified_at == original['verified_at']
+                                 and patch == {'registration_end': None})
+            if (mismatches or race.registration_phases or race.schedule_under_review
+                    or (race.verified_at and not reviewed_deadline)
+                    or (key != 422 and not reviewed_deadline and set(patch).intersection(race.locked_fields or []))):
                 raise CommandError(f'{key} was edited or protected. Recheck before applying. {mismatches}')
             changes[key] = patch
         for proposal in pending:
