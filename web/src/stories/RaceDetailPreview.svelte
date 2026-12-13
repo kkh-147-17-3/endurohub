@@ -2,10 +2,15 @@
 	import type { ComponentProps } from 'svelte';
 	import RaceDetail from '../routes/races/[slug]/+page.svelte';
 	import currentComponents from '$lib/styles/eh-components.css?raw';
-	import type { Distance, SeasonRecord } from '$lib/types';
+	import type { Distance, Race, SeasonRecord } from '$lib/types';
 	import { races, reviews } from './fixtures';
 
-	let { empty = false, courses }: { empty?: boolean; courses?: Distance[] } = $props();
+	let { empty = false, courses, nextEdition, nearbyRaces }: {
+		empty?: boolean;
+		courses?: Distance[];
+		nextEdition?: Race;
+		nearbyRaces?: Race[];
+	} = $props();
 
 	const race = $derived({
 		...races[0], distances: courses ?? races[0].distances, raceDate: '2026-11-05', daysUntilRace: -2,
@@ -40,7 +45,7 @@
 		user: null,
 		popup: null,
 		canonicalRacePath: race.url,
-		race,
+		race, nextEdition, nearbyRaces,
 		relatedRaces: [],
 		relatedPosts: [],
 		reviews: empty ? [] : raceReviews,

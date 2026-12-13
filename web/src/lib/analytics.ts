@@ -123,10 +123,10 @@ if (typeof window !== 'undefined') {
 /** Keep placement analytics first-party and separate from search/profile data. */
 export function trackRecommendation(
 	kind: 'impression' | 'click', id: number, position: number,
-	strategy: 'personalized' | 'popular' | 'related'
+	strategy: 'personalized' | 'popular' | 'related' | 'next_edition' | 'nearby'
 ) {
 	sendToAPI('recommendation_' + kind, {
 		item_type: 'race', item_id: String(id), position, strategy,
-		surface: strategy === 'related' ? 'detail' : 'home'
+		surface: strategy === 'popular' || strategy === 'personalized' ? 'home' : 'detail'
 	});
 }

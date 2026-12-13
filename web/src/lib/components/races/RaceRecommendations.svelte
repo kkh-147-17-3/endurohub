@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { track, trackRecommendation } from '$lib/analytics';
+	import { track } from '$lib/analytics';
+	import { observeRecommendation } from './observe-recommendation';
 	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
 	import { isCalendarNavigation } from '$lib/calendar-filters';
 	import { formatDate, formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
@@ -46,37 +47,6 @@
 		}
 		return race.registrationStart && race.registrationStart > kstTodayStr()
 			? formatDateShort(race.registrationStart) + ' 접수 시작' : '접수 일정 확인 필요';
-	}
-
-	function observe(node: HTMLAnchorElement, placement: { id: number; position: number }) {
-		let seen = false;
-		let inView = false;
-		function impression() {
-			if (seen || document.hidden) return;
-			seen = true;
-			trackRecommendation('impression', placement.id, placement.position, strategy);
-		}
-		function onVisibility() {
-			if (inView) impression();
-		}
-		function onClick() {
-			impression();
-			trackRecommendation('click', placement.id, placement.position, strategy);
-		}
-		const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
-			inView = entry.isIntersecting && entry.intersectionRatio >= 0.5;
-			onVisibility();
-		}, { threshold: 0.5 });
-		observer?.observe(node);
-		node.addEventListener('click', onClick);
-		document.addEventListener('visibilitychange', onVisibility);
-		return {
-			destroy() {
-				observer?.disconnect();
-				node.removeEventListener('click', onClick);
-				document.removeEventListener('visibilitychange', onVisibility);
-			}
-		};
 	}
 
 	function openRace(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
@@ -135,7 +105,7 @@
 				{@const fee = related ? feeLabel(race) : ''}
 				<li>
 					<a href={raceCanonicalPath(race.slug)} onclick={openRace}
-						use:observe={{ id: race.id, position: index + 1 }}>
+						use:observeRecommendation={{ id: race.id, position: index + 1, strategy }}>
 						{#if race.raceDate}
 							<time class="eh-data" datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>
 						{/if}
