@@ -101,7 +101,7 @@ from .serializers import (
 class HomeView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
-    CACHE_KEY = 'home_page_data_status_v3'
+    CACHE_KEY = 'home_page_data_status_v4'
     CACHE_TTL = 300  # 5 minutes
 
     def get(self, request: Request) -> Response:
@@ -755,7 +755,7 @@ class RaceCalendarView(APIView):
     @staticmethod
     def _cache_key(year: int, month: int, sport: list[str], region: list[str], min_month: date, max_month: date) -> str:
         # 필터 조합마다 별도 키. 쿼리 파라미터 순서가 달라도 같은 키가 되도록 정렬.
-        return listing_key('races_calendar_status_v4_{}_{}_{}_{}_{}_{}'.format(
+        return listing_key('races_calendar_status_v5_{}_{}_{}_{}_{}_{}'.format(
             year,
             month,
             ','.join(sorted(sport)),

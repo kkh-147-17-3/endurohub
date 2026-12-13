@@ -1,8 +1,9 @@
 import json
 import re
 from collections import Counter
+from collections.abc import Collection
 from datetime import date, timedelta
-from typing import Any, TypedDict, cast
+from typing import Any, Self, TypedDict, cast
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -305,6 +306,21 @@ class Race(models.Model):
     class Meta:
         db_table = 'races'
         ordering = ['race_date']
+
+    @classmethod
+    def from_db(
+        cls, db: str | None, field_names: Collection[str], values: Collection[Any], **kwargs: Any,
+    ) -> Self:
+        race = super().from_db(db, field_names, values, **kwargs)
+        # Legacy races.updated_at is a timestamp without time zone. PostgreSQL
+        # stores the connection's wall time (UTC), not the viewer's local time.
+        # Leave native timestamptz values and deferred columns untouched.
+        updated = race.__dict__.get('updated_at')
+        if db and updated is not None and timezone.is_naive(updated):
+            zone = connections[db].timezone
+            if zone is not None:
+                race.updated_at = timezone.make_aware(updated, zone)
+        return race
 
     def clean(self) -> None:
         super().clean()
