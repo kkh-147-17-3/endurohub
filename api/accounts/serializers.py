@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
-from .courses import course_code_for as course_code_for, race_course_options as race_course_options
+from .courses import course_code_for as course_code_for, race_course_options as race_course_options, recorded_course
 from .models import RaceRecord, SocialAccount, UserProfile
 
 if TYPE_CHECKING:
@@ -135,6 +135,7 @@ class RaceRecordSerializer(serializers.ModelSerializer[RaceRecord]):
     """Read serializer for a stored race record."""
 
     sport_label = serializers.SerializerMethodField()
+    distance_meter = serializers.SerializerMethodField()
     time = serializers.SerializerMethodField()
     is_merge_history = serializers.SerializerMethodField()
     is_linked = serializers.SerializerMethodField()
@@ -142,10 +143,16 @@ class RaceRecordSerializer(serializers.ModelSerializer[RaceRecord]):
     class Meta:
         model = RaceRecord
         fields = [
-            'id', 'sport', 'sport_label', 'distance', 'name',
+            'id', 'sport', 'sport_label', 'distance', 'distance_meter', 'name',
             'course_code', 'record_date', 'duration_seconds', 'time',
             'is_personal_best', 'is_public', 'created_at', 'is_merge_history', 'is_linked',
         ]
+
+    def get_distance_meter(self, obj: RaceRecord) -> float | None:
+        # Old linked results may have a rounded code (12.3K for 12,345m).
+        race = obj.race
+        course = recorded_course(race, obj) if race else None
+        return course.meters if course else None
 
     def get_is_linked(self, obj: RaceRecord) -> bool:
         return obj.race_id is not None

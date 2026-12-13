@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 
 from core.analytics import track
 
-from .courses import finish_metric, normalize_course_code, recorded_course
+from .courses import finish_metric, needs_course_confirmation, normalize_course_code, recorded_course
 from .models import EmailVerification, PendingSocialLogin, RaceRecord, SocialAccount, UserProfile
 from .providers import OAuthError, get_provider
 from .serializers import (
@@ -724,8 +724,13 @@ class RaceRecordListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
+        from django.db.models import Prefetch
+        from races.models import Race
+
         user = cast(User, request.user)
-        records = RaceRecord.objects.filter(user=user)
+        records = RaceRecord.objects.filter(user=user).prefetch_related(
+            Prefetch('race', queryset=Race.objects.only('sport', 'distances')),
+        )
         return Response({'records': RaceRecordSerializer(records, many=True).data})
 
     def post(self, request: Request) -> Response:
@@ -900,6 +905,7 @@ class MySeasonView(APIView):
                 'user_status': 'logged',
                 'logged_code': code,
                 'logged_label': record.distance,
+                'course_confirmation_required': needs_course_confirmation(race, record),
                 'planned_codes': [code] if code else [],
                 'main_goal': part.main_goal if part else False,
                 'note': part.note if part else '',
@@ -968,8 +974,9 @@ class RaceParticipationView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def put(self, request: Request, slug: str) -> Response:
-        from races.models import Race, RaceParticipation
+        from races.models import Race, RaceFavorite, RaceParticipation
         from races.resolution import resolve_race
         from races.serializers import RaceParticipationWriteSerializer
 
@@ -980,8 +987,13 @@ class RaceParticipationView(APIView):
 
         serializer = RaceParticipationWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        user = cast(User, request.user)
+        # The timeline's explicit '관심으로' action must also be visible and
+        # removable from favorites. A note-only update is not a subscription.
+        if serializer.validated_data.get('status') == RaceParticipation.STATUS_MAYBE:
+            RaceFavorite.objects.get_or_create(user=user, race=race)
         part, _ = RaceParticipation.objects.update_or_create(
-            user=cast(User, request.user), race=race, defaults=serializer.validated_data,
+            user=user, race=race, defaults=serializer.validated_data,
         )
         return Response({
             'success': True,

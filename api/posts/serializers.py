@@ -2,6 +2,7 @@ import re
 from datetime import datetime
 from html import unescape
 from typing import Any
+from unicodedata import category
 
 from django.utils import timezone
 
@@ -9,6 +10,12 @@ from rest_framework import serializers
 
 from core.sanitize import html_to_text, sanitize_html
 from .models import Post, PostComment, PostLike
+
+
+def _has_visible_text(text: str) -> bool:
+    # Ignore formatting controls and combining marks when testing for a base
+    # character. Hangul fillers and braille blank are classified as letters/symbols.
+    return any(category(ch)[0] in 'LNPS' and ch not in '\u115f\u1160\u3164\uffa0\u2800' for ch in text)
 
 
 def _format_created_at(value: datetime | None) -> str:
@@ -190,7 +197,7 @@ class PostBodySerializer(serializers.Serializer[dict[str, Any]]):
     )
 
     def validate_title(self, value: str) -> str:
-        if not value or not value.strip():
+        if not _has_visible_text(value):
             raise serializers.ValidationError('제목을 입력해주세요.')
         if len(value) > 100:
             raise serializers.ValidationError('제목은 최대 100자까지 입력 가능합니다.')
@@ -203,7 +210,7 @@ class PostBodySerializer(serializers.Serializer[dict[str, Any]]):
             raise serializers.ValidationError({'content': '내용은 최대 10000자까지 입력 가능합니다.'})
         # An empty Tiptap paragraph, an invisible character or an image whose
         # source was stripped by the sanitizer cannot stand in for a body.
-        if not re.sub(r'[\s\u200b-\u200d\ufeff]', '', text):
+        if not _has_visible_text(text):
             has_image = re.search(r'<img\b[^>]*\ssrc="/storage/posts/inline/', sanitized)
             if not has_image and not (attrs.get('existing_images') or self.context.get('new_files')):
                 raise serializers.ValidationError({'content': '내용을 입력하거나 이미지를 첨부해 주세요.'})
@@ -261,7 +268,7 @@ class CommentCreateSerializer(serializers.Serializer[dict[str, Any]]):
     password = serializers.CharField(min_length=4, max_length=50, required=False, allow_blank=True, default='')
 
     def validate_content(self, value: str) -> str:
-        if not value or not value.strip():
+        if not _has_visible_text(value):
             raise serializers.ValidationError('댓글 내용을 입력해주세요.')
         if len(value) > 1000:
             raise serializers.ValidationError('댓글은 최대 1000자까지 입력 가능합니다.')
@@ -281,7 +288,7 @@ class CommentUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     password = serializers.CharField(required=False, allow_blank=True, default='')
 
     def validate_content(self, value: str) -> str:
-        if not value or not value.strip():
+        if not _has_visible_text(value):
             raise serializers.ValidationError('댓글 내용을 입력해주세요.')
         return value.strip()
 

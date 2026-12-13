@@ -46,6 +46,8 @@
         deadline: { m: number; day: number; year: number } | null;
         scheduleIssue: 'cancelled' | 'under_review' | null;
         userStatus: SeasonStatus;
+        unsavedInterest: boolean;
+        courseConfirmationRequired?: boolean;
         plannedCodes?: string[];
         loggedCode?: string;
         loggedLabel?: string;
@@ -64,6 +66,7 @@
      */
     type RaceWithParticipation = Race & {
         userStatus?: SeasonStatus;
+        courseConfirmationRequired?: boolean;
         plannedCodes?: string[];
         loggedCode?: string;
         loggedLabel?: string;
@@ -189,6 +192,8 @@
                     deadline: reg,
                     scheduleIssue,
                     userStatus,
+                    unsavedInterest: userStatus === 'maybe' && race.isFavorited === false,
+                    courseConfirmationRequired: race.courseConfirmationRequired,
                     plannedCodes: race.plannedCodes,
                     loggedCode: race.loggedCode,
                     loggedLabel: race.loggedLabel,
@@ -332,7 +337,7 @@
         logError = '';
         if (r.userStatus === 'logged') {
             const savedCode = r.loggedCode ?? '';
-            logCode = r.courses.some((course) => course.code === savedCode)
+            logCode = !r.courseConfirmationRequired && r.courses.some((course) => course.code === savedCode)
                 ? savedCode
                 : '';
             const parts = (r.result?.time ?? '').split(':').map((n) => Number(n) || 0);
@@ -740,6 +745,11 @@
                 </div>
             {/if}
             {#if r.note}<p class="race-note">{r.note}</p>{/if}
+            {#if r.courseConfirmationRequired && r.canLog}
+                <p class="race-note">기록 수정에서 완주한 코스를 확인해 주세요.</p>
+            {:else if r.unsavedInterest && !r.scheduleIssue && !isPast(r)}
+                <p class="race-note">관심 대회로 저장하면 설정한 알림을 받을 수 있어요.</p>
+            {/if}
         </div>
         <div class="right">
             {#if r.scheduleIssue === 'cancelled'}
@@ -764,6 +774,9 @@
                 {#if r.userStatus === 'confirmed_going'}
                     <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심으로</Button>
                 {:else}
+                    {#if r.unsavedInterest}
+                        <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심 대회로 저장</Button>
+                    {/if}
                     <Button variant="secondary" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'confirmed_going')}>참가 예정으로</Button>
                 {/if}
             {/if}
@@ -827,6 +840,9 @@
                         <label><input type="checkbox" bind:checked={logPublic} /> 닉네임과 완주 기록 공개</label>
                     {/if}
                 {:else}
+                {#if logRace.courseConfirmationRequired}
+                    <p>이전 기록의 코스를 정확히 구분할 수 없습니다. 완주한 코스를 다시 선택해 주세요.</p>
+                {/if}
                 <RaceRecordFields
                     courses={logRace.courses}
                     bind:course={logCode}

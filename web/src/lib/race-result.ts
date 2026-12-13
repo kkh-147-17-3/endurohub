@@ -38,11 +38,26 @@ export function distanceKm(distance: Distance): number {
 }
 
 export function raceCourseOptions(
-    distances: Distance[] | null | undefined,
+    distances: (Distance | string)[] | null | undefined,
     sport: Sport,
     sportLabel: string,
 ): RaceCourseOption[] {
-    const rows = (distances ?? []).filter(d => d && typeof d === 'object');
+    // Cached older race payloads can still contain plain labels or mixed rows.
+    const rows: Distance[] = [];
+    for (const item of distances ?? []) {
+        if (item && typeof item === 'object') {
+            rows.push(item);
+        } else if (typeof item === 'string' && item.trim()) {
+            const name = item.trim();
+            const row: Distance = { name };
+            const match = name.match(/^([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(km|k|m)$/i);
+            if (match) {
+                const meters = Number(match[1].replaceAll(',', '')) * (match[2].toLowerCase() === 'm' ? 1 : 1000);
+                if (meters > 0 && meters <= 1_000_000_000) row.distanceMeter = Number(meters.toFixed(6));
+            }
+            rows.push(row);
+        }
+    }
     const counts = new Map<string, number>();
     const occurrences = new Map<string, number>();
     for (const distance of rows) {

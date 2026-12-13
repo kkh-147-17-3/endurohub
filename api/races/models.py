@@ -1,5 +1,6 @@
 import json
 import re
+from collections import Counter
 from datetime import date, timedelta
 from typing import Any, TypedDict, cast
 
@@ -826,6 +827,8 @@ class Review(models.Model):
 
 
 class RacePendingChange(models.Model):
+    CRAWLER_SCHEDULE_FIELDS = ('race_date', 'race_end_date', 'start_time', 'registration_start', 'registration_end')
+
     FIELD_LABELS = {
         'title': '대회명',
         'status': '대회 상태',
@@ -892,7 +895,7 @@ class RacePendingChange(models.Model):
         # Crawlers and the admin must acquire locks in the same order.
         race = Race.objects.select_for_update().filter(pk=self.race_id).first()
         if not race or not RacePendingChange.objects.select_for_update().filter(
-            pk=self.pk, race=race, status='pending', field_name=self.field_name,
+            pk=self.pk, race=race, status='pending', field_name=self.field_name, source=self.source,
             old_value=self.old_value, new_value=self.new_value,
         ).exists():
             return False
@@ -915,7 +918,17 @@ class RacePendingChange(models.Model):
                 new_value = field.to_python(self.new_value)
         except (ValidationError, ValueError, TypeError):
             return False
-        if current != old_value:
+        # Old approval links can outlive a cancellation or an incomplete
+        # scrape. Removing a course (including one of several starts sharing
+        # the same name) requires a manual edit, never a crawler approval.
+        unsafe = self.source == 'crawler' and (
+            (self.field_name in self.CRAWLER_SCHEDULE_FIELDS and race.computed_status == 'cancelled')
+            or (self.field_name == 'distances' and (
+                not isinstance(new_value, list)
+                or not Counter(Race.distance_names(current)) <= Counter(Race.distance_names(new_value))
+            ))
+        )
+        if current != old_value or unsafe:
             now = timezone.now()
             RacePendingChange.objects.filter(pk=self.pk).update(
                 status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now,

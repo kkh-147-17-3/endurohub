@@ -1,5 +1,6 @@
 """Preview the December 2026 audit corrections. See docs/race-data-repairs.md."""
 
+import hashlib
 import json
 from datetime import date, time
 from typing import Any
@@ -53,6 +54,19 @@ def _plain_fragments(rows: list[Any]) -> bool:
     ) for d in rows)
 
 
+def _unit_fragment(rows: list[Any]) -> bool:
+    # The same fee may have been copied onto both halves of "32 km".
+    suffix = rows[-1]
+    if isinstance(suffix, str):
+        return True
+    if not isinstance(suffix, dict) or suffix.get('distance_meter') is not None:
+        return False
+    if any(k not in {'name', 'fee'} and v is not None for k, v in suffix.items()):
+        return False
+    amount = suffix.get('fee')
+    return amount is None or (isinstance(rows[-2], dict) and rows[-2].get('fee') == amount)
+
+
 def _changes(race: Race) -> dict[str, Any]:
     distances = race.distances or []
     names = Race.distance_names(distances)
@@ -71,14 +85,16 @@ def _changes(race: Race) -> dict[str, Any]:
                 or names != ['22km'] or race.start_time != time(9) or race.registration_end != date(2026, 12, 5)
                 or not _plain_fragments(distances) or race.sport != 'running'
                 or race.address or race.latitude is not None or race.longitude is not None
-                or race.pending_changes.filter(status='pending').exists()
+                or race.pending_changes.filter(status='pending').exclude(
+                    field_name__in=['image_path', 'course_image_uploads', 'giveaway_image_uploads'], source='crawler',
+                ).exists()
                 or Race.objects.filter(race_date=day, title__contains='붕어빵').exists()):
             return {'schedule_under_review': True}
         return {
             'race_date': day, 'sport': 'trail_running', 'location': '대구 남구 구민체육공원 강당골 입구',
             'start_time': time(8), 'registration_start': None, 'registration_end': date(2027, 2, 13),
             'weather_forecast': None,
-            'distances': _courses(22, 10), 'schedule_under_review': True,
+            'distances': [{**d, 'fee': 28000} for d in _courses(22, 10)], 'schedule_under_review': True,
         }
     if race.slug == SEOUL and names == ['37:', '20:11'] and _plain_fragments(distances):
         return {'distances': _courses(37, 20, 11, 5, 3)}
@@ -88,7 +104,7 @@ def _changes(race: Race) -> dict[str, Any]:
             return {}
         return {'distances': [{**course, 'distance_meter': 10000, 'start_time': start} for start in names[1:]]}
     if (race.slug == ROMANTIC and names == ['21.0975km', '10km', '5km', '32', 'km']
-            and _plain_fragments(distances[-1:])):
+            and _unit_fragment(distances)):
         kept = [dict(d) if isinstance(d, dict) else {'name': d} for d in distances[:-1]]
         if kept[-1].get('distance_meter') not in (None, 32000):
             return {}
@@ -100,16 +116,29 @@ def _changes(race: Race) -> dict[str, Any]:
 def _same_event(source: Race, target: Race) -> bool:
     if source.organizer != '매일신사' or target.organizer != '매일신문사':
         return False
-    def fees(event: Race) -> list[int | None]:
-        return [Race.parse_fee(d.get('fee')) for d in event.distances or [] if isinstance(d, dict)]
-    amounts = fees(source)
-    return (len(amounts) == 3 and 35000 in amounts and amounts == fees(target)
+    # The duplicate has a half-course fee that was missing in the canonical
+    # row. No other metadata or price discrepancy was in the reviewed list.
+    left, right = source.distances or [], target.distances or []
+    if len(left) != 3 or len(right) != 3:
+        return False
+    for i, (duplicate, canonical) in enumerate(zip(left, right)):
+        if not isinstance(duplicate, dict) or not isinstance(canonical, dict):
+            return False
+        if duplicate.get('fee') not in (None, 35000) or (i == 2 and duplicate.get('fee') != 35000):
+            return False
+        if duplicate != canonical and not (
+            i == 0 and canonical.get('fee') is None and duplicate == {**canonical, 'fee': 35000}
+        ):
+            return False
+    return (source.source == target.source == 'crawl'
             and source.registration_end == date(2026, 8, 31) and target.registration_end == date(2026, 7, 20)
             and all(race.start_time == time(8) and race.region == '경북' and race.sport == 'running'
                     and urlsplit(race.official_url or '').hostname in ('energyrun.co.kr', 'www.energyrun.co.kr')
                     and Race.distance_names(race.distances) == ['21.0975km', '10km', '5km']
                     and not race.registration_phases and not race.locked_fields and not race.schedule_under_review
-                    and not race.pending_changes.filter(status='pending').exists()
+                    and not race.pending_changes.filter(status='pending').exclude(
+                        source='crawler', field_name__in=['image_path', 'course_image_uploads', 'giveaway_image_uploads'],
+                    ).exists()
                     for race in (source, target)))
 
 
@@ -140,6 +169,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument('--apply', action='store_true')
         parser.add_argument('--merge-pohang', action='store_true')
+        parser.add_argument('--expected-preview', help='검토한 미리보기 SHA-256과 일치할 때만 저장합니다.')
 
     @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:
@@ -147,20 +177,23 @@ class Command(BaseCommand):
         candidates = {race.slug: race for race in Race.objects.select_for_update()
                       .filter(slug__in=SIGNATURES).order_by('pk')}
         races = {slug: race for slug, race in candidates.items() if _matches(race)}
-        changed = False
+        planned: dict[str, dict[str, Any]] = {}
         result: dict[str, Any] = {}
+        pending = list(RacePendingChange.objects.select_for_update().filter(
+            race_id__in=[r.pk for r in candidates.values()], status='pending',
+        ).order_by('pk').values('id', 'race_id', 'field_name', 'source', 'old_value', 'new_value'))
         for slug, race in races.items():
             changes = {key: val for key, val in _changes(race).items() if getattr(race, key) != val}
             if not changes:
                 continue
-            if (race.pending_changes.filter(status='pending', field_name__in=changes).exists()
+            if (any(p['race_id'] == race.pk and p['field_name'] in changes for p in pending)
                     or set(changes).intersection(race.locked_fields or [])):
                 result[slug] = '검토 대기 또는 잠금으로 건너뜀'
                 continue
+            planned[slug] = changes
             result[slug] = {k: {'before': getattr(race, k), 'after': v} for k, v in changes.items()}
-            if apply:
-                _apply(race, changes)
-                changed = True
+
+        pair: tuple[Race, Race] | None = None
         if options['merge_pohang'] and (POHANG not in races or DUPLICATE not in races):
             if DUPLICATE in candidates or not RaceAlias.objects.filter(alias=DUPLICATE, race__slug=POHANG).exists():
                 raise CommandError('두 대회의 현재 정보가 점검 자료와 일치하지 않아 병합하지 않았습니다.')
@@ -168,17 +201,56 @@ class Command(BaseCommand):
             source, target = races[DUPLICATE], races[POHANG]
             if not _same_event(source, target):
                 raise CommandError('포항 대회 정보가 점검 당시와 달라 병합하지 않았습니다.')
+            pair = source, target
             try:
-                merge = merge_races(source.pk, target.pk, apply=apply)
+                merge = merge_races(source.pk, target.pk)
             except MergeConflict as exc:
                 raise CommandError(str(exc)) from exc
-            # Both imported cutoff dates conflict. Registration was first-come,
-            # and no final time was confirmed. Both originals remain in the snapshot.
-            result[POHANG] = {'merged': DUPLICATE, 'registration_end': None,
-                              'relations': merge['relations'], 'merge_log_id': merge.get('merge_log_id')}
-            if apply:
-                _apply(target, {'registration_end': None})
-        elif apply and changed:
-            transaction.on_commit(invalidate_listings, robust=True)
-        self.stdout.write(json.dumps({'apply': apply, 'changes': result}, cls=DjangoJSONEncoder,
-                                     ensure_ascii=False, indent=2))
+            # Retain both deadlines in the merge snapshot. Neither one is verified.
+            planned[POHANG] = {'registration_end': None}
+            if source.distances != target.distances:
+                planned[POHANG]['distances'] = source.distances
+            result[POHANG] = {'merged': DUPLICATE, **planned[POHANG], 'relations': merge['relations'],
+                              'overlap': merge['overlapping_users_or_posts']}
+
+        # Hash locked inputs and the actual plan. Never include member data in
+        # console output. Page views do not affect the result of the repair.
+        state = [{field.name: getattr(row, field.attname) for field in Race._meta.concrete_fields
+                  if field.name != 'view_count'} for row in candidates.values()]
+        payload = json.dumps([state, pending, result], cls=DjangoJSONEncoder, sort_keys=True)
+        fingerprint = hashlib.sha256(payload.encode()).hexdigest()
+        expected = options['expected_preview']
+        if expected is not None and (not apply or expected != fingerprint):
+            raise CommandError('미리보기 이후 정보가 바뀌었거나 승인값이 잘못되었습니다. 변경하지 않았습니다.')
+        if apply and planned:
+            if pair:
+                source, target = pair
+                try:
+                    applied = merge_races(source.pk, target.pk, apply=True)
+                except MergeConflict as exc:
+                    raise CommandError(str(exc)) from exc
+                if RaceAlias.objects.filter(
+                    alias__in=[str(source.pk), DUPLICATE], race=target,
+                ).count() != 2:
+                    raise CommandError('포항 원본 링크 보존 실패')
+                result[POHANG]['merge_log_id'] = applied['merge_log_id']
+                # A proposal for the duplicate's gallery must never overwrite
+                # the surviving race. Retain it as review history.
+                retired = [p['id'] for p in pending if p['race_id'] == source.pk]
+                now = timezone.now()
+                RacePendingChange.objects.filter(pk__in=retired, status='pending').update(
+                    status='superseded', reviewed_by='repair_audited_races', reviewed_at=now, updated_at=now,
+                )
+            for slug, changes in planned.items():
+                _apply(races[slug], changes)
+                stored = Race.objects.filter(pk=races[slug].pk).values(*changes).get()
+                if stored != changes:
+                    raise CommandError(f'{slug} 저장 검증 실패')
+            if not pair:
+                transaction.on_commit(invalidate_listings, robust=True)
+        self.stdout.write(json.dumps({
+            'apply': apply, 'fingerprint': fingerprint, 'changes': result,
+            'pending_fields': {r.slug: sorted(p['field_name'] for p in pending if p['race_id'] == r.pk)
+                               for r in candidates.values()},
+            'locked_fields': {r.slug: r.locked_fields for r in candidates.values() if r.locked_fields},
+        }, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2))

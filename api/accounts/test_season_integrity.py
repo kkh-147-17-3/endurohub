@@ -194,6 +194,39 @@ class SeasonIntegrityTests(APITestCase):
         self.race.distances = list(reversed(rows))
         self.assertEqual(dict(race_course_options(self.race)), options)
 
+    def test_legacy_course_strings_match_the_web_and_never_rewrite_existing_results(self) -> None:
+        self.race.sport = 'swimming'
+        self.race.distances = ['250m', '300m', '1,500m', {'name': '2km', 'distance_meter': 2000}]
+        self.race.save()
+        self.assertEqual(race_course_options(self.race), [
+            ('250M', '250m'), ('300M', '300m'), ('1.5K', '1,500m'), ('2K', '2km'),
+        ])
+        record = RaceRecord.objects.create(
+            user=self.user, race=self.race, sport='swimming', course_code='0.3K', distance='300m',
+            duration_seconds=240, is_public=True,
+        )
+
+        def season() -> dict:
+            return dict(self.client.get('/api/v1/me/season/', {'year': self.race.race_date.year}).json()['races'][0])
+
+        row = season()
+        self.assertEqual(row['distances'][0], {'name': '250m', 'distanceMeter': 250})
+        self.assertTrue(row['courseConfirmationRequired'])
+        record.refresh_from_db()
+        self.assertEqual((record.course_code, record.distance), ('0.3K', '300m'))
+        self.assertEqual(self.client.post(self.result_url, {
+            'course_code': '250M', 'minutes': 4,
+        }, format='json').status_code, 201)
+        self.assertEqual(RaceRecord.objects.get().pk, record.pk)
+        record.refresh_from_db()
+        self.assertTrue(record.is_public)
+        self.assertEqual((record.course_code, record.distance), ('250M', '250m'))
+        row = season()
+        self.assertFalse(row['courseConfirmationRequired'])
+        self.assertEqual(row['result']['pace'], '1′36″/100m')
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances[0], '250m')
+
     def test_season_detail_and_home_use_matching_sport_metrics(self) -> None:
         for sport, meters, seconds, expected in [
             ('cycling', 40000, 4800, '30.0 km/h'), ('swimming', 1500, 1908, '2′07″/100m'),

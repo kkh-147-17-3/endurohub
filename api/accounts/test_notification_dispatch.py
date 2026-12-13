@@ -132,13 +132,68 @@ class NotificationDispatchTests(APITestCase):
         self.assertNotIn(self.race.title, mail.outbox[0].body)
         self.assertNotIn('봄 마라톤', mail.outbox[0].body)
 
+    def test_review_during_delivery_stops_further_change_notifications(self) -> None:
+        other = User.objects.create_user(username='other', email='other@example.com')
+        UserProfile.objects.create(user=other, email_verified=True, email_updates_opt_in=True,
+                                   email_race_changes=True)
+        RaceFavorite.objects.create(user=other, race=self.race)
+        self.change('잠실')
+
+        def reopen_review(**kwargs: object) -> int:
+            Race.objects.filter(pk=self.race.pk).update(schedule_under_review=True)
+            return 1
+
+        with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=reopen_review) as send:
+            send_change_notifications()
+            send_change_notifications()
+            self.assertEqual(send.call_count, 1)
+        self.assertEqual(EmailDelivery.objects.count(), 1)
+
+    def test_legacy_unbookmarked_plan_is_preserved_without_subscribing_to_emails(self) -> None:
+        self.bookmark.delete()
+        plan = RaceParticipation.objects.create(user=self.user, race=self.race, status='maybe', note='출발 장소')
+        self.change('잠실')
+        send_scheduled_notifications()
+        send_change_notifications()
+        self.assertFalse(mail.outbox)
+        self.client.force_authenticate(user=self.user)
+        endpoint = '/api/v1/me/races/winter/participation/'
+        self.client.put(endpoint, {'note': '출발 장소 수정'}, format='json')
+        self.assertFalse(RaceFavorite.objects.exists())
+        self.now += timedelta(minutes=2)
+        self.client.put(endpoint, {'status': 'maybe'}, format='json')
+        self.client.put(endpoint, {'status': 'maybe'}, format='json')
+        self.assertEqual(RaceFavorite.objects.count(), 1)
+        plan.refresh_from_db()
+        self.assertEqual(plan.note, '출발 장소 수정')
+        send_scheduled_notifications()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertFalse(self.client.post('/api/v1/races/winter/favorite/').json()['favorited'])
+        self.change('여의도')
+        send_change_notifications()
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_old_maybe_does_not_backdate_subscription_to_changes(self) -> None:
+        self.bookmark.delete()
+        RaceParticipation.objects.create(user=self.user, race=self.race, status='maybe')
+        self.change('잠실')
+        self.now += timedelta(minutes=1)
+        RaceFavorite.objects.create(user=self.user, race=self.race)
+        self.change('여의도')
+        send_change_notifications()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('잠실 → 여의도', mail.outbox[0].body)
+        self.assertNotIn('서울숲', mail.outbox[0].body)
+
     def test_registration_for_maybe_but_not_going_or_closed(self) -> None:
         self.bookmark.delete()
         self.race.registration_start = self.today - timedelta(days=2)
         self.race.registration_end = self.today + timedelta(days=3)
         self.race.save()
         send_scheduled_notifications()
-        plan = RaceParticipation.objects.create(user=self.user, race=self.race, status='maybe')
+        self.client.force_authenticate(user=self.user)
+        self.client.put('/api/v1/me/races/winter/participation/', {'status': 'maybe'}, format='json')
+        plan = RaceParticipation.objects.get(user=self.user, race=self.race)
         for status in ('cancelled', 'registration_closed'):
             Race.objects.filter(pk=self.race.pk).update(status=status)
             send_scheduled_notifications()

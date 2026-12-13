@@ -41,6 +41,27 @@ class RaceRecordDefaultsTests(APITestCase):
         self.assertFalse(record.is_public)
         self.assertFalse(response.data['records'][0]['is_public'])
 
+    def test_record_list_resolves_measured_meters_without_guessing_or_per_record_queries(self) -> None:
+        user = self.make_user()
+        self.client.force_authenticate(user=user)
+        for slug, lengths in (('measured', [12345]), ('ambiguous', [12341, 12345])):
+            race = Race.objects.create(
+                slug=slug, title=slug, sport='running', race_date=timezone.localdate() - timedelta(days=1),
+                distances=[{'name': '일반부', 'distance_meter': meters} for meters in lengths],
+            )
+            RaceRecord.objects.create(
+                user=user, name=slug, race=race, sport='running', distance='일반부',
+                course_code='12.3K', duration_seconds=3600,
+            )
+        RaceRecord.objects.create(user=user, name='manual', sport='running', distance='하프', duration_seconds=6300)
+        with self.assertNumQueries(2):
+            rows = self.client.get('/api/v1/me/records/').json()['records']
+        by_name = {row['name']: row for row in rows}
+        self.assertEqual(by_name['measured']['courseCode'], '12.3K')
+        self.assertEqual(by_name['measured']['distanceMeter'], 12345)
+        self.assertIsNone(by_name['ambiguous']['distanceMeter'])
+        self.assertIsNone(by_name['manual']['distanceMeter'])
+
     def test_linked_record_visibility_requires_an_explicit_public_choice(self) -> None:
         user = self.make_user()
         race = self.make_race()

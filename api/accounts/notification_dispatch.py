@@ -24,19 +24,21 @@ def _subscribers(kind: str) -> QuerySet[UserProfile]:
 def _audience(kind: str, race: Race, *, as_of: datetime | None = None) -> QuerySet[UserProfile]:
     profiles = _subscribers(kind)
     bookmarks = RaceFavorite.objects.filter(race=race)
-    plans = RaceParticipation.objects.filter(race=race).exclude(status=RaceParticipation.STATUS_ARCHIVED)
+    # An old tentative plan may outlive an unsaved bookmark. Only an explicit
+    # bookmark or a confirmed entry establishes a current subscription.
+    plans = RaceParticipation.objects.filter(race=race, status=RaceParticipation.STATUS_GOING)
     if as_of:
         bookmarks = bookmarks.filter(created_at__lte=as_of)
         plans = plans.filter(created_at__lte=as_of)
         profiles = profiles.filter(
             Q(email_changes_since__isnull=True) | Q(email_changes_since__lte=as_of),
         )
-    going = plans.filter(status=RaceParticipation.STATUS_GOING).values('user_id')
+    going = plans.values('user_id')
     if kind in ('race_eve', 'record_reminder'):
         profiles = profiles.filter(user_id__in=going)
     else:
         profiles = profiles.filter(
-            Q(user_id__in=bookmarks.values('user_id')) | Q(user_id__in=plans.values('user_id')),
+            Q(user_id__in=bookmarks.values('user_id')) | Q(user_id__in=going),
         )
         if kind in ('registration_open', 'registration_closing'):
             profiles = profiles.exclude(user_id__in=going)
@@ -203,8 +205,8 @@ def _notify_changes(race: Race, edits: list[RaceEmailChange], today: date) -> bo
             joined = [
                 item for item in (
                     RaceFavorite.objects.filter(race=race, user_id=profile.user_id).values_list('created_at', flat=True).first(),
-                    RaceParticipation.objects.filter(race=race, user_id=profile.user_id).exclude(
-                        status=RaceParticipation.STATUS_ARCHIVED,
+                    RaceParticipation.objects.filter(
+                        race=race, user_id=profile.user_id, status=RaceParticipation.STATUS_GOING,
                     ).values_list('created_at', flat=True).first(),
                 ) if item
             ]
@@ -213,8 +215,15 @@ def _notify_changes(race: Race, edits: list[RaceEmailChange], today: date) -> bo
             since = max(min(joined), profile.email_changes_since or min(joined))
             last_sent = max((keys[k] for k in claims), default=0)
             unseen = [edit for edit in edits if edit.pk > last_sent and edit.created_at >= since]
-        changes = current_changes(race, _combine_changes(unseen))
-        if changes and not _deliver(profile, 'race_changes', key, today, race, changes=changes):
+        # A reviewer can flag the date or replace an approved value during
+        # delivery. Never reuse the first recipient's schedule for the batch.
+        current = Race.objects.filter(pk=race.pk, schedule_under_review=False).first()
+        if not current or (current.race_end_date or current.race_date) < today:
+            break
+        if current.computed_status == 'cancelled' and race.computed_status != 'cancelled':
+            break
+        changes = current_changes(current, _combine_changes(unseen))
+        if changes and not _deliver(profile, 'race_changes', key, today, current, changes=changes):
             complete = False
     return complete
 

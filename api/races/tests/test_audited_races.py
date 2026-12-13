@@ -131,3 +131,62 @@ class AuditedRaceTests(TestCase):
             self.run_command(merge_pohang=True, apply=True)
         self.assertEqual(Race.objects.count(), 3)
         self.assertEqual(Race.objects.get(slug=GYEONGJU).region, '경기')
+
+    def test_duplicate_unit_preserves_matching_fee_only(self) -> None:
+        race = self.create(ROMANTIC, '서울', distances=[
+            '21.0975km', '10km', '5km', {'name': '32', 'fee': 50000}, {'name': 'km', 'fee': 40000},
+        ])
+        self.assertEqual(self.run_command(apply=True), {})
+        assert race.distances
+        race.distances[-1]['fee'] = 50000
+        race.save()
+        self.run_command(apply=True)
+        race.refresh_from_db()
+        assert race.distances
+        self.assertEqual(len(race.distances), 4)
+        self.assertEqual(race.distances[-1], {'name': '32km', 'distance_meter': 32000, 'fee': 50000})
+
+    def test_reviewed_merge_fills_only_missing_fee_and_rejects_changed_preview(self) -> None:
+        target, source = self.pohang(POHANG), self.pohang(DUPLICATE)
+        assert target.distances and source.distances
+        target.distances[0].pop('fee')
+        for row in (target, source):
+            assert row.distances
+            row.distances[1].pop('fee')
+            row.save()
+        gallery = source.pending_changes.create(field_name='course_image_uploads', source='crawler', new_value='[]')
+        def preview() -> str:
+            out = StringIO()
+            call_command('repair_audited_races', stdout=out, merge_pohang=True)
+            return str(json.loads(out.getvalue())['fingerprint'])
+        approved = preview()
+        RaceFavorite.objects.create(user=self.user, race=source)
+        with self.assertRaises(CommandError):
+            self.run_command(merge_pohang=True, apply=True, expected_preview=approved)
+        self.assertEqual(Race.objects.count(), 2)
+        self.assertFalse(RaceMergeLog.objects.exists())
+        approved = preview()
+        Race.objects.filter(pk=source.pk).update(view_count=3)
+        self.run_command(merge_pohang=True, apply=True, expected_preview=approved)
+        target.refresh_from_db()
+        gallery.refresh_from_db()
+        self.assertEqual(gallery.status, 'superseded')
+        self.assertEqual(target.distances, source.distances)
+        self.assertEqual(target.view_count, 3)
+        self.assertIsNone(target.registration_end)
+        self.assertTrue(target.favorites.filter(user=self.user).exists())
+        self.assertEqual(resolve_race(str(source.pk)), target)
+
+    def test_merge_keeps_fee_conflicts_and_pending_metadata_for_manual_review(self) -> None:
+        target, source = self.pohang(POHANG), self.pohang(DUPLICATE)
+        assert source.distances
+        source.distances[0]['fee'] = 40000
+        source.save()
+        with self.assertRaises(CommandError):
+            self.run_command(merge_pohang=True, apply=True)
+        source.distances[0]['fee'] = 35000
+        source.save()
+        target.pending_changes.create(field_name='registration_end', source='crawler')
+        with self.assertRaises(CommandError):
+            self.run_command(merge_pohang=True, apply=True)
+        self.assertEqual(Race.objects.count(), 2)

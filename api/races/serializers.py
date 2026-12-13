@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.models import RaceRecord
-from accounts.courses import finish_metric
+from accounts.courses import course_rows, finish_metric
 from accounts.serializers import RaceResultInputSerializer
 
 from .models import DeviceToken, Race, RaceParticipation, Review
@@ -63,6 +63,8 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
         data = super().to_representation(instance)
         if self.context.get('admin'):
             return data
+        if isinstance(data.get('distances'), list):
+            data['distances'] = course_rows(data['distances'])
         if CANCELLATION_ONLY.fullmatch(instance.title):
             hint = instance.slug.replace('-', ' ').strip()
             if (re.search(r'[가-힣a-zA-Z]', hint)
@@ -535,7 +537,6 @@ class RaceParticipationWriteSerializer(serializers.Serializer[RaceParticipationW
     status = serializers.ChoiceField(
         choices=[RaceParticipation.STATUS_MAYBE, RaceParticipation.STATUS_GOING],
         required=False,
-        default=RaceParticipation.STATUS_MAYBE,
     )
     planned_codes = serializers.ListField(
         child=serializers.CharField(max_length=20, allow_blank=True),

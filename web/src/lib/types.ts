@@ -232,6 +232,7 @@ export interface RaceRecord {
 	sport: string;
 	sportLabel: string;
 	distance: string;
+	distanceMeter?: number | null;
 	courseCode: string;
 	name: string;
 	recordDate: string;

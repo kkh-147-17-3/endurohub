@@ -6,6 +6,11 @@ import { startToolsServer } from './support/tools-server.mjs';
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
+        if (path === '/api/v1/me/records/' && token === 'legacy') {
+            res.end(JSON.stringify({ records: [{ sport: 'running', distance: '일반부', courseCode: '12.3K',
+                distanceMeter: 12345, durationSeconds: 3600, time: '01:00:00', isLinked: true }] }));
+            return true;
+        }
         if (path !== '/api/v1/me/favorites/races/' || token !== 'many') return false;
         const query = new URL(req.url, 'http://fixture.local').searchParams;
         const race = { sport: 'running', status: 'upcoming', daysUntilRace: 112,
@@ -70,6 +75,14 @@ test('signed-in calculators use the saved record without leaking it into search 
     assert.ok(vdot.includes('40.0'));
     assert.equal(vdot.includes('상위 5%'), false);
     assert.equal(vdot.includes('등급 (동연령)'), false);
+});
+
+test('a legacy rounded course uses the measured distance for the prediction and pace', async () => {
+    const predictor = textOf(await getPage('/tools/race-predictor', 'legacy'));
+    assert.ok(predictor.includes('일반부 (12.345km)'));
+    assert.match(predictor, /3:40:46/);
+    assert.doesNotMatch(predictor, /3:41:38/);
+    assert.match(textOf(await getPage('/tools/pace-calculator', 'legacy')), /12\.345km/);
 });
 
 test('saved marathon goals remain available and unrelated or cancelled goals are excluded', async () => {

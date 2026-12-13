@@ -364,6 +364,9 @@ class RoadrunParserTests(SimpleTestCase):
             '부산 아시아드 주경기장': '부산', '대구 월드컵경기장': '대구',
             '전주월드컵경기장': '전북', '경기도 광주시': '경기', '경상북도 경주시': '경북',
             '주경기장': '기타', '경기장': '기타', '통일전주차장': '기타',
+            '서울랜드 경기 과천시': '경기', '서울대공원 과천시': '경기',
+            '부산대학교 양산시': '경남', '부산대학교 양산캠퍼스': '경남',
+            '서울숲': '서울', '서울대공원': '기타', '서울랜드': '기타',
         }.items():
             with self.subTest(place=place):
                 self.assertEqual(crawler.detect_region(place), region)
@@ -375,13 +378,17 @@ class RoadrunParserTests(SimpleTestCase):
         self.assertEqual(parse('32 ㎞, 1,800m'), [
             {'name': '32km', 'distance_meter': 32000}, {'name': '1800m', 'distance_meter': 1800},
         ])
-        for raw in ('10K 08:00 11:00', '10km(8:00/11:00)', '10 km 오전 8시·11시 출발', '10km: 8시, 11시'):
+        for raw in (
+            '10K 08:00 11:00', '10km(8:00/11:00)', '10 km 오전 8시·11시 출발', '10km: 8시, 11시',
+            '10km 08:00 (1차) / 11:00 (2차)', '10K 1차:08:00 / 2차:11:00', '10km(1조 8시, 2조 11시)',
+        ):
             with self.subTest(raw=raw):
                 self.assertEqual(parse(raw), [
                     {'name': '10km', 'distance_meter': 10000, 'start_time': '08:00'},
                     {'name': '10km', 'distance_meter': 10000, 'start_time': '11:00'},
                 ])
         self.assertEqual(parse('37: 20:11'), [])
+        self.assertEqual(parse('10 km / 5 km (참가비 30,000원)'), parse('10km/5km'))
 
 
 class RoadrunIdentityAndFeeTests(TestCase):
@@ -475,3 +482,81 @@ class RoadrunIdentityAndFeeTests(TestCase):
         self.assertFalse(proposal.approve())
         self.race.refresh_from_db()
         self.assertEqual(self.race.distances, [{**self.course, 'fee': 60000}])
+
+    def test_reused_number_cannot_merge_a_new_name_or_organizer_into_old_venue(self) -> None:
+        row = self.crawler.parse_html(listing_row(601, '2/20'), 2099)[0]
+        race = self.crawler.save_detailed_race(row)['race']
+        detail = self.crawler.parse_detail_html(
+            '<td>대회명</td><td><B>2099 대구 트레일</B></td><td>주최단체</td><td><p>대구시</p></td>', 601,
+        )
+        result = self.crawler.save_detailed_race({**row, **detail})
+        self.assertEqual(result['status'], 'pending')
+        self.assertEqual(set(result['pending_changes']), {'title', 'organizer'})
+        self.assertEqual(result['applied_changes'], {})
+        race.refresh_from_db()
+        self.assertTrue(race.schedule_under_review)
+        self.assertEqual((race.title, race.organizer, race.location), (row['title'], row['organizer'], row['location']))
+
+    def test_cancellation_suffix_is_safe_only_on_the_same_race_name(self) -> None:
+        result = self.save(title='기존 경기 A (대회 취소)')
+        self.assertEqual(result['race'].computed_status, 'cancelled')
+        self.assertFalse(result['race'].schedule_under_review)
+        result = self.save(title='부산 마라톤 [대회 취소 공지]', region='부산')
+        self.assertEqual(result['applied_changes'], {})
+        self.assertTrue(result['race'].schedule_under_review)
+
+    def test_cancellation_retires_old_dates_even_if_notice_cannot_be_auto_applied(self) -> None:
+        for i, (title, day) in enumerate((
+            ('대회 취소', 1), ('대회 취소', 2), ('기존 경기 A (대회 취소)', 1),
+        ), 1):
+            with self.subTest(title=title, day=day):
+                if i > 1:
+                    Race.objects.filter(pk=self.race.pk).update(status=None, title=self.row['title'])
+                self.save(race_date=date(2099, 1, 2))
+                proposal = self.pending.get(field_name='race_date')
+                self.save(title=title, race_date=date(2099, 1, day))
+                self.assertFalse(proposal.approve())
+                proposal.refresh_from_db()
+                self.assertEqual(proposal.status, 'superseded')
+                self.race.refresh_from_db()
+                self.assertEqual(self.race.race_date, self.row['race_date'])
+
+    def test_approval_rechecks_cancellation_even_without_another_scrape(self) -> None:
+        self.save(race_date=date(2099, 1, 2))
+        change = self.pending.get()
+        Race.objects.filter(pk=self.race.pk).update(status='cancelled')
+        self.assertFalse(change.approve())
+        self.assertFalse(self.pending.exists())
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.race_date, self.row['race_date'])
+
+    def test_multiline_detail_or_missing_row_cannot_delete_a_locked_course(self) -> None:
+        other = {'name': '10km', 'distance_meter': 10000, 'fee': 20000}
+        original = [self.course, other]
+        Race.objects.filter(pk=self.race.pk).update(distances=original, locked_fields=['distances'])
+        row = listing_row(600, '1/1').replace('10km', '22km<br>10km')
+        self.assertEqual(Race.distance_names(self.crawler.parse_html(row, 2099)[0]['distances']), ['22km', '10km'])
+        for markup in ('22km<br>10km', '<b>22km</b><BR /><b>10km</b>'):
+            detail = self.crawler.parse_detail_html(f'<td>대회종목</td><td>{markup}</td><td>5km</td>', 600)
+            self.assertEqual(Race.distance_names(detail['distances']), ['22km', '10km'])
+            self.save(**detail)
+        self.save(distances=[{'name': '22km'}])
+        self.assertFalse(self.pending.exists())
+        self.save(distances=[{'name': '22km', 'fee': 55000}])
+        self.assertTrue(self.pending.get().approve())
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, [{**self.course, 'fee': 55000}, other])
+
+    def test_legacy_truncated_proposal_is_blocked_and_a_single_wave_fee_change_is_safe(self) -> None:
+        second = {**self.course, 'start_time': '11:00', 'fee': 20000}
+        original = [self.course, second]
+        Race.objects.filter(pk=self.race.pk).update(distances=original, locked_fields=['distances'])
+        previous = RacePendingChange.objects.create(
+            race=self.race, field_name='distances', old_value=json.dumps(original), new_value=json.dumps([self.course]),
+        )
+        self.assertFalse(previous.approve())
+        self.assertFalse(self.pending.exists())
+        self.save(distances=[{'name': '22km', 'start_time': '11:00', 'fee': 50000}])
+        self.assertTrue(self.pending.get().approve())
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, [self.course, {**second, 'fee': 50000}])

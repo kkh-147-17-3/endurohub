@@ -1,6 +1,7 @@
 """Curated course identity and finish metrics shared across API responses."""
 
 import math
+import re
 from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -45,8 +46,29 @@ def _division_id(name: str, start: str, occurrence: int) -> str:
     return f'{value:08x}'
 
 
+def course_rows(distances: object) -> list[dict]:
+    """Read old string lists and mixed imports without changing the stored race."""
+    if not isinstance(distances, list):
+        return []
+    rows: list[dict] = []
+    for item in distances:
+        if isinstance(item, dict):
+            rows.append(item)
+        elif isinstance(item, str) and (name := item.strip()):
+            row: dict = {'name': name}
+            # Only infer an unambiguous measurement, never a wave number or time.
+            match = re.fullmatch(r'([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(km|k|m)', name, re.I)
+            if match:
+                value = float(match[1].replace(',', ''))
+                meters = value if match[2].lower() == 'm' else value * 1000
+                if math.isfinite(meters) and 0 < meters <= 1_000_000_000:
+                    row['distance_meter'] = round(meters, 6)
+            rows.append(row)
+    return rows
+
+
 def courses(race: Race) -> list[Course]:
-    rows = [(course_code_for(d), d) for d in race.distances or [] if isinstance(d, dict)]
+    rows = [(course_code_for(d), d) for d in course_rows(race.distances)]
     counts = Counter(code for code, _ in rows)
     occurrences: Counter[tuple[str, str, str]] = Counter()
     options = []
@@ -97,6 +119,24 @@ def recorded_course(race: Race, record: RaceRecord) -> Course | None:
         legacy = normalize_course_code(race, record.course_code)
         return next((c for c in options if c.code == legacy), None)
     return None
+
+
+def needs_course_confirmation(race: Race, record: RaceRecord) -> bool:
+    """Old JS and Python clients disagreed at 50 m ties. Only the owner knows
+    which course was intended, even if the database has the wrong course label.
+    """
+    code = record.course_code
+    if not code:
+        return False
+    options = courses(race)
+    if len(options) < 2 or any(c.code == code for c in options):
+        return False
+    if code == SPORT_CODES.get(race.sport):
+        return True
+    if not re.fullmatch(r'[0-9]+\.[0-9]K', code):
+        return False
+    rounded = round(float(code[:-1]) * 1000)
+    return sum(1 for c in options if c.meters and abs(c.meters - rounded) <= 50) > 1
 
 
 def finish_metric(race: Race, record: RaceRecord) -> str:

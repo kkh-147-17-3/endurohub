@@ -79,7 +79,10 @@ export function pickRunningRecordPrefill(records: PrefillRecord[] | null | undef
         const km = prefillDistance(r);
         if (km > 0 && Number.isFinite(r.durationSeconds) && r.durationSeconds > 0) {
             const timeStr = fmtTime(r.durationSeconds);
-            return { distKm: km, timeSec: r.durationSeconds, timeStr, label: `${r.sport === 'trail_running' ? '트레일 · ' : ''}${r.distance} · ${timeStr}` };
+            // Division names such as 일반부 do not tell runners which distance was applied.
+            const name = r.distance || `${km}km`;
+            const distance = r.distanceMeter && recordDistanceToKm(name) !== km ? `${name} (${km}km)` : name;
+            return { distKm: km, timeSec: r.durationSeconds, timeStr, label: `${r.sport === 'trail_running' ? '트레일 · ' : ''}${distance} · ${timeStr}` };
         }
     }
     return null;

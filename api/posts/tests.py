@@ -105,11 +105,37 @@ class CommunityTests(APITestCase):
             self.assertEqual(item['createdAtFormatted'], '2026.12.12 01:15')
 
     def test_empty_rich_text_is_rejected_on_create_and_update(self) -> None:
-        for content in ('<p></p>', '<p>&nbsp;<br>\u200b</p>', '<img src="https://example.org/bad.jpg">'):
+        for content in (
+            '<p></p>', '<p>&nbsp;<br>\u200b</p>', '<img src="https://example.org/bad.jpg">',
+            '<p>\u2060</p>', '<p>\u00ad</p>', '<p>\u3164</p>',
+            '<p><strong>&#x3164;&shy;</strong>\u115f\u1160\uffa0\u2800\ufe0f</p>',
+        ):
             body = {'title': '빈 글', 'content': content}
             for response in (self.client.post('/api/v1/posts/', body, format='json'),
                              self.client.put(self.url, body, format='json')):
                 self.assertEqual(response.status_code, 422)
                 self.assertIn('content', response.data['errors'])
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.content, '본문')
+        self.assertEqual(Post.objects.count(), 1)
         body = {'title': '사진', 'content': '<img src="/storage/posts/inline/2026-12/ab12.jpg">'}
         self.assertEqual(self.client.post('/api/v1/posts/', body, format='json').status_code, 201)
+
+    def test_visible_content_preserves_joiners_emoji_and_combining_marks(self) -> None:
+        content = '<p>완주 👩\u200d🦽 e\u0301</p>'
+        body = {'title': '기록', 'content': content}
+        self.assertEqual(self.client.put(self.url, body, format='json').status_code, 200)
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.content, content)
+
+    def test_invisible_titles_and_comments_are_rejected(self) -> None:
+        blank = '\u2060\u3164'
+        body = {'title': blank, 'content': '본문'}
+        self.assertEqual(self.client.post('/api/v1/posts/', body, format='json').status_code, 422)
+        comments = self.url + 'comments/'
+        self.assertEqual(self.client.post(comments, {'content': blank}, format='json').status_code, 422)
+        comment = PostComment.objects.create(post=self.post, user=self.user, content='원문')
+        edited = self.client.put(f'{comments}{comment.pk}/', {'content': blank}, format='json')
+        self.assertEqual(edited.status_code, 422)
+        comment.refresh_from_db()
+        self.assertEqual(comment.content, '원문')

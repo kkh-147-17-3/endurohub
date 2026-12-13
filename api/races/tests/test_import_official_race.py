@@ -57,7 +57,7 @@ class OfficialRaceImportTests(TestCase):
 
     def existing(self) -> Race:
         race = Race.objects.create(
-            title=self.item['event']['title'], slug='keep', sport='swimming', source='crawler',
+            title=self.item['event']['title'], slug='keep', sport='swimming', source='crawl',
             official_url=self.url + '/?utm_source=foo', race_date=self.day, region='제주', location='기존',
         )
         self.item['matches'] = [{
@@ -130,7 +130,7 @@ class OfficialRaceImportTests(TestCase):
         self.run_command(approval, True)
         self.assertIn('already applied', self.run_command(approval, True))
         race.refresh_from_db()
-        self.assertEqual((race.slug, race.location, race.source), ('keep', '제주수영장', 'crawler'))
+        self.assertEqual((race.slug, race.location, race.source), ('keep', '제주수영장', 'crawl'))
         self.assertEqual(race.race_date, self.day + timedelta(days=1))
         self.assertEqual(race.status, 'registration_closed')
 

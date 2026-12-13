@@ -21,6 +21,7 @@ test('legacy rounded and precise course codes keep the original half marathon ti
         assert.equal(paceTarget(prefill.distKm, prefill.timeSec, 21.0975).seconds, 6300);
     }
     assert.equal(pickRunningRecordPrefill([{ ...record, distanceMeter: 5000, courseCode: '10K' }]).distKm, 5);
+    assert.equal(pickRunningRecordPrefill([{ ...record, distanceMeter: 21098, courseCode: '21.1K' }]).label, '하프코스 · 1:45:00');
     assert.equal(pickRunningRecordPrefill([{ ...record, distance: '일반부', courseCode: '42.2K' }]).distKm, 42.195);
 });
 

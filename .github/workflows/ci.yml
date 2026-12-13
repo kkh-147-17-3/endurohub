@@ -91,8 +91,8 @@ jobs:
       - name: Run Django system checks against PostgreSQL
         run: python manage.py check --fail-level WARNING
 
-      - name: Verify race URL preservation and concurrent ownership on PostgreSQL
-        run: python manage.py test races.tests.test_slug_aliases races.tests.test_slug_alias_concurrency races.tests.test_merge_races --noinput
+      - name: Verify race URL ownership, imports and repairs on PostgreSQL
+        run: python manage.py test races.tests.test_slug_aliases races.tests.test_slug_alias_concurrency races.tests.test_merge_races races.tests.test_import_official_race races.tests.test_audited_races --noinput
 
   mypy:
     runs-on: ubuntu-latest
