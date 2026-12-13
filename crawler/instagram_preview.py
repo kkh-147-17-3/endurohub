@@ -6,7 +6,7 @@ import os
 import re
 import sys
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -77,6 +77,7 @@ class PostLink:
     disciplines: tuple[str, ...]
     additional: bool = False
     profile: bool = False
+    caption: str = field(default='', repr=False)
 
 
 _PROFILE = re.compile(r"프로필.{0,16}(?:링크|홈페이지|사이트|URL|접수|신청)|(?:링크|신청).{0,10}프로필|link\s+in\s+bio", re.I)
@@ -103,7 +104,7 @@ def _post_links(post: InstagramPost, account: Account) -> list[PostLink]:
     if not links and (profile or _RACE_HINT.search(caption) or len(caption.split()) <= 2):
         links = urls[:1]
     return [PostLink(url, post.permalink, account.username, account.disciplines,
-                     bool(_ADDITIONAL.search(caption)), profile) for url in links[:3]]
+                     bool(_ADDITIONAL.search(caption)), profile, caption) for url in links[:3]]
 
 
 def _load_accounts(path: Path) -> list[Account]:

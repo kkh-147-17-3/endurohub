@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import instagram_official, official_trail
+from . import instagram_mara1080, instagram_official, official_trail
 from .instagram_link_page import read_link_page
 from .instagram_links import normalize_link, review_host, source_info
 from .instagram_preview import Candidate, PostLink
@@ -68,6 +68,82 @@ def resolve_post_links(hints: list[PostLink], verified: list[Verified], sports: 
     checked = {normalize_link(c.source_url): i for i, (c, _) in enumerate(verified)}
     held = {normalize_link(e.get("source_url", "")): e for e in report["review"]}
     excluded = {normalize_link(e["source_url"]) for e in report["excluded"]}
+    def read_target(url: str, landing: str, items: list[PostLink], choices: set[str],
+                    fetch: OfficialFetcher) -> None:
+        issues = fetch.issues
+        if url in excluded:
+            return
+        if url in checked:
+            position = checked[url]
+            if verified[position][0].event.discipline in choices:
+                known, evidence = verified[position]
+                if landing != url:
+                    evidence = (*evidence, landing)
+                verified[position] = _connect((known, evidence), items)
+                stats["reused"] += 1
+            return
+        if url in held:
+            _annotate(held[url], items)
+            stats["reused"] += 1
+            return
+        if not (info := source_info(url)) or not choices:
+            return
+        organizer, _ = info
+        issue_count = len(issues)
+        try:
+            page = official_trail.linked_race(url, fetch, years) if "trail_running" in choices else None
+            adapter_verified = page is not None
+            if url.startswith("https://mara1080.com/event/"):
+                page = instagram_mara1080.read_event(url, fetch.session)
+                if page and page.image_urls:
+                    # The adapter checks this event's fixed CDN image; other sites have no CDN access.
+                    fetch = OfficialFetcher(
+                        fetch.session, fetch.hosts | {"cdn.mara1080.com"}, issues,
+                        allowed_urls={url, *page.image_urls},
+                        link_policy=lambda target: target if instagram_mara1080.is_official_poster(target)
+                        else normalize_link(target),
+                    )
+            elif not page:
+                page = read_link_page(url, organizer, choices, fetch)
+            if page and landing != url:
+                page = replace(page, evidence_urls=(landing, *page.evidence_urls))
+        except (ValueError, requests.RequestException):
+            page = None
+        if not page or page.url != url or (page.discipline and page.discipline not in choices):
+            _hold(report, items, choices, url, "공식 페이지 조회 실패" if len(issues) > issue_count else "공식 페이지에서 대회 한 건을 특정할 수 없습니다.")
+            return
+        if page.event_date and (int(page.event_date[:4]) not in years or
+                                (page.event_end_date or page.event_date) < lower.isoformat()):
+            return
+        before = {key: len(report[key]) for key in ("issues", "review", "excluded")}
+        result = inspect(page, fetch)
+        for key, index in before.items():
+            for entry in report[key][index:]:
+                _annotate(entry, items)
+                if key == "review":
+                    held[url] = entry
+                elif key == "excluded":
+                    excluded.add(url)
+        if not result:
+            return
+        candidate, evidence = result
+        if candidate.event.discipline not in choices:
+            _hold(report, items, choices, url, "공식 사이트의 종목과 추적 대상 종목이 일치하지 않습니다.")
+            return
+        if len(issues) > issue_count:
+            candidate = replace(candidate, review_reason="공식 안내 하위 페이지를 모두 읽지 못했습니다.")
+        elif not page.event_date or not page.title or not page.discipline:
+            candidate = replace(candidate, review_reason="공식 본문에서 대회명·개최일·종목을 모두 확인할 수 없습니다.")
+        elif not instagram_official.campaign_matches(url, page.title, page.event_date[:4]):
+            candidate = replace(candidate, review_reason="공식 페이지의 대회명이 등록된 행사와 다릅니다.")
+        # The generic reader may see public boards on trusted hosts. Only a known
+        # campaign or a dedicated adapter can establish an official event source.
+        elif not adapter_verified and url not in instagram_official.URLS:
+            candidate = replace(candidate, review_reason="공식 링크에서 읽은 후보입니다. 신규 출처의 대회 정보와 참가 자격을 확인해 주세요.")
+        checked[url] = len(verified)
+        verified.append(_connect((candidate, evidence), items))
+        stats["verified"] += 1
+
     with requests.Session() as session:
         session.trust_env = False
         session.headers["User-Agent"] = "EnduroHubPreview/1.0"
@@ -81,7 +157,7 @@ def resolve_post_links(hints: list[PostLink], verified: list[Verified], sports: 
                           "허용된 공식 안내 주소가 아니어서 방문하지 않았습니다. 원 게시물에서 출처를 확인해 주세요.")
                 _hold(report, items, choices, None, reason)
                 continue
-            organizer, supported = info
+            _, supported = info
             choices.intersection_update(supported)
             if not choices or url in excluded:
                 continue
@@ -91,72 +167,24 @@ def resolve_post_links(hints: list[PostLink], verified: list[Verified], sports: 
             issues: list[dict] = []
             fetch = OfficialFetcher(session, {host}, issues, link_policy=normalize_link)
             landing = url
+            selected = {url: items}
             if url not in checked and url not in held:
                 if stats["visited"] >= min(limit or _MAX_PAGES, _MAX_PAGES):
                     _hold(report, items, choices, url, "이번 실행의 공식 링크 판독 한도 초과")
                     continue
                 stats["visited"] += 1
                 if "trail_running" in choices:
-                    target = official_trail.landing_target(url, fetch)
-                    if not target:
-                        _hold(report, items, choices, url, "여러 대회의 안내가 있어 하나의 공식 요강을 특정할 수 없습니다.")
-                        continue
-                    url = target
-            if url in excluded:
-                continue
-            if url in checked:
-                position = checked[url]
-                if verified[position][0].event.discipline in choices:
-                    known, evidence = verified[position]
-                    if landing != url:
-                        evidence = (*evidence, landing)
-                    verified[position] = _connect((known, evidence), items)
-                    stats["reused"] += 1
-                continue
-            if url in held:
-                _annotate(held[url], items)
-                stats["reused"] += 1
-                continue
-            try:
-                page = official_trail.linked_race(url, fetch, years) if "trail_running" in choices else None
-                adapter_verified = page is not None
-                if not page:
-                    page = read_link_page(url, organizer, choices, fetch)
-                if page and landing != url:
-                    page = replace(page, evidence_urls=(landing, *page.evidence_urls))
-            except (ValueError, requests.RequestException):
-                page = None
-            if not page or page.url != url or (page.discipline and page.discipline not in choices):
-                _hold(report, items, choices, url, "공식 페이지 조회 실패" if issues else "공식 페이지에서 대회 한 건을 특정할 수 없습니다.")
-                continue
-            if page.event_date and (int(page.event_date[:4]) not in years or
-                                    (page.event_end_date or page.event_date) < lower.isoformat()):
-                continue
-            before = {key: len(report[key]) for key in ("issues", "review", "excluded")}
-            result = inspect(page, fetch)
-            for key, index in before.items():
-                for entry in report[key][index:]:
-                    _annotate(entry, items)
-                    if key == "review":
-                        held[url] = entry
-                    elif key == "excluded":
-                        excluded.add(url)
-            if not result:
-                continue
-            candidate, evidence = result
-            if candidate.event.discipline not in choices:
-                _hold(report, items, choices, url, "공식 사이트의 종목과 추적 대상 종목이 일치하지 않습니다.")
-                continue
-            if issues:
-                candidate = replace(candidate, review_reason="공식 안내 하위 페이지를 모두 읽지 못했습니다.")
-            elif not page.event_date or not page.title or not page.discipline:
-                candidate = replace(candidate, review_reason="공식 본문에서 대회명·개최일·종목을 모두 확인할 수 없습니다.")
-            elif not instagram_official.campaign_matches(url, page.title, page.event_date[:4]):
-                candidate = replace(candidate, review_reason="공식 페이지의 대회명이 등록된 행사와 다릅니다.")
-            # The generic reader may see public boards on trusted hosts. Only a known
-            # campaign or a dedicated adapter can establish an official event source.
-            elif not adapter_verified and url not in instagram_official.URLS:
-                candidate = replace(candidate, review_reason="공식 링크에서 읽은 후보입니다. 신규 출처의 대회 정보와 참가 자격을 확인해 주세요.")
-            checked[url] = len(verified)
-            verified.append(_connect((candidate, evidence), items))
-            stats["verified"] += 1
+                    selected = defaultdict(list)
+                    unresolved = []
+                    for hint in items:
+                        target = official_trail.landing_target(landing, fetch, caption=hint.caption)
+                        if target and normalize_link(target) and urlsplit(target).hostname == host:
+                            selected[target].append(hint)
+                        else:
+                            unresolved.append(hint)
+                    if unresolved:
+                        _hold(report, unresolved, choices, landing,
+                              "여러 대회의 안내가 있어 게시물과 일치하는 공식 요강을 특정할 수 없습니다.")
+            for url, matched in selected.items():
+                selected_sports = choices.intersection(d for hint in matched for d in hint.disciplines)
+                read_target(url, landing, matched, selected_sports, fetch)

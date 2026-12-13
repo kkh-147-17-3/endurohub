@@ -6,6 +6,8 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 
 # Reviewed race sites only. Adding an account to the watchlist must not grant network access.
 _SOURCES = {
+    "yhitf.co.kr": ("연합뉴스 하남 국제 트레일런 페스티벌", ("trail_running",)),
+    "zeiss-smilerace.kr": ("자이스 스마일 레이스 사무국", ("marathon",)),
     "emarathon.or.kr": ("런코리아", ("marathon",)),
     "seoul-marathon.com": ("서울마라톤", ("marathon",)),
     "mara1080.com": ("전국마라톤협회", ("marathon",)),
@@ -32,6 +34,12 @@ _SOURCES = {
 }
 # No subdomain wildcards. Campaigns on multi-purpose sites are restricted to a single page.
 _CAMPAIGNS = {"fest.kakaopay.com": "/esg/longrun/offline", "runnershood.com": "/24"}
+_ZEISS_PATHS = {"/", "/marathon/code/8050/", "/marathon/code/8050/sub01-01.php",
+                "/marathon/code/8050/sub02-01.php"}
+_ROCKNRUN_PATHS = {"/2026NTR_INFO", "/2026NTR_REGISTRATION", "/jangsunighttrail-info",
+                   "/JANGSUNIGHTTRAIL-Registration", "/coolvalleytrailrace_info", "/coolvalleytrailrace_registration",
+                   "/YEOSUTRAILRACE_info", "/YEOSUTRAILRACE_registration"}
+_MARA1080_EVENT = re.compile(r"/event/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/?")
 _HOSTS = dict(_SOURCES)
 _HOSTS.update({"www." + k: v for k, v in _SOURCES.items() if k not in ("fest.kakaopay.com", "bikelife.cycling.or.kr")})
 _HOSTNAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
@@ -85,7 +93,16 @@ def review_host(url: str) -> str | None:
 def _path_ok(path: str, host: str) -> bool:
     if not path.startswith("/") or "//" in path:
         return False
-    if fixed := _CAMPAIGNS.get(host.removeprefix("www.")):
+    site = host.removeprefix("www.")
+    if site == "zeiss-smilerace.kr":
+        return path in _ZEISS_PATHS
+    if site == "yhitf.co.kr":
+        return path in {"/", "/about", "/about/"}
+    if site == "mara1080.com" and _MARA1080_EVENT.fullmatch(path):
+        return True
+    if site == "rocknrun.kr" and path.rstrip("/") in _ROCKNRUN_PATHS:
+        return True
+    if fixed := _CAMPAIGNS.get(site):
         return path.rstrip("/") == fixed
     if path == "/":
         return True
@@ -119,8 +136,15 @@ def normalize_link(url: str) -> str | None:
         if not pattern or key in params or not re.fullmatch(pattern, value):
             return None
         params[key] = value
-    if params and host.removeprefix("www.") in _CAMPAIGNS:
+    site = host.removeprefix("www.")
+    if params and (site in _CAMPAIGNS or site in {"zeiss-smilerace.kr", "yhitf.co.kr"}
+                   or (site == "mara1080.com" and _MARA1080_EVENT.fullmatch(path))
+                   or (site == "rocknrun.kr" and path.rstrip("/") in _ROCKNRUN_PATHS)):
         return None
+    if site == "mara1080.com" and _MARA1080_EVENT.fullmatch(path):
+        host, path = site, path.rstrip("/")
+    if site in {"zeiss-smilerace.kr", "yhitf.co.kr"}:
+        host = "www." + site
     return urlunsplit(("https", host, quote(path, safe="/()"), urlencode(params), ""))
 
 

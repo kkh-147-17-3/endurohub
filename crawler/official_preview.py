@@ -129,7 +129,10 @@ def _assess_page(page: OfficialPage, sport: str, fetch: OfficialFetcher, years: 
     links = (*page.evidence_urls, *page.image_urls[:2])
     source = {"source_url": page.url, "title": page.title or "공식 링크 대회명 확인", "discipline": sport or "unknown",
               "event_date": page.event_date, "event_end_date": page.event_end_date,
-              "organizer": page.organizer, "sources": [page.url, *links]}
+              "organizer": page.organizer, "sources": [page.url, *links],
+              "location": page.location, "registration_start": page.registration_start,
+              "registration_end": page.registration_end, "registration_status": page.status,
+              "registration_url": page.registration_url}
     if not allowed_url(page.url, fetch.hosts) or page.discipline != sport:
         issues.append({**source, "message": "공식 출처 또는 종목 불일치"})
         return None

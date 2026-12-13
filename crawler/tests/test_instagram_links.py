@@ -39,6 +39,27 @@ class InstagramLinksTests(unittest.TestCase):
                 self.assertIsNotNone(source_info(url))
         self.assertEqual(extract_urls(links[5] + "&amp;fbclid=abc " + links[5] + "&utm_medium=social"), [links[5]])
 
+    def test_verified_new_org_routes_stay_specific_to_their_sites(self):
+        event = "https://mara1080.com/event/3dfc6737-6633-40a0-bffb-0d07c69d638a"
+        self.assertEqual(normalize_link(event + "/?utm_source=ig"), event)
+        self.assertEqual(extract_urls("zeiss-smilerace.kr https://www.zeiss-smilerace.kr/"),
+                         ["https://www.zeiss-smilerace.kr/"])
+        self.assertEqual(normalize_link("https://yhitf.co.kr/about"), "https://www.yhitf.co.kr/about")
+        for route in (
+            "https://www.zeiss-smilerace.kr/marathon/code/8050/",
+            "https://www.zeiss-smilerace.kr/marathon/code/8050/sub02-01.php",
+            "https://rocknrun.kr/2026NTR_INFO",
+            "https://rocknrun.kr/JANGSUNIGHTTRAIL-Registration",
+        ):
+            self.assertEqual(normalize_link(route), route)
+        for route in (
+            event + "/private", event + "?id=2", "https://www.yhitf.co.kr/about?id=2",
+            "https://www.zeiss-smilerace.kr/marathon/code/8051/",
+            "https://thebike.co.kr/2026NTR_INFO", "https://racevibe.kr/",
+            "https://mara1080.com/event/INVALID", "https://user-api.mara1080.com/api/v1/public/event",
+        ):
+            self.assertIsNone(normalize_link(route), route)
+
     def test_known_profiles_and_public_posters(self):
         self.assertEqual(source_info("https://www.hugrun.kr/"), ("동방사회복지회", ("marathon",)))
         self.assertEqual(source_info("https://www.triathlon.or.kr/guide")[1], ("triathlon", "duathlon", "aquathlon"))

@@ -11,11 +11,22 @@ from .official_source import OfficialPage
 
 HOSTS = {"rocknrun.kr", "ktra.kr", "daegwallyeongrun.com"}
 _ROCK = "https://rocknrun.kr/JTR"
+_ROCK_HOME = "https://rocknrun.kr/"
+# Only reviewed race and registration pages. Captions can select a race, never supply its URL.
+_ROCK_RACES = {
+    _ROCK: (("장수트레일레이스", "jangsutrailrace"), "JTR_registration"),
+    _ROCK_HOME + "2026NTR_INFO": (("남해트레일레이스", "namhaetrailrace"), "2026NTR_REGISTRATION"),
+    _ROCK_HOME + "jangsunighttrail-info": (("장수나이트트레일", "jangsunighttrail"), "JANGSUNIGHTTRAIL-Registration"),
+    _ROCK_HOME + "coolvalleytrailrace_info": (("쿨밸리트레일레이스", "coolvalleytrailrace"),
+                                             "coolvalleytrailrace_registration"),
+    _ROCK_HOME + "YEOSUTRAILRACE_info": (("여수트레일레이스", "진달래트레일레이스", "yeosutrailrace"),
+                                         "YEOSUTRAILRACE_registration"),
+}
 _KTRA = "https://ktra.kr/"
 _DGL = "https://daegwallyeongrun.com/ko"
 Fetch = Callable[[str], BeautifulSoup]
-_DAY = re.compile(r"(\d{4})[년.]\s*(\d{1,2})[월.]\s*(\d{1,2})")
-_END = re.compile(r"일?\s*(?:\([월화수목금토일]\))?\s*[-–~]\s*(?:(\d{1,2})[월.]\s*)?(\d{1,2})(?!\d)")
+_DAY = re.compile(r"(\d{4})[년./-]\s*(\d{1,2})[월./-]\s*(\d{1,2})(?!\d)")
+_END = re.compile(r"[일.]?\s*(?:\([월화수목금토일]\))?\s*[-–~]\s*(?:(\d{1,2})[월./-]\s*)?(\d{1,2})(?!\d)")
 _QUALIFICATION = re.compile(r"만\s*\d+\s*세|누구나|일반부|동호인|참가\s*자격|접수\s*일정|선수\s*전용|엘리트")
 
 
@@ -92,8 +103,8 @@ def _imweb_races(fetch: Fetch, years: set[int], base: str, organizer: str, *,
     index = fetch(base)
     links = {} if only_base else _organizer_links(index, base)
     promoted = {}
-    if base == _ROCK:
-        links.setdefault(_ROCK, urljoin(_ROCK, "/JTR_registration"))
+    if base in _ROCK_RACES:
+        links.setdefault(base, _ROCK_HOME + _ROCK_RACES[base][1])
     else:
         # KTRA promotes its current event at the top level, above archived editions.
         for anchor in index.select("li.depth-01 > a[href]"):
@@ -168,11 +179,62 @@ def _series_details(fetch: Fetch, years: set[int], paths: Iterable[str]) -> Iter
         )
 
 
-def landing_target(url: str, fetch: Fetch) -> str | None:
+def _rock_names(value: str) -> set[str]:
+    name = re.sub(r"[\s_-]+", "", value.casefold())
+    matches = {url for url, (aliases, _) in _ROCK_RACES.items() if any(alias in name for alias in aliases)}
+    if re.search(r"(?<![a-z])jtr(?![a-z])", value, re.I):
+        matches.add(_ROCK)
+    return matches
+
+
+def _seasons(value: str) -> set[str]:
+    return {season for season, pattern in (("spring", r"spring|스프링|봄"), ("fall", r"fall|autumn|가을"))
+            if re.search(pattern, value, re.I)}
+
+
+def _rock_target(targets: set[str], caption: str, fetch: Fetch) -> str | None:
+    """Resolve a multi-race menu with independent name and edition evidence."""
+    caption = re.sub(r"(?:https?://|www\.|rocknrun\.kr)\S*", "", caption, flags=re.I)
+    names = _rock_names(caption)
+    if len(names) != 1 or not names <= targets:
+        return None
+    # An untracked second race in the same menu must not make the one known name look unique.
+    if re.search(r"캐니크로스|canicross|포레스티벌|레드푸드레이스|redfoodrace|장수트레일투어|jangsutrailtour",
+                 re.sub(r"\s+", "", caption.casefold())):
+        return None
+    target = names.pop()
+    title, period, _, _ = _overview(fetch(target))
+    start, end = _period(period)
+    if not start or _rock_names(title) != {target}:
+        return None
+
+    # Registration can open in the preceding year. It is not evidence of an event date.
+    title_years = set(re.findall(r"(?<!\d)20\d{2}(?!\d)", title))
+    years, dates = set(), set()
+    for line in caption.splitlines():
+        if _rock_names(line):
+            years.update(re.findall(r"(?<!\d)20\d{2}(?!\d)", _DAY.sub("", line)))
+        if _DAY.search(line):
+            if re.search(r"접수|신청|모집|오픈|등록|registration", line, re.I) and not _rock_names(line):
+                continue
+            dates.add(_period(line))
+    if (title_years | years) - {start[:4]}:
+        return None
+    if not dates and not years:
+        return None
+    if any(day != start or (last and last != end) for day, last in dates):
+        return None
+    season, mentioned = _seasons(title), _seasons(caption)
+    if len(season) > 1 or (mentioned and season != mentioned) or (season and not mentioned and not dates):
+        return None
+    return target
+
+
+def landing_target(url: str, fetch: Fetch, caption: str = "") -> str | None:
     """A homepage can designate one race even when navigation lists other editions."""
-    if url == "https://rocknrun.kr/":
+    if url == _ROCK_HOME:
         labels = {"대회안내", "대회개요"}
-        allowed = {_ROCK}
+        allowed = set(_ROCK_RACES)
     elif url in {_DGL, "https://daegwallyeongrun.com/"}:
         labels = {"대회페이지에서자세히보기"}
         allowed = {_DGL + "/races/go-winter", _DGL + "/races/go-summer"}
@@ -185,17 +247,17 @@ def landing_target(url: str, fetch: Fetch) -> str | None:
         targets = {urljoin(url, anchor["href"]) for anchor in soup.select("a[href]")
                    if _text(anchor).replace(" ", "") in labels}
     except ValueError:
-        return url
-    if len(targets) > 1:
         return None
+    if len(targets) > 1:
+        return _rock_target(targets, caption, fetch) if url == _ROCK_HOME else None
     if targets and targets <= allowed:
         return targets.pop()
     return url
 
 
 def linked_race(url: str, fetch: Fetch, years: set[int]) -> OfficialPage | None:
-    if url == _ROCK:
-        return next(_imweb_races(fetch, years, _ROCK, "락앤런", only_base=True), None)
+    if url in _ROCK_RACES:
+        return next(_imweb_races(fetch, years, url, "락앤런", only_base=True), None)
     if url in {_DGL + "/races/go-winter", _DGL + "/races/go-summer"}:
         return next(_series_details(fetch, years, [url]), None)
     return None

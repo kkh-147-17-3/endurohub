@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from crawler import instagram_preview, official_preview
+from crawler.instagram_extract import InstagramExtraction
 from crawler.instagram_preview import Account
 from crawler.official_extract import Assessment, OfficialRace
 from crawler.official_source import OfficialPage
@@ -158,6 +159,34 @@ class LinkPipelineTests(unittest.TestCase):
         self.assertIn("여러 대회", result["review"][0]["reason"])
         self.extract.assert_not_called()
         self.http.assert_called_once()
+
+    @patch("crawler.official_trail.discover", return_value=[])
+    @patch("crawler.official_preview.extract_leads", return_value=InstagramExtraction(events=[]))
+    def test_multi_race_homepage_stays_linked_to_the_matching_caption(self, leads, discover):
+        home = "https://rocknrun.kr/"
+        signup = home + "JTR_registration"
+        title = "2027 장수트레일레이스 Spring"
+        self.pages[home] = '<nav><a href="/JTR">대회안내</a><a href="/2026NTR_INFO">대회안내</a></nav>'
+        self.pages[TRAIL] = (
+            f'<main><h1 class="jx-ttl">{title}</h1><section id="jx-ov">'
+            '<small>DATE</small><strong>2027.05.01</strong>'
+            '<small>VENUE</small><strong>서울 한강공원</strong>'
+            '<small>REGISTRATION</small><strong>2027.01.01 ~ 2027.03.31</strong>'
+            f'</section><p>{DETAIL}</p></main>'
+        )
+        self.pages[signup] = f"<main>{title} 참가 자격 일반부 누구나 참가 가능</main>"
+        self.extract.return_value = _decision(title, "trail_running")
+        self._feed("match", f"{title}\n2027.05.01\n{home}", sport="trail_running")
+        self._feed("unknown", home, sport="trail_running")
+        result = self._preview()
+        self.assertEqual([call.args[1] for call in self.http.call_args_list], [home, TRAIL, signup])
+        entry, = result["new"]
+        self.assertEqual(entry["reporters"], ["match"])
+        self.assertIn(_post("match"), entry["sources"])
+        self.assertEqual(entry["event"]["registration_end"], "2027-03-31")
+        held, = result["review"]
+        self.assertEqual(held["reporters"], ["unknown"])
+        self.assertIn(_post("unknown"), held["sources"])
 
     def test_profile_link_is_only_used_when_referenced_and_explicit_link_wins(self):
         self._feed("profile", "대회 신청은 프로필 링크에서", website="www.hugrun.kr/?utm_medium=bio")
