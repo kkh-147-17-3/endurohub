@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <path fill="#142E29" d="M45 78L140 49L289 199L208 224Z"/>
+  <path fill="#087856" d="M45 78L140 49L274 186L206 214Z"/>
+  <path fill="#16A779" d="M45 78L79 68L220 206L206 214Z"/>
+  <path fill="#BCE7D5" d="M93 63L102 60L242 198L232 201Z"/>
+  <path fill="#31524A" d="M142 160L216 128L266 179L206 214Z"/>
+  <path fill="#142E29" d="M204 208L360 47L458 66L281 224L213 224Z"/>
+  <path fill="#16A779" d="M198 203L352 34L458 66L278 214Z"/>
+  <path fill="#087856" d="M260 211L423 55L458 66L278 214Z"/>
+  <path fill="#BCE7D5" d="M221 206L378 42L389 45L233 208Z"/>
+  <path fill="#087856" d="M352 34L367 39L210 205L198 203Z"/>
+  <g transform="rotate(8 240 317)">
+    <path fill="#9C5818" fill-rule="evenodd" d="M201 188H279Q290 188 290 199V231H190V199Q190 188 201 188ZM205 202V218H275V202Z"/>
+    <path fill="#F4B537" d="M189 224V196Q189 185 200 185H276Q286 185 286 196V224H274V198H202V224Z"/>
+    <path fill="#FFE598" d="M190 193Q192 185 200 185H258L246 190H200L195 193V214L189 217Z"/>
+    <path fill="#087856" d="M202 171L274 171V187Q274 195 265 195H210Q202 195 202 187Z"/>
+    <path fill="#16A779" d="M202 171H255L240 195H210Q202 195 202 187Z"/>
+    <path fill="#BCE7D5" d="M219 171H231V195H219Z"/>
+    <ellipse cx="245" cy="329" rx="119" ry="117" fill="#9C5818"/>
+    <path fill="#DA8120" d="M351 276A119 117 0 0 1 342 397L307 402Z"/>
+    <ellipse cx="238" cy="319" rx="119" ry="117" fill="#F4B537"/>
+    <path fill="#FFE598" d="M119 319A119 117 0 0 1 312 227L145 392Q119 362 119 319Z"/>
+    <path fill="#DA8120" d="M238 436Q302 436 341 378L354 345L277 430Z"/>
+    <ellipse cx="238" cy="319" rx="98" ry="96" fill="#DA8120"/>
+    <ellipse cx="240" cy="323" rx="94" ry="91" fill="#FFD066"/>
+    <path fill="#F4B537" d="M150 351L310 263A94 91 0 0 1 150 351Z"/>
+    <path fill="#FFE598" d="M185 397A94 91 0 0 0 331 346Q294 425 185 397Z"/>
+    <path fill="#9C5818" d="M251 257H286L228 384H193Z"/>
+    <path fill="#DA8120" d="M256 264H283L228 384H201Z"/>
+    <path fill="#FFE598" d="M193 384H228L286 257V265L232 390H194Z"/>
+    <path fill="#FFFFFF" d="M143 268Q154 236 199 219Q163 238 143 268Z"/>
+  </g>
+</svg>

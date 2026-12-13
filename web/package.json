@@ -14,6 +14,7 @@
     "test:calendar": "node --experimental-strip-types --test tests/calendar-*.test.mjs",
     "test:tools": "node --experimental-strip-types --test tests/tools-*.test.mjs",
     "test:tools:integration": "node --experimental-strip-types --test tests/tools-pages.integration.mjs",
+    "build:og": "node --experimental-strip-types scripts/build-og.mjs",
     "build:geo": "node scripts/build-korea-geo.mjs",
     "storybook:install": "npm install --prefix .storybook/dependencies --no-fund --no-audit",
     "storybook": "node scripts/storybook.mjs dev --port 6006 --host 127.0.0.1 --ci --no-open",

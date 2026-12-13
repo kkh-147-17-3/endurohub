@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
+    import { shareImageUrl } from '$lib/og/urls';
     import { page } from '$app/stores';
     import { goto } from '$app/navigation';
     import CommentList from '$lib/components/CommentList.svelte';
@@ -69,6 +71,21 @@
     let isLiking = $state(false);
 
     const contentText = $derived(post.contentText || '');
+    const shareSummary = $derived(contentText.replace(/\s+/g, ' ').trim().slice(0, 160) || '엔듀로허브 커뮤니티 게시글');
+    const communityImage = '/images/og-community.png';
+    const photo = $derived.by(() => {
+        for (const src of post.imageSrcs ?? []) {
+            if (typeof src !== 'string' || !src.trim()) continue;
+            try {
+                const url = new URL(src, appUrl);
+                if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && url.pathname !== '/') {
+                    return url.href;
+                }
+            } catch {
+                // A malformed upload URL should not prevent sharing the post.
+            }
+        }
+    });
 
     // ── Structured data ─────────────────────────────────────────────
     let articleSchema = $derived({
@@ -169,8 +186,8 @@
                 objectType: 'feed',
                 content: {
                     title: post.title,
-                    description: contentText.substring(0, 100),
-                    imageUrl: post.imageSrcs?.[0] || '',
+                    description: shareSummary.slice(0, 100),
+                    imageUrl: photo || shareImageUrl(appUrl, communityImage),
                     link: { webUrl: window.location.href, mobileWebUrl: window.location.href },
                 },
             });
@@ -194,23 +211,20 @@
 <svelte:head>
     <title>{post.title} - 엔듀로허브</title>
     <meta name="description" content={contentText.substring(0, 160)} />
-    <meta property="og:type" content="article" />
-    <meta property="og:title" content={post.title} />
-    <meta property="og:description" content={contentText.substring(0, 160)} />
-    {#if post.imageSrcs && post.imageSrcs.length > 0}
-        <meta property="og:image" content={post.imageSrcs[0]} />
-        <meta name="twitter:image" content={post.imageSrcs[0]} />
-    {:else}
-        <meta property="og:image" content="{appUrl}/images/og-image.png" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta name="twitter:image" content="{appUrl}/images/og-image.png" />
-    {/if}
     <meta property="article:published_time" content={post.createdAt} />
     <meta property="article:modified_time" content={post.updatedAt} />
     {@html `<script type="application/ld+json">${JSON.stringify(articleSchema)}</script>`}
     {@html `<script type="application/ld+json">${JSON.stringify(breadcrumbSchema)}</script>`}
 </svelte:head>
+
+<ShareMeta
+    type="article"
+    title={post.title}
+    description={shareSummary}
+    image={photo || communityImage}
+    imageAlt={photo ? post.title + ' 첨부 사진' : '엔듀로허브 커뮤니티'}
+    customImage={!!photo}
+/>
 
 <div class="v-container post-detail">
     <!-- ── Breadcrumb ──────────────────────────────────────── -->

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ShareMeta from '$lib/components/ShareMeta.svelte';
+	import { stripHtml } from '$lib/utils';
 	import type { NoticeDetail, NoticeCategory } from '../notices';
 	import { CAT_LABEL } from '../notices';
 	import CommentList from '$lib/components/CommentList.svelte';
@@ -7,6 +9,8 @@
 	let { data } = $props();
 
 	const notice = $derived<NoticeDetail>(data.notice);
+	const excerpt = $derived(stripHtml((notice.content || '').replace(/<br\s*\/?>|<\/(p|li|div|h[1-6])>/gi, ' '))
+		.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, 160));
 	const adjacent = $derived(data.adjacent);
 	// 이벤트 공지에 배너가 붙어 있으면 본문 위에 히어로로 펼친다 — 팝업 모달과
 	// 같은 데이터(django admin > 팝업 배너)를 쓴다.
@@ -19,6 +23,14 @@
 	<title>{notice.title} · 공지사항 · ENDUROHUB</title>
 	<meta name="description" content={notice.title} />
 </svelte:head>
+
+<ShareMeta
+	type="article"
+	title={notice.title}
+	description={excerpt || '엔듀로허브 ' + catLabel}
+	image="/images/og-notice.png"
+	imageAlt="엔듀로허브 공지사항"
+/>
 
 <div class="v-container detail-page">
 	<div class="wrap">

@@ -1,5 +1,5 @@
 <script lang="ts">
-    let { data } = $props();
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
 
     const sports = [
         { label: '마라톤', desc: '도로 · 5K~풀코스' },
@@ -62,17 +62,13 @@
         name="description"
         content="엔듀로허브는 국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 정보를 제공하는 플랫폼입니다."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="소개 - 엔듀로허브" />
-    <meta
-        property="og:description"
-        content="엔듀로허브는 국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 정보를 제공하는 플랫폼입니다."
-    />
-    <meta property="og:image" content="{data.appUrl}/images/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:image" content="{data.appUrl}/images/og-image.png" />
 </svelte:head>
+
+<ShareMeta
+    title="엔듀로허브 소개"
+    description="국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회를 찾고 준비하는 방법을 소개합니다."
+    imageAlt="엔듀로허브 국내 대회 캘린더"
+/>
 
 <div class="page-wrap">
     <article class="page-shell">

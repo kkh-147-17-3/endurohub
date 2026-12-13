@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <!-- Drop bars, aero extensions and deep-section wheels. -->
+  <g fill="none" stroke="#142E29">
+    <path stroke-width="1.8" stroke-opacity=".65" d="M201 295v124M139 357h124M157 313l88 88m0-88-88 88M419 295v124M357 357h124M375 313l88 88m0-88-88 88"/>
+    <circle cx="201" cy="357" r="63" stroke-width="12"/>
+    <circle cx="419" cy="357" r="63" stroke-width="12"/>
+    <path stroke="#BCE7D5" stroke-width="2.4" d="M157 314q17-18 42-18M226 412q25-11 33-38M360 341q9-30 38-41M475 379q-11 28-43 37"/>
+    <path stroke-width="7" stroke-linejoin="round" d="m201 357 62-90 33 98z"/>
+    <path stroke-width="11" d="m246 216 50 149 86-77-12-39 7 26q10 51 42 82"/>
+    <path stroke="#087856" stroke-width="12" stroke-linejoin="round" d="m202 356 62-84 109-12 9 28-86 77-32-93"/>
+    <path stroke="#BCE7D5" stroke-width="4" d="m313 347 44-40m-83-32 63-7"/>
+    <path stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M370 251h27c28 0 31 30 1 33m-21-33 16-15h40l11-9"/>
+    <path stroke-width="3" d="M201 350h95a15 15 0 1 1 0 30l-95-16a7 7 0 0 1 0-14"/>
+    <path stroke-width="6" d="m276 339 21 26 18 25h10"/>
+  </g>
+  <path fill="#142E29" d="M216 213h36l25 4q7 3-2 6h-48zm164 15h24v9h-24zm26 25 7-16 9 1-4 24z"/>
+  <circle cx="419" cy="357" r="7" fill="#142E29"/>
+  <circle cx="201" cy="357" r="8" fill="#142E29"/>
+  <circle cx="296" cy="365" r="16" fill="#142E29"/>
+  <path fill="#BCE7D5" d="M285 367q2-16 17-12l-4 4q-6-1-9 8z"/>
+  <!-- The far hand guides the saddle. -->
+  <path fill="#D97651" d="m163 119 24-8 25 50 31 36 15 6 11 13-4 8-8-2-3-8-17 1-8-8-43-33z"/>
+  <path fill="#FFAD7D" d="M187 117q14 13 24 40l26 34-9 2-30-29zm42 80 7-5 23 9 11 13-4 8-9-12-14-3z"/>
+  <path fill="currentColor" d="m161 114 23-9q12 2 19 28l-25 14z"/>
+  <!-- Trailing leg pushing off. -->
+  <path fill="#D97651" d="M80 269l46 8q-18 56-39 65l-54 51-19-10 43-67 12-9z"/>
+  <path fill="#FFAD7D" d="m79 281 22 10-17 32-43 35 16-42 12-9z"/>
+  <path fill="#142E29" d="M87 201q-8 18-14 44l-13 55 53 14 46-95z"/>
+  <path fill="currentColor" d="m75 252-12 37 54 16 9-16z"/>
+  <path fill="#fff" d="m64 285 56 16-3 6-55-16zM14 375l18-27 22 16-22 32-20-6z"/>
+  <path fill="#142E29" d="m26 354 24 15-6 7-23-15zM8 385l9-16 18 8 6 20 17 16 4 13H30L8 398z"/>
+  <path fill="currentColor" d="m11 380 5-7 13 13 8-6 3 17 17 14-4 7-20-2z"/>
+  <path fill="#fff" d="m9 390 27 25 24-2 2 7-31 1-24-28zm21-3 6 14-8-4-7-13z"/>
+  <!-- Face, helmet, vents and tinted shield. -->
+  <path fill="#FFAD7D" d="m145 119 23-47 9-23 46 12-1 15 6 13-8 1-7 15q-4 5-19-3l-9 22z"/>
+  <path fill="#D97651" d="m155 96 12-27 27 33-4 9-15-15-8 13z"/>
+  <path fill="#142E29" d="M168 86q-23-21-12-39 31-41 69 9l-34 11-10 19z"/>
+  <path fill="#FFAD7D" d="M192 76c-11-20-21 1-5 6z"/>
+  <path fill="#142E29" d="m147 51 16-21q43-28 71 21l-4 11-49 1-15 13z"/>
+  <path fill="#fff" d="M143 45q34-47 81-10l13 18-57 3-14 13z"/>
+  <path fill="#142E29" d="M154 42q23-18 51-7l-38 3 9 9zm27-16q28-6 42 12l-20-9z"/>
+  <path fill="currentColor" d="m143 45 35 6-12 12z"/>
+  <path fill="#142E29" d="m168 66 7-5 14 26 10-21 4 3-12 25 12 11-6 1zm20 3 40-9-2 17-16 5-9-11-11 4z"/>
+  <path fill="#BCE7D5" d="m207 69 17-4-11 10z"/>
+  <!-- Race suit, forward leg and trainer. -->
+  <path fill="#FFAD7D" d="M159 215q41 13 57 33 13 15-2 35l-64 83-17-11 33-69 14-16-37-9z"/>
+  <path fill="#D97651" d="m163 235 34 30-21 32-22 51-16 5 26-67 14-15-29-9z"/>
+  <path fill="#fff" d="m144 329 25 15-18 26-22-11z"/>
+  <path fill="#142E29" d="m143 333 24 15-5 7-24-14zM128 351l23 12 12 18 24 12q9 8-5 12l-30-5-37-27z"/>
+  <path fill="currentColor" d="m127 354 12 17 12-6 12 16 23 12-10 6-20-4-36-29z"/>
+  <path fill="#fff" d="m119 365 36 25q12 6 34 5l-2 10-33-4-40-26zm25 10 16 8-12 1-11-8z"/>
+  <path fill="currentColor" d="M85 213c23-30 21-89 62-116l12-6q6 14 24 12 18 28-4 56l-15 52 31 19-29 51-66-33q-27-13-15-35z"/>
+  <path fill="#142E29" d="M133 119q-5 50-19 80l53 21-24 49-45-20q-26-14-13-36l27-60z"/>
+  <path fill="#31524A" d="m88 217 47 24-21-21z"/>
+  <path fill="#142E29" d="m185 223 16 10-33 52-15-8zM94 188l69 5-4 11-70-7z"/>
+  <path fill="#fff" d="m179 220 8 5-30 52-9-4zm-38-119 14-11q13 16 29 13l2 7q-22 4-34-11z"/>
+  <path fill="#fff" d="m125 160 50 5-13 44-51-5z"/>
+  <path fill="none" stroke="#142E29" stroke-width="5" d="M128 175q8-10 14-2c5 9-8 11-17 19l14 2m9-20 18 2-15 21"/>
+  <path fill="#142E29" d="M133 143l17-13-6 29-21-1z"/>
+  <!-- Bent arm and race watch. -->
+  <path fill="#FFAD7D" d="M136 106q-14-10-34 4l-61 43q-13 9-3 22l34 51 6 13 13 8 15-4-3-15-17-10-17-46 65-22z"/>
+  <path fill="#D97651" d="m56 167 54-33 13 14-54 24 17 43-10 2z"/>
+  <path fill="currentColor" d="M93 116q42-42 60-9 12 24-41 54z"/>
+  <path fill="#fff" d="m97 112 19 47-6 3-20-43z"/>
+  <path fill="#142E29" d="m96 111 18 49-9 5-20-45zM64 211l22-9 4 13-19 8z"/>
+  <path fill="#fff" d="m68 208 11-5 5 12-13 5z"/>
+</svg>

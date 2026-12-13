@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <!-- An exchange of race-day encouragement -->
+  <g transform="rotate(10 313 296)">
+    <path fill="#142E29" d="M218 209H390Q461 209 461 274V314Q461 369 415 383L434 437L337 390H218Q151 390 151 323V276Q151 209 218 209Z"/>
+    <path fill="#D8492F" d="M216 194H388Q455 194 455 261V301Q455 360 405 367L426 425L336 375H216Q149 375 149 308V261Q149 194 216 194Z"/>
+    <path fill="#FFF" d="M271 273L310 302L373 236L392 255L311 341L253 295Z"/>
+  </g>
+  <g transform="rotate(-10 218 197)">
+    <path fill="#142E29" d="M131 78H280Q371 78 371 163V201Q371 283 285 283H179L83 339L100 278Q45 264 45 204V159Q45 78 131 78Z"/>
+    <path fill="currentColor" d="M126 62H277Q362 62 362 145V187Q362 268 279 268H171L78 326L95 261Q40 248 40 188V144Q40 62 126 62Z"/>
+    <path fill="#16A779" d="M126 62H250L122 173H40V144Q40 62 126 62Z"/>
+    <path fill="none" stroke="#FFF" stroke-width="18" stroke-linecap="round" d="M118 140H285M118 193H229"/>
+  </g>
+</svg>

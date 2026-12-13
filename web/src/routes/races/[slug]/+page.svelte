@@ -10,6 +10,8 @@
     import { officialSite } from '$lib/race-compare';
     import { isCalendarNavigation, readCalendarReturn } from '$lib/calendar-filters';
     import { copyWithNotice, notify } from '$lib/notify';
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
+    import { raceImageUrl, racePreview } from '$lib/og/race-card';
     import ShareDialog from '$lib/components/eh/ShareDialog.svelte';
     import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
     import { raceListLabel, raceListReturn } from '$lib/race-return';
@@ -229,10 +231,8 @@
         return `${(lastSpace > limit * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
     }
 
-    // 슬러그가 한글이면 인코딩하지 않은 URL 은 400 이 난다(대회 603건 중 582건이 한글).
-    // og:image 가 통째로 깨져 있던 원인.
-    const ogVersion = $derived(underReview ? 'review' : isCancelled ? 'cancelled' : 'confirmed');
-    const ogImage = $derived(`${appUrl}/og/races/${encodeURIComponent(race.slug)}?v=${ogVersion}-${encodeURIComponent(race.updatedAt ?? '')}`);
+    const preview = $derived(racePreview(race));
+    const ogImage = $derived(raceImageUrl(appUrl, race));
 
     // ── hero ──────────────────────────────────────────────
     const lastUpdated = $derived(race.updatedAt ? formatDistanceToNow(race.updatedAt) : '');
@@ -403,14 +403,13 @@
     }
 
     async function shareKakao() {
-        const description = underReview ? '일정 확인 필요' : isCancelled ? '대회 취소'
-            : [race.raceDate && formatDateFull(race.raceDate), race.location].filter(Boolean).join(' ');
+        const { description } = preview;
         try {
             if (typeof Kakao !== 'undefined' && Kakao.isInitialized()) {
                 await Kakao.Share.sendDefault({
                     objectType: 'feed',
                     content: {
-                        title: race.title, description, imageUrl: race.imageSrc || '',
+                        title: preview.title, description, imageUrl: ogImage, imageWidth: 1200, imageHeight: 630,
                         link: { webUrl: pageUrl, mobileWebUrl: pageUrl },
                     },
                 });
@@ -630,18 +629,12 @@
         >{race.title} | {underReview ? '일정 확인 필요' : race.raceDate ? formatDateFull(race.raceDate) : ''} {race.sportLabel} - 엔듀로허브</title
     >
     <meta name="description" content={metaDesc()} />
-    <meta property="og:title" content={race.title} />
-    <meta property="og:description" content={metaDesc()} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="twitter:image" content={ogImage} />
     {#if !underReview}
         {@html `<script type="application/ld+json">${serializeJsonLd(eventSchema)}</script>`}
     {/if}
     {@html `<script type="application/ld+json">${serializeJsonLd(breadcrumbSchema)}</script>`}
 </svelte:head>
+<ShareMeta title={preview.title} description={preview.description} image={ogImage} imageAlt={preview.alt} />
 
 {#snippet sechead(title: string, aux?: string)}
     <header class="rd-sh">

@@ -1,6 +1,6 @@
 <script lang="ts">
+	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import type { Snippet } from 'svelte';
-	import { page } from '$app/state';
 	import '$lib/styles/tools.css';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import ToolGuide from '$lib/components/Tools/ToolGuide.svelte';
@@ -16,8 +16,6 @@
 
 	const tool = $derived(getToolPage(currentPath));
 	const isGlossary = $derived(currentPath === '/running-terms');
-	const appUrl = $derived((page.data.appUrl || 'https://www.endurohub.kr').replace(/\/$/, ''));
-	const ogImage = $derived(`${appUrl}/images/og-image.png`);
 	const tabs = [
 		{ id: 'pace', label: '페이스 계산', href: '/tools/pace-calculator' },
 		{ id: 'vo2', label: 'VDOT', href: '/tools/vo2max' },
@@ -31,15 +29,12 @@
 	{#if tool}
 		<title>{tool.title}</title>
 		<meta name="description" content={tool.description} />
-		<meta property="og:type" content="website" />
-		<meta property="og:title" content={tool.title} />
-		<meta property="og:description" content={tool.description} />
-		<meta property="og:image" content={ogImage} />
-		<meta property="og:image:width" content="1200" />
-		<meta property="og:image:height" content="630" />
-		<meta name="twitter:image" content={ogImage} />
 	{/if}
 </svelte:head>
+
+{#if tool}
+	<ShareMeta title={tool.h1} description={tool.description} image="/images/og-{tool.slug}.png" />
+{/if}
 
 <div class="tools-shell">
 	<div class="v-container tool-head" class:with-tabs={tool || isGlossary}>

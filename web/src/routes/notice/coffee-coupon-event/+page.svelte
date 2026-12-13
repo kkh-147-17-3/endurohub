@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import { onDestroy } from 'svelte';
 	import { formatDate, formatDateShort } from '$lib/date';
 	import { COFFEE_EVENT } from '../notices';
@@ -17,6 +18,9 @@
 	const notice = $derived<NoticeDetail>(data.notice);
 	const loginHref = '/auth/login?next=' + encodeURIComponent(COFFEE_EVENT.href);
 	const ended = $derived(data.phase === '종료');
+	const description = $derived(ended
+		? '2026년 9월 30일에 종료된 커피 쿠폰 이벤트입니다. 현재 계정에 남아 있는 기간 내 리뷰와 완주 기록을 확인하세요.'
+		: '2026년 9월 3일부터 30일까지 참가한 대회의 리뷰와 본인 기록을 함께 남기면 자동 응모됩니다.');
 	const active = $derived(data.phase === '진행 중');
 
 	let frameHeight = $state(900);
@@ -42,13 +46,16 @@
 
 <svelte:head>
 	<title>스타벅스 카페 아메리카노 T 이벤트 {data.phase} · ENDUROHUB</title>
-	<meta
-		name="description"
-		content={ended
-			? '2026년 9월 30일에 종료된 커피 쿠폰 이벤트입니다. 현재 계정에 남아 있는 기간 내 리뷰와 완주 기록을 확인하세요.'
-			: '2026년 9월 3일부터 30일까지 참가한 대회의 리뷰와 본인 기록을 함께 남기면 자동 응모됩니다.'}
-	/>
+	<meta name="description" content={description} />
 </svelte:head>
+
+<ShareMeta
+	type="article"
+	title="스타벅스 카페 아메리카노 T 이벤트 {data.phase}"
+	{description}
+	image="/images/og-notice.png"
+	imageAlt="엔듀로허브 공지사항"
+/>
 
 <div class="v-container event-page">
 	<nav class="crumb" aria-label="이동 경로">

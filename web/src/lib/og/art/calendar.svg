@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <g transform="rotate(-9 250 240)">
+    <!-- Stand, card stock and folded corner -->
+    <path fill="#142E29" d="M70 110L388 95L458 415H121Z"/>
+    <path fill="#31524A" d="M96 322H419L442 397H104Z"/>
+    <rect x="55" y="77" width="354" height="338" rx="25" fill="#142E29"/>
+    <rect x="52" y="72" width="350" height="328" rx="24" fill="#BCE7D5"/>
+    <path fill="#BCE7D5" d="M52 122H402V306L323 386H76Q52 386 52 362Z"/>
+    <path fill="#E4F5ED" d="M66 145H402V306L323 386H90Q66 386 66 362Z"/>
+    <path fill="#9ED5C2" d="M402 306L323 386V327Q323 306 344 306Z"/>
+    <path fill="currentColor" d="M52 166V90Q52 66 76 66H378Q402 66 402 90V166Z"/>
+    <path fill="#ffffff" opacity=".17" d="M52 137V90Q52 66 76 66H264L201 137Z"/>
+    <g fill="#142E29">
+      <circle cx="124" cy="108" r="17"/><circle cx="228" cy="108" r="17"/><circle cx="332" cy="108" r="17"/>
+    </g>
+    <path stroke="#142E29" stroke-width="21" stroke-linecap="round" d="M124 45V108M228 45V108M332 45V108"/>
+    <path stroke="#BCE7D5" stroke-width="7" stroke-linecap="round" d="M120 45V97M224 45V97M328 45V97"/>
+  </g>
+  <defs>
+    <g id="dates">
+      <g transform="rotate(-9 250 240)">
+        <!-- Days and selected race weekend -->
+        <path fill="#9ED5C2" d="M211 199h32v32h-32zM273 199h32v32h-32zM335 199h32v32h-32z
+          M87 257h32v32H87zM149 257h32v32h-32zM335 257h32v32h-32z
+          M87 315h32v32H87zM149 315h32v32h-32zM211 315h32v32h-32z"/>
+        <rect x="199" y="245" width="118" height="56" rx="28" fill="currentColor"/>
+        <path stroke="#FFF" stroke-width="9" fill="none" d="M238 271L252 283L277 260"/>
+      </g>
+      <g transform="rotate(34 372 289)">
+        <path fill="#FFCC94" d="M348 358H400L374 426Z"/>
+        <path fill="#142E29" d="M364 399H384L374 426Z"/>
+        <path fill="#D8492F" d="M348 180H400V360L388 353L375 362L362 353L348 360Z"/>
+        <path fill="#FF9265" d="M348 180H365V355L362 353L348 360Z"/>
+        <path fill="#AD3527" d="M388 180H400V360L388 353Z"/>
+        <rect x="348" y="141" width="52" height="50" rx="12" fill="#FFAD7D"/>
+        <path fill="#142E29" d="M348 176H400V201H348Z"/>
+        <path fill="#31524A" d="M348 176H365V201H348Z"/>
+      </g>
+    </g>
+    <g id="cancelled" transform="rotate(-9 250 240)">
+      <path stroke="currentColor" stroke-width="34" stroke-linecap="round" d="M169 220L281 332M281 220L169 332"/>
+    </g>
+    <g id="review" transform="rotate(-9 250 240)">
+      <path d="M178 238C183 184 279 185 277 237C276 273 225 267 225 297" stroke="currentColor" stroke-width="30" stroke-linecap="round" fill="none"/>
+      <circle cx="225" cy="338" r="18" fill="currentColor"/>
+    </g>
+  </defs>
+  <use href="#dates"/>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <!-- Two pinned race bibs -->
+  <g transform="rotate(12 310 200)">
+    <rect x="158" y="61" width="286" height="236" rx="16" fill="#142E29"/>
+    <rect x="158" y="49" width="286" height="236" rx="16" fill="#FFDFCF"/>
+    <path fill="#D8492F" d="M158 113V65Q158 49 174 49H428Q444 49 444 65V113Z"/>
+    <path fill="#FFF" d="M298 62H317L303 99H284Z"/>
+    <path fill="none" stroke="#142E29" stroke-width="14" d="M339 182Q339 150 367 150Q399 150 393 179C391 191 356 216 341 232H401"/>
+    <circle cx="187" cy="78" r="9" fill="#142E29"/><circle cx="415" cy="78" r="9" fill="#142E29"/>
+  </g>
+  <g transform="rotate(-12 200 300)">
+    <rect x="45" y="177" width="298" height="247" rx="16" fill="#142E29"/>
+    <rect x="41" y="163" width="298" height="247" rx="16" fill="#BCE7D5"/>
+    <path fill="currentColor" d="M41 229V179Q41 163 57 163H323Q339 163 339 179V229Z"/>
+    <path fill="#FFF" d="M188 176H206L192 215H174Z"/>
+    <path fill="#142E29" d="M175 271L192 260H210V363H188V286L169 296V275Z"/>
+    <circle cx="71" cy="193" r="9" fill="#142E29"/><circle cx="309" cy="193" r="9" fill="#142E29"/>
+    <path stroke="currentColor" stroke-width="6" stroke-dasharray="8 8" d="M41 386H339"/>
+  </g>
+</svg>

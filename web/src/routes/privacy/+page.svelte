@@ -1,5 +1,5 @@
 <script lang="ts">
-    let { data } = $props();
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
 
     const dateStr = '2026.09.03';
 
@@ -85,15 +85,14 @@
 <svelte:head>
     <title>개인정보처리방침 - 엔듀로허브</title>
     <meta name="description" content="엔듀로허브의 개인정보처리방침" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="개인정보처리방침 - 엔듀로허브" />
-    <meta property="og:description" content="엔듀로허브의 개인정보처리방침" />
-    <meta property="og:image" content="{data.appUrl}/images/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:image" content="{data.appUrl}/images/og-image.png" />
     <meta name="robots" content="noindex" />
 </svelte:head>
+
+<ShareMeta
+    title="개인정보처리방침"
+    description="엔듀로허브가 수집하는 개인정보와 이용 목적, 보관 기간을 확인하세요."
+    imageAlt="엔듀로허브 국내 대회 캘린더"
+/>
 
 <div class="page-wrap">
     <article class="page-shell">

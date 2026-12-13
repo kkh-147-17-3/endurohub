@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import ToolsShell from '$lib/components/arena/ToolsShell.svelte';
 	import PaceCalculator from '$lib/components/Tools/PaceCalculator.svelte';
 
@@ -15,6 +16,12 @@
 	<title>러닝 도구실 — endurohub</title>
 	<meta name="description" content="대회 비교, 페이스 계산기, 훈련 플랜 공개 예시, VDOT와 동등 기록, 대회 기록 예측 — 러너를 위한 도구" />
 </svelte:head>
+
+<ShareMeta
+	title="러닝 도구"
+	description="목표 페이스와 예상 완주 시간을 계산하고 16주 마라톤 훈련 플랜을 살펴보세요."
+	image="/images/og-tools.png"
+/>
 
 <ToolsShell currentPath="/tools">
 	<div class="v-container hub">

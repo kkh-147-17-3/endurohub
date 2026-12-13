@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { afterNavigate } from '$app/navigation';
     import { page } from '$app/stores';
     import RaceComparison from '$lib/components/races/RaceComparison.svelte';
@@ -78,6 +79,7 @@
     let metaDescription = $derived(`국내 ${sportTitle() || '엔듀어런스'} 대회 일정을 확인하세요.`);
 
     let ogImagePath = $derived.by(() => {
+        if (comparing) return '/images/og-compare.png';
         const sportArray = Array.isArray(data.applied.sport)
             ? data.applied.sport
             : data.applied.sport ? [data.applied.sport] : [];
@@ -87,9 +89,8 @@
                 return `/images/og-${slug}.png`;
             }
         }
-        return '/images/og-image.png';
+        return '/images/og-search.png';
     });
-    let ogImage = $derived(`${data.appUrl}${ogImagePath}`);
 
     // ── Pagination (DS) ───────────────────────────────────────────────────────
     let info = $derived(getPaginationInfo(data, currentPageFromUrl($page.url)));
@@ -119,14 +120,16 @@
 <svelte:head>
     <title>{title} - 엔듀로허브</title>
     <meta name="description" content={metaDescription} />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="{title} - 엔듀로허브" />
-    <meta property="og:description" content={metaDescription} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:image" content={ogImage} />
 </svelte:head>
+
+<ShareMeta
+    title={comparing ? '대회 비교' : title}
+    description={comparing
+        ? '대회별 일정과 코스, 참가비, 접수 마감일을 나란히 비교하세요.'
+        : '기간과 지역, 종목, 코스 거리를 선택해 참가할 대회를 찾아보세요.'}
+    image={ogImagePath}
+    imageAlt={comparing ? '대회별 참가 조건 비교' : sportTitle() ? sportTitle() + ' 대회 일정' : '엔듀로허브 대회 검색'}
+/>
 
 <div class="v-container eh-page races-page">
     <header class="eh-page-head">

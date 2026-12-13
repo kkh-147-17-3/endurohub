@@ -52,6 +52,13 @@
                 : buildCanonicalPath(page.url),
     );
 
+    const canonicalUrl = $derived((data.appUrl || 'https://www.endurohub.kr').replace(/\/+$/, '') + canonicalPath);
+
+    // The compare tool has its own share preview, even though filtered searches are noindex.
+    const shareUrl = $derived(page.url.pathname === '/races' && page.url.searchParams.get('compare') === '1'
+        ? canonicalUrl + (canonicalUrl.includes('?') ? '&' : '?') + 'compare=1'
+        : canonicalUrl);
+
     // Facet URLs (/races?sport=…, ?region=…, ?reset=1) get `noindex, follow`.
     // They used to canonicalize to the bare path instead, but Search Console shows
     // that consolidation never happened — none landed in "alternate page with proper
@@ -267,14 +274,14 @@
 </script>
 
 <svelte:head>
-    <meta property="og:site_name" content="endurohub" />
-    <meta property="og:url" content="{data.appUrl}{canonicalPath}" />
+    <meta property="og:site_name" content="엔듀로허브" />
+    <meta property="og:url" content={shareUrl} />
     <meta property="og:locale" content="ko_KR" />
     <meta name="twitter:card" content="summary_large_image" />
     {#if !errorPage && excludeFromIndex}
         <meta name="robots" content="noindex, follow" />
     {:else if !errorPage}
-        <link rel="canonical" href="{data.appUrl}{canonicalPath}" />
+        <link rel="canonical" href={canonicalUrl} />
     {/if}
     {#if googleAnalyticsId}
         <script async src="https://www.googletagmanager.com/gtag/js?id={googleAnalyticsId}"></script>

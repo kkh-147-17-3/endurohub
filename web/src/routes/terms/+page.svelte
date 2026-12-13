@@ -1,8 +1,18 @@
+<script lang="ts">
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
+</script>
+
 <svelte:head>
     <title>서비스 이용약관 - 엔듀로허브</title>
     <meta name="description" content="엔듀로허브 서비스 이용약관" />
     <meta name="robots" content="noindex" />
 </svelte:head>
+
+<ShareMeta
+    title="서비스 이용약관"
+    description="엔듀로허브 서비스 이용에 관한 조건과 회원의 권리 및 의무를 확인하세요."
+    imageAlt="엔듀로허브 국내 대회 캘린더"
+/>
 
 <div class="page-wrap">
     <article class="page-shell">

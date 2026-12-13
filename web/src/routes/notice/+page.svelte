@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
@@ -43,6 +44,12 @@
 	<title>공지사항 · ENDUROHUB</title>
 	<meta name="description" content="엔듀로허브 공지사항 — 운영 안내, 대회 소식, 이벤트를 확인하세요." />
 </svelte:head>
+
+<ShareMeta
+	title="공지사항"
+	description="엔듀로허브 운영 안내와 대회 소식, 이벤트 공지를 확인하세요."
+	image="/images/og-notice.png"
+/>
 
 {#snippet noticeRow(notice: NoticeListItem, pinned = false)}
 	{@const isCoffeeEvent = notice.href === COFFEE_EVENT.href}

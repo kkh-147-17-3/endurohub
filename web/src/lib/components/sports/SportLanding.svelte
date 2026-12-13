@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import RaceResultList from '$lib/components/eh/RaceResultList.svelte';
 	import { withYear, type SportLandingContent } from '$lib/seo/sport-landing';
 	import type { Race } from '$lib/types';
@@ -22,7 +23,6 @@
 	let pageUrl = $derived(`${appUrl}${content.path}`);
 	let title = $derived(withYear(content.metaTitle, year));
 	let description = $derived(withYear(content.metaDescription, year));
-	let ogImage = $derived(`${appUrl}${content.ogImage}`);
 
 	// ── JSON-LD ───────────────────────────────────────────────────────────────
 	// 목록 페이지이므로 CollectionPage + ItemList 로 표현한다. 개별 대회의
@@ -70,17 +70,12 @@
 <svelte:head>
 	<title>{title} - 엔듀로허브</title>
 	<meta name="description" content={description} />
-	<meta property="og:type" content="website" />
-	<meta property="og:title" content="{title} - 엔듀로허브" />
-	<meta property="og:description" content={description} />
-	<meta property="og:image" content={ogImage} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta name="twitter:image" content={ogImage} />
 	{@html `<script type="application/ld+json">${JSON.stringify(collectionSchema)}</script>`}
 	{@html `<script type="application/ld+json">${JSON.stringify(breadcrumbSchema)}</script>`}
 	{@html `<script type="application/ld+json">${JSON.stringify(faqSchema)}</script>`}
 </svelte:head>
+
+<ShareMeta title={title} {description} image={content.ogImage} imageAlt={content.h1} />
 
 <main class="sl v-container">
 	<!-- ── 헤더 ────────────────────────────────────────────────────────────── -->

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <g transform="rotate(14 250 270)">
+    <path fill="#142E29" d="M228 58H272V119H228ZM102 132L132 107L164 146L134 171ZM361 120L395 146L367 182L333 156Z"/>
+    <rect x="200" y="30" width="100" height="43" rx="10" fill="#142E29"/>
+    <path stroke="#527469" stroke-width="6" d="M216 36V63M229 36V63M242 36V63M255 36V63M268 36V63"/>
+    <rect x="76" y="97" width="72" height="32" rx="8" fill="currentColor" transform="rotate(-38 112 113)"/>
+    <rect x="353" y="104" width="72" height="35" rx="8" fill="#D8492F" transform="rotate(38 389 121)"/>
+    <circle cx="258" cy="275" r="183" fill="#142E29"/>
+    <circle cx="248" cy="263" r="183" fill="currentColor"/>
+    <path fill="#16A779" d="M65 263A183 183 0 0 1 248 80L248 263Z"/>
+    <circle cx="248" cy="263" r="153" fill="#FFF" stroke="#142E29" stroke-width="8"/>
+    <path fill="#BCE7D5" d="M248 263V115A148 148 0 0 1 389 309Z"/>
+    <circle cx="248" cy="263" r="130" fill="none" stroke="#87AB9D" stroke-width="10" stroke-dasharray="3 10.614"/>
+    <circle cx="248" cy="263" r="125" fill="none" stroke="#142E29" stroke-width="24" stroke-dasharray="8 57.45" transform="rotate(-1.8 248 263)"/>
+    <circle cx="248" cy="329" r="32" fill="#E4F5ED" stroke="#31524A" stroke-width="4"/>
+    <path stroke="currentColor" stroke-width="6" d="M248 329L236 311"/>
+    <circle cx="248" cy="329" r="6" fill="#142E29"/>
+    <path fill="#D8492F" d="M212 259L377 303L207 283Z"/>
+    <circle cx="248" cy="263" r="17" fill="#142E29"/>
+    <circle cx="248" cy="263" r="7" fill="#FFF"/>
+  </g>
+</svg>

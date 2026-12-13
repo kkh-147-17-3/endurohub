@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { onMount } from 'svelte';
     import { track } from '$lib/analytics';
     import type { Race, SportOption } from '$lib/types';
@@ -33,18 +34,14 @@
         name="description"
         content="엔듀로허브에서 국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 일정을 캘린더와 리스트로 확인하세요."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="엔듀로허브 - 국내 지구력 스포츠 대회 캘린더" />
-    <meta
-        property="og:description"
-        content="국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 일정을 캘린더와 리스트로 확인하세요."
-    />
-    <meta property="og:image" content="{appUrl}/images/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:image" content="{appUrl}/images/og-image.png" />
     {@html `<script type="application/ld+json">${JSON.stringify(websiteSchema)}</script>`}
 </svelte:head>
+
+<ShareMeta
+    title="국내 지구력 스포츠 대회 캘린더"
+    description="마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회를 달력에서 찾고 접수 일정과 참가비를 확인하세요."
+    imageAlt="엔듀로허브 국내 대회 캘린더"
+/>
 
 <CalendarBoard
     year={data.year as number}

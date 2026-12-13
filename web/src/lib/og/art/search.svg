@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 480">
+  <g transform="rotate(-8 250 240)">
+    <path stroke="#142E29" stroke-width="39" d="M307 308L379 380"/>
+    <path stroke="#142E29" stroke-width="67" stroke-linecap="round" d="M349 351L414 416"/>
+    <path stroke="currentColor" stroke-width="55" stroke-linecap="round" d="M350 347L416 413"/>
+    <path stroke="#16A779" stroke-width="12" stroke-linecap="round" d="M367 346L429 408"/>
+    <circle cx="220" cy="210" r="168" fill="#142E29"/>
+    <circle cx="218" cy="198" r="168" fill="currentColor"/>
+    <circle cx="218" cy="198" r="142" stroke="#16A779" stroke-width="8" fill="#E4F5ED"/>
+    <path fill="#CFE8DE" d="M88 244Q165 237 245 196L344 142A138 138 0 0 1 88 244Z"/>
+    <!-- Race marker seen through the lens -->
+    <path fill="#142E29" d="M147 129Q192 101 235 126T318 123V210Q280 239 234 215T147 216Z"/>
+    <path fill="#9ED5C2" d="M149 128Q170 115 191 115V159Q170 159 149 172ZM191 159Q214 159 235 171V215Q213 203 191 203ZM235 126Q256 138 277 138V182Q257 182 235 171ZM277 182Q302 182 318 166V210Q299 226 277 226Z"/>
+    <path stroke="#D8492F" stroke-width="14" stroke-linecap="round" d="M147 117V284"/>
+    <path stroke="#FFFFFF" stroke-width="11" fill="none" stroke-linecap="round" d="M95 182Q100 129 141 102"/>
+  </g>
+</svg>

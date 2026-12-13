@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { goto } from '$app/navigation';
     import { Button, Select } from '$lib/components/eh';
     import Pagination from '$lib/components/Pagination.svelte';
@@ -100,14 +101,14 @@
 <svelte:head>
     <title>커뮤니티 - 엔듀로허브</title>
     <meta name="description" content="대회 후기, Q&A, 자유로운 이야기를 나눠보세요." />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="커뮤니티 - 엔듀로허브" />
-    <meta property="og:description" content="대회 후기, Q&A, 자유로운 이야기를 나눠보세요." />
-    <meta property="og:image" content="{data.appUrl}/images/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:image" content="{data.appUrl}/images/og-image.png" />
 </svelte:head>
+
+<ShareMeta
+    title="커뮤니티"
+    description="대회에 다녀온 후기를 읽고 훈련과 장비, 첫 출전에 대한 질문을 나눠보세요."
+    image="/images/og-community.png"
+    imageAlt="엔듀로허브 커뮤니티"
+/>
 
 <div class="v-container eh-page">
     <header class="hd">

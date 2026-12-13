@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ShareMeta from '$lib/components/ShareMeta.svelte';
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import type { Race } from '$lib/types';
     import { raceCanonicalPath } from '$lib/seo/race-url';
@@ -483,6 +484,12 @@
     <meta name="description" content="관심 대회를 한눈에 보는 연간 타임라인" />
     <meta name="robots" content="noindex" />
 </svelte:head>
+
+<ShareMeta
+    title="시즌 타임라인"
+    description="관심 대회를 저장하고 접수 일정, 참가 계획과 완주 기록을 한 해 단위로 살펴보세요."
+    image="/images/og-timeline.png"
+/>
 
 <div class="v-container eh-page tl">
     {#if !data.isAuthed}
