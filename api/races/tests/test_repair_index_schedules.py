@@ -32,7 +32,7 @@ class RepairIndexSchedulesTests(TestCase):
 
     def test_checked_correction_is_audited_and_repeatable(self) -> None:
         preview = self.invoke()
-        self.assertEqual(set(preview['changes']), {'422', '429', '721', '742'})
+        self.assertEqual(set(preview['changes']), {'422', '429', '721', '742', '21', '91', '435', '465', '588'})
         self.assertEqual(len(preview['reject_ids']), 2)
         self.assertFalse(RacePendingChange.objects.exclude(status='pending').exists())
         self.assertEqual(Race.objects.get(pk=422).title, '0')
@@ -50,8 +50,17 @@ class RepairIndexSchedulesTests(TestCase):
         self.assertEqual(Race.objects.get(pk=721).registration_end, date(2027, 1, 1))
         self.assertEqual(Race.objects.get(pk=742).registration_end, date(2027, 1, 31))
         self.assertTrue(Race.objects.get(pk=721).is_field_locked('registration_end'))
+        for pk in (21, 91, 465):
+            race = Race.objects.get(pk=pk)
+            self.assertIsNone(race.registration_end)
+            self.assertEqual(race.registration_start, BATCH[pk][0]['registration_start'])
+            self.assertTrue(race.is_field_locked('registration_end'))
+        self.assertEqual(Race.objects.get(pk=21).computed_status, 'cancelled')
+        for pk, start, end in [(435, date(2026, 5, 28), date(2026, 6, 11)), (588, None, date(2026, 12, 6))]:
+            race = Race.objects.get(pk=pk)
+            self.assertEqual((race.registration_start, race.registration_end), (start, end))
         result = self.client.get(reverse('sitemap')).json()['races']
-        self.assertCountEqual([item['slug'] for item in result], [BATCH[n][0]['slug'] for n in (422, 721, 742)])
+        self.assertCountEqual([item['slug'] for item in result], [BATCH[n][0]['slug'] for n in (422, 721, 742, 21, 91, 435, 465, 588)])
         self.assertEqual(self.invoke()['changes'], {})
         with self.assertRaises(CommandError):
             self.invoke(apply=True, expected_preview=preview['fingerprint'])

@@ -124,6 +124,18 @@ class CuratedRaceProtectionTests(APITestCase):
         self.assertEqual(saved.race_date, self.race.race_date)
         self.assertCountEqual(saved.locked_fields or [], self.race.locked_fields or [])
 
+    def test_editor_checks_partial_periods_against_the_other_stored_boundary(self) -> None:
+        for patch_data in ({'registrationEnd': '2026-05-31'}, {'registrationStart': '2026-06-21'},
+                           {'raceEndDate': '2026-06-26'}, {'registrationEnd': '2026-06-29'}):
+            response = self.client.patch(self.url, patch_data, format='json', HTTP_X_ENDUROHUB_EDITOR='admin')
+            self.assertEqual(response.status_code, 422, response.data)
+        self.assertEqual(Race.objects.get(pk=self.race.pk).registration_end, date(2026, 6, 19))
+        response = self.client.patch(
+            self.url, {'registrationStart': '2026-06-28', 'registrationEnd': '2026-06-28'},
+            format='json', HTTP_X_ENDUROHUB_EDITOR='admin',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+
     def test_admin_preserves_all_other_locks_when_editing_a_race(self) -> None:
         self.race.locked_fields = ['title', 'description', 'registration_phases']
         form = RaceAdminForm(instance=self.race)

@@ -46,7 +46,7 @@ from posts.serializers import PostListSerializer
 
 from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
-from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text
+from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors
 from .resolution import resolve_race, resolve_race_ids
 from .services.crawl_policy import title_year_mismatch
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
@@ -168,15 +168,7 @@ def _has_public_schedule(race: Race) -> bool:
         return False
 
     # On-site registration and signups during multi-day events are valid.
-    last_day = race.race_end_date or race.race_date
-    if last_day < race.race_date:
-        return False
-    if race.registration_start and race.registration_end and race.registration_start > race.registration_end:
-        return False
-    return all(
-        day is None or day <= last_day
-        for day in (race.registration_start, race.registration_end)
-    )
+    return not schedule_errors(race.race_date, race.race_end_date, race.registration_start, race.registration_end)
 
 
 class HomeTodayView(APIView):

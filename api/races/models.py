@@ -38,6 +38,20 @@ def race_text_errors(fields: dict[str, Any]) -> dict[str, str]:
     return errors
 
 
+def schedule_errors(day: date | None, finish: date | None, start: date | None, end: date | None) -> dict[str, str]:
+    errors = {}
+    last = finish or day
+    if day and finish and finish < day:
+        errors['race_end_date'] = '대회 종료일이 시작일보다 빠릅니다.'
+    if start and end and start > end:
+        errors['registration_end'] = '접수 마감일이 시작일보다 빠릅니다.'
+    if last and start and start > last:
+        errors['registration_start'] = '접수 시작일이 대회 종료일보다 늦습니다.'
+    if last and end and end > last:
+        errors['registration_end'] = '접수 마감일이 대회 종료일보다 늦습니다.'
+    return errors
+
+
 class DistanceCategory(TypedDict, total=False):
     value: str
     label: str
@@ -340,6 +354,7 @@ class Race(models.Model):
         super().clean()
         self._validate_alias_ownership()
         errors = race_text_errors({'title': self.title, 'description': self.description})
+        errors.update(schedule_errors(self.race_date, self.race_end_date, self.registration_start, self.registration_end))
         if errors:
             raise ValidationError(errors)
 
@@ -997,7 +1012,7 @@ class RacePendingChange(models.Model):
             last = new_value if self.field_name == 'race_end_date' else (race.race_end_date or day)
             start = new_value if self.field_name == 'registration_start' else race.registration_start
             end = new_value if self.field_name == 'registration_end' else race.registration_end
-            if last < day or (start and end and start > end) or (end or start or last) > last:
+            if schedule_errors(day, last, start, end):
                 return False
         setattr(race, self.field_name, new_value)
         with reviewed_race_edit(race, [self.field_name]):

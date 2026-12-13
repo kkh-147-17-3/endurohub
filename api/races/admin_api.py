@@ -23,7 +23,7 @@ from typing import Any, cast
 from accounts.race_changes import reviewed_race_edit
 
 from .image_utils import delete_upload, get_webp_path, process_image, save_upload
-from .models import Race, RaceAlias, race_text_errors
+from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
 
@@ -58,6 +58,14 @@ EDITABLE_FIELDS = [
 class RaceAdminEditSerializer(drf_serializers.ModelSerializer[Race]):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         errors = race_text_errors(attrs)
+        # A PATCH can change just one boundary of an existing date range.
+        if {'race_date', 'race_end_date', 'registration_start', 'registration_end'}.intersection(attrs):
+            errors.update(schedule_errors(
+                attrs.get('race_date', getattr(self.instance, 'race_date', None)),
+                attrs.get('race_end_date', getattr(self.instance, 'race_end_date', None)),
+                attrs.get('registration_start', getattr(self.instance, 'registration_start', None)),
+                attrs.get('registration_end', getattr(self.instance, 'registration_end', None)),
+            ))
         if errors:
             raise drf_serializers.ValidationError(errors)
         return attrs

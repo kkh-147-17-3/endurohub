@@ -1,4 +1,4 @@
-"""One reviewed correction for the four schedules outside the December 13 sitemap."""
+"""Reviewed schedule corrections from the December 13 annual schedule comparison."""
 
 from datetime import date
 import hashlib
@@ -55,6 +55,39 @@ for pk, title, event_id, venue, day, old_close, opened, deadline, capacity in (
                          f'선착순 {capacity}명이 입금을 완료하면 그 전에 마감됩니다.'),
     )
 
+# Five reversed registration periods from the full annual comparison.
+# Correct only the dates. Never infer an opening from an early close or
+# treat a file update, refund date or sold-out notice as a deadline.
+BATCH.update({
+    21: (
+        dict(slug='제7회-휴먼레이스취소', title='제7회 휴먼레이스(취소)', sport='running',
+             race_date=date(2026, 2, 21), registration_start=date(2025, 11, 21), registration_end=date(2005, 1, 1)),
+        dict(registration_end=None),  # Cancelled. The reported 2005 deadline predates this edition.
+    ),
+    91: (
+        dict(slug='제15회-양천마라톤', title='제15회 양천마라톤', sport='running',
+             race_date=date(2026, 4, 11), registration_start=date(2026, 1, 8), registration_end=date(2026, 1, 7)),
+        dict(registration_end=None),  # https://yangcheon.newstool.co.kr/view.php?aid=17087&eid=8993
+    ),
+    435: (
+        # https://triathlon.or.kr/events/tour/overview/?field=tour_participation_fee&mode=overview&submode=contents&tourcd=2043
+        dict(slug='2026-lotte-aquathlon-롯데-아쿠아슬론-대회', title='2026 LOTTE AQUATHLON 롯데 아쿠아슬론 대회',
+             sport='triathlon', race_date=date(2026, 7, 11), race_end_date=date(2026, 7, 12),
+             registration_start=date(2026, 7, 6), registration_end=date(2026, 6, 30)),
+        dict(registration_start=date(2026, 5, 28), registration_end=date(2026, 6, 11)),
+    ),
+    465: (
+        dict(slug='2026-평택항마라톤', title='2026 평택항마라톤[마감]', sport='running',
+             race_date=date(2026, 10, 11), registration_start=date(2026, 6, 15), registration_end=date(2026, 6, 13)),
+        dict(registration_end=None),  # https://www.ptportmarathon.com/
+    ),
+    588: (
+        dict(slug='제5회-밤섬-마라톤', title='제5회 밤섬 마라톤', sport='running',
+             race_date=date(2026, 12, 13), registration_start=date(2026, 12, 6), registration_end=date(2024, 11, 10)),
+        dict(registration_start=None, registration_end=date(2026, 12, 6)),  # https://bamseom.com/info/
+    ),
+})
+
 BAD_DATES = {'registration_start': ('2026-06-01', '2026-11-01'),
              'registration_end': ('2026-06-19', '2026-11-10')}
 
@@ -66,7 +99,7 @@ def value(item: Any) -> str | None:
 
 
 class Command(BaseCommand):
-    help = '12월 13일 색인 점검에서 확인한 4개 일정의 정정 사항을 검토합니다.'
+    help = '12월 13일 색인 점검에서 확인한 대회 일정의 정정 사항을 검토합니다.'
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument('--apply', action='store_true')

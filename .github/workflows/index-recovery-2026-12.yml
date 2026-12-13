@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       preview_fingerprint:
-        description: Leave empty for a preview. Only the exact reviewed fingerprint applies the four corrections.
+        description: Leave empty for a preview. Only the exact reviewed fingerprint applies the reviewed corrections.
         type: string
         required: false
 
@@ -19,7 +19,7 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - name: Check deployed revision, back up before writes and verify the four schedules
+      - name: Check deployed revision, back up before writes and verify the reviewed schedules
         uses: appleboy/ssh-action@v1.2.0
         env:
           EXPECTED_PREVIEW: ${{ inputs.preview_fingerprint }}
