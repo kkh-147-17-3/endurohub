@@ -17,6 +17,7 @@
     import { raceListLabel, raceListReturn } from '$lib/race-return';
     import RaceEntryGuide from '$lib/components/races/RaceEntryGuide.svelte';
     import RaceCourses from '$lib/components/races/RaceCourses.svelte';
+    import { planCourses } from '$lib/tools/race-pace';
     import RacePacePlan from '$lib/components/races/RacePacePlan.svelte';
     import RaceOptions from '$lib/components/races/RaceOptions.svelte';
     import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
@@ -109,6 +110,8 @@
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
     const distanceList = $derived((race.publishedCourses ?? race.distances ?? []) as Distance[]);
+    const paceCourses = $derived(planCourses(race, distanceList, today));
+    let pacePlan = $state<ReturnType<typeof RacePacePlan>>();
     const courseNames = $derived([...new Set(distanceList.map((course) => typeof course === 'string'
         ? course : course.name || fmtKm(course.distanceMeter)).filter(Boolean))]);
     const starts = $derived([...new Set([race.startTime, ...distanceList.map(course => course.startTime)]
@@ -152,8 +155,15 @@
             : '월간 캘린더로';
     });
 
+    async function openPacePlan() {
+        detailTab = 'information';
+        await tick();
+        await pacePlan?.reveal();
+    }
+
     async function showLinkedPanel(hash: string) {
         const anchor = hash.slice(1);
+        if (anchor === 'pace-plan' && paceCourses.length) return openPacePlan();
         const previousTab = detailTab;
         if (anchor === 'location' || anchor === 'course-map') detailTab = hasVenue ? 'location' : 'information';
         else if (anchor === 'start-time') detailTab = hasStartTime ? 'start-time' : 'information';
@@ -731,6 +741,11 @@
                 {#if !data.canonicalSlug}
                     <a class="rd-back" href={'/races/year/' + race.raceDate.slice(0, 4)}>{race.raceDate.slice(0, 4)}년 전체 일정</a>
                 {/if}
+                {#if paceCourses.length}
+                    <div class="rd-pace-action">
+                        <Button variant="signal" size="sm" onclick={openPacePlan} aria-controls="pace-plan">구간표 만들기</Button>
+                    </div>
+                {/if}
             </div>
         {/if}
 
@@ -959,7 +974,7 @@
                         <RaceCourses courses={distanceList} startTime={race.startTime} />
                     {/if}
                     {#key race.id}
-                        <RacePacePlan {race} courses={distanceList} />
+                        <RacePacePlan bind:this={pacePlan} {race} courses={distanceList} options={paceCourses} />
                     {/key}
                 </section>
             {/if}
@@ -1275,6 +1290,12 @@
     .rd-hero__meta a:hover { color: var(--text-accent); }
     .rd-race-date { margin-top: var(--sp-3); font-size: 13px; }
     .rd-race-date time { color: var(--text-strong); font-size: 15px; font-weight: 700; }
+    .rd-pace-action { margin-left: auto; }
+    .rd-pace-action :global(.eh-btn) { min-height: 40px; }
+    @media (max-width: 600px) {
+        .rd-pace-action { width: 100%; margin-top: var(--sp-2); }
+        .rd-pace-action :global(.eh-btn) { width: 100%; min-height: 44px; }
+    }
     .rd-hero__wx {
         display: flex; flex-wrap: wrap; gap: var(--value-gap) var(--sp-3); align-items: baseline;
         margin-top: var(--sp-4); padding: var(--sp-3); background: var(--bg-section);

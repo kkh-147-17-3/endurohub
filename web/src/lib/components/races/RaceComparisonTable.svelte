@@ -52,8 +52,7 @@
 {#if changed}
 	<p class="notice" role="status">코스 정보가 변경됐습니다. 비교할 코스를 다시 확인하세요.</p>
 {/if}
-{#if columns.length === 3}<p class="swipe">옆으로 밀어 세 대회를 확인하세요.</p>{/if}
-<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the table in both directions.) -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the table.) -->
 <div class="scroll" tabindex="0" role="region" aria-label="코스별 비교">
 	<table class:three={columns.length === 3}>
 		<thead>
@@ -166,9 +165,7 @@
 </div>
 
 <style>
-	.notice, .swipe { padding: 0 14px 10px; color: var(--text-muted); font-size: 13px; }
-	.notice { padding-top: 10px; color: var(--caution); }
-	.swipe { display: none; }
+	.notice { padding: 10px 14px; color: var(--caution); font-size: 13px; }
 	.scroll { overflow: auto; overscroll-behavior: contain; max-height: calc(90dvh - 130px); padding-bottom: env(safe-area-inset-bottom); }
 	table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 14px; text-align: left; }
 	th, td { padding: 12px 18px; border-top: var(--border-hair); vertical-align: top; overflow-wrap: anywhere; word-break: keep-all; font-variant-numeric: tabular-nums; }
@@ -185,11 +182,26 @@
 	.eh-select { width: 100%; height: 38px; padding: 0 6px; font-size: 14px; appearance: auto; }
 	@media (max-width: 660px) {
 		table { min-width: 320px; font-size: 13px; }
-		.three { min-width: 530px; }
 		th, td { padding: 10px 8px; }
 		th:first-child { width: 72px; font-size: 12px; }
 		thead th, .fee { font-size: 14px; }
-		.swipe { display: block; }
 		.scroll { max-height: calc(92dvh - 126px); }
+
+		/* At phone widths a pinned label column can cover the start of a price.
+		   Stack the row labels above three equal tracks so the whole row fits. */
+		.three, .three thead, .three tbody { display: block; min-width: 0; }
+		.three thead { position: sticky; top: 0; z-index: 1; }
+		.three tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+		.three th { position: static; }
+		.three th:first-child { grid-column: 1 / -1; width: auto; padding: 5px 8px; }
+		.three th:not(:first-child), .three td { min-width: 0; padding: 8px 6px; border-top: none; }
+		.three th:not(:first-child) { padding-top: 0; }
+		.three th a { display: block; text-wrap: balance; }
+		.three td + td, .three th:nth-child(n+3) { border-inline-start: var(--border-hair); }
+		.three .eh-select { padding-inline: 2px; font-size: 13px; }
+	}
+	@media (max-width: 350px) {
+		.three td:has(.eh-select) { padding-inline: 3px; }
+		.three .eh-select { font-size: 12px; }
 	}
 </style>

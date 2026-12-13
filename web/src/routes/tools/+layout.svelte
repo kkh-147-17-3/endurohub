@@ -6,7 +6,7 @@
 
 	let { children } = $props();
 
-	const TOOL_SLUGS = new Set(['pace-calculator', 'training-plan', 'vo2max', 'race-predictor']);
+	const TOOL_SLUGS = new Set(['pace-calculator', 'training-plan', 'vo2max', 'race-predictor', 'race-plan']);
 
 	/** onMount와 afterNavigate가 첫 로드에서 연달아 호출될 때 중복만 방지 (나중에 같은 도구 재방문은 정상 기록) */
 	let lastToolEmit = { path: '', at: 0 };

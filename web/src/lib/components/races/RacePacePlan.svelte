@@ -2,18 +2,36 @@
 	import '$lib/styles/tools.css';
 	import { trackRaceAction } from '$lib/analytics';
 	import { observeExposure } from './observe-recommendation';
-	import { kstTodayStr } from '$lib/date';
+	import { tick } from 'svelte';
 	import { courseLabel } from '$lib/race-compare';
 	import { durationLabel, fmtPace, fmtTime, readRunningTime } from '$lib/tools';
-	import { planCourses, planSplits, type PaceCard } from '$lib/tools/race-pace';
+	import { type planCourses, planSplits, type PaceCard } from '$lib/tools/race-pace';
 	import type { Distance, Race } from '$lib/types';
 	import RunningTimeField from '../Tools/RunningTimeField.svelte';
 	import PaceCardActions from '../Tools/PaceCardActions.svelte';
 
-	let { race, courses }: { race: Race; courses: Distance[] } = $props();
+	let { race, courses, options }: {
+		race: Race;
+		courses: Distance[];
+		options: ReturnType<typeof planCourses>;
+	} = $props();
 	const uid = $props.id();
-	const options = $derived(planCourses(race, courses, kstTodayStr()));
+	let launch = $state<HTMLButtonElement>();
 	let open = $state(false);
+
+	function expand() {
+		if (open) return;
+		open = true;
+		trackRaceAction('plan_open');
+	}
+
+	export async function reveal() {
+		expand();
+		await tick();
+		launch?.focus({ preventScroll: true });
+		launch?.scrollIntoView({ block: 'start' });
+	}
+
 	let selection = $state(0);
 	const course = $derived(options[selection] ?? options[0]);
 	const km = $derived(course?.meters / 1000);
@@ -45,11 +63,11 @@
 
 {#if course}
 	<div class="plan">
-		<button type="button" class="launch" aria-expanded={open} aria-controls={uid}
+		<button bind:this={launch} type="button" class="launch" id="pace-plan" aria-expanded={open} aria-controls={uid}
 			use:observeExposure={{ impression: () => trackRaceAction('plan_view') }}
 			onclick={() => {
-				open = !open;
-				if (open) trackRaceAction('plan_open');
+				if (open) open = false;
+				else expand();
 			}}>
 			<span>
 				<strong>내 대회 구간표 만들기</strong>
@@ -155,6 +173,7 @@
 	button { cursor: pointer; }
 	button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 	.launch {
+		scroll-margin-top: calc(var(--header-height) + 52px + 2 * var(--sp-2) + var(--sp-3));
 		width: 100%; display: flex; align-items: center; gap: var(--sp-3);
 		padding: 12px 16px; text-align: left; border-radius: var(--r-2);
 		background: var(--bg-section); color: var(--text-strong); word-break: keep-all;

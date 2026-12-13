@@ -394,6 +394,7 @@
             </div>
             <div class="eh-footer-col">
                 <div class="eh-micro">TOOLS</div>
+                <a href="/tools/race-plan">구간표 만들기</a>
                 <a href="/tools/pace-calculator">페이스 계산기</a>
                 <a href="/tools/training-plan">훈련 플랜</a>
                 <a href="/tools/vo2max">VO2max</a>
@@ -455,6 +456,7 @@
                 <a href={scheduleHref} class="eh-sheet__link">{scheduleYear} 대회</a>
                 <a href="/notice" class="eh-sheet__link">공지사항</a>
                 <a href="/tools" class="eh-sheet__link">러닝 도구</a>
+                <a href="/tools/race-plan" class="eh-sheet__link">구간표 만들기</a>
             </div>
             <div class="eh-sheet__sec">
                 <div class="eh-micro">종목</div>

@@ -8,12 +8,14 @@ const spring = { id: 1, slug: '봄-대회', title: '봄 마라톤', raceDate: '2
     distances: [{ name: '10K', distanceMeter: 10000, fee: 0 }, { name: '하프', distanceMeter: 21097.5, fee: 45000 }] };
 const sea = { ...spring, id: 2, slug: '바다', title: '바다 수영', sport: 'swimming', sportLabel: '수영',
     distances: [{ name: '1.5K', distanceMeter: 1500, fee: 15000 }] };
+const trail = { ...spring, id: 3, slug: '산길', title: '산길 트레일러닝', sport: 'trail_running', sportLabel: '트레일러닝',
+    distances: [{ name: '42.195km', distanceMeter: 42195, fee: 128000 }, { name: '10km', distanceMeter: 10000 }] };
 const sharedPath = comparisonPath([{ race: sea, course: 0 }, { race: spring, course: 1 }]);
 
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
-        const results = [spring, sea].map(race => ({ ...race, isFavorited: !!token }));
+        const results = [spring, sea, trail].map(race => ({ ...race, isFavorited: !!token }));
         if (path === '/api/v1/races/favorites/preview/' && req.method === 'POST') {
             let body = '';
             req.on('data', chunk => body += chunk);
@@ -171,4 +173,52 @@ test('copy from the comparison dialog, reopen in a fresh browser and share an ed
     await receiver.getByRole('link', { name: '대회 변경' }).click();
     await receiver.getByText('2개 선택', { exact: true }).waitFor();
     assert.ok(await receiver.getByLabel('바다 수영 비교 선택').isChecked());
+});
+
+test('all three mobile fees stay fully readable in the dialog and the shared table', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/races?compare=1');
+    for (const race of [spring, trail, sea]) await page.getByLabel(race.title + ' 비교 선택').check();
+    await page.getByRole('button', { name: '비교표 보기' }).tap();
+
+    const checkFees = async () => {
+        const table = page.getByRole('region', { name: '코스별 비교' });
+        const fees = table.locator('.fee');
+        await fees.first().waitFor();
+        for (const width of [320, 360, 390]) {
+            await page.setViewportSize({ width, height: 800 });
+            assert.deepEqual(await fees.allTextContents(), ['무료', '128,000원', '15,000원']);
+            assert.ok(await table.evaluate(node => {
+                // Simulate the old failure: scrolling to the end obscured the first digits
+                // of the middle fee underneath a sticky label.
+                node.scrollLeft = node.scrollWidth;
+                if (node.scrollWidth > node.clientWidth) return false;
+                const titles = node.querySelectorAll('thead th:not(:first-child)');
+                return Array.from(node.querySelectorAll('.fee')).every((cell, i) => {
+                    const header = titles[i].getBoundingClientRect();
+                    const bounds = cell.getBoundingClientRect();
+                    if (Math.abs(header.x - bounds.x) > 1 || Math.abs(header.width - bounds.width) > 1) return false;
+                    const range = document.createRange();
+                    range.selectNodeContents(cell);
+                    const rect = range.getBoundingClientRect();
+                    const y = rect.top + rect.height / 2;
+                    return range.getClientRects().length === 1 && [rect.left + 1, rect.right - 1]
+                        .every(x => document.elementFromPoint(x, y) === cell);
+                });
+            }), 'fee digits fit without horizontal scrolling or overlays at ' + width);
+        }
+        await page.getByLabel(trail.title + ' 코스').selectOption('1');
+        assert.equal(await fees.nth(1).innerText(), '미확인');
+    };
+    await checkFees();
+    const path = comparisonPath([spring, trail, sea].map(race => ({ race, course: 0 })));
+    await page.goto(server.baseUrl + path);
+    await checkFees();
 });
