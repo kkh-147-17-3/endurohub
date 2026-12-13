@@ -19,8 +19,10 @@ import requests
 from . import config
 from .instagram_client import InstagramAuthError, InstagramClient, InstagramError, InstagramPost
 from .instagram_extract import (
-    UNKNOWN_ELIGIBILITY, InstagramExtraction, RaceAnnouncement, extract_announcement, extract_leads,
+    UNKNOWN_ELIGIBILITY, InstagramExtraction, RaceAnnouncement, _ADDITIONAL, _EXCLUDED, _NOT_RACE,
+    _PRO_ONLY, extract_announcement, extract_leads,
 )
+from .instagram_links import extract_urls, normalize_link, review_host
 
 PostExtractor = Callable[[str, bytes | None], InstagramExtraction]
 
@@ -62,6 +64,46 @@ class Candidate:
     verification_url: str | None = None
     username: str = ""
     account_type: str = "organizer"
+    reporters: tuple[str, ...] = ()
+    review_reason: str = ""
+
+
+@dataclass(frozen=True)
+class PostLink:
+    """An official URL or a bare host for review. No event date is required."""
+    url: str
+    permalink: str
+    username: str
+    disciplines: tuple[str, ...]
+    additional: bool = False
+    profile: bool = False
+
+
+_PROFILE = re.compile(r"프로필.{0,16}(?:링크|홈페이지|사이트|URL|접수|신청)|(?:링크|신청).{0,10}프로필|link\s+in\s+bio", re.I)
+_RACE_HINT = re.compile(r"공식|홈페이지|접수|신청|마라톤|대회|트레일|레이스|철인|애슬론|아쿠아슬론|그란폰도|race|sign\s*up", re.I)
+
+
+def _post_links(post: InstagramPost, account: Account) -> list[PostLink]:
+    caption = post.caption
+    if any(pattern.search(caption) for pattern in (_EXCLUDED, _PRO_ONLY, _NOT_RACE)):
+        return []
+    urls = extract_urls(caption)
+    profile = False
+    if not any(normalize_link(link) for link in urls) and _PROFILE.search(caption):
+        website = getattr(post, "website", None)
+        if website:
+            target = website if "://" in website else "https://" + website
+            url = normalize_link(target) or review_host(target)
+            if url:
+                urls, profile = [url], True
+        if not urls and _RACE_HINT.search(caption):
+            urls, profile = [""], True
+    # Only report untrusted links if the post could be an announcement, or contains just a URL.
+    links = [url for url in urls if normalize_link(url)]
+    if not links and (profile or _RACE_HINT.search(caption) or len(caption.split()) <= 2):
+        links = urls[:1]
+    return [PostLink(url, post.permalink, account.username, account.disciplines,
+                     bool(_ADDITIONAL.search(caption)), profile) for url in links[:3]]
 
 
 def _load_accounts(path: Path) -> list[Account]:
@@ -107,6 +149,7 @@ def _extract_from_post(
 def collect_posts(
     client: InstagramClient, accounts: list[Account], since: datetime, event_from: date,
     post_limit: int, image_limit: int, *, extractor: PostExtractor | None = None,
+    post_links: list[PostLink] | None = None,
 ) -> tuple[list[Candidate], list[dict], list[dict]]:
     candidates: list[Candidate] = []
     checks: list[dict] = []
@@ -136,6 +179,14 @@ def collect_posts(
             if check_key in seen_posts:
                 continue
             seen_posts.add(check_key)
+            if post_links is not None:
+                references = _post_links(post, account)
+                post_links.extend(references)
+                if references and not post.image_urls[:image_limit]:
+                    # No dated announcement to extract from a URL by itself.
+                    body = re.sub(r"(?:https?://|www\.)\S+", "", post.caption, flags=re.I)
+                    if not re.search(r"\d", body):
+                        continue
             events, errors = _extract_from_post(client, post, image_limit, extract)
             issues.extend({"username": account.username, "source_url": post.permalink, "message": error}
                           for error in errors)
@@ -393,16 +444,22 @@ def main() -> int:
                         options.notify_admin)
     try:
         client = InstagramClient(credentials["INSTAGRAM_ACCESS_TOKEN"], credentials["INSTAGRAM_IG_USER_ID"])
+        links: list[PostLink] = []
         candidates, checks, issues = collect_posts(client, accounts, now - timedelta(days=options.since_days),
                                                    options.event_from or now.date(), options.posts_per_account,
-                                                   options.images_per_post, extractor=extract_leads)
-        rows = read_race_rows(candidates)
+                                                   options.images_per_post, extractor=extract_leads, post_links=links)
+        if links:
+            from .official_preview import instagram_link_report
+
+            preview = instagram_link_report(candidates, links, issues, options.event_from or now.date(), now.date())
+        else:
+            preview = build_report(candidates, read_race_rows(candidates), now.date())
     except (InstagramError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     status = "failed" if all(check.get("error") for check in checks) else "partial" if issues else "ok"
     report = {"source": "instagram_business_discovery", "status": status, "checked_at": now.isoformat(),
-              "accounts": checks, "issues": issues, **build_report(candidates, rows, now.date())}
+              "accounts": checks, "issues": issues, **preview}
     return _publish(report, options.notify_admin)
 
 

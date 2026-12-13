@@ -18,10 +18,11 @@ from pydantic import BaseModel
 from . import config, instagram_official, official_cycling, official_swimming, official_trail
 from .instagram_client import InstagramClient
 from .instagram_extract import InstagramExtraction, extract_leads
-from .instagram_preview import Candidate, DISCIPLINES, _SEOUL, _load_accounts, collect_posts, read_race_rows
+from .instagram_preview import Candidate, DISCIPLINES, PostLink, _SEOUL, _load_accounts, build_report, collect_posts, read_race_rows
 from .official_comparison import attach_leads, compare, group_leads, same_event, unverified_entry
 from .official_extract import Assessment, OfficialRace, assess
 from .official_source import OfficialFetcher, OfficialPage, allowed_url
+from .official_link_discovery import Verified, resolve_post_links
 
 
 SOURCES = {"trail_running": official_trail, "swimming": official_swimming, "cycling": official_cycling}
@@ -61,7 +62,7 @@ def _cached(cache: Path | None, inputs: list, schema: type[_Result], extract: Ca
 
 
 def _instagram_leads(sports: set[str], now: datetime, lower: date, posts: int,
-                     report: dict, cache: Path | None) -> list[Candidate]:
+                     report: dict, cache: Path | None, post_links: list[PostLink]) -> list[Candidate]:
     accounts = [a for a in _load_accounts(_WATCHLIST) if sports.intersection(a.disciplines)]
     token = os.getenv("INSTAGRAM_ACCESS_TOKEN", "")
     user_id = os.getenv("INSTAGRAM_IG_USER_ID", "")
@@ -75,7 +76,7 @@ def _instagram_leads(sports: set[str], now: datetime, lower: date, posts: int,
         return _cached(cache, inputs, InstagramExtraction, lambda: extract_leads(caption, image))
 
     candidates, accounts_checked, issues = collect_posts(
-        client, accounts, now - timedelta(days=120), lower, posts, 1, extractor=extract,
+        client, accounts, now - timedelta(days=120), lower, posts, 1, extractor=extract, post_links=post_links,
     )
     report["instagram_accounts"] = accounts_checked
     report["issues"].extend(issues)
@@ -126,7 +127,7 @@ def _assess_page(page: OfficialPage, sport: str, fetch: OfficialFetcher, years: 
                  cache: Path | None, report: dict, today: date) -> tuple[Candidate, tuple[str, ...]] | None:
     issues = report["issues"]
     links = (*page.evidence_urls, *page.image_urls[:2])
-    source = {"source_url": page.url, "title": page.title, "discipline": sport,
+    source = {"source_url": page.url, "title": page.title or "공식 링크 대회명 확인", "discipline": sport or "unknown",
               "event_date": page.event_date, "event_end_date": page.event_end_date,
               "organizer": page.organizer, "sources": [page.url, *links]}
     if not allowed_url(page.url, fetch.hosts) or page.discipline != sport:
@@ -137,7 +138,7 @@ def _assess_page(page: OfficialPage, sport: str, fetch: OfficialFetcher, years: 
         report["review"].append({**source, "reason": "공식 요강 이미지 조회 실패"})
         return None
     try:
-        inputs = ["official-v4", asdict(page), [hashlib.sha256(image).hexdigest() for image in images]]
+        inputs = ["official-v5", asdict(page), [hashlib.sha256(image).hexdigest() for image in images]]
         result = _cached(cache, inputs, Assessment, lambda: assess(page, images))
     except (RuntimeError, ValueError) as exc:
         issues.append({**source, "message": f"공식 요강 판독 실패 ({type(exc).__name__})"})
@@ -152,6 +153,50 @@ def _assess_page(page: OfficialPage, sport: str, fetch: OfficialFetcher, years: 
         return None
     organizer = race.host_organizer or page.organizer
     return Candidate(_current_status(race, today), page.url, organizer), links
+
+
+def _discover_links(links: list[PostLink], verified: list[Verified], sports: set[str], years: set[int],
+                    lower: date, report: dict, today: date, cache: Path | None, limit: int | None = None) -> None:
+    def inspect(page: OfficialPage, fetch: OfficialFetcher) -> Verified | None:
+        return _assess_page(page, page.discipline, fetch, years, lower, cache, report, today)
+
+    resolve_post_links(links, verified, sports, years, lower, report, inspect, limit)
+
+
+def instagram_link_report(candidates: list[Candidate], links: list[PostLink], issues: list[dict],
+                          lower: date, today: date) -> dict:
+    """Also resolve link-only posts in the standalone preview, without exposing approval IDs."""
+    report = {"review": [], "excluded": [], "issues": issues, "db_write": False}
+    verified: list[Verified] = []
+    years = set(range(lower.year, max(today.year, lower.year) + 2))
+    _discover_links(links, verified, set(DISCIPLINES), years, lower, report, today, None)
+    rows = read_race_rows([c for c, _ in verified] + candidates, full_years=True)
+    posts = {link.permalink for link in links}
+    linked, other = [], []
+    for c in candidates:
+        if c.source_url in posts or any(same_event(c.event, official.event) for official, _ in verified):
+            linked.append(c)
+        else:
+            other.append(c)
+    compared = compare(verified, linked, rows, today, report["review"])
+    remaining = build_report(other, rows, today)
+    for bucket in (*compared["counts"], "review"):
+        entries = report["review"] if bucket == "review" else compared[bucket]
+        for entry in entries:
+            entry.pop("approval_id", None)
+        report[bucket] = entries + remaining.get(bucket, [])
+    report["db_rows_compared"] = len(rows)
+    report["counts"] = {key: len(report[key]) for key in (*compared["counts"], "review")}
+    report["discipline_counts"] = _discipline_counts(report, set(DISCIPLINES))
+    return report
+
+
+def _discipline_counts(report: dict, sports: set[str]) -> dict:
+    return {
+        sport: {key: sum((item.get("event") or item)["discipline"] == sport for item in report[key])
+                for key in dict.fromkeys((*report["counts"], "review", "excluded"))}
+        for sport in sorted(sports)
+    }
 
 
 def _verify_posts(leads: list[Candidate], verified: list[tuple[Candidate, tuple[str, ...]]], rows: list[dict],
@@ -170,6 +215,23 @@ def _verify_posts(leads: list[Candidate], verified: list[tuple[Candidate, tuple[
             # Prefer an explicit link for generic titles such as '롱런'.
             lead = max(group, key=lambda c: (c.event.registration_url in instagram_official.URLS,
                                              c.verification_url in instagram_official.URLS, bool(c.organizer)))
+            campaign = instagram_official.campaign_for(lead, rows)
+            if campaign:
+                # Never re-read a previously resolved link through a less restrictive parser.
+                if any(e["source_url"] == campaign.url for e in report["excluded"]):
+                    continue
+                held = next((e for e in report["review"] if e.get("source_url") == campaign.url), None)
+                if held:
+                    held["matches"] = unverified_entry(group, rows)["matches"]
+                    attach_leads(held, group)
+                    continue
+                index = next((i for i, (c, _) in enumerate(verified) if c.source_url == campaign.url), None)
+                if index is not None:
+                    known, evidence = verified[index]
+                    verified[index] = (replace(known, review_reason="게시물과 공식 안내의 대회명 또는 개최일 불일치"),
+                                       evidence)
+                    remaining.extend(group)
+                    continue
             page = instagram_official.verify_lead(lead, rows, fetch)
             if not page:
                 remaining.extend(group)
@@ -215,22 +277,21 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
     for sport in sorted(sports.intersection(SOURCES)):
         verified.extend(_collect(sport, years, lower, limit, cache, report, now.date()))
     leads = []
+    post_links: list[PostLink] = []
     if instagram_posts:
         try:
-            leads = _instagram_leads(sports, now, lower, instagram_posts, report, cache)
+            leads = _instagram_leads(sports, now, lower, instagram_posts, report, cache, post_links)
         except ValueError:
             report["issues"].append({"message": "인스타그램 설정을 확인하세요"})
     leads = [lead for lead in leads if int(lead.event.event_date[:4]) in years]
+    if post_links:
+        _discover_links(post_links, verified, sports, years, lower, report, now.date(), cache, limit)
     # An incomplete baseline must stop the comparison instead of reporting every race as new.
     rows = read_race_rows([item for item, _ in verified] + leads, full_years=True)
     if leads:
         leads = _verify_posts(leads, verified, rows, years, lower, cache, report, now.date())
     report.update(compare(verified, leads, rows, now.date(), report["review"]))
-    report["discipline_counts"] = {
-        sport: {key: sum((item.get("event") or item)["discipline"] == sport for item in report[key])
-                for key in (*report["counts"], "review", "excluded")}
-        for sport in sorted(sports)
-    }
+    report["discipline_counts"] = _discipline_counts(report, sports)
     report["status"] = "partial" if report["issues"] else "ok"
     if report["issues"] and not verified and not report["review"] and not report["excluded"]:
         report["status"] = "failed"

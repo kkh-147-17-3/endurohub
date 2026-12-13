@@ -1,6 +1,6 @@
 """Public organizer pages. Only explicitly configured origins can be fetched."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
@@ -40,7 +40,9 @@ class OfficialFetcher:
     """Follow redirects only inside a sport's source list. Never forward API credentials."""
 
     def __init__(self, session: requests.Session, hosts: set[str], issues: list[dict], *,
-                 allowed_urls: set[str] | None = None):
+                 allowed_urls: set[str] | None = None,
+                 link_policy: Callable[[str], str | None] | None = None):
+        self.link_policy = link_policy
         self.allowed_urls = frozenset(allowed_urls) if allowed_urls is not None else None
         self.session = session
         self.hosts = hosts
@@ -51,6 +53,11 @@ class OfficialFetcher:
         target = url
         limit = (8 if image else 4) * 1024 * 1024
         for _ in range(4):
+            if self.link_policy:
+                safe_url = self.link_policy(target)
+                if not safe_url:
+                    raise ValueError("공식 링크 경로 또는 리다이렉트 거부")
+                target = safe_url
             if (not allowed_url(target, self.hosts)
                     or (self.allowed_urls is not None and target not in self.allowed_urls)):
                 raise ValueError("공식 출처 범위를 벗어난 주소")

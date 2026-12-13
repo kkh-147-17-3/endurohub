@@ -127,6 +127,8 @@ def _new_entry(candidate: Candidate, links: list[str]) -> dict:
         "organizer": candidate.organizer,
         "source_url": candidate.source_url,
         "sources": list(dict.fromkeys([candidate.source_url, *links])),
+        **({"reporters": list(candidate.reporters)} if candidate.reporters else {}),
+        **({"reason": candidate.review_reason} if candidate.review_reason else {}),
         "matches": [],
         "changes": {},
     }
@@ -213,24 +215,34 @@ def _classify(entry: dict, candidate: Candidate, rows: list[dict], today: date) 
 def compare(verified: list[tuple[Candidate, tuple[str, ...]]], leads: list[Candidate],
             rows: list[dict], today: date, review: list[dict]) -> dict:
     """An Instagram post may corroborate an official event, never create one by itself."""
-    grouped: list[tuple[Candidate, dict]] = []
-    conflicts: set[str] = set()
+    grouped: list[tuple[Candidate, dict, list[RaceAnnouncement]]] = []
+    conflicts: set[int] = set()
     for candidate, links in verified:
         race = candidate.event
-        existing = next(((known, entry) for known, entry in grouped
-                         if same_event(race, known.event)), None)
+        existing = next((group for group in grouped if same_event(race, group[0].event)), None)
         if existing is None:
-            grouped.append((candidate, _new_entry(candidate, list(links))))
+            grouped.append((candidate, _new_entry(candidate, list(links)), [race]))
             continue
-        known, entry = existing
+        _, entry, observations = existing
         entry["sources"] = list(dict.fromkeys([*entry["sources"], candidate.source_url, *links]))
-        for field in ("registration_start", "registration_end", "event_date", "event_end_date", "location"):
-            old, new = getattr(known.event, field), getattr(race, field)
-            if old and new and old != new:
-                conflicts.add(known.source_url)
+        if candidate.reporters:
+            entry["reporters"] = sorted(set(entry.get("reporters", [])) | set(candidate.reporters))
+        if candidate.review_reason:
+            entry["reason"] = candidate.review_reason
+        for previous in observations:
+            statuses = {previous.registration_status, race.registration_status}
+            if len(statuses) > 1 and "unknown" not in statuses and statuses != {"closed", "sold_out"}:
+                conflicts.add(id(entry))
+                break
+            for field in ("registration_start", "registration_end", "event_date", "event_end_date", "location"):
+                old, new = getattr(previous, field), getattr(race, field)
+                if old and new and old != new:
+                    conflicts.add(id(entry))
+                    break
+        observations.append(race)
 
     for group in group_leads(leads):
-        linked = [entry for known, entry in grouped if all(
+        linked = [entry for known, entry, _ in grouped if all(
             same_event(lead.event, known.event) and _same_place(lead.event.location, known.event.location)
             for lead in group
         )]
@@ -240,11 +252,15 @@ def compare(verified: list[tuple[Candidate, tuple[str, ...]]], leads: list[Candi
             review.append(unverified_entry(group, rows))
 
     buckets = {name: [] for name in ("new", "changes", "duplicates", "unchanged")}
-    for candidate, entry in grouped:
-        if candidate.source_url in conflicts:
-            review.append({**entry, "reason": "공식 페이지 사이에 행사일 또는 접수일 충돌"})
+    for candidate, entry, _ in grouped:
+        if id(entry) in conflicts:
+            review.append({**entry, "reason": "공식 페이지 사이에 행사 일정·장소 또는 접수 정보 충돌"})
             continue
+        reason_before = entry.get("reason")
         bucket = _classify(entry, candidate, rows, today)
+        if reason_before:
+            entry["reason"] = " · ".join(dict.fromkeys([reason_before, entry["reason"]]))
+            bucket = "review"
         if reason := _social_conflict(candidate.event, entry):
             entry["reason"] = " · ".join(filter(None, [entry.get("reason"), reason]))
             bucket = "review"

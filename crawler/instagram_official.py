@@ -19,8 +19,8 @@ class _Event:
     discipline: str = "marathon"
 
 
-# Never request a URL supplied by an account, by a model or by a DB row. Only
-# these exact read-only routes are used, including on the fetcher's redirects.
+# A title match can only trigger these exact, read-only routes. Links in a post
+# have a separate fetch policy and must also identify the right campaign.
 _KAKAO = _Event(
     "카카오페이 롱런", "카카오페이", "https://fest.kakaopay.com/esg/longrun/offline",
     ("카카오페이롱런", "카카오페이longrun", "카카오페이x션과함께롱런", "카카오페이x션과함께longrun"),
@@ -74,8 +74,13 @@ def _title_key(title: str, year: str) -> str:
     return re.sub(r"(?:오프라인|대회|\d+km?)+$", "", key)
 
 
-def verify_lead(lead: Candidate, rows: list[dict], fetch: OfficialFetcher) -> OfficialPage | None:
-    """Return dated organizer evidence for further amateur assessment, never social content."""
+def campaign_matches(url: str, title: str, year: str) -> bool:
+    """A fixed campaign page may be reused or redirected to a different event."""
+    event = next((item for item in _EVENTS if item.url == url), None)
+    return not event or _title_key(title, year) in event.aliases
+
+
+def campaign_for(lead: Candidate, rows: list[dict]) -> _Event | None:
     race = lead.event
     year = race.event_date[:4]
     key = _title_key(race.title, year)
@@ -88,9 +93,16 @@ def verify_lead(lead: Candidate, rows: list[dict], fetch: OfficialFetcher) -> Of
                      and _title_key(row.get("title", ""), year) in _KAKAO.aliases)
         if _KAKAO.url in hints:
             event = _KAKAO
+    return event
+
+
+def verify_lead(lead: Candidate, rows: list[dict], fetch: OfficialFetcher) -> OfficialPage | None:
+    """Return dated organizer evidence for further amateur assessment, never social content."""
+    event = campaign_for(lead, rows)
     if event is None:
         return None
-
+    race = lead.event
+    year = race.event_date[:4]
     soup = fetch(event.url)
     for tag in soup.select("script, style, footer, nav, form, noscript"):
         tag.decompose()

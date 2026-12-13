@@ -128,6 +128,25 @@ class ComparisonTests(unittest.TestCase):
             self.assertNotIn("approval_id", result["review"][0])
             self.assertEqual(result["counts"]["changes"], 0)
 
+    def test_registration_status_conflict_blocks_approval(self):
+        first = Candidate(race(registration_status="closed"), PAGE.url, PAGE.organizer)
+        for status in ("open", "sold_out"):
+            second = Candidate(race(registration_status=status), "https://ktra.kr/1", "협회")
+            review = []
+            result = compare([(first, ()), (second, ())], [], [], TODAY, review)
+            self.assertEqual(len(result["new"]), int(status == "sold_out"))
+            self.assertEqual(len(review), int(status == "open"))
+
+    def test_conflicting_later_sources_are_reviewed_even_if_first_has_no_status(self):
+        first = Candidate(race(), PAGE.url, PAGE.organizer)
+        second = Candidate(race(registration_status="open"), "https://ktra.kr/1", "협회")
+        latest = Candidate(race(registration_status="closed"), "https://ktra.kr/2", "협회")
+        review = []
+        result = compare([(item, ()) for item in (first, second, latest)], [], [], TODAY, review)
+        self.assertFalse(result["new"])
+        self.assertEqual(len(review), 1)
+        self.assertNotIn("approval_id", review[0])
+
     def test_cross_source_conflict_and_instagram_only_are_never_approved(self):
         official = Candidate(race(registration_end="2026-12-13"), PAGE.url, PAGE.organizer)
         other = Candidate(race(registration_end="2026-12-14"), "https://ktra.kr/1", "협회")

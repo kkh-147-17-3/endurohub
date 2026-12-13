@@ -1,7 +1,7 @@
 """Korean trail organizers' public race pages and linked registration rules."""
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 from urllib.parse import urljoin
 
@@ -87,9 +87,10 @@ def _organizer_links(soup: BeautifulSoup, base: str) -> dict[str, str | None]:
     return links
 
 
-def _imweb_races(fetch: Fetch, years: set[int], base: str, organizer: str) -> Iterator[OfficialPage]:
+def _imweb_races(fetch: Fetch, years: set[int], base: str, organizer: str, *,
+                 only_base: bool = False) -> Iterator[OfficialPage]:
     index = fetch(base)
-    links = _organizer_links(index, base)
+    links = {} if only_base else _organizer_links(index, base)
     promoted = {}
     if base == _ROCK:
         links.setdefault(_ROCK, urljoin(_ROCK, "/JTR_registration"))
@@ -134,6 +135,10 @@ def _daegwallyeong(fetch: Fetch, years: set[int]) -> Iterator[OfficialPage]:
     index = fetch(_DGL)
     paths = dict.fromkeys(a["href"] for a in index.select('a[href^="/ko/races/"]')
                           if "트레일런" in _text(a) and re.fullmatch(r"/ko/races/[\w-]+", a["href"]))
+    yield from _series_details(fetch, years, paths)
+
+
+def _series_details(fetch: Fetch, years: set[int], paths: Iterable[str]) -> Iterator[OfficialPage]:
     for path in paths:
         url = urljoin(_DGL, path)
         page = fetch(url)
@@ -161,6 +166,39 @@ def _daegwallyeong(fetch: Fetch, years: set[int]) -> Iterator[OfficialPage]:
             event_date=start, event_end_date=end, location=info.get("장소"),
             registration_start=reg_start, registration_end=reg_end, status=status, registration_url=registration,
         )
+
+
+def landing_target(url: str, fetch: Fetch) -> str | None:
+    """A homepage can designate one race even when navigation lists other editions."""
+    if url == "https://rocknrun.kr/":
+        labels = {"대회안내", "대회개요"}
+        allowed = {_ROCK}
+    elif url in {_DGL, "https://daegwallyeongrun.com/"}:
+        labels = {"대회페이지에서자세히보기"}
+        allowed = {_DGL + "/races/go-winter", _DGL + "/races/go-summer"}
+    else:
+        return url
+    soup = fetch(url)
+    for hidden in soup.select("noscript, [hidden], [aria-hidden=true]"):
+        hidden.decompose()
+    try:
+        targets = {urljoin(url, anchor["href"]) for anchor in soup.select("a[href]")
+                   if _text(anchor).replace(" ", "") in labels}
+    except ValueError:
+        return url
+    if len(targets) > 1:
+        return None
+    if targets and targets <= allowed:
+        return targets.pop()
+    return url
+
+
+def linked_race(url: str, fetch: Fetch, years: set[int]) -> OfficialPage | None:
+    if url == _ROCK:
+        return next(_imweb_races(fetch, years, _ROCK, "락앤런", only_base=True), None)
+    if url in {_DGL + "/races/go-winter", _DGL + "/races/go-summer"}:
+        return next(_series_details(fetch, years, [url]), None)
+    return None
 
 
 def discover(fetch: Fetch, years: set[int]) -> Iterator[OfficialPage]:

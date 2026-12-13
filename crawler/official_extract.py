@@ -27,12 +27,15 @@ class Assessment(BaseModel):
 
 _PROMPT = """주최사 공식 대회 안내 1건을 검토한다. 다음 JSON과 첨부된 요강만 근거로 사용한다.
 - 국내에서 개최되는 마라톤·로드 러닝 대회(기부런·브랜드 행사 포함, marathon),
-  트레일러닝(trail_running), 수영 경영·오픈워터(swimming), 로드·그란폰도·MTB(cycling)만 해당한다.
+  트레일러닝(trail_running), 수영 경영·오픈워터(swimming), 로드·그란폰도·MTB(cycling), 철인3종(triathlon),
+  듀애슬론(duathlon), 아쿠아슬론(aquathlon)만 해당한다.
 - 일반 참가, 동호인, 누구나 신청, 마스터즈 참가자 또는 일반 연령 기준 등 아마추어 출전 근거가 명확해야 amateur다.
   전문선수·학생선수 전용, 대표 선발전, 강습·훈련·투어·테스트, 친목 모임, 결과 글, 해외 대회는 excluded다.
   온라인 전용 행사, 러닝 크루 모임, 홍보·경품 추첨도 excluded다. 오프라인 대회 모집 근거가 필요하다.
   혼합 대회는 일반부 조건과 접수가 분리된 경우에 한해 일반부만 추출한다. 참가자격 불명, 정보 충돌,
   취소·연기, 일정 미확정은 review다. 연령 규정이 코스별로 다른 경우, 일반 참가가 확실한 성인 코스만 포함할 수 있다. amateur 외에는 event=null을 반환하고 reason에 간단히 사유를 쓴다.
+- 제목이나 종목이 비었다면 공식 요강이나 포스터의 명시적 근거에서만 추출한다.
+  대회가 여럿이거나 홈페이지에서 어느 대회인지 특정할 수 없으면 review다.
 - 입력의 title과 discipline에 해당하는 대회 한 건만 추출한다. 다른 대회나 다른 연도 정보를 섞지 않는다.
   event_date는 공식 행사 첫날, event_end_date는 마지막 날(하루는 null)이다. 사이트가 지정한 기간을 우선한다.
   개최 연도를 추측하지 않는다. 날짜는 YYYY-MM-DD. 접수기간은 일반 접수 기준이며 선착순이라는 이유로 종료일을 만들지 않는다.
@@ -90,7 +93,7 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
     race = result.event
     if result.decision != "amateur":
         return result.model_copy(update={"event": None})
-    if not race or race.discipline != page.discipline:
+    if not race or (page.discipline and race.discipline != page.discipline):
         return _review("공식 종목과 추출 결과 불일치")
     if race.registration_phase == "additional" or _ADDITIONAL.search(race.registration_status_evidence or ""):
         return _review("추가 모집과 일반 접수 정보 구분 필요")
@@ -101,6 +104,8 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
     source = _normalize_text(page.title + "\n" + payload["text"])
     if not images and any(_normalize_text(item) not in source for item in (quote, race.event_evidence)):
         return _review("대회 또는 참가 근거가 공식 원문과 불일치")
+    if not page.title and not images and _normalize_text(race.title) not in source:
+        return _review("공식 대회명 확인 필요")
     if not page.event_date and race.event_date[:4] not in source and not images:
         return _review("개최 연도 확인 필요")
     if page.event_date and not (page.event_date <= race.event_date <= (page.event_end_date or page.event_date)):
@@ -113,7 +118,7 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
         if listed and extracted and listed != extracted:
             return _review("목록과 요강의 접수 기간이 다름")
     fields = race.model_dump()
-    fields["title"] = page.title
+    fields["title"] = page.title or race.title
     for name in ("event_date", "event_end_date", "registration_start", "registration_end", "location"):
         if getattr(page, name):
             fields[name] = getattr(page, name)
@@ -127,7 +132,7 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = ()) -> Assessment:
     fields["host_organizer"] = host or None
     if not host and page.organizer in {"스피드에이전시", "더바이크"}:
         return _review("접수 대행사 외에 실제 주최 기관 확인 필요")
-    if (len(page.title) > 200 or len(host or page.organizer) > 100
+    if (len(fields["title"]) > 200 or len(host or page.organizer) > 100
             or len(fields["location"]) > 100 or len(page.url) > 500):
         return _review("대회명, 장소 또는 주최사 표기 확인 필요")
     if (fields["registration_start"] and fields["registration_end"]

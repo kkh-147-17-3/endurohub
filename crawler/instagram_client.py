@@ -1,5 +1,5 @@
 """Read organizer posts through Meta's Instagram Business Discovery API."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import re
 from urllib.parse import urlsplit
@@ -38,6 +38,7 @@ class InstagramPost:
     timestamp: datetime
     caption: str
     image_urls: tuple[str, ...]
+    website: str | None = field(default=None, repr=False)
 
 
 def _mapping(value: object) -> dict:
@@ -63,7 +64,24 @@ def _is_meta_cdn(url: str) -> bool:
     return bool(host and any(host == domain or host.endswith(f".{domain}") for domain in _CDN_DOMAINS))
 
 
-def _parse_post(raw: dict, username: str, since: datetime) -> InstagramPost | None:
+def _profile_website(value: object) -> str | None:
+    """Keep one URL as a hint only. The organizer allowlist governs any later requests."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value or len(value) > 2048 or "\\" in value or any(c.isspace() or not c.isprintable() for c in value):
+        return None
+    try:
+        parsed = urlsplit(value if "://" in value else "https://" + value)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname or "." not in parsed.hostname
+                or parsed.username is not None or parsed.port not in {None, 80, 443}):
+            return None
+    except ValueError:
+        return None
+    return value
+
+
+def _parse_post(raw: dict, username: str, since: datetime, website: str | None = None) -> InstagramPost | None:
     post_id = raw.get("id")
     url = raw.get("permalink")
     if not isinstance(post_id, str) or not post_id or not isinstance(url, str):
@@ -98,6 +116,7 @@ def _parse_post(raw: dict, username: str, since: datetime) -> InstagramPost | No
         timestamp=timestamp.astimezone(timezone.utc),
         caption=caption if isinstance(caption, str) else "",
         image_urls=tuple(dict.fromkeys(images)),
+        website=website,
     )
 
 
@@ -125,20 +144,26 @@ class InstagramClient:
 
         username = username.lower()
         posts = {}
+        website = None
         after = ""
         seen_cursors = set()
         for _ in range(_MAX_PAGES):
             edge = f"media.limit({min(limit, _PAGE_SIZE)})"
             if after:
                 edge += f".after({after})"
-            fields = f"business_discovery.username({username}){{{edge}{{{_MEDIA_FIELDS}}}}}"
+            # The website belongs to the account, not the media edge. Read it once per account.
+            profile = "" if after else ",website"
+            fields = f"business_discovery.username({username}){{{edge}{{{_MEDIA_FIELDS}}}{profile}}}"
             data = self._graph_get(fields)
-            media = _mapping(_mapping(data.get("business_discovery")).get("media"))
+            account = _mapping(data.get("business_discovery"))
+            if not after:
+                website = _profile_website(account.get("website"))
+            media = _mapping(account.get("media"))
             if not isinstance(media.get("data"), list):
                 raise InstagramError("Meta가 계정의 공개 게시물 목록을 반환하지 않았습니다")
 
             for raw in _objects(media["data"]):
-                post = _parse_post(raw, username, since)
+                post = _parse_post(raw, username, since, website)
                 if post is not None:
                     posts.setdefault(post.id, post)
 
@@ -162,6 +187,10 @@ class InstagramClient:
         error = _mapping(data.get("error"))
         if response.status_code != 200 or error:
             code = error.get("code")
+            # Some profiles do not expose this optional field. Retry media only, at most once.
+            if (fields.endswith(",website}") and code in (10, 100, 200)
+                    and re.search(r"\bwebsite\b", str(error.get("message", "")), re.IGNORECASE)):
+                return self._graph_get(fields.removesuffix(",website}") + "}")
             detail = f", Meta 코드 {code}" if type(code) is int else ""
             exception = InstagramAuthError if code == 190 else InstagramError
             raise exception(f"Meta Graph API 요청 실패 (HTTP {response.status_code}{detail})")
