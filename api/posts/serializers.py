@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from html import unescape
 from typing import Any
 
@@ -8,6 +9,15 @@ from rest_framework import serializers
 
 from core.sanitize import html_to_text, sanitize_html
 from .models import Post, PostComment, PostLike
+
+
+def _format_created_at(value: datetime | None) -> str:
+    if value is None:
+        return ''
+    # Legacy timestamps without an offset already represent the displayed wall time.
+    if timezone.is_aware(value):
+        value = timezone.localtime(value)
+    return value.strftime('%Y.%m.%d %H:%M')
 
 
 class PostCommentSerializer(serializers.ModelSerializer[PostComment]):
@@ -32,9 +42,7 @@ class PostCommentSerializer(serializers.ModelSerializer[PostComment]):
         return obj.is_reply
 
     def get_created_at_formatted(self, obj: PostComment) -> str:
-        if obj.created_at:
-            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M')
-        return ''
+        return _format_created_at(obj.created_at)
 
     def get_is_owner(self, obj: PostComment) -> bool:
         request = self.context.get('request')
@@ -88,9 +96,7 @@ class PostSerializer(serializers.ModelSerializer[Post]):
         return obj.like_count
 
     def get_created_at_formatted(self, obj: Post) -> str:
-        if obj.created_at:
-            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M')
-        return ''
+        return _format_created_at(obj.created_at)
 
     def get_tagged_races(self, obj: Post) -> Any:
         include_races = self.context.get('include_tagged_races', False)
@@ -157,9 +163,7 @@ class PostListSerializer(serializers.ModelSerializer[Post]):
         return obj.like_count
 
     def get_created_at_formatted(self, obj: Post) -> str:
-        if obj.created_at:
-            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d %H:%M')
-        return ''
+        return _format_created_at(obj.created_at)
 
     def get_tagged_races(self, obj: Post) -> Any:
         from races.serializers import TaggedRaceSerializer

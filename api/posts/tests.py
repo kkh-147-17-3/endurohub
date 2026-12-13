@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -11,6 +12,24 @@ from accounts.models import UserProfile
 from races.models import Race
 
 from .models import Post, PostComment
+from .serializers import PostCommentSerializer, PostListSerializer, PostSerializer
+
+
+class PostTimestampTests(SimpleTestCase):
+    @timezone.override('Asia/Singapore')
+    def test_created_at_preserves_legacy_times_and_localizes_aware_values(self) -> None:
+        stamp = datetime(2026, 12, 11, 16, 15)
+        for value, expected in (
+            (stamp, '2026.12.11 16:15'),
+            (stamp.replace(tzinfo=dt_timezone.utc), '2026.12.12 00:15'),
+            (None, ''),
+        ):
+            with self.subTest(created_at=value):
+                post = Post(created_at=value) if value is not None else Post()
+                comment = PostComment(created_at=value) if value is not None else PostComment()
+                self.assertEqual(PostListSerializer().get_created_at_formatted(post), expected)
+                self.assertEqual(PostSerializer().get_created_at_formatted(post), expected)
+                self.assertEqual(PostCommentSerializer().get_created_at_formatted(comment), expected)
 
 
 class CommunityTests(APITestCase):
