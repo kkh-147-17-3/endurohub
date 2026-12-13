@@ -16,6 +16,7 @@
     import ImageViewer from '$lib/components/eh/ImageViewer.svelte';
     import { raceListLabel, raceListReturn } from '$lib/race-return';
     import RaceCourses from '$lib/components/races/RaceCourses.svelte';
+    import RaceOptions from '$lib/components/races/RaceOptions.svelte';
     import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
     import { finishAllowed } from '$lib/race-result';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
@@ -604,9 +605,33 @@
     const hasCourseFilter = $derived(seasonRecords.length > 0 && recCourseOpts.length > 1);
     const hasRecordControls = $derived(hasCourseFilter || seasonRecords.length > 1);
 
+    const options = $derived.by(() => {
+        const ids = new Set([race.id]);
+        const available = (r: Race) => r?.slug && r.title && !ids.has(r.id)
+            && !r.scheduleUnderReview && r.sport === race.sport && r.raceDate && r.raceDate >= today;
+        const next = data.nextEdition;
+        const edition = !underReview && next && available(next)
+            && next.raceDate! > (race.raceEndDate || race.raceDate || '')
+            && ['registration_open', 'upcoming', 'registration_closed'].includes(next.status) ? next : null;
+        if (edition) ids.add(edition.id);
+        const nearby: Race[] = [];
+        if (!underReview && ['registration_closed', 'finished', 'cancelled'].includes((edition || race).status)) {
+            for (const other of data.nearbyRaces ?? []) {
+                if (available(other) && other.status === 'registration_open'
+                    && (!other.registrationEnd || other.registrationEnd >= today)
+                    && (!other.registrationStart || other.registrationStart <= today)) {
+                    nearby.push(other);
+                    ids.add(other.id);
+                    if (nearby.length === 3) break;
+                }
+            }
+        }
+        return { edition, nearby, ids };
+    });
+
     // ── related races (flattened, deduped) ───────────────
     const relatedFlat = $derived.by<Race[]>(() => {
-        const seen = new Set<number>();
+        const seen = new Set(options.ids);
         const out: Race[] = [];
         for (const s of data.relatedRaces ?? []) {
             for (const r of s.races) {
@@ -700,7 +725,11 @@
                 {#if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">대회 정보 출처 보기 ↗</a>{/if}
             </div>
         {/if}
-        {#if relatedFlat.length && ['finished', 'cancelled', 'registration_closed'].includes(race.status)}
+        {#if options.edition || options.nearby.length}
+            {#key race.id}
+                <RaceOptions edition={options.edition} nearby={options.nearby} sportLabel={race.sportLabel} />
+            {/key}
+        {:else if relatedFlat.length && ['finished', 'cancelled', 'registration_closed'].includes(race.status)}
             <a class="rd-next-races" href="#related">
                 {relatedFlat.some(r => r.status === 'registration_open') ? '접수 중인 ' : '다음 '}{race.sportLabel} 대회 보기
             </a>

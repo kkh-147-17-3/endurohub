@@ -98,29 +98,50 @@ def _affinity(field_name: str, preferences: list[str]) -> Case:
     ), default=Value(0))
 
 
-def _rank(
-    interests: Interests, sports: list[str], regions: list[str], *, related_to: Race | None = None,
-) -> list[Race]:
+def eligible_races(*, include_closed: bool = False) -> QuerySet[Race]:
     today = timezone.localdate()
     # Use the same status rules as search. Also reject contradictory legacy
     # imports and stale manual overrides, even if they still say "open".
+    statuses = ['registration_open', 'upcoming']
+    if include_closed:
+        statuses.append('registration_closed')
     candidates = (
-        Race.objects.upcoming().by_status(['registration_open', 'upcoming'])
+        Race.objects.upcoming().by_status(statuses)
         .filter(schedule_under_review=False)
-        .exclude(pk__in=interests.excluded)
         .exclude(pk__in=RacePendingChange.objects.filter(
             status='pending', field_name__in=SCHEDULE_FIELDS,
         ).values('race_id'))
         .exclude(title__in=['', '0'])
         .alias(last_day=Coalesce('race_end_date', 'race_date'))
         .exclude(
-            Q(race_end_date__lt=F('race_date')) | Q(registration_end__lt=today)
+            Q(race_end_date__lt=F('race_date'))
             | Q(registration_start__gt=F('registration_end'))
             | Q(registration_end__gt=F('last_day')) | Q(registration_start__gt=F('last_day'))
             | Q(status='registration_open', registration_start__gt=today)
             | Q(status='upcoming', registration_start__lte=today, registration_end__gte=today)
         )
     )
+
+    if include_closed:
+        return candidates.exclude(registration_end__lt=today, status__in=['registration_open', 'upcoming'])
+    return candidates.exclude(registration_end__lt=today)
+
+
+def public_link(title: str, slug: str) -> bool:
+    if title.strip() in ('', '0') or not slug.strip():
+        return False
+    try:
+        Race.validate_public_slug(slug)
+    except ValidationError:
+        return False
+    return True
+
+
+def _rank(
+    interests: Interests, sports: list[str], regions: list[str], *, related_to: Race | None = None,
+) -> list[Race]:
+    today = timezone.localdate()
+    candidates = eligible_races().exclude(pk__in=interests.excluded)
     if related_to:
         candidates = candidates.filter(sport=related_to.sport)
 
@@ -151,11 +172,7 @@ def _rank(
         pairs: set[tuple[str, str]] = set()
         repeats: list[int] = []
         for _, _, sport, region, pk, slug, title in group:
-            if title.strip() in ('', '0') or not slug.strip():
-                continue
-            try:
-                Race.validate_public_slug(slug)
-            except ValidationError:
+            if not public_link(title, slug):
                 continue
             pair = (sport, region)
             if pair in pairs:
@@ -191,9 +208,9 @@ def popular_recommendations() -> dict[str, Any]:
     return build_recommendations(AnalyticsEvent.objects.none())
 
 
-def related_recommendations(race: Race) -> list[dict[str, Any]]:
+def related_recommendations(race: Race, *, shown: Collection[int] = ()) -> list[dict[str, Any]]:
     """Anonymous, contextual alternatives even on old search-engine landings."""
-    interests = Interests(excluded={race.pk})
+    interests = Interests(excluded={race.pk, *shown})
     races = _rank(interests, [], [race.region] if race.region else [], related_to=race)
     slots = []
     for is_open, label in ((True, '지금 접수 가능한 대회'), (False, '같은 종목의 예정 대회')):

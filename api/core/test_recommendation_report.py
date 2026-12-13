@@ -105,3 +105,19 @@ def test_browser_beacon_preserves_order_and_only_keeps_placement_data() -> None:
         assert row.item_id == '4' and row.item_type == 'race' and row.session_id == 'browser'
         assert not row.ip_hash and row.user_id is None
     assert client.post('/api/v1/events/', batch, format='json', HTTP_USER_AGENT='Googlebot').json()['saved'] == 0
+
+
+@pytest.mark.parametrize('strategy', ['next_edition', 'nearby'])
+def test_top_recommendations_are_attributed_only_to_detail(strategy: str) -> None:
+    from rest_framework.test import APIClient
+
+    client = APIClient()
+    client.cookies['ehub_sid'] = 'browser'
+    props = {'strategy': strategy, 'position': 1, 'item_id': '23', 'item_type': 'race'}
+    batch = [
+        {'event_type': IMPRESSION, 'properties': {**props, 'surface': 'detail'}},
+        {'event_type': CLICK, 'properties': {**props, 'surface': 'detail'}},
+        {'event_type': CLICK, 'properties': {**props, 'surface': 'home'}},
+    ]
+    assert client.post('/api/v1/events/', batch, format='json').json()['saved'] == 2
+    assert AnalyticsEvent.objects.filter(properties__surface='detail', properties__strategy=strategy).count() == 2

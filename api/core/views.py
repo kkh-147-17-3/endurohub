@@ -58,7 +58,10 @@ class EventTrackView(APIView):
                     not session_id or len(session_id) > 64 or is_bot_request(request)
                     or item_type != 'race' or not str(item_id).isascii() or not str(item_id).isdigit()
                     or not 0 < len(str(item_id)) <= 19 or type(position) is not int or not 1 <= position <= 6
-                    or (surface, strategy) not in (('home', 'popular'), ('home', 'personalized'), ('detail', 'related'))
+                    or (surface, strategy) not in (
+                        ('home', 'popular'), ('home', 'personalized'),
+                        ('detail', 'related'), ('detail', 'next_edition'), ('detail', 'nearby'),
+                    )
                 ):
                     continue
                 # Store only the public race ID, placement and browser ID used by the report.
