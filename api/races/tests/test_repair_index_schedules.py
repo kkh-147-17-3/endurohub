@@ -69,6 +69,23 @@ class RepairIndexSchedulesTests(TestCase):
         with self.assertRaises(CommandError):
             self.invoke(apply=True, expected_preview=preview['fingerprint'])
 
+    def test_competing_registration_dates_are_previewed_and_left_for_the_editor(self) -> None:
+        proposal = RacePendingChange.objects.create(
+            race_id=588, field_name='registration_end', old_value='2024-11-10', new_value='2026-12-01',
+        )
+        preview = self.invoke()
+        self.assertEqual(preview['preserved'], [
+            {'id': proposal.pk, 'race': 588, 'field': 'registration_end', 'source': 'crawler', 'date': '2026-12-01'}
+        ])
+        RacePendingChange.objects.filter(pk=proposal.pk).update(new_value='2026-12-02')
+        with self.assertRaises(CommandError):
+            self.invoke(apply=True, expected_preview=preview['fingerprint'])
+        self.invoke(apply=True, expected_preview=self.invoke()['fingerprint'])
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.status, 'pending')
+        self.assertFalse(proposal.approve())
+        self.assertEqual(Race.objects.get(pk=588).registration_end, date(2026, 12, 6))
+
     def test_missing_preview_stale_preview_or_new_proposal_cannot_apply(self) -> None:
         with self.assertRaises(CommandError):
             self.invoke(apply=True)

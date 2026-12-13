@@ -3,6 +3,7 @@
 from datetime import date, datetime
 import hashlib
 import json
+import re
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
@@ -124,6 +125,7 @@ class Command(BaseCommand):
             race_id__in=BATCH, status='pending').order_by('pk'))
         changes: dict[int, dict[str, Any]] = {}
         rejected = []
+        preserved = []
         for key, (original, patch) in BATCH.items():
             race = rows.get(key)
             if race is None:
@@ -144,6 +146,16 @@ class Command(BaseCommand):
             if (proposal.race_id == 422 and proposal.source == 'crawler'
                     and (proposal.old_value, proposal.new_value) == BAD_DATES.get(name)):
                 rejected.append(proposal.pk)
+            elif (proposal.race_id in (21, 91, 435, 465, 588)
+                  and name in RacePendingChange.CRAWLER_SCHEDULE_FIELDS):
+                # Report competing dates for manual comparison in the preview.
+                # Approval is a separate action. Leave these proposals untouched.
+                # The fingerprint below covers even hidden/non-date text.
+                proposed = proposal.new_value or ''
+                preserved.append({
+                    'id': proposal.pk, 'race': proposal.race_id, 'field': name, 'source': proposal.source,
+                    'date': proposed if re.fullmatch(r'\d{4}-\d{2}-\d{2}', proposed) else None,
+                })
             elif name in BATCH[proposal.race_id][1] or name in RacePendingChange.CRAWLER_SCHEDULE_FIELDS:
                 raise CommandError(f'Unexpected pending change {proposal.pk}. Review it first.')
 
@@ -177,5 +189,6 @@ class Command(BaseCommand):
             if changes or rejected:
                 transaction.on_commit(invalidate_listings, robust=True)
         self.stdout.write('INDEX_RESULT ' + json.dumps(
-            {'fingerprint': digest, 'applied': apply, 'changes': changes, 'reject_ids': rejected},
+            {'fingerprint': digest, 'applied': apply, 'changes': changes, 'reject_ids': rejected,
+             'preserved': preserved},
             cls=DjangoJSONEncoder, ensure_ascii=False, sort_keys=True))
