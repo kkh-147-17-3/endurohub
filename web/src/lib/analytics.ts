@@ -130,3 +130,23 @@ export function trackRecommendation(
 		surface: strategy === 'popular' || strategy === 'personalized' ? 'home' : 'detail'
 	});
 }
+
+/** Only send the action name to our API. No URL, race, personal time or account. */
+export function trackRaceAction(action:
+	| 'edition_view'
+	| 'edition_click'
+	| 'past_official'
+	| 'past_recap'
+	| 'plan_view'
+	| 'plan_open'
+	| 'plan_result'
+	| 'plan_save'
+	| 'plan_copy'
+	| 'plan_share'
+	| 'compare_open'
+	| 'compare_copy'
+	| 'compare_share'
+	| 'compare_received'
+) {
+	sendToAPI(action, {});
+}

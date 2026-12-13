@@ -16,12 +16,15 @@ export function toggleRace(items: ComparisonItem[], race: Race): ComparisonItem[
 }
 
 export function refreshCourse(item: ComparisonItem, current: Race): number {
+	if (item.course < 0) return -1;
+	// A shared course that could not be resolved still needs an explicit choice.
+	if (item.course < 0 && current.distances?.length) return -1;
 	const previous = item.race.distances?.[item.course];
 	if (!previous || !current.distances) return 0;
 	const sameCourse = (course?: Distance) => !!course
 		&& course.name === previous.name && course.distanceMeter === previous.distanceMeter;
 	if (sameCourse(current.distances[item.course])) return item.course;
-	return Math.max(0, current.distances.findIndex(sameCourse));
+	return current.distances.findIndex(sameCourse);
 }
 
 export function comparisonHref(url: URL, enabled: boolean): string {
@@ -61,4 +64,65 @@ export function officialSite(value: Race['officialUrl']): string | null {
 	} catch {
 		return null;
 	}
+}
+
+// Course rows have no persistent ID. Keep a short identity check in the URL,
+// so an updated ordering or a removed course never points at an unrelated fee.
+function courseKey(course: Distance, courses: Distance[]): string {
+	const duplicate = courses.some(other => other !== course
+		&& other.name === course.name && other.distanceMeter === course.distanceMeter);
+	const identity = JSON.stringify(duplicate
+		? [course.name, course.distanceMeter, course.fee, course.startTime, course.cutoff]
+		: [course.name, course.distanceMeter]);
+	let hash = 2166136261;
+	for (let i = 0; i < identity.length; i++) {
+		hash = Math.imul(hash ^ identity.charCodeAt(i), 16777619);
+	}
+	return (hash >>> 0).toString(36);
+}
+
+type SharedPick = { id: number; index: number; key: string };
+
+export function comparisonPath(items: ComparisonItem[]): string | null {
+	if (items.length < 2 || items.length > MAX_COMPARISONS) return null;
+	const tokens: string[] = [];
+	for (const { race, course } of items) {
+		const courses = race.distances ?? [];
+		if (!courses.length) tokens.push(String(race.id));
+		else if (courses[course]) tokens.push([race.id, course, courseKey(courses[course], courses)].join('.'));
+		else return null;
+	}
+	const picks = tokens.join('-');
+	return parseComparison(picks) ? '/races/compare/' + picks : null;
+}
+
+export function parseComparison(picks: string): SharedPick[] | null {
+	if (picks.length > 100) return null;
+	const tokens = picks.split('-');
+	if (tokens.length < 2 || tokens.length > MAX_COMPARISONS) return null;
+	const selected: SharedPick[] = [];
+	for (const token of tokens) {
+		const parts = /^([1-9]\d{0,15})(?:\.(0|[1-9]\d{0,3})\.([a-z0-9]{1,7}))?$/.exec(token);
+		if (!parts) return null;
+		const id = Number(parts[1]);
+		if (!Number.isSafeInteger(id) || selected.some(pick => pick.id === id)) return null;
+		selected.push({ id, index: Number(parts[2] ?? 0), key: parts[3] ?? '' });
+	}
+	return selected;
+}
+
+export function resolveComparison(picks: SharedPick[], results: Race[], aliases: Record<string, number>): ComparisonItem[] {
+	const items: ComparisonItem[] = [];
+	for (const { id, index, key } of picks) {
+		const race = results.find(row => row.id === (aliases[id] ?? id));
+		if (!race || items.some(item => item.race.id === race.id)) continue;
+		const courses = race.distances ?? [];
+		let course = !key && !courses.length ? 0 : -1;
+		if (key) {
+			const matches = (row: Distance) => courseKey(row, courses) === key;
+			course = courses[index] && matches(courses[index]) ? index : courses.findIndex(matches);
+		}
+		items.push({ race, course });
+	}
+	return items;
 }

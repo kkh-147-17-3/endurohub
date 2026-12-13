@@ -68,7 +68,8 @@
     // is dropped alongside it: pairing noindex with a canonical pointing at a
     // *different* URL is a contradiction (remove this page vs. merge it into that one).
     // Sport keywords are served by the real landing pages (/running, /swimming, …).
-    let excludeFromIndex = $derived(hasFacetParam(page.url) || page.data.emptyArchive === true);
+    let excludeFromIndex = $derived(hasFacetParam(page.url) || page.data.emptyArchive === true
+        || page.route.id === '/races/compare/[picks]');
 
     function allowedIndexParams(pathname: string): Set<string> {
         if (pathname === CALENDAR_PATH) return new Set(['month', 'year']);

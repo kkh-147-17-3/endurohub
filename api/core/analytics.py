@@ -11,7 +11,26 @@ from .utils import hash_ip, is_bot_request
 logger = logging.getLogger(__name__)
 
 SESSION_COOKIE = 'ehub_sid'
-BROWSER_ACTIONS = ('guest_favorite_add', 'guest_favorite_import', 'calendar_expand_search', 'registration_schedule_click', 'register_click')
+RACE_ACTIONS = {
+    'edition_view': '다음 회차 노출',
+    'edition_click': '다음 회차 선택',
+    'past_official': '지난 대회 공식 사이트 선택',
+    'past_recap': '지난 대회 후기 선택',
+    'plan_view': '구간표 만들기 노출',
+    'plan_open': '구간표 열기',
+    'plan_result': '목표 입력 후 구간표 확인',
+    'plan_save': '구간표 다운로드 시작',
+    'plan_copy': '구간표 복사',
+    'plan_share': '구간표 기기 공유',
+    'compare_open': '비교표 열기',
+    'compare_copy': '비교 링크 복사',
+    'compare_share': '비교표 기기 공유',
+    'compare_received': '공유된 비교표 열람',
+}
+BROWSER_ACTIONS = (
+    *RACE_ACTIONS, 'guest_favorite_add', 'guest_favorite_import', 'calendar_expand_search',
+    'registration_schedule_click', 'register_click',
+)
 BROWSER_EVENTS = frozenset({'page_view', *BROWSER_ACTIONS})
 
 
