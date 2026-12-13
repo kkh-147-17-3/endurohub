@@ -4,10 +4,17 @@
 	import { clientApiFetch } from '$lib/api.client';
 	import { formatDate, formatDateDay } from '$lib/date';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
-	import { courseLabel, datesOverlap, feeText, officialSite, type ComparisonItem } from '$lib/race-compare';
+	import ComparisonShare from './ComparisonShare.svelte';
+	import { comparisonPath, courseLabel, datesOverlap, feeText, officialSite, type ComparisonItem } from '$lib/race-compare';
 	import type { FavoriteToggleResponse, Race } from '$lib/types';
 
-	let { items, onsaved }: { items: ComparisonItem[]; onsaved: (id: number) => void } = $props();
+	let { items, onsaved, oncourse }: {
+		items: ComparisonItem[];
+		onsaved: (id: number) => void;
+		oncourse: (id: number, course: number) => void;
+	} = $props();
+	const path = $derived(comparisonPath(items));
+	const changed = $derived(items.some(item => item.course < 0));
 	const columns = $derived(items.map(({ race, course }) => ({
 		race,
 		distance: race.distances?.[course],
@@ -39,12 +46,13 @@
 	}
 </script>
 
-<div class="options">
-	{#if items.some(item => (item.race.distances?.length ?? 0) > 1)}
-		<span>코스별 참가비와 출발 시간을 확인하세요.</span>
-	{/if}
-	{#if columns.length === 3}<span class="swipe">옆으로 밀어 세 대회를 확인하세요.</span>{/if}
-</div>
+{#if path}
+	{#key path}<ComparisonShare {path} />{/key}
+{/if}
+{#if changed}
+	<p class="notice" role="status">코스 정보가 변경됐습니다. 비교할 코스를 다시 확인하세요.</p>
+{/if}
+{#if columns.length === 3}<p class="swipe">옆으로 밀어 세 대회를 확인하세요.</p>{/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the table in both directions.) -->
 <div class="scroll" tabindex="0" role="region" aria-label="코스별 비교">
 	<table class:three={columns.length === 3}>
@@ -65,8 +73,10 @@
 				{#each items as item (item.race.id)}
 					{@const courses = item.race.distances ?? []}
 					<td>
-						{#if courses.length > 1}
-							<select class="eh-select" aria-label={item.race.title + ' 코스'} bind:value={item.course}>
+						{#if courses.length > 1 || (item.course < 0 && courses.length)}
+							<select class="eh-select" aria-label={item.race.title + ' 코스'} value={item.course}
+								onchange={event => oncourse(item.race.id, Number(event.currentTarget.value))}>
+								{#if item.course < 0}<option value={-1} disabled>코스 선택</option>{/if}
 								{#each courses as course, index}
 									<option value={index}>{courseLabel(course, index, courses)}</option>
 								{/each}
@@ -156,7 +166,8 @@
 </div>
 
 <style>
-	.options { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; padding: 12px 20px; color: var(--text-muted); font-size: 13px; }
+	.notice, .swipe { padding: 0 14px 10px; color: var(--text-muted); font-size: 13px; }
+	.notice { padding-top: 10px; color: var(--caution); }
 	.swipe { display: none; }
 	.scroll { overflow: auto; overscroll-behavior: contain; max-height: calc(90dvh - 130px); padding-bottom: env(safe-area-inset-bottom); }
 	table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 14px; text-align: left; }
@@ -178,7 +189,6 @@
 		th, td { padding: 10px 8px; }
 		th:first-child { width: 72px; font-size: 12px; }
 		thead th, .fee { font-size: 14px; }
-		.options { padding: 10px 14px; }
 		.swipe { display: block; }
 		.scroll { max-height: calc(92dvh - 126px); }
 	}

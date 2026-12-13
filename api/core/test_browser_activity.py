@@ -144,6 +144,27 @@ class BrowserActivityTests(TestCase):
             self.assertEqual((event.ip_hash, event.item_id, event.item_type), ('', '', ''))
             self.assertEqual(event.properties, {'section': 'race_detail'} if event.event_type == 'page_view' else {})
 
+    def test_race_actions_do_not_store_times_and_count_once_per_browser(self) -> None:
+        from core.analytics import RACE_ACTIONS
+
+        client = APIClient()
+        client.cookies['ehub_sid'] = 'runner'
+        self.event('runner', timezone.now())
+        actions = [*RACE_ACTIONS, 'plan_result']
+        with patch('core.analytics.threading') as worker:
+            for start in range(0, len(actions), 10):
+                batch = [{'event_type': name, 'properties': {'item_id': '23', 'time': '1:42:00'}}
+                         for name in actions[start:start + 10]]
+                response = client.post('/api/v1/events/', batch, format='json')
+                self.assertEqual(response.json()['saved'], len(batch))
+            for call in worker.Thread.call_args_list:
+                call.kwargs['target']()
+        events = AnalyticsEvent.objects.filter(event_type__in=RACE_ACTIONS)
+        self.assertEqual(events.count(), len(actions))
+        for event in events:
+            self.assertEqual((event.properties, event.item_id, event.ip_hash, event.user_id), ({}, '', '', None))
+        self.assertEqual(dict(analytics_browsers()['race_metrics']), dict.fromkeys(RACE_ACTIONS.values(), 1))
+
     def test_bot_and_blank_cookie_are_ignored(self) -> None:
         client = APIClient()
         with patch('core.analytics.threading') as worker:

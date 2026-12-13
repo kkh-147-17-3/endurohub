@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { trackRaceAction } from '$lib/analytics';
 	import { guestFavorites } from '$lib/guest-favorites-store';
 	import { untrack } from 'svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
@@ -17,6 +18,11 @@
 	const selection = getComparison();
 	const count = $derived(selection.items.length);
 	let dialog: HTMLDialogElement;
+
+	function openTable() {
+		dialog.showModal();
+		trackRaceAction('compare_open');
+	}
 
 	function markSaved(id: number) {
 		const item = selection.items.find(item => item.race.id === id);
@@ -43,7 +49,7 @@
 		<strong aria-live="polite">{count}개 선택</strong>
 		<a class="cancel" href={comparisonHref(page.url, false)} data-sveltekit-noscroll
 			onclick={() => selection.items = []}>비교 종료</a>
-		<Button size="sm" variant="signal" disabled={count < 2} onclick={() => dialog.showModal()}>비교표 보기</Button>
+		<Button size="sm" variant="signal" disabled={count < 2} onclick={openTable}>비교표 보기</Button>
 	</div>
 	{#if count}
 		<div class="picks">
@@ -56,7 +62,7 @@
 		</div>
 	{/if}
 	<div class="guide">
-		<span>{count === MAX_COMPARISONS ? '대회를 바꾸려면 선택을 해제하세요.' : '비교할 대회를 2~3개 선택하세요.'}</span>
+		<span>{count === MAX_COMPARISONS ? '대회를 바꾸려면 선택을 해제하세요.' : '대회를 2~3개 선택하면 비교표를 공유할 수 있어요.'}</span>
 		{#if favorites}
 			<a href="/races?compare=1">검색에서 추가</a>
 		{:else if page.data.user || $guestFavorites.ids.length}
@@ -84,7 +90,11 @@
 		<Button size="sm" variant="secondary" onclick={() => dialog.close()}>닫기</Button>
 	</header>
 	{#if count >= 2}
-		<RaceComparisonTable items={selection.items} onsaved={markSaved} />
+		<RaceComparisonTable items={selection.items} onsaved={markSaved}
+			oncourse={(id, course) => {
+				const item = selection.items.find(item => item.race.id === id);
+				if (item) item.course = course;
+			}} />
 	{/if}
 </dialog>
 
@@ -117,6 +127,7 @@
 		max-height: 90dvh; background: var(--surface-card); color: var(--text-body);
 		border-radius: var(--r-panel); overscroll-behavior: contain;
 	}
+	dialog[open] { display: flex; flex-direction: column; }
 	dialog::backdrop { background: rgb(0 12 8 / .55); }
 	header {
 		position: sticky; top: 0; z-index: 3; background: var(--surface-card);

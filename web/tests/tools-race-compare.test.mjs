@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { toggleRace, refreshCourse, courseLabel, datesOverlap, feeText, officialSite, comparisonHref } from '../src/lib/race-compare.ts';
+import { toggleRace, refreshCourse, courseLabel, datesOverlap, feeText, officialSite, comparisonHref, comparisonPath, parseComparison, resolveComparison } from '../src/lib/race-compare.ts';
 
 test('comparison retains order and course, limits to three and toggles by race id across pages', () => {
     const rows = [1, 2, 3, 4].map(id => ({ id, title: '마라톤' }));
@@ -56,8 +56,52 @@ test('reloading a list preserves distinct divisions, including duplicate or miss
     assert.equal(courseLabel(ten, 1, [five, ten]), '개인 (10km)');
     assert.notEqual(courseLabel(ten, 0, [ten, ten]), courseLabel(ten, 1, [ten, ten]));
     assert.equal(refreshCourse(item, item.race), 1);
+    assert.equal(refreshCourse({ ...item, course: -1 }, item.race), -1);
     assert.equal(refreshCourse(item, { distances: [ten, five] }), 0);
     assert.equal(refreshCourse(item, { distances: null }), 0);
     const mixed = { distances: [{ fee: 0 }, { fee: 10000 }] };
     assert.equal(refreshCourse({ race: mixed, course: 1 }, mixed), 1);
+});
+
+test('comparison links carry only public choices and restore the chosen course after reordering', () => {
+    const five = { name: '개인', distanceMeter: 5000, fee: 20000 };
+    const ten = { name: '개인', distanceMeter: 10000, fee: 30000 };
+    const race = { id: 15, distances: [five, ten], title: '비공개', isFavorited: true };
+    const other = { id: 21, distances: [] };
+    const items = [{ race: other, course: 0 }, { race, course: 1 }];
+    const path = comparisonPath(items);
+    assert.match(path, /^\/races\/compare\/21-15\.1\.[0-9a-z]+$/);
+    assert.notEqual(path, comparisonPath([items[0], { race, course: 0 }]));
+    const picks = parseComparison(path.split('/').pop());
+    const updated = { id: 16, distances: [{ ...ten, fee: 35000 }, five], isFavorited: false };
+    assert.deepEqual(resolveComparison(picks, [updated, other], { 15: 16 }), [
+        items[0], { race: updated, course: 0 },
+    ]);
+    const missingCourse = resolveComparison(picks, [{ ...race, distances: [five] }, other], {});
+    assert.equal(missingCourse[1].course, -1);
+    assert.equal(comparisonPath(missingCourse), null);
+    assert.deepEqual(resolveComparison(picks, [other], { 15: 21 }), [items[0]]);
+    assert.deepEqual(resolveComparison(picks, [other], {}), [items[0]]);
+});
+
+test('same-named divisions at the same distance stay distinct, even if the order changes', () => {
+    const adult = { name: '개인', distanceMeter: 5000, fee: 20000 };
+    const child = { ...adult, fee: 10000 };
+    const race = { id: 1, distances: [adult, child] };
+    const other = { id: 2 };
+    const path = comparisonPath([{ race, course: 1 }, { race: other, course: 0 }]);
+    const picks = parseComparison(path.split('/').pop());
+    const reversed = { ...race, distances: [child, adult] };
+    assert.equal(resolveComparison(picks, [reversed, other], {})[0].course, 0);
+    assert.equal(resolveComparison(picks, [{ ...race, distances: [adult] }, other], {})[0].course, -1);
+});
+
+test('comparison links reject malformed, repeated or excessive identifiers', () => {
+    for (const picks of ['1', '1-1', '0-1', '1-2-3-4', '1.3-2', '01-2', '1-2.10000.test', '2.2.aaaa-2',
+        '1,2', '1-2/3', '1-2?name=foo', '1-9007199254740992', '1-2.0.' + '0'.repeat(100)]) {
+        assert.equal(parseComparison(picks), null, picks);
+    }
+    assert.equal(parseComparison('1-2-3').length, 3);
+    assert.equal(comparisonPath([]), null);
+    assert.equal(comparisonPath([{ race: { id: 1 } }, { race: { id: 1 } }]), null);
 });

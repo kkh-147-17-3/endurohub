@@ -68,4 +68,13 @@
         {% if daily.started %}첫 조회일은 {{ daily.started|date:"Y.m.d" }}입니다.{% else %}아직 조회 기록이 없습니다.{% endif %}
         —는 첫 조회 전이나 비교 자료가 없는 경우이며, 0개는 집계 시작 후 조회가 없던 날입니다.
     </p>
+    <details style="margin-top:16px">
+        <summary style="cursor:pointer;font-weight:600">대회 탐색·구간표·비교표 이용 (최근 {{ window_days }}일)</summary>
+        <dl style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:12px 0;">
+            {% for label, count in race_metrics %}
+                <dt>{{ label }}</dt><dd style="margin:0;font-variant-numeric:tabular-nums;">{{ count }}개</dd>
+            {% endfor %}
+        </dl>
+        <p>활성 브라우저를 행동별로 한 번씩 집계합니다. 다운로드 시작이나 기기 공유 응답으로 저장·전달 여부까지 확인할 수는 없습니다. 공유 링크를 직접 다시 연 경우도 열람에 포함됩니다.</p>
+    </details>
 </section>

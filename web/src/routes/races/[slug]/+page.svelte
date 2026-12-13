@@ -17,6 +17,7 @@
     import { raceListLabel, raceListReturn } from '$lib/race-return';
     import RaceEntryGuide from '$lib/components/races/RaceEntryGuide.svelte';
     import RaceCourses from '$lib/components/races/RaceCourses.svelte';
+    import RacePacePlan from '$lib/components/races/RacePacePlan.svelte';
     import RaceOptions from '$lib/components/races/RaceOptions.svelte';
     import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
     import { finishAllowed } from '$lib/race-result';
@@ -32,7 +33,7 @@
     import { sportLandingPath } from '$lib/seo/sport-landing';
     import { buildRaceEventSchema, serializeJsonLd } from '$lib/seo/race-event';
     import { raceCanonicalUrl } from '$lib/seo/race-url';
-    import { track, trackOutboundClick } from '$lib/analytics';
+    import { track, trackOutboundClick, trackRaceAction } from '$lib/analytics';
     import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
     import { raceCanonicalPath } from '$lib/seo/race-url';
     import { clientApiFetch } from '$lib/api.client';
@@ -195,7 +196,9 @@
      */
     const aiSummary = $derived(race.aiSummary?.trim() || '');
 
+    const archived = $derived(!underReview && race.status === 'finished');
     const validOfficialUrl = $derived(officialSite(race.officialUrl));
+    const recapUrl = $derived(archived ? officialSite(race.recapUrl) : null);
     const sourceUrl = $derived(officialSite(race.sourceUrl));
     const reportHref = $derived('mailto:contact@endurohub.kr?subject=' +
         encodeURIComponent('대회 정보 확인 요청 ' + race.title) + '&body=' + encodeURIComponent(pageUrl));
@@ -393,16 +396,17 @@
         reviewModalOpen = true;
     }
 
-    function handleRegisterClick(position: 'desktop' | 'mobile') {
+    function handleOfficialClick() {
         if (!underReview && race.status === 'registration_open') {
             track('register_click', {
                 race_slug: race.slug,
                 race_title: race.title,
                 race_sport: race.sport,
-                position,
+                position: window.matchMedia('(max-width: 800px)').matches ? 'mobile' : 'desktop',
             });
         }
         if (validOfficialUrl) {
+            if (archived) trackRaceAction('past_official');
             trackOutboundClick(validOfficialUrl, race.title);
         }
     }
@@ -560,7 +564,7 @@
     );
     const overviewRows = $derived.by<{ k: string; v: string; href?: string }[]>(() => {
         const rows: { k: string; v: string; href?: string }[] = [];
-        if (validOfficialUrl) rows.push({ k: '공식 사이트', v: officialHost, href: validOfficialUrl });
+        if (validOfficialUrl && !archived) rows.push({ k: '공식 사이트', v: officialHost, href: validOfficialUrl });
         if (!underReview && !isCancelled && (race.registrationStart || race.registrationEnd)) {
             const s = race.registrationStart ? scheduleDate(race.registrationStart) : '';
             const e = race.registrationEnd ? scheduleDate(race.registrationEnd) : '';
@@ -625,10 +629,12 @@
 
     const options = $derived.by(() => {
         const ids = new Set([race.id]);
-        const available = (r: Race) => r?.slug && r.title && !ids.has(r.id)
+        const available = (r: Race) => r?.slug && r.slug !== race.slug && r.title && !ids.has(r.id)
             && !r.scheduleUnderReview && r.sport === race.sport && r.raceDate && r.raceDate >= today;
         const next = data.nextEdition;
-        const edition = !underReview && next && available(next)
+        // The API matches the series. Avoid linking stale or contradictory previews.
+        const edition = !race.scheduleUnderReview && next && available(next)
+            && (!next.registrationStart || !next.registrationEnd || next.registrationStart <= next.registrationEnd)
             && next.raceDate! > (race.raceEndDate || race.raceDate || '')
             && ['registration_open', 'upcoming', 'registration_closed'].includes(next.status) ? next : null;
         if (edition) ids.add(edition.id);
@@ -717,7 +723,7 @@
 
         {#if race.raceDate && !underReview}
             <div class="rd-race-date">
-                <span>{isCancelled ? '기존 대회일' : '대회일'}</span>
+                <span>{isCancelled ? '기존 대회일' : archived ? '지난 대회일' : '대회일'}</span>
                 <time class="eh-data" datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>
                 {#if multiDay && race.raceEndDate}
                     <span>~ <time class="eh-data" datetime={race.raceEndDate}>{formatDate(race.raceEndDate)} ({formatDateDay(race.raceEndDate)})</time></span>
@@ -734,7 +740,7 @@
                 {#if race.titleFromSlug}<p>기존 주소에서 가져온 이름입니다. 정확한 대회명은 확인이 필요합니다.</p>{/if}
                 {#if validOfficialUrl}
                     <p>환불 방법과 변경 사항은 주최 측에서 확인해 주세요.</p>
-                    <a href={validOfficialUrl} target="_blank" rel="noopener" onclick={() => handleRegisterClick('desktop')}>주최 측 홈페이지 ↗</a>
+                    <a href={validOfficialUrl} target="_blank" rel="noopener" onclick={handleOfficialClick}>주최 측 홈페이지 ↗</a>
                 {:else}
                     <p>확인된 환불 공지가 없습니다. 접수 확인 메일이나 문자에 안내된 주최 측에 문의해 주세요.</p>
                     {#if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">대회 정보 출처 보기 ↗</a>{/if}
@@ -747,6 +753,21 @@
                 {#if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">대회 정보 출처 보기 ↗</a>{/if}
             </div>
         {/if}
+        {#if archived && (validOfficialUrl || recapUrl || seasonRecords.length)}
+            <nav class="rd-archive" aria-label="지난 대회 자료">
+                {#if validOfficialUrl}
+                    <a href={validOfficialUrl} target="_blank" rel="noopener" onclick={handleOfficialClick}>주최 측 홈페이지 ↗</a>
+                {/if}
+                {#if recapUrl && recapUrl !== validOfficialUrl}
+                    <a href={recapUrl} target="_blank" rel="noopener noreferrer"
+                        onclick={() => trackRaceAction('past_recap')}>대회 후기 ↗</a>
+                {/if}
+                {#if seasonRecords.length}<a href="#records">회원 완주 기록</a>{/if}
+            </nav>
+        {/if}
+        {#if archived && !options.edition && !data.canonicalSlug}
+            <p class="rd-no-edition">다음 회차 일정은 아직 확인되지 않았습니다.</p>
+        {/if}
         {#if options.edition || options.nearby.length}
             {#key race.id}
                 <RaceOptions edition={options.edition} nearby={options.nearby} sportLabel={race.sportLabel} />
@@ -755,6 +776,8 @@
             <a class="rd-next-races" href="#related">
                 {relatedFlat.some(r => r.status === 'registration_open') ? '접수 중인 ' : '다음 '}{race.sportLabel} 대회 보기
             </a>
+        {:else if archived && !data.canonicalSlug}
+            <a class="rd-next-races" href={sportLandingPath(race.sport)}>{race.sportLabel} 대회 일정 보기</a>
         {/if}
     </div>
 </section>
@@ -788,7 +811,7 @@
             {:else}
                 <p class="rd-prose">공개된 대회 기본정보가 없습니다.</p>
             {/if}
-            {#if !underReview && !isCancelled && !hasVenue && !race.address}
+            {#if !underReview && !isCancelled && !archived && !hasVenue && !race.address}
                 <p class="rd-venue-hint">상세 주소가 등록되지 않았습니다.
                     {#if validOfficialUrl}<a href={validOfficialUrl} target="_blank" rel="noopener">주최 측에서 집결지 확인 ↗</a>{/if}
                 </p>
@@ -805,8 +828,8 @@
         </section>
 
         <aside class="rd-rail">
-            <section class="eh-panel rd-reg" aria-label="참가 안내">
-                {@render sechead('참가 안내')}
+            <section class="eh-panel rd-reg" aria-label={archived ? '지난 대회 정보' : '참가 안내'}>
+                {@render sechead(archived ? '지난 대회 정보' : '참가 안내')}
                 <dl class="rd-reg__metrics">
                     {#if !isCancelled && !underReview}
                         <div>
@@ -827,9 +850,9 @@
                     {/if}
                 </dl>
 
-                {#if validOfficialUrl && !isCancelled}
+                {#if validOfficialUrl && !isCancelled && !archived}
                     <Button variant="signal" fullWidth href={validOfficialUrl} target="_blank" rel="noopener"
-                        onclick={() => handleRegisterClick(window.matchMedia('(max-width: 800px)').matches ? 'mobile' : 'desktop')}>
+                        onclick={handleOfficialClick}>
                         {underReview ? '주최 측 안내 확인 ↗' : race.status === 'registration_open'
                             ? feeLabel === '확인 필요' ? '참가비 확인 및 접수 ↗' : '접수하기 ↗'
                             : '대회 홈페이지 ↗'}
@@ -935,6 +958,9 @@
                         {@render sechead('종목별 참가 안내')}
                         <RaceCourses courses={distanceList} startTime={race.startTime} />
                     {/if}
+                    {#key race.id}
+                        <RacePacePlan {race} courses={distanceList} />
+                    {/key}
                 </section>
             {/if}
 
@@ -1207,8 +1233,10 @@
 <ShareDialog bind:open={shareModalOpen} title={race.title} onkakao={shareKakao} oncopy={copyLink} />
 
 <style>
-    .rd-next-races {
-        display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px;
+    .rd-archive { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); }
+    .rd-no-edition { margin-top: var(--sp-3); color: var(--text-muted); font-size: var(--text-body-sm); }
+    .rd-archive a, .rd-next-races {
+        display: inline-flex; align-items: center; min-height: 44px;
         color: var(--text-accent); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px;
     }
     .rd-cancel-notice {

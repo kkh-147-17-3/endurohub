@@ -1,17 +1,33 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { startToolsServer } from './support/tools-server.mjs';
+import { comparisonPath } from '../src/lib/race-compare.ts';
+
+const spring = { id: 1, slug: '봄-대회', title: '봄 마라톤', raceDate: '2027-04-04',
+    sport: 'running', sportLabel: '마라톤', status: 'registration_open', statusLabel: '접수 중',
+    distances: [{ name: '10K', distanceMeter: 10000, fee: 0 }, { name: '하프', distanceMeter: 21097.5, fee: 45000 }] };
+const sea = { ...spring, id: 2, slug: '바다', title: '바다 수영', sport: 'swimming', sportLabel: '수영',
+    distances: [{ name: '1.5K', distanceMeter: 1500, fee: 15000 }] };
+const sharedPath = comparisonPath([{ race: sea, course: 0 }, { race: spring, course: 1 }]);
 
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
+        const results = [spring, sea].map(race => ({ ...race, isFavorited: !!token }));
+        if (path === '/api/v1/races/favorites/preview/' && req.method === 'POST') {
+            let body = '';
+            req.on('data', chunk => body += chunk);
+            req.on('end', () => {
+                const { ids } = JSON.parse(body);
+                if (ids.includes(500)) return res.writeHead(503).end('{}');
+                res.end(JSON.stringify({ results: results.filter(row => ids.includes(row.id)), aliases: {},
+                    missing: ids.filter(id => !results.some(row => row.id === id)) }));
+            });
+            return true;
+        }
         if (!['/api/v1/races/', '/api/v1/me/favorites/races/'].includes(path)) return false;
-        const race = { id: 1, slug: '봄-대회', title: '봄 마라톤', raceDate: '2027-04-04',
-            sport: 'running', sportLabel: '마라톤', status: 'registration_open', statusLabel: '접수 중',
-            distances: [{ name: '10K', distanceMeter: 10000, fee: 0 }], isFavorited: !!token };
         res.end(JSON.stringify({
-            count: 21, next: '/races/?page=2', previous: null,
-            results: [race, { ...race, id: 2, slug: '바다', title: '바다 수영', sport: 'swimming', sportLabel: '수영' }],
+            count: 21, next: '/races/?page=2', previous: null, results,
             filters: { sports: [], regions: [], distanceCategories: {} },
             applied: { sport: [], status: [], region: [], distanceCategory: [], name: null },
         }));
@@ -85,4 +101,74 @@ test('signed-in search and favorites allow switching source without a new detail
     assert.match(favorites, /검색에서 추가/);
     assert.match(favorites, /href="\/mypage\/favorites"/);
     assert.ok(server.requests.some(r => r.path === '/api/v1/me/favorites/races/' && r.token === 'personal'));
+});
+
+test('shared URL renders the exact courses in order and uses the viewer’s own saved state', async () => {
+    const before = server.requests.length;
+    const publicTable = await html(sharedPath);
+    assert.match(publicTable, /noindex, follow/);
+    assert.ok(publicTable.includes('https://www.endurohub.kr' + sharedPath));
+    assert.match(publicTable, /바다 수영[\s\S]*봄 마라톤/);
+    assert.match(publicTable, /15,000원[\s\S]*45,000원/);
+    assert.match(publicTable, /링크 복사/);
+    assert.match(publicTable, /이 브라우저에 저장/);
+    assert.doesNotMatch(publicTable, /관심 대회에 저장됨/);
+    const member = await html(sharedPath, true);
+    assert.match(member, /관심 대회에 저장됨/);
+    const calls = server.requests.slice(before).filter(r => r.path.startsWith('/api/v1/races/'));
+    assert.deepEqual(calls.map(r => r.token), ['', 'personal']);
+    assert.ok(calls.every(r => r.path === '/api/v1/races/favorites/preview/'));
+});
+
+test('invalid, deleted, changed and unavailable comparison data have distinct recovery paths', async () => {
+    const before = server.requests.length;
+    assert.match(await html('/races/compare/1-1'), /비교표 링크를 확인/);
+    assert.ok(!server.requests.slice(before).some(r => r.path.startsWith('/api/v1/races/')));
+    assert.match(await html(sharedPath + '-77'), /남은 두 대회/);
+    assert.match(await html('/races/compare/2-77'), /대회 추가/);
+    assert.match(await html('/races/compare/2-500'), /다시 시도/);
+    const outdated = await html('/races/compare/1.1.dead-2.0.dead');
+    assert.match(outdated, /코스 정보가 변경/);
+    assert.doesNotMatch(outdated, /링크 복사|45,000원/);
+});
+
+test('copy from the comparison dialog, reopen in a fresh browser and share an edited course', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const freshPage = async () => {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+            ? route.continue() : route.abort());
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: {
+                writeText: async text => { window.copied = text; },
+            } });
+            navigator.share = async data => { window.shared = data.url; };
+        });
+        return page;
+    };
+    const sender = await freshPage();
+    await sender.goto(server.baseUrl + '/races?compare=1');
+    await sender.getByLabel('바다 수영 비교 선택').check();
+    await sender.getByLabel('봄 마라톤 비교 선택').check();
+    await sender.getByRole('button', { name: '비교표 보기' }).click();
+    await sender.getByLabel('봄 마라톤 코스').selectOption('1');
+    await sender.getByRole('button', { name: '링크 복사' }).click();
+    const link = await sender.evaluate(() => window.copied);
+    assert.equal(link, server.baseUrl + sharedPath);
+    const receiver = await freshPage();
+    await receiver.goto(link);
+    await receiver.reload();
+    await receiver.getByRole('button', { name: '공유하기' }).waitFor();
+    assert.equal(await receiver.getByLabel('봄 마라톤 코스').inputValue(), '1');
+    await receiver.getByLabel('봄 마라톤 코스').selectOption('0');
+    await receiver.getByRole('button', { name: '공유하기' }).click();
+    assert.equal(await receiver.evaluate(() => window.shared),
+        server.baseUrl + comparisonPath([{ race: sea, course: 0 }, { race: spring, course: 0 }]));
+    await receiver.getByRole('link', { name: '대회 변경' }).click();
+    await receiver.getByText('2개 선택', { exact: true }).waitFor();
+    assert.ok(await receiver.getByLabel('바다 수영 비교 선택').isChecked());
 });

@@ -15,7 +15,7 @@ from django.db.models.functions import TruncDate
 from django.urls import reverse
 from django.utils import timezone
 
-from core.analytics import BROWSER_ACTIONS, BROWSER_EVENTS
+from core.analytics import BROWSER_ACTIONS, BROWSER_EVENTS, RACE_ACTIONS
 from core.models import AnalyticsEvent
 
 register = template.Library()
@@ -99,6 +99,7 @@ def analytics_browsers() -> dict[str, Any]:
         'end_date': today,
         'window_days': BROWSER_WINDOW_DAYS,
         'active': counts['active'],
+        'race_metrics': [(label, counts[key]) for key, label in RACE_ACTIONS.items()],
         'metrics': [
             ('이틀 이상 방문', counts['returning']),
             ('대회 상세 조회', counts['detail']),
