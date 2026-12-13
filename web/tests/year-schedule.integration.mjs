@@ -126,3 +126,42 @@ test('nonexistent years and outages retain the server status and noindex', async
         assert.doesNotMatch(html, /data-ssr-year/);
     }
 });
+
+test('a failed yearly route import leaves the canonical schedule readable in Chromium', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async (t) => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const path = '/races/year/' + year;
+    const html = await (await fetch(server.baseUrl + path)).text();
+    // Use the built page's route id. Changes to other routes can renumber nodes.
+    const nodes = html.match(/node_ids:\s*\[([\d,\s]+)\]/);
+    assert.ok(nodes);
+    const chunk = '/nodes/' + nodes[1].split(',').at(-1).trim() + '.';
+    let blocked = 0;
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== server.baseUrl) return route.abort();
+        if (url.pathname.includes(chunk) && url.pathname.endsWith('.js')) {
+            blocked++;
+            return route.abort();
+        }
+        return route.continue();
+    });
+    await page.goto(server.baseUrl + path);
+    await page.getByText('필터를 사용하려면', { exact: false }).first().waitFor({ timeout: 7000 });
+    assert.ok(blocked > 0);
+    assert.equal(await page.title(), year + '년 대회 일정 - 엔듀로허브');
+    assert.deepEqual(await page.locator('head link[rel="canonical"]').evaluateAll(els => els.map(el => el.href)),
+        ['https://www.endurohub.kr' + path]);
+    assert.equal(await page.locator('head meta[content*="noindex" i]').count(), 0);
+    const hrefs = await page.locator('.year-page a[href^="/races/"]').evaluateAll(els =>
+        els.map(el => el.getAttribute('href')));
+    for (let month = 1; month <= 12; month++) {
+        const target = '/races/' + encodeURIComponent(race(year, month).slug);
+        assert.equal(hrefs.filter(href => href === target).length, 1);
+    }
+    assert.equal(await page.locator('.year-page button:enabled, .year-page select:enabled').count(), 0);
+});
