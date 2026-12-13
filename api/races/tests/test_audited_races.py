@@ -190,3 +190,34 @@ class AuditedRaceTests(TestCase):
         with self.assertRaises(CommandError):
             self.run_command(merge_pohang=True, apply=True)
         self.assertEqual(Race.objects.count(), 2)
+
+    def test_partial_refresh_keeps_new_day_and_resets_stale_finished_override(self) -> None:
+        race = self.create(DAEGU, '대구', external_id='41744', status='finished', start_time=time(9),
+                           registration_start=date(2026, 12, 1), registration_end=date(2027, 2, 13),
+                           distances=[{'name': '22km'}])
+        Race.objects.filter(pk=race.pk).update(
+            sport='running', race_date=date(2027, 2, 14), location='앞산 강당골입구',
+        )
+        self.assertIn('status', self.run_command()[DAEGU])
+        self.run_command(apply=True)
+        race.refresh_from_db()
+        self.assertIsNone(race.status)
+        self.assertTrue(race.schedule_under_review)
+        self.assertEqual((race.sport, race.start_time), ('trail_running', time(8)))
+        self.assertEqual(race.registration_start, date(2026, 12, 1))
+        self.assertEqual([d['fee'] for d in race.distances or []], [28000, 28000])
+        self.assertEqual(self.run_command(apply=True), {})
+
+    def test_partial_refresh_repairs_only_the_reviewed_missing_fee(self) -> None:
+        race = self.create(ROMANTIC, '서울', external_id='41960', distances=[
+            {'name': '21.0975km', 'fee': 50000}, {'name': '10km', 'fee': 50000},
+            {'name': '5km', 'fee': 50000}, {'name': '32km'},
+        ])
+        self.run_command(apply=True)
+        race.refresh_from_db()
+        assert race.distances
+        self.assertEqual(race.distances[-1], {'name': '32km', 'distance_meter': 32000, 'fee': 50000})
+        self.assertEqual(self.run_command(apply=True), {})
+        race.distances[-1]['fee'] = 60000
+        race.save()
+        self.assertEqual(self.run_command(apply=True), {})

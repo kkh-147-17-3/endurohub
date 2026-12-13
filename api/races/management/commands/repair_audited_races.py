@@ -37,6 +37,10 @@ SIGNATURES = {
 
 def _matches(race: Race) -> bool:
     title, day, venue = SIGNATURES[race.slug]
+    # A later fetch corrected the date and venue but kept the prior
+    # edition's explicit 'finished' status and marathon classification.
+    if race.slug == DAEGU and race.race_date == date(2027, 2, 14):
+        day, venue = race.race_date, '앞산 강당골입구'
     return (race.title.strip() == title and race.race_date == day
             and ''.join(race.location.split()) == ''.join(venue.split())
             and race.auto_update_enabled and race.source != 'manual'
@@ -80,6 +84,21 @@ def _changes(race: Race) -> dict[str, Any]:
         linked = (race.reviews.exists() or race.participations.exists() or race.favorites.exists()
                   or RaceRecord.objects.filter(race=race).exists() or PostRace.objects.filter(race=race).exists())
         day = date(2027, 2, 14)
+        if race.race_date == day:
+            if (race.source != 'crawl' or race.external_id != '41744' or race.sport != 'running'
+                    or race.status != 'finished' or race.start_time != time(9)
+                    or race.registration_start != date(2026, 12, 1) or race.registration_end != date(2027, 2, 13)
+                    or race.race_end_date or race.registration_phases or race.address
+                    or race.latitude is not None or race.longitude is not None
+                    or distances != _courses(22)):
+                return {}
+            # Never reassign linked member history to another event. A date
+            # already corrected by the feed stays untouched.
+            changes: dict[str, Any] = {'status': None, 'schedule_under_review': True}
+            if not linked and not race.legacy_aliases.exists():
+                changes.update(sport='trail_running', start_time=time(8), weather_forecast=None,
+                               distances=[{**d, 'fee': 28000} for d in _courses(22, 10)])
+            return changes
         if (linked or race.locked_fields or race.race_end_date or race.registration_phases or race.status
                 or race.legacy_aliases.exists() or race.source != 'crawl'
                 or names != ['22km'] or race.start_time != time(9) or race.registration_end != date(2026, 12, 5)
@@ -103,6 +122,13 @@ def _changes(race: Race) -> dict[str, Any]:
         if course.get('start_time') or course.get('distance_meter') not in (None, 10000):
             return {}
         return {'distances': [{**course, 'distance_meter': 10000, 'start_time': start} for start in names[1:]]}
+    # The feed recombined the unit while dropping only the 32km entry fee.
+    # The organizer confirms 50,000 KRW for every course (hope-young.kr/join/).
+    if (race.slug == ROMANTIC and race.source == 'crawl' and race.external_id == '41960'
+            and names == ['21.0975km', '10km', '5km', '32km']
+            and all(isinstance(d, dict) and d.get('fee') == 50000 for d in distances[:-1])
+            and distances[-1] == _courses(32)[0]):
+        return {'distances': [*distances[:-1], {**distances[-1], 'fee': 50000}]}
     if (race.slug == ROMANTIC and names == ['21.0975km', '10km', '5km', '32', 'km']
             and _unit_fragment(distances)):
         kept = [dict(d) if isinstance(d, dict) else {'name': d} for d in distances[:-1]]
@@ -252,5 +278,6 @@ class Command(BaseCommand):
             'apply': apply, 'fingerprint': fingerprint, 'changes': result,
             'pending_fields': {r.slug: sorted(p['field_name'] for p in pending if p['race_id'] == r.pk)
                                for r in candidates.values()},
+            'not_eligible': [r.slug for r in candidates.values() if r.slug not in races],
             'locked_fields': {r.slug: r.locked_fields for r in candidates.values() if r.locked_fields},
         }, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2))
