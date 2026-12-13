@@ -56,6 +56,8 @@ export interface Race {
 	region: string | null;
 
 	distances: Distance[] | null;
+	/** Official public timetable when the stored record choices differ. */
+	publishedCourses?: Distance[];
 
 	registrationStart: string | null;
 	registrationEnd: string | null;

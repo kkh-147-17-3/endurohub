@@ -95,6 +95,17 @@ def public_description(raw: str) -> str:
     return text.strip()
 
 
+# Published start waves and fees from WINTER.official, checked 2026-12-13.
+# These labels describe the organizer's advertised courses, not new record IDs.
+_WINTER_WAVES = (
+    ('스노우트레일런 11K', '11:00', 80000),
+    ('스노우트레일런 5K', '11:00', 50000),
+    ('트레킹 10.7km', '11:15', 30000),
+    ('키즈런 600m', '09:30', 30000),
+    ('키즈런 1.2km', '09:30', 30000),
+)
+
+
 def review_public_copy(data: dict[str, Any]) -> None:
     if data.get('description'):
         data['description'] = public_description(data['description']) or None
@@ -108,24 +119,29 @@ def review_public_copy(data: dict[str, Any]) -> None:
     if (data.get('slug') not in (WINTER.secondary, WINTER.preferred)
             or data.get('race_date') != WINTER.day.isoformat() or data.get('sport') != WINTER.sport):
         return
+    courses = data.get('distances') or []
+    # Stop substituting once either imported course list has been revised.
+    original = (
+        [('스노우트레일런 11K', 80000), ('스노우트레일런 5K', 80000)] if data['slug'] == WINTER.preferred
+        else [('10km', None), ('5km', 80000), ('600m', None), ('1.2km', None)]
+    )
+    if [(d.get('name'), d.get('fee')) for d in courses] != original:
+        return
     if 'address' in data and not data['address']:
         data['address'] = '강원특별자치도 평창군 대관령면 꽃밭양지길 458-23'
-    courses = data.get('distances') or []
-    if not any(d.get('name') in ('스노우트레일런 5K', '5km') and d.get('fee') == 80000 for d in courses):
-        return
+    if data.get('official_url') == 'http://daegwallyeongrun.com/ko':
+        data['official_url'] = WINTER.official
+    if data.get('start_time') == '09:30:00':
+        data['start_time'] = None  # Only the kids run starts at 09:30.
+    data['published_courses'] = [
+        {'name': name, 'start_time': start, 'fee': fee} for name, start, fee in _WINTER_WAVES
+    ]
     data['distances'] = [
-        {**row, 'fee': 50000} if row.get('name') in ('스노우트레일런 5K', '5km') and row.get('fee') == 80000 else row
+        {**row, 'fee': 50000} if row.get('name') in ('스노우트레일런 5K', '5km') else row
         for row in courses
     ]
     if 'entry_fee' in data:
-        # Supplement price ranges without creating unrecordable course IDs.
-        data['entry_fee'] = [
-            {'distance': row.get('name', ''), 'fee': str(row['fee'])}
-            for row in data['distances'] if row.get('fee') is not None
-        ]
-        for label in ('트레킹', '키즈런'):
-            if not any(label in (row.get('name') or '') for row in courses):
-                data['entry_fee'].append({'distance': label, 'fee': '30000'})
+        data['entry_fee'] = [{'distance': name, 'fee': str(fee)} for name, _, fee in _WINTER_WAVES]
     if 'description' in data and not data['description']:
         data['description'] = (
             '대관령 하늘목장에서 스노우트레일런 11K와 5K, 선자령 트레킹, 키즈런 600m와 1.2km가 열립니다. '

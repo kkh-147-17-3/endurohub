@@ -35,6 +35,13 @@ before(async () => {
             res.writeHead(503).end(JSON.stringify({ detail: 'Service unavailable' }));
         } else if (identifier === 'missing-payload') {
             res.end(JSON.stringify({}));
+        } else if (identifier === 'waves' || identifier === 'unconfirmed-venue') {
+            const changes = identifier === 'waves' ? {
+                publishedCourses: [{ name: '공식 11K', startTime: '11:00', fee: 80000 },
+                    { name: '키즈런 600m', startTime: '09:30', fee: 30000 }], startTime: null,
+            } : { location: '미정', address: null };
+            res.end(JSON.stringify({ race: { ...race, slug: identifier, ...changes }, relatedRaces: [],
+                relatedPosts: [], reviews: [], reviewStats: { count: 0 }, seasonRecords: [] }));
         } else if (identifier === 'secondary') {
             res.end(JSON.stringify({ race: { ...race, slug: identifier, id: 88, description: '안내 <b>원문</b> 🏃' },
                 canonicalSlug: slug, relatedRaces: [], relatedPosts: [], reviews: [],
@@ -63,6 +70,22 @@ function assertCanonical(html) {
     assert.equal(schemas.find((schema) => schema['@type'] === 'SportsEvent').url, canonical);
     assert.equal(schemas.find((schema) => schema['@type'] === 'BreadcrumbList').itemListElement.at(-1).item, canonical);
 }
+
+test('the public timetable and share preview use the reviewed course list', async () => {
+    const html = await (await fetch(server.baseUrl + '/races/waves')).text();
+    assert.match(headOf(html), /공식 11K, 키즈런 600m/);
+    const table = html.split('aria-label="종목별 참가 안내"')[1].split('</table>')[0];
+    assert.match(table, /공식 11K.*?11:00.*?80,000원.*?키즈런 600m.*?09:30.*?30,000원/s);
+    assert.doesNotMatch(table, /10km/);
+});
+
+test('an unknown venue keeps the page and breadcrumb without an incomplete event', async () => {
+    const response = await fetch(server.baseUrl + '/races/unconfirmed-venue');
+    assert.equal(response.status, 200);
+    const head = headOf(await response.text());
+    assert.doesNotMatch(head, /"SportsEvent"|미정에서/);
+    assert.match(head, /"BreadcrumbList"/);
+});
 
 test('a reviewed secondary keeps its detail but only the preferred URL is promoted', async () => {
     const response = await fetch(server.baseUrl + '/races/secondary', { redirect: 'manual' });

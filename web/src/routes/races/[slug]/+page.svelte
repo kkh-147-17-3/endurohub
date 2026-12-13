@@ -104,7 +104,7 @@
 
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
-    const distanceList = $derived((race.distances ?? []) as Distance[]);
+    const distanceList = $derived((race.publishedCourses ?? race.distances ?? []) as Distance[]);
     const courseNames = $derived([...new Set(distanceList.map((course) => typeof course === 'string'
         ? course : course.name || fmtKm(course.distanceMeter)).filter(Boolean))]);
     const starts = $derived([...new Set([race.startTime, ...distanceList.map(course => course.startTime)]
@@ -217,7 +217,8 @@
         if (isCancelled) return `${race.title} — 대회가 취소되었습니다. 주최 측 공식 공지에서 취소 및 후속 안내를 확인하세요.`.substring(0, 160);
         const summary = aiSummary.replace(/\s+/g, ' ').trim();
         if (summary.length >= 40) return clampAtWord(summary, 160);
-        let desc = `${race.title} - ${race.raceDate ? formatDateFull(race.raceDate) : ''} ${race.location ? race.location + '에서 ' : ''}개최되는 ${race.sportLabel} 대회입니다.`;
+        const venue = eventSchema.location?.name || eventSchema.location?.address.streetAddress;
+        let desc = `${race.title} - ${race.raceDate ? formatDateFull(race.raceDate) : ''} ${venue ? venue + '에서 ' : ''}개최되는 ${race.sportLabel} 대회입니다.`;
         if (distanceNames) desc += ` 참가 종목: ${distanceNames}.`;
         if (race.status === 'registration_open') desc += ' 지금 접수 중!';
         desc += ' 엔듀로허브에서 대회 정보를 확인하세요.';
@@ -575,7 +576,7 @@
     });
 
     const recCourseOpts = $derived([...new Set([
-        ...distanceList.map((distance) => distance.name),
+        ...(race.distances ?? []).map((distance) => distance.name),
         ...seasonRecords.map((record) => record.courseLabel),
     ].filter(Boolean))]);
 
@@ -654,7 +655,7 @@
         >{race.title} | {underReview ? '일정 확인 필요' : race.raceDate ? formatDateFull(race.raceDate) : ''} {race.sportLabel} - 엔듀로허브</title
     >
     <meta name="description" content={metaDesc()} />
-    {#if !underReview && !data.canonicalSlug && race.raceDate && (!race.raceEndDate || race.raceEndDate >= race.raceDate)}
+    {#if !underReview && !data.canonicalSlug && eventSchema.location && race.raceDate && (!race.raceEndDate || race.raceEndDate >= race.raceDate)}
         {@html `<script type="application/ld+json">${serializeJsonLd(eventSchema)}</script>`}
     {/if}
     {@html `<script type="application/ld+json">${serializeJsonLd(breadcrumbSchema)}</script>`}

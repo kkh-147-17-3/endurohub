@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, time
 from unittest.mock import patch
 
 from django.core.cache import cache
@@ -66,13 +66,27 @@ class PublicRaceTests(APITestCase):
 
     def test_known_wrong_5k_price_is_corrected_without_changing_original_courses(self) -> None:
         race = Race.objects.create(slug=WINTER.preferred, title='하늘목장', race_date=WINTER.day, sport=WINTER.sport,
-                                   distances=[{'name': '스노우트레일런 5K', 'fee': 80000}, {'name': '11K', 'fee': 80000}])
+                                   distances=[{'name': '스노우트레일런 11K', 'fee': 80000},
+                                              {'name': '스노우트레일런 5K', 'fee': 80000}])
         row = RaceSerializer(race).data
-        self.assertEqual([d['fee'] for d in row['distances']], [50000, 80000])
-        self.assertEqual([d['fee'] for d in row['entry_fee']], ['50000', '80000', '30000', '30000'])
-        self.assertEqual(RaceSerializer(race, context={'admin': True}).data['distances'][0]['fee'], 80000)
+        self.assertEqual([d['fee'] for d in row['distances']], [80000, 50000])
+        self.assertEqual([d['fee'] for d in row['entry_fee']], ['80000', '50000', '30000', '30000', '30000'])
+        self.assertEqual(RaceSerializer(race, context={'admin': True}).data['distances'][1]['fee'], 80000)
+        old = Race.objects.create(slug=WINTER.secondary, title='이전 대회명', race_date=WINTER.day,
+                                  sport=WINTER.sport, start_time=time(9, 30), distances=[
+                                      {'name': '10km'}, {'name': '5km', 'fee': 80000},
+                                      {'name': '600m'}, {'name': '1.2km'},
+                                  ])
+        secondary = RaceSerializer(old).data
+        self.assertEqual(secondary['published_courses'], row['published_courses'])
+        self.assertEqual([d['start_time'] for d in secondary['published_courses']],
+                         ['11:00', '11:00', '11:15', '09:30', '09:30'])
+        self.assertIsNone(secondary['start_time'])
+        self.assertEqual(secondary['distances'][0]['name'], '10km')
+        self.assertNotIn('published_courses', RaceSerializer(old, context={'admin': True}).data)
         race.distances = [{'name': '스노우트레일런 5K', 'fee': 55000}]
         self.assertEqual(RaceSerializer(race).data['distances'][0]['fee'], 55000)
+        self.assertNotIn('published_courses', RaceSerializer(race).data)
 
     def test_bad_signup_window_is_not_advertised_even_for_an_explicit_open_status(self) -> None:
         race = Race.objects.create(slug='legacy', title='과거 수집', race_date=date(2031, 2, 10),

@@ -33,7 +33,7 @@ export function racePreview(race: Race) {
 	const date = !notice && race.raceDate ? dateLine(race.raceDate, race.raceEndDate) : '';
 	const place = notice ? '' : race.location?.trim() || race.region?.trim() || '';
 	const whenWhere = [date, place].filter(Boolean).join(', ');
-	const courses = race.distances?.slice(0, 3).map(d => typeof d === 'string' ? d : d.name).filter(Boolean).join(', ');
+	const courses = (race.publishedCourses ?? race.distances)?.slice(0, 3).map(d => typeof d === 'string' ? d : d.name).filter(Boolean).join(', ');
 	const description = notice ? `${status}. ${notice}.`
 		: [whenWhere, courses, status].filter(Boolean).join('. ') || sport;
 	const alt = [title, sport, status, notice || whenWhere].filter(Boolean).join('. ');
