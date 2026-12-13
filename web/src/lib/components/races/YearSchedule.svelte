@@ -11,11 +11,13 @@
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
 	import YearScheduleArchive from './YearScheduleArchive.svelte';
-	import { schedulePeriod, splitYearSchedule } from '$lib/year-schedule';
+	import YearScheduleOverview from './YearScheduleOverview.svelte';
+	import { schedulePeriod, splitYearSchedule, type summarizeYear } from '$lib/year-schedule';
 	import type { Race } from '$lib/types';
 
-	let { year, racesByMonth, referenceDate }: {
+	let { year, racesByMonth, referenceDate, overview }: {
 		year: number;
+		overview: ReturnType<typeof summarizeYear>;
 		racesByMonth: Record<string, Race[]>;
 		referenceDate: string;
 	} = $props();
@@ -76,6 +78,10 @@
 	}));
 	const monthRaces = $derived(month ? (racesByMonth[month] ?? []) : allRaces);
 	function matches(race: Race, values: Filters): boolean {
+		// Keep unverified and cancelled entries in the archive. An explicit
+		// filter still lets users look up cancellations and disputed entries.
+		if (!values.status && !values.sport && !values.region &&
+			(race.status === 'cancelled' || race.scheduleUnderReview)) return false;
 		return (!values.sport || race.sport === values.sport)
 			&& (!values.region || race.region === values.region)
 			&& (values.status === 'registration_open' ? canRegister(race) : !values.status || race.status === values.status);
@@ -145,9 +151,13 @@
 
 <div class="v-container eh-page year-page" data-ssr-year={pending ? year : undefined}>
 	<header class="eh-page-head">
-		<h1 class="eh-h1">{year} 대회 일정</h1>
+		<h1 class="eh-h1">{year}년 대회 일정</h1>
 		<p>기준일 <time datetime={referenceDate}>{reference[0]}년 {reference[1]}월 {reference[2]}일</time> <span>한국 시간</span></p>
 	</header>
+
+	{#if !active.length && allRaces.length}
+		<YearScheduleOverview {year} {referenceDate} {overview} />
+	{/if}
 
 	<div class="eh-panel year-toolbar">
 		<div class="month-tools">
@@ -192,7 +202,7 @@
 	<div class="results-heading">
 		<div>
 			<h2 class="eh-h2">{month ? month + '월 대회' : '연간 대회'}</h2>
-			<p>전체 {filteredRaces.length.toLocaleString()}개</p>
+			<p>목록 {filteredRaces.length.toLocaleString('ko-KR')}개</p>
 		</div>
 		<div class="result-links">
 			{#if month === 12}
@@ -222,7 +232,7 @@
 	</section>
 
 	{#if !active.length && allRaces.length}
-		<YearScheduleArchive {year} {referenceDate} {racesByMonth} visible={groups[period]} />
+		<YearScheduleArchive {racesByMonth} visible={groups[period]} />
 	{/if}
 </div>
 

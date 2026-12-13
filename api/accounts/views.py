@@ -726,10 +726,11 @@ class RaceRecordListCreateView(APIView):
     def get(self, request: Request) -> Response:
         from django.db.models import Prefetch
         from races.models import Race
+        from races.edition_guides import PUBLIC_COURSE_FIELDS
 
         user = cast(User, request.user)
         records = RaceRecord.objects.filter(user=user).prefetch_related(
-            Prefetch('race', queryset=Race.objects.only('sport', 'distances')),
+            Prefetch('race', queryset=Race.objects.only(*PUBLIC_COURSE_FIELDS)),
         )
         return Response({'records': RaceRecordSerializer(records, many=True).data})
 

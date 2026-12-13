@@ -123,7 +123,7 @@
 							<span class="row-details">{details.join(' · ')}</span>
 						{/if}
 						{#if fee}
-							<span class="row-details row-fee" class:row-fee--separate={details.length > 0}>참가비 {fee}</span>
+							<span class="row-details row-fee" class:row-fee--separate={details.length > 0}>참가비 {fee}{#if race.minimumCondition} ({race.minimumCondition}){/if}</span>
 						{/if}
 					</span>
 					{#if showRegistrationStatus || registration.status !== 'open' || (deadline != null && deadline >= 0)}

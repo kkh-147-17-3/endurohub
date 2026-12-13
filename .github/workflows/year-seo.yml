@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:seo
+      - run: node --experimental-strip-types --test tests/race-guides.integration.mjs tests/race-urls.integration.mjs
       - name: Check the rendered schedule with and without a working JavaScript route
         run: |
           npm install --prefix "$RUNNER_TEMP/annual" --no-save --ignore-scripts playwright-core@1.58.2

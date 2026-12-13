@@ -35,6 +35,19 @@ export interface RegistrationPhase {
 	end: string | null;
 }
 
+export interface RaceGuide {
+	checked: string;
+	heading: string;
+	summary: string;
+	startTime?: string;
+	cutoff?: string;
+	untimed?: boolean;
+	operator?: string;
+	entries: { name: string; price: number; note?: string }[];
+	notes: string[];
+	sources: { label: string; url: string }[];
+}
+
 export interface Race {
 	id: number;
 	titleFromSlug?: boolean;
@@ -63,6 +76,8 @@ export interface Race {
 	registrationEnd: string | null;
 	registrationPhases: RegistrationPhase[] | null;
 	entryFee: EntryFee[] | null;
+	entryGuide?: RaceGuide;
+	minimumCondition?: string;
 
 	officialUrl: string | null;
 	source: string | null;

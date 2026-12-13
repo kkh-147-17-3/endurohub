@@ -6,6 +6,7 @@ from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple
 
 from races.constants import SPORT_CODES
+from races.edition_guides import public_distances
 
 if TYPE_CHECKING:
     from accounts.models import RaceRecord
@@ -68,7 +69,7 @@ def course_rows(distances: object) -> list[dict]:
 
 
 def courses(race: Race) -> list[Course]:
-    rows = [(course_code_for(d), d) for d in course_rows(race.distances)]
+    rows = [(course_code_for(d), d) for d in course_rows(public_distances(race))]
     counts = Counter(code for code, _ in rows)
     occurrences: Counter[tuple[str, str, str]] = Counter()
     options = []

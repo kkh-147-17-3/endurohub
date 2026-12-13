@@ -17,6 +17,7 @@ from .constants import (
     STATUS_LABELS,
     TRAIL_RUNNING_KEYWORDS,
 )
+from .edition_guides import PUBLIC_COURSE_FIELDS, elapsed_cutoff, public_distances
 from .image_utils import get_thumb_path, get_webp_path
 from .status import cancellation_query, has_cancellation_notice
 
@@ -115,6 +116,7 @@ class RaceQuerySet(models.QuerySet["Race"]):
             Q(race_end_date__lt=today, race_end_date__isnull=False) |
             Q(race_end_date__isnull=True, race_date__lt=today)
         )
+        cutoffs = elapsed_cutoff(today)
         q = Q()
         for s in statuses:
             if s == 'cancelled':
@@ -165,6 +167,14 @@ class RaceQuerySet(models.QuerySet["Race"]):
                 )
             else:
                 auto_q = Q(pk__in=[])
+            # Respect manual overrides. For automatic statuses, use exactly
+            # the same verified closing time as computed_status.
+            for edition in cutoffs:
+                closing = Q(**edition.identity(), registration_end=edition.deadline)
+                if s == 'registration_open':
+                    auto_q &= ~closing
+                elif s == 'registration_closed':
+                    auto_q |= closing & (Q(status__isnull=True) | Q(status=''))
             matches = status_q | auto_q
             if s in ('registration_open', 'registration_closed'):
                 matches &= Q(schedule_under_review=False)
@@ -206,11 +216,11 @@ class RaceQuerySet(models.QuerySet["Race"]):
         if not cats:
             return self
 
-        # Fetch candidates with distances and filter in Python
+        # Match against the same course choices the public serializer returns.
         candidates = self.filter(distances__isnull=False)
         matching_ids: list[int] = []
-        for race in candidates.only('id', 'distances'):
-            dists = race.distances
+        for race in candidates.only('id', *PUBLIC_COURSE_FIELDS):
+            dists = public_distances(race)
             if not isinstance(dists, list) or not dists:
                 continue
             for course in dists:
@@ -466,6 +476,8 @@ class Race(models.Model):
             return 'upcoming'
         if self.status:
             return self.status
+        if self.registration_end == today and any(e.matches(self) for e in elapsed_cutoff(today)):
+            return 'registration_closed'
         if self.registration_start and self.registration_end:
             if self.registration_start <= today <= self.registration_end:
                 return 'registration_open'

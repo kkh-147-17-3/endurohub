@@ -27,6 +27,15 @@ before(async () => {
             res.writeHead(503).end(JSON.stringify({ detail: 'Service unavailable' }));
             return true;
         }
+        if (y === year + 2) {
+            const races = {
+                1: [race(y, 1), { ...race(y, 1), id: 9, slug: '검토중', scheduleUnderReview: true }],
+                2: [{ ...race(y, 2), status: 'cancelled' }],
+                3: [{ ...race(y, 3), raceEndDate: y + '-04-01', sport: 'swimming' }],
+            };
+            res.end(JSON.stringify({ year: y, totalCount: 4, races }));
+            return true;
+        }
         const months = y === year ? Array.from({ length: 12 }, (_, i) => i + 1) : [currentMonth];
         res.end(JSON.stringify({
             year: y, totalCount: months.length,
@@ -40,7 +49,7 @@ after(async () => { await server?.close(); });
 async function schedule(y, query = '') {
     const response = await fetch(`${server.baseUrl}/races/year/${y}${query}`);
     assert.equal(response.status, 200);
-    return (await response.text()).split('<section id="year-results"')[1].split('</main>')[0];
+    return (await response.text()).split('class="v-container eh-page year-page')[1].split('</main>')[0];
 }
 
 function links(html) {
@@ -50,8 +59,8 @@ function links(html) {
 test('annual HTML links every race exactly once and uses the canonical calendar path for each month', async () => {
     for (const query of ['', '?month=all&period=past', '?month=2&period=upcoming']) {
         const html = await schedule(year, query);
-        const raceLinks = links(html).filter((href) => href.startsWith('/races/'));
-        const calendars = links(html.split('id="year-archive-title"')[1].split('</nav>')[0]);
+        const raceLinks = links(html.split('<section id="year-results"')[1]).filter((href) => href.startsWith('/races/'));
+        const calendars = links(html.split('id="year-overview-title"')[1].split('</nav>')[0]);
         assert.equal(raceLinks.length, 12);
         assert.equal(calendars.length, 12);
         for (let month = 1; month <= 12; month++) {
@@ -64,15 +73,33 @@ test('annual HTML links every race exactly once and uses the canonical calendar 
 
 test('empty months are skipped and the same month last year never links to the home page', async () => {
     const html = await schedule(year - 1);
-    const calendars = links(html.split('id="year-archive-title"')[1].split('</nav>')[0]);
+    const calendars = links(html.split('id="year-overview-title"')[1].split('</nav>')[0]);
     assert.deepEqual(calendars, [`/calendar?month=${currentMonth}&year=${year - 1}`]);
     assert.doesNotMatch(html, /<details\b/);
 });
 
+test('the year overview counts by sport and start month without presenting uncertain dates as confirmed', async () => {
+    const y = year + 2;
+    const html = await schedule(y);
+    const overview = html.split('id="year-overview-title"')[1].split('</section>')[0];
+    const text = overview.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(text, /연간 2개/);
+    assert.match(html, /목록 2개/);
+    assert.equal(links(html.split('id="year-results"')[1].split('</section>')[0]).length, 2);
+    assert.match(html.split('id="year-others-title"')[1], /일정 확인 필요/);
+    assert.match(text, /마라톤 1개/);
+    assert.match(text, /수영 1개/);
+    assert.match(text, /취소 1개, 일정 확인 중 1개/);
+    assert.match(text, /1월 1개 2월 취소 3월 1개 4월 미등록/);
+    assert.equal((text.match(/미등록/g) ?? []).length, 9);
+    assert.deepEqual(links(overview), [1, 2, 3].map(m => `/calendar?month=${m}&year=${y}`));
+    assert.equal(links(html).filter(h => h === '/races/' + encodeURIComponent('검토중')).length, 1);
+});
+
 test('filtered results do not append unrelated races', async () => {
     const html = await schedule(year, '?sport=running');
-    assert.doesNotMatch(html, /year-archive-title/);
-    assert.deepEqual(links(html).filter((href) => href.startsWith('/races/')),
+    assert.doesNotMatch(html, /year-overview-title/);
+    assert.deepEqual(links(html.split('<section id="year-results"')[1]).filter((href) => href.startsWith('/races/')),
         ['/races/' + encodeURIComponent(race(year, currentMonth).slug)]);
 });
 

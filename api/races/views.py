@@ -48,6 +48,7 @@ from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
 from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors
 from .resolution import resolve_race, resolve_race_ids
+from .edition_guides import PUBLIC_COURSE_FIELDS
 from .publication import preferred_slug, public_races
 from .services.crawl_policy import title_year_mismatch
 from .services.race_editions import race_options
@@ -294,8 +295,7 @@ class HomeCommunityView(APIView):
             .only(
                 'id', 'user_id', 'race_id', 'distance', 'course_code',
                 'duration_seconds', 'created_at',
-                'race__id', 'race__slug', 'race__title', 'race__sport',
-                'race__race_date', 'race__distances',
+                'race__id', 'race__title', *(f'race__{field}' for field in PUBLIC_COURSE_FIELDS),
                 'user__id', 'user__profile__nickname',
             )
             .order_by('-created_at', '-pk')[:5]
