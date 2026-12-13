@@ -14,6 +14,7 @@
 		noHead = false,
 		groupByDate = true,
 		showYear = false,
+		hideSingleCount = false,
 		panel = true,
 		showSport = true,
 		showRegistrationStatus = true,
@@ -25,6 +26,7 @@
 		noHead?: boolean;
 		groupByDate?: boolean;
 		showYear?: boolean;
+		hideSingleCount?: boolean;
 		panel?: boolean;
 		showSport?: boolean;
 		showRegistrationStatus?: boolean;
@@ -134,7 +136,6 @@
 							{/if}
 						</span>
 					{/if}
-					<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
 				</a>
 			</li>
 		{/each}
@@ -153,7 +154,7 @@
 							<time class="eh-data" datetime={date}>{showYear ? formatDate(date) : formatDateShort(date)} <span>{formatDateDay(date)}요일</span></time>
 						{:else}일정 확인 필요{/if}
 					</h3>
-					<span class="day-count eh-data">{races.length}개 대회</span>
+					{#if !hideSingleCount || races.length > 1}<span class="day-count eh-data">{races.length}개 대회</span>{/if}
 					{#if target && index > 0}<a class="list-start" href="#calendar-list">월 처음으로</a>{/if}
 				</div>
 				{@render raceRows(races, false)}
@@ -178,7 +179,7 @@
 	.rows li + li,
 	.day-group + .day-group { border-top: var(--border-hair); }
 	.day-heading {
-		display: flex; justify-content: space-between; align-items: center; gap: var(--caption-gap);
+		display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--caption-gap);
 		padding-block: 11px 8px; border-bottom: var(--border-hair);
 	}
 	.day-heading h3 { font-size: 17px; color: var(--text-strong); font-weight: 700; }
@@ -194,7 +195,6 @@
 		.race-row:hover { background: var(--paper-100); }
 		.race-row:hover .row-name { color: var(--text-accent); }
 	}
-	.race-row svg { flex: none; }
 	.row-copy {
 		flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr);
 		align-items: baseline; column-gap: var(--sp-2); row-gap: var(--sp-1); overflow-wrap: anywhere;

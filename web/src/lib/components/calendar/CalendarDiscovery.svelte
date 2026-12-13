@@ -1,86 +1,67 @@
 <script lang="ts">
-	import { track } from '$lib/analytics';
-	import { isRegion, raceSearchHref, type CalendarFilters } from '$lib/calendar-filters';
-	import Button from '$lib/components/eh/Button.svelte';
-	import Select from '$lib/components/eh/Select.svelte';
+	import { raceSearchHref, type CalendarFilters } from '$lib/calendar-filters';
 
-	let { month, filters, regions, noMatches = false, onapply }: {
+	let { month, filters, name = $bindable(), noMatches, onsearch, onopen }: {
 		month: number;
 		filters: CalendarFilters;
-		regions: string[];
-		noMatches?: boolean;
-		onapply: (changes: Partial<CalendarFilters>) => void;
+		name: string;
+		noMatches: boolean;
+		onsearch: (name: string) => void;
+		onopen: () => void;
 	} = $props();
 
-	let nameDraft = $derived(filters.name);
-	const advancedHref = $derived(raceSearchHref({ ...filters, name: nameDraft.trim() }));
-	const showExpansion = $derived(noMatches && nameDraft.trim() === filters.name);
-	const multiRegion = $derived(filters.regions.length > 1);
-	const regionOptions = $derived([
-		{ value: '', label: '전국' },
-		...[...new Set([...regions, ...filters.regions].filter(isRegion))].map((name) => ({ value: name, label: name })),
-		...(multiRegion ? [{ value: '__selected', label: filters.regions.length + '개 지역' }] : [])
-	]);
+	const filterCount = $derived(Number(filters.openOnly) + Number(!!filters.sports.length) + Number(!!filters.regions.length));
+	const location = $derived(filters.regions.length > 1 ? filters.regions[0] + ' 외 ' + (filters.regions.length - 1) + '곳' : filters.regions[0] || '전국');
 </script>
 
-<section class="eh-panel discovery" aria-label={month + '월 대회 검색'}>
-	<form class="discovery-search" role="search" onsubmit={(event) => {
-		event.preventDefault();
-		onapply({ name: nameDraft.trim() });
-	}}>
-		<div class="eh-search">
-			<svg class="eh-search__icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m16.5 16.5 4 4" /></svg>
-			<input type="search" name="name" aria-label={month + '월 대회명'} placeholder={month + '월 대회명 검색'} bind:value={nameDraft} />
-		</div>
-		<Button type="submit" variant="signal">검색</Button>
-	</form>
-	<div class="discovery-options">
-		<div class="region-field">
-			<span aria-hidden="true">지역</span>
-			<Select ariaLabel="지역" options={regionOptions} value={multiRegion ? '__selected' : (filters.regions[0] ?? '')} onchange={(event) => {
-				const value = (event.target as HTMLSelectElement).value;
-				if (value !== '__selected') onapply({ regions: value ? [value] : [] });
-			}} />
-		</div>
-		{#if !showExpansion}
-			<a class="more-search" href={advancedHref}>상세 검색</a>
-		{/if}
+<form class="eh-search discovery" role="search" onsubmit={(event) => {
+	event.preventDefault();
+	onsearch(name.trim());
+}}>
+	<button type="submit" class="search-submit" aria-label="검색">
+		<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m16.5 16.5 4 4" /></svg>
+	</button>
+	<input type="search" name="name" enterkeyhint="search" aria-label={month + '월 대회명'}
+		placeholder={location + ' · ' + month + '월 대회명 검색'} bind:value={name}
+		oninput={(event) => {
+			if (!event.currentTarget.value && filters.name) onsearch('');
+		}} />
+	<button type="button" class="conditions" aria-haspopup="dialog" onclick={onopen}>
+		<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+			<path d="M3 7h4m5 0h9M3 17h9m5 0h4" /><circle cx="9.5" cy="7" r="2.5" /><circle cx="14.5" cy="17" r="2.5" />
+		</svg>
+		상세 조건{#if filterCount} <span class="eh-data">{filterCount}</span>{/if}
+	</button>
+</form>
+
+{#if noMatches}
+	<div class="expand-search" role="status">
+		<p>{month}월에는 조건에 맞는 대회가 없습니다.</p>
+		<a class="eh-btn eh-btn--md eh-btn--signal" href={raceSearchHref(filters, 'all')}>다른 달에서 찾기</a>
 	</div>
-	{#if showExpansion}
-		<div class="expand-search" role="status">
-			<p>{month}월에는 조건에 맞는 대회가 없습니다.</p>
-			<a class="eh-btn eh-btn--md eh-btn--signal" href={raceSearchHref(filters, 'all')}
-				onclick={() => track('calendar_expand_search', { view: filters.view })}>다른 달에서 찾기</a>
-		</div>
-	{/if}
-</section>
+{/if}
 
 <style>
-	.discovery { padding: var(--sp-5); }
-	.discovery-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); }
-	.discovery-search :global(.eh-search) { min-width: 0; height: 46px; }
-	.discovery-search :global(.eh-btn) { height: 46px; min-width: 80px; }
-	.discovery-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: var(--sp-3); color: var(--text-muted); font-size: 13px; }
-	.region-field { display: flex; align-items: center; gap: var(--caption-gap); font-weight: 600; }
-	.region-field :global(.eh-select) { font-size: 13px; min-height: 40px; }
-	.more-search { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; color: var(--text-accent); font-weight: 700; text-decoration: none; }
-	.more-search:hover { text-decoration: underline; }
-	.expand-search {
-		display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-		gap: var(--sp-2); border-top: var(--border-hair); margin-top: var(--sp-3); padding-top: var(--sp-3);
-		font-size: 14px; font-weight: 600; color: var(--text-strong);
-	}
-	@media (max-width: 520px) {
+	.discovery { padding: 0; gap: 0; border-color: var(--line); border-radius: var(--r-panel); }
+	.discovery:focus-within { border-color: var(--text-accent); }
+	.discovery input:focus-visible { box-shadow: none; }
+	.discovery:has(button:focus-visible) { box-shadow: none; border-color: var(--line); }
+	.discovery button { display: inline-flex; align-items: center; justify-content: center; height: 44px; color: var(--text-accent); flex: none; }
+	.discovery button:focus-visible { outline-offset: -3px; border-radius: var(--r-2); }
+	.search-submit { width: 44px; }
+	.conditions { padding-inline: var(--sp-4); gap: 5px; position: relative; font-size: 14px; font-weight: 700; }
+	.conditions::before { content: ''; position: absolute; left: 0; height: 22px; border-left: var(--border-hair); }
+	.discovery input::placeholder { color: var(--text-muted); font-size: 15px; }
+	.discovery input { text-overflow: ellipsis; padding-inline-end: var(--sp-1); }
+	.expand-search { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-4); }
+	.expand-search p { font-size: 14px; color: var(--text-muted); }
+	@media (max-width: 600px) {
+		.discovery { height: 46px; }
+		.conditions { padding-inline: var(--sp-3); }
 		.expand-search a { width: 100%; }
 	}
-	@media (max-width: 800px) {
-		.discovery { padding: 14px; }
-		.discovery-search :global(.eh-search), .discovery-search :global(.eh-btn) { height: 44px; }
-		.discovery-search :global(.eh-btn) { min-width: 60px; padding-inline: 14px; }
-		.discovery-options { font-size: 12px; margin-top: var(--sp-2); }
-	}
-	@media (max-width: 360px) {
-		.discovery-options { gap: 0 6px; }
-		.region-field { gap: 5px; }
+	@media (max-width: 374px) {
+		.conditions { padding-inline: var(--sp-2); gap: 4px; font-size: 13px; }
+		.discovery input::placeholder { font-size: 13px; }
 	}
 </style>

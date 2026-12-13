@@ -94,7 +94,13 @@ test('the annual navigation promotes 2027 while the calendar keeps its own year'
     const nav = html.split('aria-label="주요 메뉴"')[1].split('</nav>')[0];
     assert.ok(nav.includes(`href="/races/year/${scheduleYear}"`));
     assert.ok(nav.includes(`${scheduleYear} 대회`));
-    assert.match(html, new RegExp(`href="/races/year/${year}"[^>]*>연간 일정</a>`));
+    const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? '';
+    assert.match(main, new RegExp(`href="/races/year/${year}"[^>]*>\\s*연간 일정`));
+    assert.ok(main.includes(`placeholder="전국 · ${month}월 대회명 검색"`));
+    const text = main.replace(/<[^>]*>/g, '');
+    assert.ok(text.includes(`${year}년 ${month}월`));
+    assert.match(text, /상세 조건/);
+    assert.doesNotMatch(text, /전체 종목|접수 가능/);
 });
 
 test('day, expanded month, and list links always expose the same clean race path', async () => {
@@ -118,7 +124,7 @@ test('empty monthly results offer races across all dates with the same search co
     for (const path of ['/?day=4', archive + '&view=list']) {
         const html = await calendarHtml(path + '&sport=running&region=서울&name=새해일출런&status=registration_open');
         const monthLabel = path.startsWith(archive) ? previous.month : month;
-        assert.ok(html.includes('placeholder="' + monthLabel + '월 대회명 검색"'));
+        assert.ok(html.includes(`aria-label="${monthLabel}월 대회명"`));
         assert.ok(html.includes(monthLabel + '월에는 조건에 맞는 대회가 없습니다.'));
         const href = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>다른 달에서 찾기<\/a>/)?.[1];
         assert.ok(href, path);
@@ -146,7 +152,7 @@ test('the daily registration feed is discoverable on home without polluting filt
     }
 });
 
-test('home reserves the favorites update before the calendar for guests and loading members', async () => {
+test('home reserves the favorites update after the calendar for guests and loading members', async () => {
     const guest = await calendarHtml('/');
     const member = await calendarHtml('/', { cookie: 'auth_token=personal' });
     const slot = /<aside[^>]*aria-label="관심 대회 소식"[^>]*>.*?<\/aside>/s;
@@ -155,7 +161,8 @@ test('home reserves the favorites update before the calendar for guests and load
         assert.ok(update);
         assert.match(update, new RegExp('aria-busy="' + busy + '"'));
         assert.match(update, /href="\/mypage\/favorites"/);
-        assert.ok(html.indexOf(update) < html.indexOf('role="search"'));
+        const agenda = html.indexOf('id="calendar-day"');
+        assert.ok(agenda >= 0 && html.indexOf(update) > agenda);
     }
     for (const path of [archive, '/?sport=running']) {
         assert.doesNotMatch(await calendarHtml(path), slot);
@@ -165,10 +172,9 @@ test('home reserves the favorites update before the calendar for guests and load
 test('the calendar names the search month and opens a query for other dates from a zero-result state', async () => {
     for (const view of ['list', 'cal']) {
         const html = await calendarHtml(archive + '&name=missing&sport=running&region=서울&view=' + view);
-        assert.ok(html.includes(`placeholder="${previous.month}월 대회명 검색"`));
+        assert.ok(html.includes(`placeholder="서울 · ${previous.month}월 대회명 검색"`));
         assert.ok(html.includes(`${previous.month}월에는 조건에 맞는 대회가 없습니다.`));
         assert.doesNotMatch(html, /<option[^>]*value="지역"/);
-        assert.ok(html.includes('자전거'));
         const href = html.match(/<a[^>]*href="([^"]+)"[^>]*>다른 달에서 찾기<\/a>/)?.[1];
         const url = new URL(href.replaceAll('&amp;', '&'), 'https://example.com');
         assert.equal(url.pathname, '/races');
@@ -187,15 +193,17 @@ test('only the selected date is tabbable and the corresponding list group can be
 test('reviewing a schedule hides its deadline and excludes the race from the actionable count', async () => {
     const path = `/calendar?month=12&year=${year - 2}&day=26&view=list`;
     const html = (await calendarHtml(path)).split('</main>')[0];
-    assert.match(html, /접수 가능 1개/);
     assert.match(html, /정보 확인 필요/);
     assert.doesNotMatch(html, /마감 D-2/);
     assert.match(html, /월 처음으로/);
     const grid = (await calendarHtml(path.replace('view=list', 'view=cal'))).split('</main>')[0];
-    assert.match(grid, /aria-label="12월 26일 대회 1개/);
+    const day = grid.match(/<button[^>]*data-day="26"[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? '';
+    // The name is composed from the visible day/count and the screen-reader date units.
+    assert.match(day.replace(/<[^>]*>|\s/g, ''), /^12월26일대회1개/);
     assert.doesNotMatch(grid.split('id="calendar-list"')[0], /href="\/races\/uncertain"/);
     assert.match(grid, /href="\/races\/uncertain"/);
     const open = (await calendarHtml(path + '&status=registration_open')).split('</main>')[0];
+    assert.match(open.replace(/<[^>]*>/g, ''), /1개 대회/);
     assert.doesNotMatch(open, /href="\/races\/uncertain"/);
     assert.match(open, /href="\/races\/confirmed"/);
 });
@@ -214,4 +222,94 @@ test('recent reviews and finish times appear across months and list views', asyn
         assert.ok(/<p\b[^>]*>강변 코스가 좋았어요\.<\/p>/.test(html), 'missing review on ' + path);
         assert.ok(/<dd\b[^>]*>00:48:12<\/dd>/.test(html), 'missing finish time on ' + path);
     }
+});
+
+// Opt in with PLAYWRIGHT_MODULE=playwright (or its absolute ESM path) after npm run build.
+test('mobile calendar previews filters, commits only on apply, and preserves month and list view', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async (t) => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
+    page.setDefaultTimeout(5000);
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    const path = `/calendar?month=12&year=${year - 2}&day=26`;
+    const main = page.getByRole('main');
+    const monthPositions = () => main.locator('.month-nav > *').evaluateAll(items => items.map(item => {
+        const { x, width } = item.getBoundingClientRect();
+        return [x, width];
+    }));
+    await page.goto(server.baseUrl + path.replace('month=12', 'month=9'), { waitUntil: 'networkidle' });
+    await main.getByRole('button', { name: new RegExp(`${year - 2}년 9월`) }).waitFor();
+    const september = await monthPositions();
+    await page.goto(server.baseUrl + path, { waitUntil: 'networkidle' });
+    assert.deepEqual(await monthPositions(), september, 'Month arrows stay in place for two-digit months');
+    const details = main.getByRole('button', { name: /상세 조건/ });
+    const dialog = page.getByRole('dialog', { name: '상세 조건' });
+    const openOnly = dialog.getByRole('checkbox', { name: '접수 가능한 대회만 보기' });
+    const annual = main.getByRole('menuitem', { name: '연간 일정', exact: true });
+    assert.equal(await annual.isVisible(), false);
+    assert.equal(await main.getByRole('checkbox', { name: /접수 가능/ }).count(), 0);
+    // A late selected day must not pull the whole page past the view switch.
+    const list = main.getByRole('tab', { name: '리스트' });
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await list.click();
+    await page.waitForURL(url => url.searchParams.get('view') === 'list');
+    await main.locator('#calendar-list-day').waitFor();
+    assert.equal(await page.evaluate(() => window.scrollY), scrollBefore);
+    assert.equal(await list.evaluate(tab => tab.getBoundingClientRect().top >= 0), true);
+    await main.getByRole('tab', { name: '캘린더' }).click();
+    await page.waitForURL(server.baseUrl + path);
+
+    const monthButton = main.getByRole('button', { name: new RegExp(`${year - 2}년 12월`) });
+    assert.equal(await monthButton.locator('svg').count(), 0);
+    await monthButton.click();
+    await annual.waitFor();
+    assert.equal(await annual.getAttribute('href'), `/races/year/${year - 2}`);
+    await page.keyboard.press('Escape');
+    await monthButton.click();
+    await main.getByRole('menuitem', { name: '개최월 선택' }).click();
+    await dialog.getByRole('button', { name: '다음 달' }).click();
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).waitFor();
+    assert.equal(page.url(), server.baseUrl + path);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), server.baseUrl + path);
+
+    await details.click();
+    await openOnly.check();
+    await dialog.getByRole('button', { name: /^종목/ }).click();
+    await dialog.getByRole('button', { name: '자전거', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '마라톤', exact: true }).click();
+    assert.equal(page.url(), server.baseUrl + path);
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).click();
+    await page.waitForURL(url => url.searchParams.get('status') === 'registration_open');
+    await main.getByRole('tab', { name: '리스트' }).click();
+    await page.waitForURL(url => url.searchParams.get('view') === 'list');
+    const applied = new URL(page.url());
+    assert.equal(applied.searchParams.get('sport'), 'running');
+    assert.equal(applied.searchParams.get('status'), 'registration_open');
+    assert.equal(applied.searchParams.get('month'), '12');
+    assert.equal(applied.searchParams.get('year'), String(year - 2));
+    await main.locator('a[href="/races/confirmed"]').waitFor();
+    assert.equal(await main.locator('a[href="/races/uncertain"]').count(), 0);
+
+    await details.click();
+    await dialog.getByRole('button', { name: '초기화' }).click();
+    assert.equal(await openOnly.isChecked(), false);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), applied.href);
+    await details.click();
+    assert.equal(await openOnly.isChecked(), true);
+    await dialog.getByRole('button', { name: '초기화' }).click();
+    await dialog.getByRole('button', { name: '결과 3개 보기' }).click();
+    await page.waitForURL(url => !url.searchParams.has('status') && !url.searchParams.has('sport'));
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'list');
+    await main.locator('a[href="/races/uncertain"]').waitFor();
+    await main.getByRole('link', { name: '다음 달', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('view') === 'list');
+    assert.equal(new URL(page.url()).searchParams.has('day'), false);
 });
