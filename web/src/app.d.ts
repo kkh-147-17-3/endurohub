@@ -21,6 +21,8 @@ declare global {
 		interface Error {
 			message: string;
 			code?: string;
+			/** Client only. Keeps a successfully rendered schedule if hydration fails. */
+			yearSchedule?: HTMLElement;
 		}
 		interface Locals {
 			clientIp: string;

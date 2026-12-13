@@ -24,6 +24,20 @@ from .status import cancellation_query, has_cancellation_notice
 _EXPIRING_REGISTRATION_STATUSES = ('upcoming', 'registration_open', 'registration_closed')
 
 
+def missing_race_text(value: str | None) -> bool:
+    """Roadrun sometimes returns a zero or punctuation in place of event text."""
+    return (value or '').strip() in {'', '0', '.', '...', '…'}
+
+
+def race_text_errors(fields: dict[str, Any]) -> dict[str, str]:
+    errors = {}
+    if 'title' in fields and missing_race_text(fields['title']):
+        errors['title'] = '실제 대회명을 입력해 주세요.'
+    if fields.get('description') and missing_race_text(fields['description']):
+        errors['description'] = '대회 설명을 입력하거나 비워 주세요.'
+    return errors
+
+
 class DistanceCategory(TypedDict, total=False):
     value: str
     label: str
@@ -325,6 +339,9 @@ class Race(models.Model):
     def clean(self) -> None:
         super().clean()
         self._validate_alias_ownership()
+        errors = race_text_errors({'title': self.title, 'description': self.description})
+        if errors:
+            raise ValidationError(errors)
 
     @staticmethod
     def validate_public_slug(slug: str) -> None:
@@ -904,6 +921,22 @@ class RacePendingChange(models.Model):
     def status_display(self) -> str:
         return self.STATUS_LABELS.get(self.status, self.status)
 
+    @staticmethod
+    def _course_fees_only(current: Any, proposed: Any) -> bool:
+        # Fee corrections can be reviewed for a protected course, provided
+        # every course, start group and other detail survives unchanged.
+        if not isinstance(current, list) or not isinstance(proposed, list) or len(current) != len(proposed):
+            return False
+        for before, after in zip(current, proposed):
+            if before == after:
+                continue
+            if not isinstance(before, dict) or not isinstance(after, dict):
+                return False
+            fee = after.get('fee')
+            if fee is None or after != {**before, 'fee': fee}:
+                return False
+        return True
+
     @transaction.atomic
     def approve(self, reviewed_by: str | None = None) -> bool:
         from accounts.race_changes import reviewed_race_edit
@@ -944,7 +977,14 @@ class RacePendingChange(models.Model):
                 or not Counter(Race.distance_names(current)) <= Counter(Race.distance_names(new_value))
             ))
         )
-        if current != old_value or unsafe:
+        # A bulk approval is not an explicit edit of a protected field.
+        # Recheck today's locks even if the old value still matches.
+        locked = race.is_field_locked(self.field_name) and not (
+            self.field_name == 'distances' and self._course_fees_only(current, new_value)
+        )
+        disabled = self.source in {'crawler', 'reg_status'} and not race.auto_update_enabled
+        placeholder = self.field_name in {'title', 'description'} and missing_race_text(new_value)
+        if current != old_value or unsafe or locked or disabled or placeholder:
             now = timezone.now()
             RacePendingChange.objects.filter(pk=self.pk).update(
                 status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now,

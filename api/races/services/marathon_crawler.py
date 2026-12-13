@@ -14,7 +14,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from races.constants import REGIONS
-from races.models import Race, RacePendingChange
+from races.models import Race, RacePendingChange, missing_race_text
 from races.services.crawl_policy import PROVINCES, REGISTRATION_FIELDS, can_fill_registration, title_year_mismatch
 from races.services.merge_races import merged_source_race
 from races.status import CANCELLATION_ONLY, PLACEHOLDER_PHONE, has_cancellation_notice
@@ -532,6 +532,10 @@ class MarathonCrawlerService:
         review = None
         problem = ''
         event_date = race_data['race_date'] or (existing.race_date if existing is not None else None)
+        # A reused listing may advertise a new date and a valid signup period
+        # for another event. Compare it with the protected event as well.
+        if existing and existing.is_field_locked('race_date'):
+            event_date = min(event_date, existing.race_end_date or existing.race_date) if event_date else existing.race_date
         if data.get('_invalid_registration'):
             problem = '원문 접수 날짜 또는 기간 구분이 불분명해'
         elif (start or end) and (boundary := proposed_end or proposed_start):
@@ -557,7 +561,9 @@ class MarathonCrawlerService:
         if existing and not existing.auto_update_enabled:
             return {'status': 'skipped', 'race': existing, 'reason': 'auto_update_disabled'}
 
-        title = race_data['title'].strip()
+        title = (race_data['title'] or '').strip()
+        if missing_race_text(race_data.get('description')):
+            race_data['description'] = None
         cancellation = bool(CANCELLATION_ONLY.fullmatch(title))
         same_source = bool(existing and (
             (existing.source_url and existing.source_url == race_data.get('source_url'))
@@ -570,7 +576,7 @@ class MarathonCrawlerService:
             self._withdraw(existing.pending_changes.filter(
                 status='pending', source='crawler', field_name__in=RacePendingChange.CRAWLER_SCHEDULE_FIELDS,
             ))
-        if not title or title == '0' or (cancellation and (not existing or existing.race_date != race_data['race_date'])):
+        if missing_race_text(title) or (cancellation and (not existing or existing.race_date != race_data['race_date'])):
             # A date or a status alone is not enough to identify a race.
             return {
                 'status': 'skipped', 'race': existing, 'reason': 'missing_identity',
@@ -839,6 +845,11 @@ class MarathonCrawlerService:
         pending = RacePendingChange.objects.filter(
             race=race, field_name=field_name, source='crawler', status='pending',
         )
+        # A populated and locked field must be changed in the race editor.
+        # Do not keep offering bulk approval of the same blocked overwrite.
+        if race.is_field_locked(field_name) and field_name != 'distances' and old_value not in (None, ''):
+            self._withdraw(pending)
+            return False
         prior = RacePendingChange.objects.filter(race=race, field_name=field_name, old_value=old, new_value=new)
         if prior.filter(status='rejected').exists() or prior.filter(status='pending').exclude(source='crawler').exists():
             self._withdraw(pending)

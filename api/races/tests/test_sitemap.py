@@ -77,3 +77,21 @@ class SitemapRaceTests(APITestCase):
             {'year': today.year - 1, 'month': today.month},
             {'year': today.year + 1, 'month': today.month},
         ])
+
+    def test_unverified_or_malformed_schedules_do_not_populate_archives(self) -> None:
+        today = timezone.localdate()
+        yesterday = today - timedelta(days=1)
+        Race.objects.bulk_create([
+            self.race('under-review', schedule_under_review=True),
+            self.race('bad-range', registration_start=today, registration_end=yesterday),
+            self.race('backwards', race_end_date=yesterday),
+            self.race('punctuation', title='.'),
+        ])
+        url = reverse('sitemap')
+        result = self.client.get(url).data
+        self.assertEqual(result['races'], [])
+        self.assertEqual(result['calendarMonths'], [])
+        Race.objects.filter(slug='under-review').update(schedule_under_review=False)
+        result = self.client.get(url).data
+        self.assertEqual([r['slug'] for r in result['races']], ['under-review'])
+        self.assertEqual(result['calendarMonths'], [{'year': today.year, 'month': today.month}])

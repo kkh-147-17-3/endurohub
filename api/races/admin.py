@@ -739,11 +739,18 @@ class RacePendingChangeAdmin(ModelAdmin):
             user = request.user.get_username() or 'admin'
         else:
             user = 'admin'
-        count = 0
+        count = skipped = 0
         for change in queryset.filter(status='pending'):
             if change.approve(reviewed_by=user):
                 count += 1
+            else:
+                skipped += 1
         self.message_user(request, f'{count}건의 변경이 승인되었습니다.')
+        if skipped:
+            self.message_user(
+                request, f'{skipped}건은 반영하지 않았습니다. 잠금 항목은 대회 편집 화면에서 직접 수정해 주세요.',
+                level=messages.WARNING,
+            )
         if queryset.filter(status='pending').exists():
             self.message_user(request, '남은 요청의 접수 기간과 최신 대회 정보를 확인하세요.', level=messages.WARNING)
 

@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers as drf_serializers
@@ -23,7 +23,7 @@ from typing import Any, cast
 from accounts.race_changes import reviewed_race_edit
 
 from .image_utils import delete_upload, get_webp_path, process_image, save_upload
-from .models import Race, RaceAlias
+from .models import Race, RaceAlias, race_text_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
 
@@ -56,6 +56,12 @@ EDITABLE_FIELDS = [
 
 
 class RaceAdminEditSerializer(drf_serializers.ModelSerializer[Race]):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        errors = race_text_errors(attrs)
+        if errors:
+            raise drf_serializers.ValidationError(errors)
+        return attrs
+
     def validate_slug(self, value: str) -> str:
         try:
             Race.validate_public_slug(value)
@@ -215,9 +221,10 @@ class RaceAdminDetailView(APIView):
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(_admin_payload(race))
 
+    @transaction.atomic
     def patch(self, request: Request, slug: str) -> Response:
         try:
-            race = _get_race(slug)
+            race = Race.objects.select_for_update().get(pk=_get_race(slug).pk)
         except Race.DoesNotExist:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -230,6 +237,16 @@ class RaceAdminDetailView(APIView):
         # The crawler uses the same bearer token. Only the authenticated web
         # editor marks its PATCH as reviewed, independently of payload fields.
         reviewed = request.headers.get('X-EnduroHub-Editor') == 'admin'
+        if not reviewed:
+            # Older enrichment workers echo the locks seen before fetching
+            # external pages. Only the editor may change the current lock set.
+            serializer.validated_data.pop('locked_fields', None)
+            protected = set(race.locked_fields or []).intersection(serializer.validated_data)
+            if protected or not race.auto_update_enabled:
+                return Response(
+                    {'detail': '자동 편집이 잠긴 항목입니다. 대회 편집 화면에서 직접 수정해 주세요.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
         try:
             with reviewed_race_edit(race, serializer.validated_data.keys() if reviewed else ()):
                 serializer.save()
@@ -245,7 +262,7 @@ class RaceAdminDetailView(APIView):
 
         # 사용자가 locked_fields 자체를 명시적으로 보내지 않았다면, 이번에 편집한
         # 필드 중 크롤러 추적 대상을 자동으로 보호 처리.
-        if 'locked_fields' not in serializer.validated_data:
+        if reviewed and 'locked_fields' not in serializer.validated_data:
             edited = list(serializer.validated_data.keys())
             newly_locked = race.lock_fields_for_edit(edited)
             if newly_locked:
@@ -308,7 +325,7 @@ class RaceAdminImageView(APIView):
             new_paths.append(rel)
 
         setattr(race, cfg['field'], existing + new_paths)
-        race.save()
+        race.save(update_fields=[cfg['field'], 'updated_at'])
         race.refresh_from_db()
         return Response(
             {'images': self._serialize_images(race, cfg)},
@@ -338,7 +355,7 @@ class RaceAdminImageView(APIView):
             )
         existing.remove(path)
         setattr(race, cfg['field'], existing)
-        race.save()
+        race.save(update_fields=[cfg['field'], 'updated_at'])
         delete_upload(path)
         race.refresh_from_db()
         return Response({'images': self._serialize_images(race, cfg)})
@@ -364,7 +381,7 @@ class RaceAdminImageView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
         setattr(race, cfg['field'], list(paths))
-        race.save()
+        race.save(update_fields=[cfg['field'], 'updated_at'])
         race.refresh_from_db()
         return Response({'images': self._serialize_images(race, cfg)})
 

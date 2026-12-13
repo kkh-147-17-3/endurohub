@@ -19,6 +19,14 @@ before(async () => {
         const match = path.match(/^\/api\/v1\/races\/year\/(\d{4})\/$/);
         if (!match) return false;
         const y = Number(match[1]);
+        if (y === year - 2) {
+            res.end(JSON.stringify({ year: y, totalCount: 0, races: {} }));
+            return true;
+        }
+        if (y === year - 3) {
+            res.writeHead(503).end(JSON.stringify({ detail: 'Service unavailable' }));
+            return true;
+        }
         const months = y === year ? Array.from({ length: 12 }, (_, i) => i + 1) : [currentMonth];
         res.end(JSON.stringify({
             year: y, totalCount: months.length,
@@ -88,4 +96,33 @@ test('past tab falls back when filters leave future races only, with the right y
     const previous = await (await fetch(server.baseUrl + '/races/year/' + (year - 1))).text();
     const nav = previous.split('</nav>')[0];
     assert.doesNotMatch(nav, /<a[^>]*(?:aria-current="page"[^>]*href="\/races\/year\/|href="\/races\/year\/[^"]+"[^>]*aria-current="page")/);
+});
+
+test('year HTML can be recovered only from real indexable schedules', async () => {
+    for (const y of [year, year + 1]) {
+        const path = '/races/year/' + y;
+        const response = await fetch(server.baseUrl + path);
+        assert.equal(response.status, 200);
+        const html = await response.text();
+        const head = html.split('</head>')[0];
+        assert.equal(response.headers.has('x-robots-tag'), false);
+        assert.doesNotMatch(head, /noindex/i);
+        assert.deepEqual([...head.matchAll(/rel="canonical" href="([^"]+)"/g)].map(m => m[1]),
+            ['https://www.endurohub.kr' + path]);
+        assert.ok(html.includes('data-ssr-year="' + y + '"'));
+        assert.ok(html.includes('id="year-results"'));
+        assert.match(html, /class="(?:race-row|archive)\b/);
+    }
+});
+
+test('nonexistent years and outages retain the server status and noindex', async () => {
+    for (const [y, status] of [[year - 2, 404], ['bad-year', 404], [year - 3, 503]]) {
+        const response = await fetch(server.baseUrl + '/races/year/' + y, { redirect: 'manual' });
+        assert.equal(response.status, status);
+        const html = await response.text();
+        const head = html.split('</head>')[0];
+        assert.match(head, /<meta name="robots" content="noindex"/);
+        assert.doesNotMatch(head, /rel="canonical"/);
+        assert.doesNotMatch(html, /data-ssr-year/);
+    }
 });

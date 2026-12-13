@@ -46,7 +46,7 @@ from posts.serializers import PostListSerializer
 
 from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
-from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike
+from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text
 from .resolution import resolve_race, resolve_race_ids
 from .services.crawl_policy import title_year_mismatch
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
@@ -157,7 +157,9 @@ class HomeView(APIView):
 
 
 def _has_public_schedule(race: Race) -> bool:
-    if race.title.strip() in {'', '0'} or not race.slug.strip():
+    # A disputed schedule is still visible to members and remains editable.
+    # Do not advertise that event or create an archive from it until reviewed.
+    if race.schedule_under_review or missing_race_text(race.title) or not race.slug.strip():
         return False
     # Legacy imports may predate validation in Race.save().
     try:
@@ -167,6 +169,10 @@ def _has_public_schedule(race: Race) -> bool:
 
     # On-site registration and signups during multi-day events are valid.
     last_day = race.race_end_date or race.race_date
+    if last_day < race.race_date:
+        return False
+    if race.registration_start and race.registration_end and race.registration_start > race.registration_end:
+        return False
     return all(
         day is None or day <= last_day
         for day in (race.registration_start, race.registration_end)
@@ -1171,7 +1177,7 @@ class SitemapView(APIView):
     def get(self, request: Request) -> Response:
         candidates = Race.objects.order_by('-updated_at').only(
             'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
-            'registration_start', 'registration_end',
+            'registration_start', 'registration_end', 'schedule_under_review',
         )
         races = []
         populated = set()

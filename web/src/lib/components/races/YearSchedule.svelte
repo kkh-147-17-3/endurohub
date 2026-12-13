@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { canRegister, isRegion } from '$lib/calendar-filters';
@@ -18,6 +19,11 @@
 		racesByMonth: Record<string, Race[]>;
 		referenceDate: string;
 	} = $props();
+
+	// Only the first hydration may recover this document. Once mounted, a
+	// later failed navigation must never reuse results from the previous URL.
+	let pending = $state(true);
+	onMount(() => { pending = false; });
 
 	const reference = $derived(referenceDate.split('-').map(Number));
 	const currentMonth = $derived(year === reference[0] ? reference[1] : 0);
@@ -137,7 +143,7 @@
 	}
 </script>
 
-<div class="v-container eh-page year-page">
+<div class="v-container eh-page year-page" data-ssr-year={pending ? year : undefined}>
 	<header class="eh-page-head">
 		<h1 class="eh-h1">{year} 대회 일정</h1>
 		<p>기준일 <time datetime={referenceDate}>{reference[0]}년 {reference[1]}월 {reference[2]}일</time> <span>한국 시간</span></p>

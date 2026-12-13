@@ -382,10 +382,31 @@ LOCKED_FIELD_CHOICES = [
     ('distances', '종목/참가비'),
     ('title', '대회명'),
     ('official_url', '공식 URL'),
+    ('description', '설명'),
+    ('start_time', '출발시간'),
+    ('address', '상세 주소'),
+    ('latitude', '위도'),
+    ('longitude', '경도'),
+    ('region', '지역'),
+    ('organizer', '주최'),
+    ('organizer_contact', '연락처'),
+    ('organizer_email', '이메일'),
 ]
 
 
 class RaceAdminForm(forms.ModelForm):
+    # Django's JSON form field serializes a list to a single JSON string,
+    # which a checkbox widget cannot match against the individual lock names.
+    locked_fields = forms.MultipleChoiceField(
+        required=False, label='잠금 필드', choices=LOCKED_FIELD_CHOICES, widget=forms.CheckboxSelectMultiple,
+        help_text='선택한 필드는 크롤러가 수정할 수 없습니다.',
+    )
+
+    def clean_locked_fields(self) -> list[str]:
+        # Preserve legacy and service-specific locks outside the checkbox list.
+        selected: list[str] = self.cleaned_data['locked_fields']
+        return selected + [name for name in self.instance.locked_fields or [] if name not in dict(LOCKED_FIELD_CHOICES)]
+
     image_file = forms.ImageField(
         required=False,
         label='대표 이미지 업로드',
@@ -443,7 +464,6 @@ class RaceAdminForm(forms.ModelForm):
             'auto_update_enabled': '자동 업데이트 허용',
             'verified_at': '검증일시',
             'verified_by': '검증자',
-            'locked_fields': '잠금 필드',
             'view_count': '조회수',
             'created_at': '등록일시',
             'updated_at': '수정일시',
@@ -452,7 +472,6 @@ class RaceAdminForm(forms.ModelForm):
             'distances': '코스명, 참가비, 컷오프(제한시간)를 입력하세요. 거리(m)는 코스명에서 자동 계산됩니다.',
             'status': '비워두면 날짜 기반으로 자동 계산됩니다. 수동으로 설정하면 날짜와 관계없이 선택한 상태가 적용됩니다.',
             'auto_update_enabled': '비활성화하면 크롤러가 이 대회 정보를 수정하지 않습니다.',
-            'locked_fields': '선택한 필드는 크롤러가 수정할 수 없습니다.',
             'registration_phases': '우선접수, 본접수 등 다단계 접수 정보를 JSON으로 입력하세요.',
             'recap_url': '블로그 대회 후기 링크',
             'image_url': '외부 이미지 URL. 업로드 이미지가 없으면 이 URL이 사용됩니다.',
@@ -463,7 +482,6 @@ class RaceAdminForm(forms.ModelForm):
             'status': forms.Select(choices=STATUS_CHOICES),
             'source': forms.Select(choices=SOURCE_CHOICES),
             'description': forms.Textarea(attrs={'rows': 4}),
-            'locked_fields': forms.CheckboxSelectMultiple(choices=LOCKED_FIELD_CHOICES),
             'distances': DistancesWidget(),
             'giveaways': TagInputWidget(placeholder='사은품 입력 후 Enter (예: 완주메달)'),
         }

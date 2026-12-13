@@ -1,6 +1,11 @@
 name: December indexing recovery
 on:
   workflow_dispatch:
+    inputs:
+      preview_fingerprint:
+        description: Leave empty for a preview. Only the exact reviewed fingerprint applies the four corrections.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -14,9 +19,10 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - name: Check deployment and inspect sanitized indexing history
+      - name: Check deployed revision, back up before writes and verify the four schedules
         uses: appleboy/ssh-action@v1.2.0
         env:
+          EXPECTED_PREVIEW: ${{ inputs.preview_fingerprint }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
           REVISION: ${{ github.sha }}
         with:
@@ -24,7 +30,7 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          envs: DEPLOY_PATH,REVISION
+          envs: DEPLOY_PATH,REVISION,EXPECTED_PREVIEW
           command_timeout: 15m
           script: |
             set -euo pipefail
@@ -33,7 +39,12 @@ jobs:
             export COMPOSE_REMOVE_ORPHANS=0
             test "$(git rev-parse HEAD)" = "$REVISION"
             test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
-            git diff --quiet HEAD -- scripts/curation/index_diagnostics.py
-            docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20s' api python - < scripts/curation/index_diagnostics.py
-            docker compose exec -T nginx tail -c 104857600 /var/log/nginx/access.json |
-              python3 scripts/curation/index_diagnostics.py --nginx
+            git diff --quiet HEAD -- api/races/management/commands/repair_index_schedules.py scripts/deploy-db-backup.sh
+            args=(repair_index_schedules)
+            if [[ -n "${EXPECTED_PREVIEW:-}" ]]; then
+              [[ "$EXPECTED_PREVIEW" =~ ^[0-9a-f]{64}$ ]]
+              bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
+              args+=(--apply --expected-preview "$EXPECTED_PREVIEW")
+            fi
+            docker compose exec -T -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=60s' \
+              api python manage.py "${args[@]}"

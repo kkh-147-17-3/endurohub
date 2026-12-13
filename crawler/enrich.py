@@ -13,7 +13,7 @@
   4. 코스 지도: alt/src/class에 코스 키워드가 있는 이미지를 찾아 실제로 다운로드한 뒤
      admin 이미지 업로드 API(kind=course)로 올린다 — 외부 URL을 저장하지 않고
      로컬 경로(course_image_uploads)로 관리 (webp 변환 파이프라인 재사용)
-  5. 텍스트 필드는 admin API PATCH (기존 locked_fields 동봉 → auto-lock 우회)
+  5. 텍스트 필드는 admin API PATCH (서버에서 최신 잠금 상태 확인)
 
 fill-only 원칙: 이미 값 있는 필드는 절대 덮어쓰지 않는다. LLM 출력은 신뢰하지
 않는다 — 텍스트 추출은 페이지 원문에 실존하는 문자열만, 참가비는 파싱 가능한
@@ -480,9 +480,6 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, list]:
 
 
 def _patch(race: dict, payload: dict) -> None:
-    # 기존 locked_fields 를 동봉해 admin API 의 auto-lock 을 우회한다
-    # (자동 갱신이 스스로 필드를 잠그면 이후 크롤러 갱신이 막힌다).
-    payload = {**payload, "lockedFields": race.get("lockedFields") or []}
     resp = requests.patch(_api(f"/api/v1/admin/races/{race['slug']}/"),
                           json=payload, headers=_headers(), timeout=30)
     resp.raise_for_status()
@@ -511,7 +508,7 @@ def run(limit: int | None = None, dry_run: bool = False) -> dict:
                 if not payload and not course_downloads:
                     summary["unfilled"] += 1
                     continue
-                filled = [k for k in payload if k != "lockedFields"]
+                filled = list(payload)
                 if course_downloads:
                     filled.append(f"course_images({len(course_downloads)})")
                 if dry_run:
