@@ -245,13 +245,6 @@
 				</section>
 			</div>
 
-			{#if recommendations && recommended.length}
-				<RaceRecommendations
-					races={recommended}
-					strategy={recommendations.type} reason={recommendations.reason}
-				/>
-			{/if}
-
 			{#if listRaces.length}
 				{#key `${year}-${month}`}
 					<details class="month-list" id="calendar-list" open>
@@ -259,6 +252,14 @@
 						<CalendarRaceList rows={listRaces} {showSport} showRegistrationStatus={!filters.openOnly} onraceclick={openRace} />
 					</details>
 				{/key}
+			{/if}
+
+			<!-- Guest favorites can change recommendations after hydration. Keep the month list above them. -->
+			{#if recommendations && recommended.length}
+				<RaceRecommendations
+					races={recommended}
+					strategy={recommendations.type} reason={recommendations.reason}
+				/>
 			{/if}
 		{/if}
 	</div>

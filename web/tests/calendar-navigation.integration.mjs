@@ -62,8 +62,8 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
-async function calendarHtml(path) {
-    const response = await fetch(server.baseUrl + path);
+async function calendarHtml(path, headers) {
+    const response = await fetch(server.baseUrl + path, { headers });
     assert.equal(response.status, 200, path);
     return response.text();
 }
@@ -143,6 +143,22 @@ test('the daily registration feed is discoverable on home without polluting filt
     assert.match(home, /오늘 마감/);
     for (const target of [archive, '/?name=달리기', '/?sport=running']) {
         assert.ok(!(await calendarHtml(target)).includes('href="/races/closing-run"'));
+    }
+});
+
+test('home reserves the favorites update before the calendar for guests and loading members', async () => {
+    const guest = await calendarHtml('/');
+    const member = await calendarHtml('/', { cookie: 'auth_token=personal' });
+    const slot = /<aside[^>]*aria-label="관심 대회 소식"[^>]*>.*?<\/aside>/s;
+    for (const [html, busy] of [[guest, false], [member, true]]) {
+        const [update] = html.match(slot) ?? [];
+        assert.ok(update);
+        assert.match(update, new RegExp('aria-busy="' + busy + '"'));
+        assert.match(update, /href="\/mypage\/favorites"/);
+        assert.ok(html.indexOf(update) < html.indexOf('role="search"'));
+    }
+    for (const path of [archive, '/?sport=running']) {
+        assert.doesNotMatch(await calendarHtml(path), slot);
     }
 });
 

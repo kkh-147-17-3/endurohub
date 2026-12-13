@@ -12,13 +12,15 @@ const races = [3, 1, 5, 4].map(id => ({
 }));
 const review = { ...races[0], id: 15, slug: 'review', scheduleUnderReview: true };
 const link = id => '/races/' + encodeURIComponent('추천-' + id);
+const listedRace = { ...races[0], id: 20, slug: 'month-calendar-race', raceDate: kstTodayStr() };
 
 let server;
 let options;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
         if (path === '/api/v1/races/calendar/') {
-            res.end(JSON.stringify({ year, month, racesGrouped: {}, previousMonth: null, nextMonth: null,
+            res.end(JSON.stringify({ year, month, racesGrouped: { [listedRace.raceDate]: [listedRace] },
+                previousMonth: null, nextMonth: null,
                 sports: [{ value: 'running', label: '마라톤' }], regions: ['서울', '부산'] }));
         } else if (path === '/api/v1/races/recommendations/') {
             options = { token, session: req.headers['x-session-id'], agent: req.headers['x-forwarded-user-agent'],
@@ -51,6 +53,13 @@ test('home requests a private preview and preserves rank, canonical paths and hi
     assert.match(section, /관심 종목과 지역/);
     assert.match(section, /오늘 마감/);
     assert.match(section, /대회 1개 더 보기/);
+});
+
+test('the month list precedes recommendations that may change after reading guest favorites', async () => {
+    const response = await fetch(server.baseUrl + '/');
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<details[^>]*id="calendar-list"[^>]*>[\s\S]*?<\/details>[\s\S]*?<section[^>]*id="recommendations"/);
 });
 
 test('a region filter narrows the preview and a failed optional read leaves the calendar usable', async () => {

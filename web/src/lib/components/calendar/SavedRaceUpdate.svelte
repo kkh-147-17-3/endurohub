@@ -11,6 +11,8 @@
 	const memberId = $derived(page.data.user?.id);
 	let today = $state(kstTodayStr());
 	let update = $state.raw<Update | null>(null);
+	let loaded = $state(false);
+	const loading = $derived(!loaded && Boolean(memberId || $guestFavorites.ids.length));
 
 	function nextUpdate(race: Race, asOf: string): Update | null {
 		if (!race?.slug || !race.title || race.status === 'finished') return null;
@@ -53,50 +55,71 @@
 	$effect(() => {
 		const ids = memberId ? null : $guestFavorites.ids;
 		update = null;
+		loaded = false;
 		if (ids && !ids.length) return;
 		const asOf = today;
 		const midnight = Date.parse(asOf + 'T00:00:00+09:00') + dayMs;
 		const timer = window.setTimeout(() => { today = kstTodayStr(); }, midnight - Date.now() + 50);
+		const controller = new AbortController();
+		const timeout = window.setTimeout(() => controller.abort(), 5000);
 		let active = true;
 		const request = ids
-			? clientApiFetch<{ results: Race[] }>('/races/favorites/preview/', { method: 'POST', body: { ids } })
-			: clientApiFetch<{ results: Race[] }>('/me/favorites/races/?all=1');
+			? clientApiFetch<{ results: Race[] }>('/races/favorites/preview/', { method: 'POST', body: { ids }, signal: controller.signal })
+			: clientApiFetch<{ results: Race[] }>('/me/favorites/races/?all=1', { signal: controller.signal });
 		request.then(({ results }) => {
 			if (!active || !Array.isArray(results)) return;
 			update = results.map(race => nextUpdate(race, asOf))
 				.filter((item): item is Update => item !== null)
 				.sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority)[0] ?? null;
-		}).catch(() => { /* Optional on the home page. */ });
+		}).catch(() => { /* Keep the favorites link available if the update cannot be loaded. */ })
+			.finally(() => {
+				window.clearTimeout(timeout);
+				if (active) loaded = true;
+			});
 		return () => {
 			active = false;
 			window.clearTimeout(timer);
+			window.clearTimeout(timeout);
+			controller.abort();
 		};
 	});
 </script>
 
-{#if update}
-	<aside class="saved" aria-label="관심 대회 소식">
+<aside class="saved" aria-label="관심 대회 소식" aria-busy={loading}>
+	{#if update}
 		<a class="race" href={raceCanonicalPath(update.race.slug)}>
 			<time class="eh-data" class:cancelled={update.race.status === 'cancelled'} datetime={update.date}>{update.label}</time>
 			<strong title={update.race.title}>{update.race.title}</strong>
 		</a>
-		<a class="all" href="/mypage/favorites">관심 대회 보기</a>
-	</aside>
-{/if}
+	{:else if loading}
+		<div class="race placeholder" aria-hidden="true">
+			<span class="placeholder-date"></span>
+			<span class="placeholder-title"></span>
+		</div>
+	{:else}
+		<span class="race summary">관심 대회</span>
+	{/if}
+	<a class="all" href="/mypage/favorites" aria-label="관심 대회 전체 보기">전체 보기</a>
+</aside>
 
 <style>
 	.saved {
 		display: flex; align-items: center; gap: var(--sp-3);
 		padding: var(--sp-1) var(--sp-4); background: var(--bg-section); border-radius: var(--r-2);
 	}
-	.saved a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
-	.race { min-width: 0; flex: 1; gap: var(--sp-3); color: var(--text-strong); font-size: 15px; }
-	time, .all { flex: none; color: var(--text-accent); font-weight: 700; font-size: 13px; }
+	.saved a { text-decoration: none; }
+	.race, .all { display: flex; align-items: center; min-height: 44px; }
+	.race { min-width: 0; flex: 1; gap: var(--sp-3); color: var(--text-strong); font-size: 15px; line-height: 20px; }
+	.summary { font-weight: 700; }
+	.placeholder span { display: block; height: 12px; background: var(--line); border-radius: var(--r-1); }
+	.placeholder-date { flex: none; width: 66px; }
+	.placeholder-title { width: 144px; max-width: 100%; }
+	time, .all { flex: none; color: var(--text-accent); font-weight: 700; font-size: 13px; white-space: nowrap; }
 	time.cancelled { color: var(--danger); }
 	strong { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.race:hover strong, .saved .all { text-decoration: underline; text-underline-offset: 3px; }
 	@media (max-width: 600px) {
 		.saved { padding: var(--sp-2) var(--sp-3); }
-		.saved .race { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; font-size: 14px; }
+		.race { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; font-size: 14px; }
 	}
 </style>
