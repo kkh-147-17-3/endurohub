@@ -39,6 +39,7 @@ before(async () => {
         const months = y === year ? Array.from({ length: 12 }, (_, i) => i + 1) : [currentMonth];
         res.end(JSON.stringify({
             year: y, totalCount: months.length,
+            publicMonths: [y - 1 + '-12', y + '-01', y + '-12', y + 1 + (y === year ? '-01' : '-06')],
             races: Object.fromEntries(months.map((month) => [month, [race(y, month)]]))
         }));
         return true;
@@ -103,12 +104,30 @@ test('filtered results do not append unrelated races', async () => {
         ['/races/' + encodeURIComponent(race(year, currentMonth).slug)]);
 });
 
-test('December can search the following January even if no annual page exists, retaining valid filters', async () => {
+test('year navigation links to populated years and keeps unfiltered boundary months on the calendar', async () => {
+    const december = await schedule(year, '?month=12');
+    const nav = december.split('aria-label="연도별 대회 일정"')[1].split('</nav>')[0];
+    assert.deepEqual(links(nav), ['/races/year/' + (year - 1), '/races/year/' + (year + 1)]);
+    assert.ok(links(december).includes('/calendar?month=1&year=' + (year + 1)));
+    assert.ok(!links(december).some(path => path.startsWith('/races?month_from=')));
+    const january = await schedule(year + 1, '?month=1');
+    assert.ok(links(january).includes('/races/year/' + year));
+    assert.ok(links(january).includes(currentMonth === 12 ? '/' : '/calendar?month=12&year=' + year));
+    // A year with races later on can still have an empty January.
+    const sparse = await schedule(year + 1, '?month=12');
+    assert.ok(links(sparse).includes('/races/year/' + (year + 2)));
+    assert.ok(!links(sparse).includes('/calendar?month=1&year=' + (year + 2)));
+    assert.ok(links(sparse).includes('/races?month_from=' + (year + 2) + '-01&month_to=' + (year + 2) + '-01'));
+    assert.ok(!(await schedule(year + 2)).includes('aria-label="연도별 대회 일정"'));
+});
+
+test('December retains valid filters when searching the following January', async () => {
     const response = await fetch(`${server.baseUrl}/races/year/${year}?month=12&sport=running&region=서울`);
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.ok(html.includes(`${year + 1}년 1월 보기`));
     assert.doesNotMatch(html, /<option[^>]*value="지역"/);
+    assert.ok(!html.includes('aria-label="연도별 대회 일정"'));
     const href = links(html).find((link) => link.startsWith('/races?month_from='));
     const month = (year + 1) + '-01';
     assert.deepEqual(Object.fromEntries(new URL(href, server.baseUrl).searchParams), {

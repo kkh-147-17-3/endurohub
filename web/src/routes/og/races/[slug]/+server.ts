@@ -24,6 +24,7 @@ let renderer: ReturnType<typeof loadRenderer> | undefined;
 
 export const GET: RequestHandler = async ({ params, locals }) => {
 	const { race } = await apiFetch<RaceDetailResponse>(`/races/${encodeURIComponent(params.slug)}/`, {
+		userAgent: locals.userAgent,
 		clientIp: locals.clientIp
 	});
 	if (!race) error(404, '대회를 찾을 수 없습니다.');

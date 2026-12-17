@@ -9,8 +9,9 @@ import type {
 	ReviewRaceRecordPayload,
 } from '$lib/types';
 
-export const load: PageServerLoad = async ({ params, locals, url }) => {
+export const load: PageServerLoad = async ({ params, locals, url, request }) => {
 	const data = await apiFetch<RaceDetailResponse>(`/races/${params.slug}/`, {
+		headers: request.method === 'HEAD' ? { 'X-Forwarded-Method': 'HEAD' } : undefined,
 		clientIp: locals.clientIp,
 		authToken: locals.authToken || undefined,
 		sessionId: locals.sessionId || undefined,

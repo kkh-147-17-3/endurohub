@@ -25,6 +25,9 @@ function safeClientAddress(event: Parameters<Handle>[0]['event']): string {
 }
 
 const appHandle: Handle = async ({ event, resolve }) => {
+	// The XML is identical for all readers. A sitemap fetch must not issue a session cookie.
+	if (event.route.id === '/sitemap.xml') return resolve(event);
+
 	if (event.url.pathname.startsWith('/auth/')) {
 		event.setHeaders({ 'x-robots-tag': 'noindex' });
 	}

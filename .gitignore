@@ -34,6 +34,7 @@ claude.md
 
 # Production deployment backups (server-local, never versioned)
 .deploy-backups/
+.deploy-assets/
 
 # SvelteKit build
 .svelte-kit/

@@ -451,12 +451,14 @@ export interface RaceDetailResponse {
 }
 
 export interface RaceYearlyResponse {
+	publicMonths?: string[];
 	races: Record<string, Race[]>;
 	year: number;
 	totalCount: number;
 }
 
 export interface CalendarResponse {
+	publicMonths?: string[];
 	year: number;
 	month: number;
 	startOfMonth: string;

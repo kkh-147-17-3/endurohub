@@ -33,4 +33,4 @@
     image={ogImage}
 />
 
-<YearSchedule {year} {overview} racesByMonth={data.races} referenceDate={data.referenceDate} />
+<YearSchedule {year} {overview} racesByMonth={data.races} referenceDate={data.referenceDate} publicMonths={data.publicMonths} />

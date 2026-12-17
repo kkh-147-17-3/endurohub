@@ -24,6 +24,7 @@ const race = {
     isFavorited: false, isVerified: false, viewCount: 0,
 };
 let server;
+let forwardedMethod;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path: requestPath }) {
         if (requestPath === '/api/v1/sitemap/') {
@@ -39,6 +40,7 @@ before(async () => {
             return true;
         }
         if (!requestPath.startsWith('/api/v1/races/')) return false;
+        forwardedMethod = req.headers['x-forwarded-method'];
         // Django decodes the path once. Retain this boundary to exercise the
         // second decoding that legacy, double-encoded public URLs depend on.
         const identifier = decodeURIComponent(requestPath.slice('/api/v1/races/'.length, -1));
@@ -107,6 +109,33 @@ test('a reviewed secondary keeps its detail but only the preferred URL is promot
     assert.doesNotMatch(headOf(html), /"@type":"SportsEvent"/);
     assert.ok(html.includes(`href="${path}"`));
     assert.ok(html.includes('안내 &lt;b>원문&lt;/b> 🏃') || html.includes('안내 &lt;b&gt;원문&lt;/b&gt; 🏃'));
+});
+
+test('unchanged sitemap revalidates without minting visitor sessions', async () => {
+    const url = server.baseUrl + '/sitemap.xml';
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('set-cookie'), null);
+    const etag = response.headers.get('etag');
+    assert.match(etag, /^"[a-f0-9]{64}"$/);
+    await response.text();
+    for (const tag of [etag, 'W/' + etag, '"outdated"']) {
+        const res = await fetch(url, { headers: { 'if-none-match': tag } });
+        assert.equal(res.status, tag === '"outdated"' ? 200 : 304);
+        assert.equal(res.headers.get('set-cookie'), null);
+        assert.equal(res.headers.get('etag'), etag);
+        assert.equal((await res.text()).length === 0, res.status === 304);
+    }
+});
+
+test('a HEAD probe of a race is distinguished from a page view during SSR', async () => {
+    const head = await fetch(server.baseUrl + path, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(forwardedMethod, 'HEAD');
+    const page = await fetch(server.baseUrl + path);
+    assert.equal(page.status, 200);
+    assert.ok(page.headers.get('set-cookie')?.includes('ehub_sid='));
+    assert.equal(forwardedMethod, undefined);
 });
 
 test('sitemap dates match the Korean day and distinguish a year, a month and a reviewed guide', async () => {

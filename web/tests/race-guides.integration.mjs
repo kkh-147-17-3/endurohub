@@ -28,12 +28,18 @@ const race = {
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path }) {
-        const slug = path.match(/^\/api\/v1\/races\/([a-z]+)\/$/)?.[1];
+        const slug = decodeURIComponent(path).match(/^\/api\/v1\/races\/([a-z가-힣-]+)\/$/)?.[1];
         if (!slug) return false;
+        if (slug === 'missing' || slug === 'down') {
+            res.writeHead(slug === 'missing' ? 404 : 503).end('{}');
+            return true;
+        }
         const extra = slug === 'past' ? {
             status: 'finished', raceEndDate: '2027-03-14', entryGuide: { ...guide, untimed: true, startTime: undefined }
-        } : slug === 'closed' ? { status: 'registration_closed' } : {};
+        } : slug === 'closed' ? { status: 'registration_closed' }
+            : slug === 'disputed' ? { scheduleUnderReview: true } : {};
         res.end(JSON.stringify({
+            canonicalSlug: slug === 'duplicate' ? 'local' : undefined,
             race: { ...race, slug, ...extra }, relatedRaces: [], relatedPosts: [], reviews: [],
             reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [],
         }));
@@ -82,4 +88,72 @@ test('past and closed fees stay informative without promoting unavailable ticket
     assert.equal(event.endDate, '2027-03-14');
     assert.equal(event.offers, undefined);
     assert.equal((await inspect('closed')).event.offers, undefined);
+});
+
+test('only public, self-canonical race documents can be recovered on first load', async () => {
+    const { body } = await inspect('local');
+    assert.match(body, /id="race-top"[^>]*data-ssr-race="\/races\/local"/);
+    for (const [slug, status, headers] of [
+        ['missing', 404], ['down', 503], ['duplicate', 200], ['disputed', 200],
+        ['local', 200, { cookie: 'auth_token=personal' }],
+    ]) {
+        const response = await fetch(server.baseUrl + '/races/' + slug, { headers });
+        assert.equal(response.status, status);
+        const html = await response.text();
+        assert.doesNotMatch(html, /data-ssr-race=/);
+        if (status >= 400) {
+            const head = html.split('</head>')[0];
+            assert.match(head, /<meta name="robots" content="noindex"/);
+            assert.doesNotMatch(head, /rel="canonical"/);
+        }
+    }
+});
+
+test('a missing detail route chunk preserves only public race information and native links', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(8000);
+    const path = '/races/' + encodeURIComponent('금산-테스트');
+    const html = await (await fetch(server.baseUrl + path)).text();
+    const nodes = html.match(/node_ids:\s*\[([\d,\s]+)\]/);
+    assert.ok(nodes);
+    const chunk = '/nodes/' + nodes[1].split(',').at(-1).trim() + '.';
+    let simulateMissing = true;
+    let blocked = 0;
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== server.baseUrl) return route.abort();
+        if (simulateMissing && url.pathname.includes(chunk) && url.pathname.endsWith('.js')) {
+            blocked++;
+            return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' });
+        }
+        return route.continue();
+    });
+
+    const response = await page.goto(server.baseUrl + path);
+    assert.equal(response.status(), 200);
+    const reload = page.getByRole('link', { name: '페이지를 새로고침하세요.' });
+    await reload.waitFor();
+    assert.ok(blocked > 0);
+    assert.ok((await page.title()).includes(guide.heading));
+    assert.equal(await page.locator('head link[rel="canonical"]').getAttribute('href'), 'https://www.endurohub.kr' + path);
+    assert.equal(await page.locator('head meta[content*="noindex" i]').count(), 0);
+    assert.equal(await page.locator('main h1').innerText(), race.title);
+    assert.ok((await page.locator('#overview').innerText()).includes(guide.summary));
+    assert.ok((await page.locator('#courses').innerText()).includes('15,000원'));
+    assert.equal(await page.locator('#race-top a[href="/races/year/2027"]').count(), 1);
+    assert.equal(await page.locator('#courses a').getAttribute('href'), guide.sources[0].url);
+    assert.equal(await page.locator('main button:enabled, main form, #reviews, #records, [data-ssr-race]').count(), 0);
+
+    // Once assets are available again the reload link must fetch a fresh, interactive document.
+    simulateMissing = false;
+    await reload.click();
+    await page.locator('#reviews').waitFor({ state: 'attached' });
+    await page.locator('[data-ssr-race]').waitFor({ state: 'detached' });
+    assert.equal(await reload.count(), 0);
+    assert.ok(await page.locator('#race-info button:enabled').count());
 });

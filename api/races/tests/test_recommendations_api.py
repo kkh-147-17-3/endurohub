@@ -90,6 +90,45 @@ class RecommendationAPITests(APITestCase):
                 self.assertEqual(data['races'][0]['id'], similar.id)
                 self.assertNotIn(saved.id, [r['id'] for r in data['races']])
 
+    def test_crawls_and_head_checks_do_not_inflate_race_popularity(self) -> None:
+        race = self.race('public-detail', view_count=7)
+        path = reverse('race-detail', kwargs={'slug': race.slug})
+        with patch('races.views.track') as track:
+            self.assertEqual(self.client.head(path, HTTP_USER_AGENT='Mozilla/5.0').status_code, 200)
+            for headers in (
+                {'HTTP_USER_AGENT': 'Mozilla/5.0 (compatible; Googlebot/2.1)'},
+                {'HTTP_USER_AGENT': 'GoogleOther-Image/1.0'},
+                {'HTTP_USER_AGENT': 'node', 'HTTP_X_FORWARDED_USER_AGENT': 'Google-InspectionTool/1.0'},
+                {'HTTP_USER_AGENT': 'node', 'HTTP_X_FORWARDED_USER_AGENT': 'GoogleOther'},
+                {'HTTP_USER_AGENT': 'node', 'HTTP_X_FORWARDED_USER_AGENT': 'Googlebot/2.1'},
+                {'HTTP_USER_AGENT': 'node', 'HTTP_X_FORWARDED_METHOD': 'HEAD'},
+            ):
+                with self.subTest(headers=headers):
+                    response = self.client.get(path, data=None, follow=False, **headers)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()['race']['id'], race.pk)
+                    track.assert_not_called()
+                    race.refresh_from_db()
+                    self.assertEqual(race.view_count, 7)
+
+    def test_browser_detail_views_still_count_once_per_get(self) -> None:
+        race = self.race('browser-detail', view_count=7)
+        path = reverse('race-detail', kwargs={'slug': race.slug})
+        with patch('races.views.track') as track:
+            for headers in (
+                {'HTTP_USER_AGENT': 'Mozilla/5.0'},
+                {'HTTP_USER_AGENT': 'node', 'HTTP_X_FORWARDED_USER_AGENT': 'Mozilla/5.0'},
+            ):
+                with self.subTest(headers=headers):
+                    response = self.client.get(path, data=None, follow=False, **headers)
+                    self.assertEqual(response.status_code, 200)
+                    track.assert_called_once()
+                    self.assertEqual(track.call_args.args[0], 'race_view')
+                    self.assertEqual(track.call_args.kwargs['item_id'], str(race.pk))
+                    track.reset_mock()
+        race.refresh_from_db()
+        self.assertEqual(race.view_count, 9)
+
     def test_first_view_is_scoped_to_the_account_or_anonymous_browser(self) -> None:
         user = User.objects.create_user(username='runner')
         for owner, sport in ((user, 'running'), (None, 'cycling')):

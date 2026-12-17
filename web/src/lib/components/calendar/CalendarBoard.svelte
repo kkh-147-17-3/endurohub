@@ -14,6 +14,7 @@
 	import { calendarPath } from '$lib/seo/calendar-url';
 	import type { Race, SportOption, RecommendationsResponse } from '$lib/types';
 	import CalendarConditions from './CalendarConditions.svelte';
+	import ScheduleYears from './ScheduleYears.svelte';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from './CalendarRaceList.svelte';
@@ -24,12 +25,13 @@
 	import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
 
 	let {
-		year, month, racesGrouped, previousMonth, nextMonth, sports,
+		year, month, racesGrouped, previousMonth, nextMonth, sports, publicMonths,
 		registrations, recommendations, regions = [], basePath = '/', initialView = 'cal'
 	}: {
 		year: number;
 		month: number;
 		racesGrouped: Record<string, Race[]>;
+		publicMonths?: string[];
 		previousMonth: { year: number; month: number } | null;
 		nextMonth: { year: number; month: number } | null;
 		sports: SportOption[];
@@ -140,6 +142,9 @@
 {/snippet}
 
 {#snippet updates()}
+	{#if !hasFilters && publicMonths}
+		<ScheduleYears months={publicMonths} />
+	{/if}
 	{#if basePath === '/' && !hasFilters}
 		<div class="updates">
 			<SavedRaceUpdate />
@@ -175,7 +180,9 @@
 						<a role="menuitem" tabindex="-1" href={buildMonthUrl({ year: todayYear, month: todayMonth })}
 							onclick={() => monthMenu = false}>이번 달로 이동</a>
 					{/if}
-					<a role="menuitem" tabindex="-1" href={'/races/year/' + year} onclick={() => monthMenu = false}>연간 일정</a>
+					{#if publicMonths?.some(month => month.startsWith(year + '-')) ?? Object.keys(racesGrouped).length > 0}
+						<a role="menuitem" tabindex="-1" href={'/races/year/' + year} onclick={() => monthMenu = false}>연간 일정</a>
+					{/if}
 				</div>
 			</div>
 			{@render monthArrow(nextMonth, false)}

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { RequestHandler } from './$types';
 import { apiFetch } from '$lib/api';
 import { APP_URL } from '$lib/env';
@@ -89,7 +90,9 @@ ${urls.join('\n')}
 	return new Response(xml, {
 		headers: {
 			'Content-Type': 'application/xml',
-			'Cache-Control': 'max-age=3600'
+			'Cache-Control': 'public, max-age=3600',
+			// Kit handles If-None-Match (including weak validators from gzip proxies).
+			'ETag': '"' + createHash('sha256').update(xml).digest('hex') + '"'
 		}
 	});
 };

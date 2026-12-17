@@ -6,7 +6,7 @@
 <script lang="ts">
     import { page } from '$app/state';
     import { afterNavigate, goto, replaceState } from '$app/navigation';
-    import { tick } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import { officialSite } from '$lib/race-compare';
     import { isCalendarNavigation, readCalendarReturn } from '$lib/calendar-filters';
     import { copyWithNotice, notify } from '$lib/notify';
@@ -106,6 +106,12 @@
         page.data.user?.nickname || page.data.user?.email?.split('@')[0] || '',
     );
     const pageUrl = $derived(raceCanonicalUrl(appUrl, data.canonicalSlug || race.slug));
+
+    // Only an original public document can recover if the route chunk fails to load.
+    let pending = $state(true);
+    onMount(() => { pending = false; });
+    const publicDocument = $derived(pending && page.status === 200 && !page.data.user && !isAdmin
+        && !form && !underReview && !data.canonicalSlug && race.raceDate ? data.canonicalRacePath : undefined);
 
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
     const isCancelled = $derived(race.status === 'cancelled');
@@ -700,7 +706,7 @@
     </header>
 {/snippet}
 
-<section id="race-top" class="rd-hero">
+<section id="race-top" class="rd-hero" data-ssr-race={publicDocument}>
     <div class="v-container rd-hero__inner">
         <div class="rd-hero__top">
             {#if listReturn}

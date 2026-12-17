@@ -11,11 +11,14 @@
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
 	import YearScheduleArchive from './YearScheduleArchive.svelte';
+	import ScheduleYears from '$lib/components/calendar/ScheduleYears.svelte';
+	import { calendarPath } from '$lib/seo/calendar-url';
 	import YearScheduleOverview from './YearScheduleOverview.svelte';
 	import { schedulePeriod, splitYearSchedule, type summarizeYear } from '$lib/year-schedule';
 	import type { Race } from '$lib/types';
 
-	let { year, racesByMonth, referenceDate, overview }: {
+	let { year, racesByMonth, referenceDate, overview, publicMonths = [] }: {
+		publicMonths?: string[];
 		year: number;
 		overview: ReturnType<typeof summarizeYear>;
 		racesByMonth: Record<string, Race[]>;
@@ -111,9 +114,12 @@
 		return go(params);
 	}
 
-	// The adjacent year may not have a schedule yet. A month search still provides a usable empty state.
+	// Keep filters and missing months usable through search. Known, unfiltered months have a direct calendar URL.
 	function adjacentYearHref(step: number) {
 		const date = (year + step) + (step > 0 ? '-01' : '-12');
+		if (!active.length && publicMonths.includes(date)) {
+			return calendarPath(year + step, step > 0 ? 1 : 12, referenceDate);
+		}
 		const params = new URLSearchParams({ month_from: date, month_to: date });
 		for (const { key } of fields) {
 			if (filters[key]) params.set(key, filters[key]);
@@ -153,6 +159,9 @@
 	<header class="eh-page-head">
 		<h1 class="eh-h1">{year}년 대회 일정</h1>
 		<p>기준일 <time datetime={referenceDate}>{reference[0]}년 {reference[1]}월 {reference[2]}일</time> <span>한국 시간</span></p>
+		{#if !active.length}
+			<ScheduleYears months={publicMonths} currentYear={year} />
+		{/if}
 	</header>
 
 	{#if !active.length && allRaces.length}

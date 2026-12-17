@@ -122,12 +122,23 @@ jobs:
               docker compose run --rm --no-deps -T -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=300s' api python manage.py migrate --noinput
             fi
 
+            # The old container still owns the files referenced by already fetched HTML.
+            if [ "$WEB" = true ] || [ "$INFRA" = true ]; then
+              if [ -n "$(docker compose ps -q web)" ]; then
+                python3 -B scripts/publish_web_assets.py
+              fi
+            fi
+
             # 6) 빌드와 DB 준비가 모두 성공한 뒤 관련 서비스만 교체한다.
             # celery-worker/beat 도 api 코드가 바뀌면 반드시 새 이미지로 시작한다.
             if [ "$INFRA" = true ]; then
               docker compose up -d --no-build
             elif [ "${#SERVICES[@]}" -gt 0 ]; then
               docker compose up -d --no-build --no-deps "${SERVICES[@]}"
+            fi
+
+            if [ "$WEB" = true ] || [ "$INFRA" = true ]; then
+              python3 -B scripts/publish_web_assets.py
             fi
 
             # 관측성 스택은 앱과 독립 배포 (mounted config 반영 위해 force-recreate)

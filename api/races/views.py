@@ -39,7 +39,7 @@ from accounts.serializers import RaceRecordSerializer, finish_allowed, upsert_li
 from core.analytics import track
 from core.models import AnalyticsEvent
 from core.pagination import StandardPagination
-from core.utils import check_rate_limit, hash_ip, post_count_subqueries
+from core.utils import check_rate_limit, hash_ip, is_bot_request, post_count_subqueries
 from notices.models import Notice
 from posts.models import Post
 from posts.serializers import PostListSerializer
@@ -562,13 +562,16 @@ class RaceDetailView(APIView):
         except Race.DoesNotExist:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        Race.objects.filter(pk=race.pk).update(view_count=F('view_count') + 1)
-
-        track('race_view', request, {
-            'slug': race.slug,
-            'sport': race.sport,
-            'region': race.region,
-        }, item_id=str(race.id), item_type='race')
+        # SvelteKit can fetch the detail as GET while serving a HEAD request.
+        # This hint only affects analytics, never the public response.
+        if (request.method == 'GET' and request.headers.get('X-Forwarded-Method', '').upper() != 'HEAD'
+                and not is_bot_request(request)):
+            Race.objects.filter(pk=race.pk).update(view_count=F('view_count') + 1)
+            track('race_view', request, {
+                'slug': race.slug,
+                'sport': race.sport,
+                'region': race.region,
+            }, item_id=str(race.id), item_type='race')
 
         canonical = preferred_slug(race)
         next_edition, nearby = race_options(race)
@@ -706,6 +709,28 @@ def _calendar_entries(races: Iterable[Race]) -> list[Race]:
     ]
 
 
+def _public_months(year: int) -> list[str]:
+    """Share validated month links across monthly and annual views, independent of user filters."""
+    key = listing_key(f'public_months_{year}')
+    result: list[str] | None = cache.get(key)
+    if result is None:
+        candidates = public_races().filter(
+            race_date__range=(date(max(1000, year - 1), 1, 1), date(min(9999, year + 1), 12, 31)),
+            schedule_under_review=False,
+        ).order_by().only(
+            'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end',
+            'schedule_under_review',
+        )
+        months: set[str] = set()
+        for race in candidates.iterator():
+            month = race.race_date.isoformat()[:7]
+            if month not in months and _has_public_schedule(race):
+                months.add(month)
+        result = sorted(months)
+        cache.set(key, result, 300)
+    return result
+
+
 class RaceYearlyView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
@@ -713,7 +738,7 @@ class RaceYearlyView(APIView):
 
     @staticmethod
     def _cache_key(year: int) -> str:
-        return listing_key(f'races_yearly_status_v4_{year}')
+        return listing_key(f'races_yearly_status_v5_{year}')
 
     def get(self, request: Request, year: int) -> Response:
         year = int(year)
@@ -743,6 +768,7 @@ class RaceYearlyView(APIView):
         data = {
             'races': dict(grouped),
             'year': year,
+            'publicMonths': _public_months(year),
             'totalCount': len(races),
         }
         cache.set(cache_key, data, self.CACHE_TTL)
@@ -763,7 +789,7 @@ class RaceCalendarView(APIView):
     @staticmethod
     def _cache_key(year: int, month: int, sport: list[str], region: list[str], min_month: date, max_month: date) -> str:
         # 필터 조합마다 별도 키. 쿼리 파라미터 순서가 달라도 같은 키가 되도록 정렬.
-        return listing_key('races_calendar_status_v5_{}_{}_{}_{}_{}_{}'.format(
+        return listing_key('races_calendar_status_v6_{}_{}_{}_{}_{}_{}'.format(
             year,
             month,
             ','.join(sorted(sport)),
@@ -897,6 +923,7 @@ class RaceCalendarView(APIView):
             'month': month,
             'startOfMonth': start_date,
             'racesGrouped': dict(grouped),
+            'publicMonths': _public_months(year),
             'previousMonth': prev_month,
             'nextMonth': next_month,
             'sport': sport,

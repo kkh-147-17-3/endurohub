@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import ErrorScreen from '$lib/components/ErrorScreen.svelte';
 	import { errorScreen } from '$lib/error-screen';
-	import { restoreYearSchedule } from '$lib/year-recovery';
+	import { restoreYearSchedule, restoreRaceDetail } from '$lib/year-recovery';
 
 	const screen = $derived(errorScreen(page.status, page.url, page.route.id, !!page.data.user));
 
@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-	{#if !page.error?.yearSchedule}
+	{#if !page.error?.yearSchedule && !page.error?.raceDetail}
 		<title>{page.status} · {screen.title} · 엔듀로허브</title>
 		<meta name="robots" content="noindex" />
 	{/if}
@@ -28,6 +28,11 @@
 	<div data-sveltekit-reload>
 		<p role="status" class="v-container">필터를 사용하려면 <a href={page.url.href}>페이지를 새로고침하세요.</a></p>
 		<div use:restoreYearSchedule={page.error.yearSchedule}></div>
+	</div>
+{:else if page.error?.raceDetail}
+	<div data-sveltekit-reload>
+		<p role="status" class="v-container">대회 정보만 표시됩니다. 모든 기능을 사용하려면 <a href={page.url.pathname + page.url.search}>페이지를 새로고침하세요.</a></p>
+		<div use:restoreRaceDetail={page.error.raceDetail}></div>
 	</div>
 {:else}
 	<ErrorScreen status={page.status} {screen}

@@ -11,7 +11,8 @@ from django.http import HttpRequest
 # GPTBot/AhrefsBot/SemrushBot/PetalBot/DuckDuckBot 등을 한 번에 잡는다.
 _BOT_UA_RE = re.compile(
     r'bot|crawl|spider|slurp|yeti|daum|facebookexternalhit|mediapartners|'
-    r'embedly|bingpreview|google web preview|archive\.org|headlesschrome',
+    r'embedly|bingpreview|google web preview|google-inspectiontool|googleother|'
+    r'archive\.org|headlesschrome',
     re.IGNORECASE,
 )
 

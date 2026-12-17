@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from races.listing_cache import invalidate_listings
 from races.models import Race
 
 
@@ -33,6 +34,28 @@ class RaceCalendarTests(APITestCase):
             region='서울',
         )
 
+    def test_month_and_year_navigation_only_include_populated_public_schedule_months(self) -> None:
+        self.create_race(date(2024, 12, 4), 'outside-window')
+        self.create_race(date(2025, 12, 8), 'last-year')
+        self.create_race(date(2026, 3, 3), 'march')
+        self.create_race(date(2026, 3, 4), 'same-month')
+        self.create_race(date(2027, 1, 2), 'review')
+        self.create_race(date(2027, 2, 3), 'invalid')
+        self.create_race(date(2027, 6, 4), 'next-year')
+        Race.objects.filter(slug='review').update(schedule_under_review=True)
+        Race.objects.filter(slug='invalid').update(registration_end=date(2027, 3, 1))
+        expected = ['2025-12', '2026-03', '2027-06']
+        annual_url = reverse('race-yearly', kwargs={'year': 2026})
+        self.assertEqual(self.client.get(annual_url).json()['publicMonths'], expected)
+        for month in (2, 3):
+            monthly = self.client.get(self.url, {'year': 2026, 'month': month, 'sport': 'swimming'})
+            self.assertEqual(monthly.json()['publicMonths'], expected)
+        Race.objects.filter(slug='review').update(schedule_under_review=False)
+        invalidate_listings()
+        refreshed = ['2025-12', '2026-03', '2027-01', '2027-06']
+        self.assertEqual(self.client.get(annual_url).json()['publicMonths'], refreshed)
+        self.assertEqual(self.client.get(self.url, {'year': 2026, 'month': 3}).json()['publicMonths'], refreshed)
+
     def test_rejects_noncanonical_or_invalid_year_and_month(self) -> None:
         invalid_queries = (
             {'year': '2026foo', 'month': '1'},
@@ -58,6 +81,7 @@ class RaceCalendarTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['racesGrouped'], {})
+        self.assertEqual(response.data['publicMonths'], [])
         self.assertIsNone(response.data['previousMonth'])
         self.assertIsNone(response.data['nextMonth'])
 

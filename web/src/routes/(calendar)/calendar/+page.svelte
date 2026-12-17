@@ -30,6 +30,7 @@
     {year}
     {month}
     racesGrouped={data.racesGrouped as Record<string, Race[]>}
+    publicMonths={data.publicMonths}
     previousMonth={data.previousMonth}
     nextMonth={data.nextMonth}
     sports={data.sports as SportOption[]}

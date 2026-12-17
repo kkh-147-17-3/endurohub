@@ -219,6 +219,7 @@ services:
     mem_limit: 128m
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./.deploy-assets:/var/www/web-assets:ro
       - api_static:/var/www/static:ro
       - api_media:/var/www/media:ro
       - nginx_logs:/var/log/nginx

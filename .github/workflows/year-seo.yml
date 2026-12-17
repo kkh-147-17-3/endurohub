@@ -1,15 +1,22 @@
 name: Annual schedule SEO
 on:
   pull_request:
-    paths: ['web/**', '.github/workflows/year-seo.yml']
+    paths: ['web/**', '.github/workflows/year-seo.yml', 'scripts/*web_assets*', 'nginx/conf.d/default.conf', 'docker-compose.yml', '.github/workflows/deploy.yml']
   push:
     branches-ignore: [master]
-    paths: ['web/**', '.github/workflows/year-seo.yml']
+    paths: ['web/**', '.github/workflows/year-seo.yml', 'scripts/*web_assets*', 'nginx/conf.d/default.conf', 'docker-compose.yml', '.github/workflows/deploy.yml']
 
 permissions:
   contents: read
 
 jobs:
+  static-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/test_web_assets.sh
+      - run: python3 -B -m unittest discover -s scripts/curation -p test_google_crawl_summary.py
+
   year-schedule:
     runs-on: ubuntu-latest
     defaults:
@@ -25,11 +32,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:seo
-      - run: node --experimental-strip-types --test tests/race-guides.integration.mjs tests/race-urls.integration.mjs
-      - name: Check the annual schedule and sign-in paths with and without JavaScript
+      - run: node --experimental-strip-types --test tests/race-urls.integration.mjs
+      - name: Check schedule and race content with failed imports, plus sign-in navigation
         run: |
           npm install --prefix "$RUNNER_TEMP/annual" --no-save --ignore-scripts playwright-core@1.58.2
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/annual/node_modules/playwright-core/index.mjs"
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_EXECUTABLE_PATH"
-          node --experimental-strip-types --test tests/year-schedule.integration.mjs tests/auth-indexing.integration.mjs
+          node --experimental-strip-types --test tests/year-schedule.integration.mjs tests/race-guides.integration.mjs tests/auth-indexing.integration.mjs
