@@ -1177,16 +1177,32 @@ class RaceFavoriteToggleView(APIView):
 
 class SitemapView(APIView):
     def get(self, request: Request) -> Response:
+        from .edition_guides import guide_last_modified
+
         candidates = public_races().order_by('-updated_at').only(
             'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
             'registration_start', 'registration_end', 'schedule_under_review',
         )
         races = []
         populated = set()
+        calendar_lastmod: dict[str, date] = {}
+        zone = timezone.get_default_timezone()
         for race in candidates.iterator():
-            if _has_public_schedule(race):
-                races.append({'slug': race.slug, 'updatedAt': race.updated_at})
-                populated.add((race.race_date.year, race.race_date.month))
+            if not _has_public_schedule(race):
+                continue
+            item: dict[str, Any] = {'slug': race.slug, 'updatedAt': race.updated_at}
+            modified = timezone.localdate(race.updated_at, zone)
+            revision = guide_last_modified(race)
+            if revision and revision > modified:
+                # Preserve the database timestamp for existing API clients.
+                modified = revision
+                item['lastmod'] = revision.isoformat()
+            races.append(item)
+            day = race.race_date
+            populated.add((day.year, day.month))
+            # A listed year includes months outside the rolling calendar window.
+            for period in (str(day.year), day.isoformat()[:7]):
+                calendar_lastmod[period] = max(calendar_lastmod.get(period, modified), modified)
 
         posts = Post.objects.order_by('-updated_at').values('id', 'updated_at')
         notices = Notice.objects.filter(published_at__lte=timezone.now()).order_by('-updated_at').values(
@@ -1215,6 +1231,7 @@ class SitemapView(APIView):
                 for n in notices
             ],
             'calendarMonths': calendar_months,
+            'calendarLastmod': {key: value.isoformat() for key, value in calendar_lastmod.items()},
         })
 
 

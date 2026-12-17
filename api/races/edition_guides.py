@@ -1,4 +1,4 @@
-"""Organizer information reviewed on 2026-12-13, scoped to the original editions."""
+"""Organizer information scoped to each reviewed edition and revision."""
 
 from dataclasses import dataclass
 from datetime import date, time
@@ -23,6 +23,7 @@ class Edition:
     guide: dict[str, Any]
     last_day: date | None = None
     cutoff: time | None = None
+    revised: date = date(2026, 12, 13)
 
     def identity(self) -> dict[str, Any]:
         return dict(slug=self.slug, race_date=self.day, sport=self.sport, location=self.venue,
@@ -62,17 +63,17 @@ MUJU = Edition(
 )
 GOHEUNG = Edition(
     '2027-전마협-고흥-누리호-마라톤대회', date(2027, 2, 13), 'running', '고흥만 수변노을공원',
-    _GOHEUNG_URL, date(2027, 1, 1), '전국마라톤협회', (5000, 10000, 21098), cutoff=time(6),
+    _GOHEUNG_URL, date(2027, 1, 1), '전국마라톤협회', (5000, 10000, 21098), cutoff=time(6), revised=date(2026, 12, 17),
     guide={
         'heading': '하프와 10km 짝꿍런 신청 안내',
         'summary': ('고흥만 수변노을공원에서 열리는 대회로, 5km와 10km, 하프 중에서 거리를 고를 수 있습니다. '
                     '10km 짝꿍런에 참가하려면 먼저 단체로 신청한 뒤 짝꿍런을 선택하세요.'),
         'start_time': '09:00:00',
         'entries': [
-            {'name': '5km', 'price': 35000, 'note': '긴팔 기능성 티셔츠'},
-            {'name': '10km', 'price': 50000},
-            {'name': '10km 짝꿍런', 'price': 50000, 'note': '단체 신청 후 선택'},
-            {'name': '하프', 'price': 50000},
+            {'name': '5km', 'meters': 5000, 'price': 35000, 'note': '긴팔 기능성 티셔츠'},
+            {'name': '10km', 'meters': 10000, 'price': 50000},
+            {'name': '10km 짝꿍런', 'meters': 10000, 'price': 50000, 'note': '단체 신청 후 선택'},
+            {'name': '하프', 'meters': 21098, 'price': 50000},
         ],
         'notes': [_LIMITS, '10km와 짝꿍런, 하프 참가자는 네파 시계와 폴라폴리스 재킷 중 하나를 고를 수 있습니다.'],
         'sources': [{'label': '고흥 대회요강', 'url': _GOHEUNG_URL + '/guide/overview'}],
@@ -80,7 +81,7 @@ GOHEUNG = Edition(
 )
 GEUMSAN = Edition(
     '2027-금산-인삼-웰빙-마라톤대회', date(2027, 3, 13), 'running', '금산인삼엑스포주차장',
-    _GEUMSAN_URL, date(2027, 1, 31), '금산군육상연맹', (5000, 10000, 21098), cutoff=time(6),
+    _GEUMSAN_URL, date(2027, 1, 31), '금산군육상연맹', (5000, 10000, 21098), cutoff=time(6), revised=date(2026, 12, 17),
     guide={
         'heading': '금산군민과 타지역 참가비 비교',
         'summary': ('금산 5km 참가비는 금산군민 1만 5천 원, 타지역 참가자 4만 원입니다. '
@@ -88,10 +89,10 @@ GEUMSAN = Edition(
         'start_time': '09:00:00', 'operator': '로컬투데이, 전국마라톤협회',
         'minimum_condition': '최저가는 금산군민 5km 기준',
         'entries': [
-            {'name': '5km 금산군민', 'price': 15000},
-            {'name': '5km 타지역', 'price': 40000, 'note': '러닝화 제공'},
-            {'name': '10km', 'price': 50000},
-            {'name': '하프', 'price': 50000},
+            {'name': '5km 금산군민', 'meters': 5000, 'price': 15000},
+            {'name': '5km 타지역', 'meters': 5000, 'price': 40000, 'note': '러닝화 제공'},
+            {'name': '10km', 'meters': 10000, 'price': 50000},
+            {'name': '하프', 'meters': 21098, 'price': 50000},
         ],
         'notes': [_LIMITS, '10km와 하프 참가자는 월드런 고글과 폴라폴리스 재킷 중 하나를 고를 수 있습니다.'],
         'sources': [{'label': '금산 대회요강', 'url': _GEUMSAN_URL + '/guide/overview'}],
@@ -106,11 +107,20 @@ def elapsed_cutoff(today: date) -> list[Edition]:
             if e.deadline == today and e.cutoff and timezone.localtime().time() >= e.cutoff]
 
 
-def apply_edition_guide(race: 'Race', data: dict[str, Any]) -> None:
+def _compatible_fee(edition: Edition, meters: int | None, fee: Any) -> bool:
+    # The importer knows a distance and at most one fee. Matching that fee
+    # does not replace other eligibility groups (e.g. Geumsan's local price).
+    if fee is None:
+        return True
+    return any(meters is not None and option.get('meters') == meters
+               and fee in (option['price'], str(option['price'])) for option in edition.guide['entries'])
+
+
+def apply_edition_guide(race: 'Race', data: dict[str, Any]) -> date | None:
     edition = _EDITIONS.get(race.slug)
     if (not edition or data.get('status') == 'cancelled' or data.get('schedule_under_review')
             or not edition.matches(race)):
-        return
+        return None
 
     organizer = race.organizer
     if edition is GEUMSAN and organizer == '전국마라톤협회':
@@ -118,24 +128,46 @@ def apply_edition_guide(race: 'Race', data: dict[str, Any]) -> None:
         if 'organizer' in data:
             data['organizer'] = organizer
 
-    # Retire the snapshot if structured prices or changed courses arrive.
+    # Both serializers derive entry_fee from the same distances. Compare each
+    # imported price to the options for its own distance.
     rows = data.get('distances') or []
     if (race.registration_end != edition.deadline or organizer != edition.organizer
-            or race.registration_phases or data.get('entry_fee') or len(rows) != len(edition.meters)
-            or any(row.get('fee') is not None or row.get('start_time') or row.get('cutoff') for row in rows)
+            or race.registration_phases or len(rows) != len(edition.meters)
+            or any(not _compatible_fee(edition, row.get('distance_meter'), row.get('fee'))
+                   or row.get('start_time') or row.get('cutoff') for row in rows)
             or not all(any(row.get('distance_meter') == m for row in rows) for m in edition.meters)):
-        return
+        return None
     start = edition.guide.get('start_time')
     if start and (not race.start_time or race.start_time.isoformat() != start):
-        return
+        return None
     # Tickets, accommodation and residence discounts are not record categories.
     data['entry_fee'] = [{'distance': row['name'], 'fee': str(row['price'])} for row in edition.guide['entries']]
     if 'minimum_condition' in edition.guide:
         data['minimum_condition'] = edition.guide['minimum_condition']
     if 'description' in data:
-        data['entry_guide'] = {**edition.guide, 'checked': '2026-12-13'}
+        data['entry_guide'] = {**edition.guide, 'checked': edition.revised.isoformat()}
         if edition.cutoff:
             data['entry_guide']['cutoff'] = edition.cutoff.isoformat()
+    return edition.revised
+
+
+def guide_last_modified(race: 'Race') -> date | None:
+    """Only stamp content actually published on this valid sitemap entry."""
+    if race.slug not in _EDITIONS or race.schedule_under_review:
+        return None
+    from accounts.courses import course_rows
+
+    # Load deferred guide fields together for just these three slugs, keeping
+    # descriptions and course payloads off the full sitemap scan.
+    missing = race.get_deferred_fields() & {
+        'sport', 'location', 'official_url', 'status', 'description', 'organizer',
+        'distances', 'registration_phases', 'start_time',
+    }
+    if missing:
+        race.refresh_from_db(fields=missing)
+    return apply_edition_guide(race, {
+        'status': race.computed_status, 'distances': course_rows(public_distances(race)),
+    })
 
 
 PUBLIC_COURSE_FIELDS = ('distances', 'slug', 'sport', 'race_date', 'race_end_date', 'location', 'official_url',
@@ -147,7 +179,8 @@ def _original_course(row: Any, name: str, meters: int) -> bool:
         return row == name
     return (isinstance(row, dict) and row.get('name') == name
             and row.get('distance_meter') in (None, meters)
-            and all(key in ('name', 'distance_meter') or value is None for key, value in row.items()))
+            and _compatible_fee(GOHEUNG, meters, row.get('fee'))
+            and all(key in ('name', 'distance_meter', 'fee') or value is None for key, value in row.items()))
 
 
 def public_distances(race: 'Race') -> Any:
@@ -158,7 +191,8 @@ def public_distances(race: 'Race') -> Any:
     from .models import schedule_errors
 
     if (isinstance(rows, list) and len(rows) == 2
-            and _original_course(rows[0], '10km', 10000) and _original_course(rows[1], '5km', 5000)
+            and any(_original_course(row, '10km', 10000) for row in rows)
+            and any(_original_course(row, '5km', 5000) for row in rows)
             and race.computed_status != 'cancelled'
             and not schedule_errors(race.race_date, race.race_end_date, race.registration_start, race.registration_end)):
         return [*rows, {'name': '21.0975km', 'distance_meter': 21098}]

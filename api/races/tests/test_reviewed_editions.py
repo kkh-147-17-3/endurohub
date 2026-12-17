@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.urls import reverse
 
 from accounts.courses import race_course_options
 from accounts.serializers import RaceResultInputSerializer
@@ -88,6 +89,66 @@ class ReviewedEditionTests(TestCase):
                     self.assertEqual(self.race.computed_status, 'registration_open')
                 with patch.object(self.race, 'official_url', 'https://example.org/updated'):
                     self.assertEqual(self.race.computed_status, 'registration_open')
+
+    def test_partial_feed_prices_preserve_the_reviewed_choices_and_record_codes(self) -> None:
+        # Public import shapes observed on 2026-12-17. A 5 km price can
+        # describe just one option, even when it matches perfectly.
+        for edition, five in ((GOHEUNG, 35000), (GEUMSAN, 15000)):
+            rows = [{'name': '10km', 'distance_meter': 10000, 'fee': 50000},
+                    {'name': '5km', 'distance_meter': 5000, 'fee': five}]
+            if edition is GEUMSAN:
+                rows.insert(0, {'name': '21.0975km', 'distance_meter': 21098})
+            for order in (rows, list(reversed(rows))):
+                with self.subTest(slug=edition.slug, first=order[0]['name']):
+                    race = Race(**edition.identity(), title='대회', start_time=time(9), organizer=edition.organizer,
+                                registration_end=edition.deadline, distances=order)
+                    detail = RaceSerializer(race).data
+                    listing = RaceListSerializer(race).data
+                    self.assertEqual(len(detail['distances']), 3)
+                    self.assertIn(('21098M', '21.0975km'), race_course_options(race))
+                    self.assertEqual(listing['entry_fee'], detail['entry_fee'])
+                    self.assertEqual(len(listing['entry_fee']), 4)
+                    self.assertEqual(detail['entry_guide']['cutoff'], '06:00:00')
+                    self.assertEqual(RaceSerializer(race, context={'admin': True}).data['distances'], order)
+                    choices = {row['distance']: row['fee'] for row in listing['entry_fee']}
+                    if edition is GEUMSAN:
+                        self.assertEqual(choices['5km 금산군민'], '15000')
+                        self.assertEqual(choices['5km 타지역'], '40000')
+                        self.assertIn('금산군민', listing['minimum_condition'])
+                    else:
+                        self.assertEqual(choices['10km 짝꿍런'], '50000')
+                        self.assertEqual(choices['하프'], '50000')
+
+    def test_partial_import_uses_revision_only_when_the_public_guide_still_matches(self) -> None:
+        rows = [{'name': '10km', 'distance_meter': 10000, 'fee': 50000},
+                {'name': '5km', 'distance_meter': 5000, 'fee': 35000}]
+        Race.objects.filter(pk=self.race.pk).update(
+            start_time=time(9), registration_end=GOHEUNG.deadline, organizer=GOHEUNG.organizer,
+            distances=rows, updated_at=datetime(2026, 12, 13, 1, tzinfo=UTC),
+        )
+        result = self.client.get(reverse('sitemap')).json()
+        self.assertEqual(result['races'][0]['lastmod'], '2026-12-17')
+        self.assertEqual(result['calendarLastmod']['2027'], '2026-12-17')
+        rows[1]['fee'] = 60000
+        Race.objects.filter(pk=self.race.pk).update(distances=rows)
+        result = self.client.get(reverse('sitemap')).json()
+        self.assertNotIn('lastmod', result['races'][0])
+        self.assertEqual(result['calendarLastmod']['2027'], '2026-12-13')
+
+    def test_changed_fees_win_even_if_the_price_belongs_to_another_course(self) -> None:
+        for edition in (GOHEUNG, GEUMSAN):
+            for fee in (0, 35000, 60000):
+                with self.subTest(edition=edition.slug, fee=fee):
+                    rows = [{'name': '10km', 'distance_meter': 10000, 'fee': fee},
+                            {'name': '5km', 'distance_meter': 5000}]
+                    if edition is GEUMSAN:
+                        rows.append({'name': '21.0975km', 'distance_meter': 21098})
+                    race = Race(**edition.identity(), title='대회', start_time=time(9), organizer=edition.organizer,
+                                registration_end=edition.deadline, distances=rows)
+                    public = RaceSerializer(race).data
+                    self.assertNotIn('entry_guide', public)
+                    self.assertEqual(public['distances'], rows)
+                    self.assertEqual(public['entry_fee'], [{'distance': '10km', 'fee': str(fee)}])
 
     def test_reviewed_prices_and_options_are_shared_without_inventing_result_categories(self) -> None:
         for edition, amounts in [(MUJU, [50000, 70000]), (GOHEUNG, [35000, 50000, 50000, 50000]),

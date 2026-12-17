@@ -1,5 +1,6 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 from django.urls import reverse
 from django.utils import timezone
@@ -77,6 +78,40 @@ class SitemapRaceTests(APITestCase):
             {'year': today.year - 1, 'month': today.month},
             {'year': today.year + 1, 'month': today.month},
         ])
+
+    def test_calendar_lastmod_uses_all_valid_races_in_seoul_time(self) -> None:
+        # Only November and December of 2025 are in the monthly window.
+        at = datetime(2026, 11, 8, 6, tzinfo=UTC)
+        with patch('django.utils.timezone.now', return_value=at):
+            Race.objects.bulk_create([
+                self.race('first', race_date=date(2025, 11, 4)),
+                self.race('second', race_date=date(2025, 11, 17)),
+                self.race('earlier-month', race_date=date(2025, 1, 8)),
+                self.race('excluded', race_date=date(2025, 11, 7), schedule_under_review=True),
+            ])
+            for slug, day in [('first', 1), ('second', 2), ('earlier-month', 3)]:
+                Race.objects.filter(slug=slug).update(updated_at=datetime(2026, 11, day, 15, 1, tzinfo=UTC))
+            result = self.client.get(reverse('sitemap')).json()
+            self.assertEqual(result['calendarMonths'], [{'year': 2025, 'month': 11}])
+            self.assertEqual(result['calendarLastmod']['2025-11'], '2026-11-03')
+            self.assertEqual(result['calendarLastmod']['2025'], '2026-11-04')
+
+    def test_guide_revision_only_advances_older_races_and_their_calendar(self) -> None:
+        Race.objects.bulk_create([
+            self.race('guide', race_date=date(2027, 2, 13)),
+            self.race('newer', race_date=date(2027, 3, 13)),
+        ])
+        old = datetime(2026, 12, 13, 7, tzinfo=UTC)
+        Race.objects.filter(slug='guide').update(updated_at=old)
+        Race.objects.filter(slug='newer').update(updated_at=old + timedelta(days=6))
+        with patch('races.edition_guides.guide_last_modified', return_value=date(2026, 12, 17)):
+            result = self.client.get(reverse('sitemap')).data
+        rows = {row['slug']: row for row in result['races']}
+        self.assertEqual(rows['guide']['updatedAt'], old)
+        self.assertEqual(rows['guide']['lastmod'], '2026-12-17')
+        self.assertNotIn('lastmod', rows['newer'])
+        self.assertEqual(result['calendarLastmod']['2027-02'], '2026-12-17')
+        self.assertEqual(result['calendarLastmod']['2027'], '2026-12-19')
 
     def test_unverified_or_malformed_schedules_do_not_populate_archives(self) -> None:
         today = timezone.localdate()

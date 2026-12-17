@@ -514,7 +514,8 @@ export interface PostRacesResponse {
 }
 
 export interface SitemapResponse {
-	races: Array<{ slug: string; updatedAt: string }>;
+	races: Array<{ slug: string; updatedAt: string; lastmod?: string }>;
+	calendarLastmod?: Record<string, string>;
 	posts: Array<{ id: number; updatedAt: string }>;
 	notices: Array<{ id: number; slug: string | null; updatedAt: string }>;
 	calendarMonths: Array<{ year: number; month: number }>;

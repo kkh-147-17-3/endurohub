@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { startToolsServer } from './support/tools-server.mjs';
+import { kstTodayStr } from '../src/lib/date.ts';
+
+const archiveYear = Number(kstTodayStr().slice(0, 4)) - 1;
 
 const slug = '2026-화순-테스트마라톤';
 const title = '2026 화순 테스트마라톤';
@@ -24,7 +27,15 @@ let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path: requestPath }) {
         if (requestPath === '/api/v1/sitemap/') {
-            res.end(JSON.stringify({ races: [race], posts: [], notices: [], calendarMonths: [] }));
+            res.end(JSON.stringify({
+                races: [
+                    { ...race, updatedAt: '2026-12-14T08:23:22+09:00' },
+                    { slug: 'guide', updatedAt: '2026-12-13T00:00:00Z', lastmod: '2026-12-17' },
+                ],
+                posts: [], notices: [],
+                calendarMonths: [{ year: archiveYear, month: 2 }, { year: archiveYear, month: 3 }],
+                calendarLastmod: { [archiveYear]: '2026-12-17', [archiveYear + '-02']: '2026-12-14' },
+            }));
             return true;
         }
         if (!requestPath.startsWith('/api/v1/races/')) return false;
@@ -96,6 +107,21 @@ test('a reviewed secondary keeps its detail but only the preferred URL is promot
     assert.doesNotMatch(headOf(html), /"@type":"SportsEvent"/);
     assert.ok(html.includes(`href="${path}"`));
     assert.ok(html.includes('안내 &lt;b>원문&lt;/b> 🏃') || html.includes('안내 &lt;b&gt;원문&lt;/b&gt; 🏃'));
+});
+
+test('sitemap dates match the Korean day and distinguish a year, a month and a reviewed guide', async () => {
+    const xml = await (await fetch(server.baseUrl + '/sitemap.xml')).text();
+    const entries = xml.split('<url>').map(fragment => fragment.split('</url>')[0]);
+    function lastmod(path) {
+        const entry = entries.find(row => row.includes('<loc>https://www.endurohub.kr' + path + '</loc>'));
+        assert.ok(entry, path);
+        return entry.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+    }
+    assert.equal(lastmod(path), '2026-12-14');
+    assert.equal(lastmod('/races/guide'), '2026-12-17');
+    assert.equal(lastmod('/races/year/' + archiveYear), '2026-12-17');
+    assert.equal(lastmod('/calendar?month=2&amp;year=' + archiveYear), '2026-12-14');
+    assert.equal(lastmod('/calendar?month=3&amp;year=' + archiveYear), undefined);
 });
 
 test('representative race has one canonical shared by metadata, schema and sitemap', async () => {

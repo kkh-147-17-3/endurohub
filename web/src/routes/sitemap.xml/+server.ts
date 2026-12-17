@@ -20,7 +20,8 @@ export const GET: RequestHandler = async () => {
 	// The current month already has the home entry above.
 	for (const cm of data.calendarMonths) {
 		const path = calendarPath(cm.year, cm.month, today);
-		if (path !== '/') urls.push(entry(baseUrl, path, 'weekly', '0.6'));
+		const month = `${cm.year}-${String(cm.month).padStart(2, '0')}`;
+		if (path !== '/') urls.push(entry(baseUrl, path, 'weekly', '0.6', data.calendarLastmod?.[month]));
 	}
 
 	// Yearly race pages. These were missing entirely, so /races/year/{year} was
@@ -34,7 +35,7 @@ export const GET: RequestHandler = async () => {
 	// exact problem the calendarMonths filter above was added to fix.
 	const raceYears = [...new Set(data.calendarMonths.map((cm) => cm.year))].sort((a, b) => a - b);
 	for (const year of raceYears) {
-		urls.push(entry(baseUrl, `/races/year/${year}`, 'daily', '0.8'));
+		urls.push(entry(baseUrl, `/races/year/${year}`, 'daily', '0.8', data.calendarLastmod?.[year]));
 	}
 
 	// Sport landing pages — these used to 301 to /races?sport=X and were excluded here
@@ -69,7 +70,7 @@ export const GET: RequestHandler = async () => {
 
 	// Race detail pages
 	for (const race of data.races) {
-		urls.push(entry(baseUrl, raceCanonicalPath(race.slug), 'weekly', '0.7', race.updatedAt));
+		urls.push(entry(baseUrl, raceCanonicalPath(race.slug), 'weekly', '0.7', race.lastmod ?? race.updatedAt));
 	}
 
 	// Community feed (/posts 301-redirects here, so list the canonical /community)
@@ -117,13 +118,12 @@ function entry(
 	return xml;
 }
 
-// Google Search Console rejects lastmod values with sub-second precision
-// (e.g. "2026-06-27T12:34:56.789012Z"). Normalize to W3C date format (YYYY-MM-DD).
+// Use the same Korean calendar day as the schedules, including changes before 09:00.
 function formatLastmod(value?: string): string | null {
 	if (!value) return null;
 	const date = new Date(value);
 	if (isNaN(date.getTime())) return null;
-	return date.toISOString().slice(0, 10);
+	return new Date(date.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
 function escapeXml(str: string): string {
