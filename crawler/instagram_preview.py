@@ -22,6 +22,7 @@ from .instagram_extract import (
     UNKNOWN_ELIGIBILITY, InstagramExtraction, RaceAnnouncement, _ADDITIONAL, _EXCLUDED, _NOT_RACE,
     _PRO_ONLY, extract_announcement, extract_leads,
 )
+from .instagram_match import review_unmatched
 from .instagram_links import extract_urls, normalize_link, review_host
 
 PostExtractor = Callable[[str, bytes | None], InstagramExtraction]
@@ -367,6 +368,7 @@ def compare_candidates(candidates: list[Candidate], rows: list[dict], today: dat
             "matches": [{key: row[key] for key in ("id", "slug", "title", "sport", "raceDate")} for row in matches],
             "changes": changes,
         })
+    review = []
     if leads:
         # Only confirmed organizer notices can suggest new rows or changes. Reposts
         # can add context but must never supply registration dates or closure status.
@@ -385,10 +387,12 @@ def compare_candidates(candidates: list[Candidate], rows: list[dict], today: dat
                     sources.append(lead.source_url)
             else:
                 remaining.append(lead)
-        review = []
         compare([], remaining, rows, today, review)
-        if review:
-            buckets["review"] = review
+    # The lead comparison above already checked its own review entries.
+    held = []
+    review_unmatched(buckets["new"], held, rows)
+    if review or held:
+        buckets["review"] = review + held
     return buckets
 
 

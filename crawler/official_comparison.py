@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from .instagram_extract import RaceAnnouncement
 from .instagram_preview import Candidate, _compatible_sport, _DB_SPORT, _proposed_changes, _title_matches
 from .official_extract import OfficialRace
+from .instagram_match import review_unmatched
 
 
 def _url_key(url: str | None) -> tuple | None:
@@ -268,6 +269,7 @@ def compare(verified: list[tuple[Candidate, tuple[str, ...]]], leads: list[Candi
             review.append(entry)
         else:
             buckets[bucket].append(entry)
+    review_unmatched(buckets["new"], review, rows)
     matched_ids = Counter(match["id"] for group in buckets.values() for item in group for match in item["matches"])
     for bucket in ("changes", "unchanged"):
         for entry in list(buckets[bucket]):
