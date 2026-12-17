@@ -5,7 +5,7 @@
     import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
     import { clientApiFetch } from '$lib/api.client';
     import { track } from '$lib/analytics';
-    import { loginHref } from '$lib/auth-return';
+    import SignInForm from '$lib/components/SignInForm.svelte';
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import RaceComparison from '$lib/components/races/RaceComparison.svelte';
     import Pagination from '$lib/components/Pagination.svelte';
@@ -147,7 +147,9 @@
         {:else if !user && localRows.length}
             <div class="notice">
                 <p>다른 기기에서도 확인하려면 로그인 후 계정으로 옮겨 주세요.</p>
-                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={loginHref('/mypage/favorites')}>로그인</a>
+                <SignInForm returnTo="/mypage/favorites">
+                    <button type="submit" class="eh-btn eh-btn--sm eh-btn--secondary">로그인</button>
+                </SignInForm>
             </div>
         {/if}
         {#if preview.missing.length}

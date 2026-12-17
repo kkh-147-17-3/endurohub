@@ -25,6 +25,10 @@ function safeClientAddress(event: Parameters<Handle>[0]['event']): string {
 }
 
 const appHandle: Handle = async ({ event, resolve }) => {
+	if (event.url.pathname.startsWith('/auth/')) {
+		event.setHeaders({ 'x-robots-tag': 'noindex' });
+	}
+
 	// Extract client IP from request headers for forwarding to Django API
 	const forwardedFor = event.request.headers.get('x-forwarded-for');
 	const realIp = event.request.headers.get('x-real-ip');

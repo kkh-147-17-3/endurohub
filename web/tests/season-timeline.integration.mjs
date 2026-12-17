@@ -106,11 +106,20 @@ test('only a recent verified finish in the current season prompts for a result',
     assert.equal(text.includes('기록 남기기'), selected === year);
 });
 
+function assertGuestSignIn(html, path) {
+    const form = [...html.matchAll(/<form\b(?=[^>]*action="\/auth\/login")(?=[^>]*method="get")[^>]*>[\s\S]*?<\/form>/gi)]
+        .find(match => match[0].includes('로그인하고 시작하기'));
+    assert.ok(form, 'guest login uses a GET form');
+    const next = form[0].match(/<input\b(?=[^>]*name="next")(?=[^>]*type="hidden")[^>]*value="([^"]*)"/i);
+    assert.equal(next?.[1], path);
+    assert.doesNotMatch(html, /href="\/auth\/login\?next=/);
+}
+
 test('empty, failed and guest seasons retain the requested year with different actions', async () => {
     const selected = year + 1;
     const path = '/timeline?year=' + selected;
     const guest = await timeline(selected);
-    assert.ok(guest.html.includes('href="/auth/login?next=' + encodeURIComponent(path) + '"'));
+    assertGuestSignIn(guest.html, path);
     const empty = await timeline(selected, 'empty');
     assert.ok(empty.text.includes(selected + '년에 저장한 대회가 없습니다'));
     const failed = await timeline(selected, 'outage');
@@ -123,7 +132,7 @@ test('empty, failed and guest seasons retain the requested year with different a
 test('an expired session offers guest sign-in for the same season, not an empty calendar', async () => {
     const selected = year - 1;
     const { html, text } = await timeline(selected, 'expired');
-    assert.ok(html.includes('href="/auth/login?next=' + encodeURIComponent('/timeline?year=' + selected) + '"'));
+    assertGuestSignIn(html, '/timeline?year=' + selected);
     assert.doesNotMatch(text, /불러오지 못했습니다|저장한 대회가 없습니다/);
 });
 

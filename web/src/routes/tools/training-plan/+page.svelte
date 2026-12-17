@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SignInForm from '$lib/components/SignInForm.svelte';
 	import { page } from '$app/state';
 	import Button from '$lib/components/eh/Button.svelte';
 	import ToolsShell from '$lib/components/arena/ToolsShell.svelte';
@@ -87,7 +88,9 @@
 					{#if data.signedIn}
 						<Button variant="secondary" href="/races">풀코스 마라톤 찾아보기</Button>
 					{:else}
-						<Button variant="secondary" href="/auth/login?next=/tools/training-plan">로그인 후 내 대회로 보기</Button>
+						<SignInForm returnTo="/tools/training-plan">
+							<Button variant="secondary" type="submit">로그인 후 내 대회로 보기</Button>
+						</SignInForm>
 					{/if}
 				</div>
 			{/if}

@@ -4,7 +4,7 @@
     import { raceCanonicalPath } from '$lib/seo/race-url';
     import { daysUntil, seasonRows, type SeasonRace } from '$lib/season';
     import { sportLabels } from '$lib/race';
-    import { loginHref } from '$lib/auth-return';
+    import SignInForm from '$lib/components/SignInForm.svelte';
     import { notify } from '$lib/notify';
     import { formatDate, formatDateDay, formatDateShort } from '$lib/date';
     import { StatBlock, Badge, Button, Modal, IconButton, Tabs } from '$lib/components/eh';
@@ -327,7 +327,9 @@
                         <dt>완주 기록</dt>
                         <dd>코스와 완주 시간을 저장하고 내 기록을 비교하세요.</dd>
                     </dl>
-                    <Button variant="signal" fullWidth href={loginHref(seasonPath(year))}>로그인하고 시작하기</Button>
+                    <SignInForm returnTo={seasonPath(year)}>
+                        <Button variant="signal" fullWidth type="submit">로그인하고 시작하기</Button>
+                    </SignInForm>
                 </div>
             </section>
         </div>

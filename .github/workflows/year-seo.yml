@@ -26,10 +26,10 @@ jobs:
       - run: npm run build
       - run: npm run test:seo
       - run: node --experimental-strip-types --test tests/race-guides.integration.mjs tests/race-urls.integration.mjs
-      - name: Check the rendered schedule with and without a working JavaScript route
+      - name: Check the annual schedule and sign-in paths with and without JavaScript
         run: |
           npm install --prefix "$RUNNER_TEMP/annual" --no-save --ignore-scripts playwright-core@1.58.2
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/annual/node_modules/playwright-core/index.mjs"
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_EXECUTABLE_PATH"
-          node --experimental-strip-types --test tests/year-schedule.integration.mjs
+          node --experimental-strip-types --test tests/year-schedule.integration.mjs tests/auth-indexing.integration.mjs

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SignInForm from '$lib/components/SignInForm.svelte';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import { onDestroy } from 'svelte';
 	import { formatDate, formatDateShort } from '$lib/date';
@@ -16,7 +17,6 @@
 	let { data } = $props();
 	const participation = $derived<CoffeeEventStatus | null>(data.participation);
 	const notice = $derived<NoticeDetail>(data.notice);
-	const loginHref = '/auth/login?next=' + encodeURIComponent(COFFEE_EVENT.href);
 	const ended = $derived(data.phase === '종료');
 	const description = $derived(ended
 		? '2026년 9월 30일에 종료된 커피 쿠폰 이벤트입니다. 현재 계정에 남아 있는 기간 내 리뷰와 완주 기록을 확인하세요.'
@@ -183,7 +183,9 @@
 		{:else}
 			<div class="login-prompt">
 				<p>로그인하면 내 리뷰와 대회 기록을 바로 확인할 수 있어요.</p>
-				<a href={loginHref}>로그인하고 확인하기</a>
+				<SignInForm returnTo={COFFEE_EVENT.href}>
+					<button type="submit">로그인하고 확인하기</button>
+				</SignInForm>
 			</div>
 		{/if}
 	</section>
@@ -464,7 +466,10 @@
 		font-size: 14px;
 	}
 
-	.login-prompt a {
+	.login-prompt button {
+		border: 0;
+		cursor: pointer;
+		font-family: inherit;
 		display: inline-flex;
 		min-height: 42px;
 		align-items: center;

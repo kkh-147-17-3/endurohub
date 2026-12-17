@@ -14,7 +14,7 @@
     import { recordBrowserVisit, track } from '$lib/analytics';
     import { guestFavorites, watchGuestFavorites } from '$lib/guest-favorites-store';
     import { readCalendarReturn } from '$lib/calendar-filters';
-    import { loginHref } from '$lib/auth-return';
+    import SignInForm from '$lib/components/SignInForm.svelte';
     import { getTheme, toggleTheme, type Theme } from '$lib/theme';
     import { menuButton } from '$lib/components/eh/menuButton';
     import { modalKeys } from '$lib/components/eh/modalKeys';
@@ -112,7 +112,7 @@
     }
 
     const bare = $derived(currentPath.startsWith('/auth/'));
-    const signIn = $derived(loginHref(page.url.pathname + page.url.search + page.url.hash));
+    const returnTo = $derived(page.url.pathname + page.url.search + page.url.hash);
 
     const errorPage = $derived(!!page.error);
 
@@ -276,12 +276,12 @@
 
 <svelte:head>
     <meta property="og:site_name" content="엔듀로허브" />
-    <meta property="og:url" content={shareUrl} />
+    {#if !bare}<meta property="og:url" content={shareUrl} />{/if}
     <meta property="og:locale" content="ko_KR" />
     <meta name="twitter:card" content="summary_large_image" />
-    {#if !errorPage && excludeFromIndex}
+    {#if !errorPage && !bare && excludeFromIndex}
         <meta name="robots" content="noindex, follow" />
-    {:else if !errorPage}
+    {:else if !errorPage && !bare}
         <link rel="canonical" href={canonicalUrl} />
     {/if}
     {#if googleAnalyticsId}
@@ -351,7 +351,9 @@
                     {/if}
                 </div>
             {:else}
-                <a href={signIn} class="eh-btn eh-btn--secondary eh-btn--sm">로그인</a>
+                <SignInForm {returnTo}>
+                    <button type="submit" class="eh-btn eh-btn--secondary eh-btn--sm">로그인</button>
+                </SignInForm>
             {/if}
         </div>
     </div>
@@ -475,7 +477,9 @@
                     <form method="POST" action="/auth/logout"><button type="submit" class="eh-sheet__link">로그아웃</button></form>
                 {:else}
                     <a href="/mypage/favorites" class="eh-sheet__link">관심 대회</a>
-                    <a href={signIn} class="eh-sheet__link">로그인</a>
+                    <SignInForm {returnTo}>
+                        <button type="submit" class="eh-sheet__link">로그인</button>
+                    </SignInForm>
                 {/if}
             </div>
         </div>
