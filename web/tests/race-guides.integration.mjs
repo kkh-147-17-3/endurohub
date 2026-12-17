@@ -67,6 +67,8 @@ test('public HTML and event markup retain the conditions on each registration pr
     assert.ok(event.image.includes('/og/races/local'));
     assert.deepEqual(event.offers.map(o => [o.name, o.price]), entries.map(e => [e.name, String(e.price)]));
     for (const offer of event.offers) {
+        assert.equal(offer.availability, 'https://schema.org/InStock');
+        assert.equal(offer.validFrom, race.registrationStart);
         assert.equal(offer.validThrough, '2027-01-31T06:00:00+09:00');
         assert.equal(offer.priceCurrency, 'KRW');
         assert.ok(body.includes(offer.name) && body.includes(Number(offer.price).toLocaleString('ko-KR') + '원'));

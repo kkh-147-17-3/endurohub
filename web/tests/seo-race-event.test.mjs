@@ -45,6 +45,22 @@ test('open registration is available; closed and finished are not assumed sold o
     assert.equal(schemaFor({ status: 'finished' }).eventStatus, 'https://schema.org/EventScheduled');
 });
 
+test('reviewed entries use the open registration window without inventing dates', () => {
+    const guide = { entries: [{ name: '10km', price: 50000 }, { name: '하프', price: 50000 }] };
+    const open = { status: 'registration_open' };
+    const offers = schemaFor({ ...open, registrationStart: null }, { guide }).offers;
+    assert.equal(offers.length, 2);
+    for (const offer of offers) {
+        assert.equal(offer.availability, 'https://schema.org/InStock');
+        assert.equal('validFrom' in offer, false);
+    }
+    for (const status of ['cancelled', 'finished', 'registration_closed', 'upcoming']) {
+        assert.equal(schemaFor({ status }, { guide }).offers, undefined);
+    }
+    assert.equal(schemaFor(open, { guide, officialUrl: null }).offers, undefined);
+    assert.equal(schemaFor({ ...open, registrationStart: '2026-11-13' }, { guide }).offers, undefined);
+});
+
 test('unknown organizer, performer, price and registration dates are not invented', () => {
     const schema = schemaFor({ organizer: '  ', registrationStart: null, registrationEnd: null });
     for (const key of ['organizer', 'performer']) assert.equal(key in schema, false);

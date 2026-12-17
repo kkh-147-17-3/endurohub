@@ -38,6 +38,10 @@ export function buildRaceEventSchema(race: RaceEventInput, options: RaceEventOpt
     // eligibility condition with its price and never sell a historical pass.
     function offers() {
         if (invalidWindow || race.status === 'cancelled') return undefined;
+        const registration = {
+            availability: race.status === 'registration_open' ? 'https://schema.org/InStock' : undefined,
+            validFrom: start || undefined,
+        };
         if (guide) {
             if (race.status !== 'registration_open' || !officialUrl) return undefined;
             return guide.entries.map(entry => ({
@@ -47,6 +51,7 @@ export function buildRaceEventSchema(race: RaceEventInput, options: RaceEventOpt
                 description: entry.note,
                 price: String(entry.price),
                 priceCurrency: 'KRW',
+                ...registration,
                 validThrough: end && guide.cutoff ? `${end}T${guide.cutoff}+09:00` : end || undefined,
             }));
         }
@@ -54,10 +59,9 @@ export function buildRaceEventSchema(race: RaceEventInput, options: RaceEventOpt
         return {
             '@type': 'Offer',
             url: officialUrl || pageUrl,
-            availability: race.status === 'registration_open' ? 'https://schema.org/InStock' : undefined,
             price: String(minFee),
             priceCurrency: 'KRW',
-            validFrom: start || undefined,
+            ...registration,
             validThrough: end || undefined,
         };
     }
