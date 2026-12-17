@@ -4,7 +4,7 @@ import json
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
 KST = timezone(timedelta(hours=9))
@@ -49,7 +49,7 @@ def group(ua, forwarded, ranges):
 def summarize(lines, now, ranges):
     start = now - timedelta(days=7)
     oldest = newest = None
-    totals, days, targets = Counter(), Counter(), {}
+    totals, days, targets, failures = Counter(), Counter(), {}, Counter()
     for line in lines:
         try:
             row = json.loads(line)
@@ -76,6 +76,14 @@ def summarize(lines, now, ranges):
             targets[key] = (count + 1, max(latest, stamp))
         if path.startswith('/_app/immutable/'):
             category = 'immutable'
+            if status >= 400:
+                ref = row.get('referer', '')
+                try:
+                    source = TARGETS.get(unquote(urlsplit(ref).path), 'unknown')
+                except (TypeError, ValueError):
+                    source = 'unknown'
+                kind = 'script' if path.endswith('.js') else 'style' if path.endswith('.css') else 'other'
+                failures[who, stamp.strftime('%Y-%m-%dT%H:%M'), status, source, kind] += 1
         elif path in ('/robots.txt', '/sitemap.xml'):
             category = 'metadata'
         elif path.startswith(('/api/', '/storage/', '/images/', '/og/', '/fonts/', '/_app/')):
@@ -95,6 +103,8 @@ def summarize(lines, now, ranges):
     print('RANGE_KST', oldest, newest, 'window_start', start, 'network_count', len(ranges))
     for key, count in sorted(totals.items()):
         print('TOTAL', *key, count)
+    for key, count in sorted(failures.items())[:100]:
+        print('FAILURE', *key, count)
     for key, count in sorted(days.items()):
         print('DAY', *key, count)
     for key, (count, latest) in sorted(targets.items()):

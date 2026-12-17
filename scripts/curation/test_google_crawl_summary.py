@@ -18,7 +18,7 @@ class SummaryTest(unittest.TestCase):
         lines = [b'incomplete', b'{}', b'[]']
         for change in ({}, {'method': 'HEAD'}, {'user_agent': 'normal'}, {'uri': path + '?private'},
                        {'user_agent': 'Google-InspectionTool/1.0'}, {'time': '2026-12-01T09:00:00+00:00'},
-                       {'uri': '/_app/immutable/old.js', 'status': 404},
+                       {'uri': '/_app/immutable/old.js', 'status': 404, 'referer': 'https://example.org' + path + '?private'},
                        {'x_forwarded_for': '192.0.2.1, 203.0.113.1'}, {'uri': '/private'}):
             lines.append(json.dumps({**sample, **change}).encode())
         buf = io.StringIO()
@@ -28,5 +28,6 @@ class SummaryTest(unittest.TestCase):
         for agent in ('inspection-ua', 'bot-ua-only', 'bot-in-range'):
             self.assertIn('TARGET ' + agent + ' muju 200 1 ', report)
         self.assertIn('TOTAL bot-in-range immutable 404 1', report)
+        self.assertIn('FAILURE bot-in-range 2026-12-17T18:00 404 muju script 1', report)
         for value in ('private', '192.0.2', '203.0.113', 'old.js', path):
             self.assertNotIn(value, report)
