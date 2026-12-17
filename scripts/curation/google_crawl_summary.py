@@ -1,0 +1,105 @@
+"""Report recent Google crawler traffic from an nginx JSON log without exposing request data."""
+import ipaddress
+import json
+import sys
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from urllib.parse import unquote
+from urllib.request import urlopen
+
+KST = timezone(timedelta(hours=9))
+RANGES = 'https://developers.google.com/static/crawling/ipranges/common-crawlers.json'
+TARGETS = {
+    '/races/year/2026': 'year-2026',
+    '/races/year/2027': 'year-2027',
+    '/races/무주-베리-로드-트레일-덕유산': 'muju',
+    '/races/2027-전마협-고흥-누리호-마라톤대회': 'goheung',
+    '/races/2027-금산-인삼-웰빙-마라톤대회': 'geumsan',
+    '/sitemap.xml': 'sitemap',
+    '/robots.txt': 'robots',
+    '/': 'home',
+}
+
+
+def networks():
+    # Only request Google's public ranges. No log data leaves the host.
+    try:
+        with urlopen(RANGES, timeout=10) as response:
+            prefixes = json.load(response)['prefixes']
+        return tuple(ipaddress.ip_network(item.get('ipv4Prefix') or item['ipv6Prefix']) for item in prefixes)
+    except (OSError, ValueError, KeyError):
+        return ()
+
+
+def group(ua, forwarded, ranges):
+    if 'google-inspectiontool' in ua:
+        return 'inspection-ua'
+    if 'googlebot/' not in ua:
+        return None
+    # XFF is supporting evidence only. Do not trust arbitrary client-supplied prefixes.
+    try:
+        address = ipaddress.ip_address(forwarded.rsplit(',', 1)[-1].strip())
+        if any(address in net for net in ranges):
+            return 'bot-in-range'
+    except ValueError:
+        pass
+    return 'bot-ua-only'
+
+
+def summarize(lines, now, ranges):
+    start = now - timedelta(days=7)
+    oldest = newest = None
+    totals, days, targets = Counter(), Counter(), {}
+    for line in lines:
+        try:
+            row = json.loads(line)
+            stamp = datetime.fromisoformat(row['time']).astimezone(KST)
+            if stamp > now:
+                continue
+            oldest = min(oldest or stamp, stamp)
+            newest = max(newest or stamp, stamp)
+            if stamp < start or row['method'] != 'GET':
+                continue
+            who = group(row['user_agent'].lower(), row.get('x_forwarded_for', ''), ranges)
+            if not who:
+                continue
+            raw, query, _ = row['uri'].partition('?')
+            path, status = unquote(raw), int(row['status'])
+            if not 100 <= status <= 599:
+                continue
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+        name = TARGETS.get(path)
+        if name and not query:
+            key = (who, name, status)
+            count, latest = targets.get(key, (0, stamp))
+            targets[key] = (count + 1, max(latest, stamp))
+        if path.startswith('/_app/immutable/'):
+            category = 'immutable'
+        elif path in ('/robots.txt', '/sitemap.xml'):
+            category = 'metadata'
+        elif path.startswith(('/api/', '/storage/', '/images/', '/og/', '/fonts/', '/_app/')):
+            category = 'resources'
+        elif path.startswith('/auth/'):
+            category = 'auth'
+        elif query:
+            category = 'query'
+        elif path.startswith('/races/'):
+            category = 'race'
+        else:
+            category = 'other'
+        totals[who, category, status] += 1
+        if category in ('race', 'other', 'query'):
+            days[who, stamp.date().isoformat(), status] += 1
+
+    print('RANGE_KST', oldest, newest, 'window_start', start, 'network_count', len(ranges))
+    for key, count in sorted(totals.items()):
+        print('TOTAL', *key, count)
+    for key, count in sorted(days.items()):
+        print('DAY', *key, count)
+    for key, (count, latest) in sorted(targets.items()):
+        print('TARGET', *key, count, latest.isoformat())
+
+
+if __name__ == '__main__':
+    summarize(sys.stdin.buffer, datetime.now(KST), networks())
