@@ -127,3 +127,87 @@ class InstagramReviewAdminTests(TestCase):
         self.assertEqual(race.location, '새 장소')
         self.assertFalse(race.status)
         self.assertEqual(Race.objects.count(), 1)
+
+    def test_edit_fees_per_start_and_publish_only_selected_courses(self) -> None:
+        race = self._match()
+        first = {'name': '10km', 'distance_meter': 10050, 'fee': 30000, 'start_time': '08:00', 'cutoff': '02:30'}
+        second = {**first, 'start_time': '09:00'}
+        race.distances = [first, second, '5K']
+        race.save()
+        prefix = f'courses-{race.pk}'
+        response = self.client.get(self.url)
+        for value in ('코스별 참가비', '08:00', '09:00', 'data-fee="20000"', f'{prefix}-existing-1-fee'):
+            self.assertContains(response, value)
+        data = {'action': 'approve', 'confirmed': 'on', 'target': race.pk,
+                f'version_{race.pk}': race.updated_at.isoformat(),
+                f'{prefix}-existing-0-fee': '', f'{prefix}-existing-1-fee': '25000',
+                f'{prefix}-existing-2-fee': '0', f'{prefix}-add-TOTAL_FORMS': '2',
+                f'{prefix}-add-INITIAL_FORMS': '0', f'{prefix}-add-0-include': 'on',
+                f'{prefix}-add-0-name': '키즈', f'{prefix}-add-0-fee': '', f'{prefix}-add-1-name': '미확인'}
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        race.refresh_from_db()
+        self.assertEqual(race.distances, [
+            first, {**second, 'fee': 25000}, {'name': '5K', 'fee': 0, 'distance_meter': 5000},
+            {'name': '키즈', 'fee': None},
+        ])
+        self.assertTrue(race.is_field_locked('distances'))
+        public = self.client.get(reverse('race-detail', kwargs={'slug': race.slug})).json()['race']
+        self.assertEqual([row['fee'] for row in public['distances']], [30000, 25000, 0, None])
+        self.assertEqual([row['fee'] for row in public['entryFee']], ['30000', '25000', '0'])
+        self.assertContains(self.client.get(self.url), '10km 25,000원')
+
+    def test_create_from_corrected_suggestion_and_retain_input_on_error(self) -> None:
+        self.review.payload['distances'] = [{'name': '10K', 'fee': 30000}, {'name': '5K', 'fee': 15000}]
+        self.review.save()
+        self.assertContains(self.client.get(self.url), 'value="30000"')
+        data = {**self.data, 'courses-new-add-TOTAL_FORMS': '3', 'courses-new-add-INITIAL_FORMS': '2',
+                'courses-new-add-0-include': 'on', 'courses-new-add-0-name': '10K 일반',
+                'courses-new-add-0-fee': '28000', 'courses-new-add-1-name': '5K', 'courses-new-add-1-fee': '15000'}
+        response = self.client.post(self.url, {**data, 'official_url': ''})
+        self.assertContains(response, 'value="28000"')
+        self.assertFalse(Race.objects.exists())
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        self.assertEqual(Race.objects.get().distances, [{'name': '10K 일반', 'fee': 28000, 'distance_meter': 10000}])
+
+    def test_invalid_or_stale_course_edit_and_exclusion_do_not_change_race(self) -> None:
+        race = self._match()
+        race.distances = [{'name': '10K', 'fee': 10000}]
+        race.save()
+        field = f'courses-{race.pk}-existing-0-fee'
+        data = {'action': 'approve', 'target': race.pk, 'confirmed': 'on',
+                f'version_{race.pk}': race.updated_at.isoformat(), 'location': '새 장소', field: '-1'}
+        self.assertContains(self.client.post(self.url, data), '참가비를 확인')
+        Race.objects.filter(pk=race.pk).update(updated_at=race.updated_at + timedelta(seconds=1))
+        response = self.client.post(self.url, {**data, field: '35000'})
+        self.assertContains(response, '새로고침')
+        self.assertNotContains(response, 'value="35000"')
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, 'pending')
+        self.assertRedirects(self.client.post(self.url, {**data, 'action': 'exclude'}), self.url)
+        race.refresh_from_db()
+        self.assertEqual(race.location, '현재 등록 장소')
+        self.assertEqual(race.distances[0]['fee'], 10000)
+
+    def test_course_inputs_are_scoped_to_the_selected_match(self) -> None:
+        first = self._match()
+        first.distances = ['10K']
+        first.save()
+        second = Race.objects.create(
+            title='다른 마라톤', slug='other-marathon', race_date=first.race_date, sport='running',
+            location='한강공원', region='서울', organizer='협회', official_url='https://other.kr/race',
+            distances=[{'name': '5K', 'fee': 12000}],
+        )
+        self.review.payload['matches'].append({'id': second.pk})
+        self.review.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, f'courses-{first.pk}-existing-0-fee')
+        self.assertContains(response, f'courses-{second.pk}-existing-0-fee')
+        data = {'action': 'approve', 'confirmed': 'on', 'target': second.pk,
+                f'version_{second.pk}': second.updated_at.isoformat(),
+                f'courses-{first.pk}-existing-0-fee': '99000',
+                f'courses-{second.pk}-existing-0-fee': '13000'}
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.distances, ['10K'])
+        self.assertEqual(second.distances, [{'name': '5K', 'distance_meter': 5000, 'fee': 13000}])

@@ -18,6 +18,13 @@
   .ig-review th { background: var(--bg); font-weight: 600; }
   .ig-review th:first-child { min-width: 6rem; width: 8rem; }
   .ig-review .fields { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(17rem,100%), 1fr)); margin-top: .9rem; }
+  .ig-review .course-editor { min-width: 0; border-block: 1px solid var(--line); margin: 1.2rem 0; padding: .7rem 0; }
+  .ig-review .course-editor legend { font-weight: 700; font-size: 1rem; padding-right: .6rem; }
+  .ig-review .course-row { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; padding: .6rem 0; }
+  .ig-review .course-row + .course-row { border-top: 1px solid var(--line); }
+  .ig-review .course-row > :not(.choice) { flex: 1 1 12rem; min-width: 0; }
+  .ig-review .course-editor button { border: 1px solid var(--line); color: var(--link); padding: .45rem .7rem; }
+  .ig-review .course-row input:not([type=checkbox]),
   .ig-review .fields input, .ig-review textarea, .ig-review select { display: block; width: 100%; min-height: 2.6rem;
     padding: .5rem .7rem; background: var(--bg); border: 1px solid var(--line); border-radius: .4rem; margin-top: .25rem; }
   .ig-review .choice { display: flex; gap: .6rem; margin: .7rem 0; align-items: baseline; }
@@ -70,6 +77,7 @@
     <h3>처리 결과</h3>
     <p>{{ review.get_status_display }} · {{ review.decided_at|date:"Y.m.d H:i" }} · {{ review.decided_by|default:"처리자 정보 없음" }}</p>
     {% if review.race_id %}<a href="{% url 'admin:races_race_change' review.race_id %}">{{ review.race.title }} #{{ review.race_id }}</a>{% endif %}
+    {% if saved_courses %}<p>현재 등록 코스·참가비 · {{ saved_courses }}</p>{% endif %}
     {% if review.decision_note %}<p>{{ review.decision_note }}</p>{% endif %}
   {% elif can_decide %}
     <form method="post">
@@ -92,6 +100,40 @@
         <div class="fields">
           {% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
         </div>
+        {% if targets|length > 1 %}<p id="course-hint" class="notice">반영할 대회를 선택하면 코스별 참가비를 수정할 수 있습니다.</p>{% endif %}
+        {% for editor in course_editors %}
+          <fieldset class="course-editor" data-target="{{ editor.target }}">
+            <legend>코스별 참가비{% if editor.target != "new" %} · 대회 #{{ editor.target }}{% endif %}</legend>
+            {% if editor.locked %}
+              <p>코스 정보가 잠겨 있습니다. 대회 관리 화면에서 수정해 주세요.</p>
+            {% else %}
+              {% if editor.existing %}
+                <p>기존 코스는 입력한 참가비만 바뀝니다. 빈칸은 기존 금액을 유지하고 0원은 무료로 표시됩니다.</p>
+                {% for row in editor.existing %}
+                  <div class="course-row" role="group" aria-labelledby="{{ row.form.prefix }}-name">
+                    <div id="{{ row.form.prefix }}-name"><strong>{{ row.current }}</strong>
+                      {% if row.course.start_time %} · {{ row.course.start_time }} 출발{% endif %}
+                    </div>
+                    <div>{% if row.suggested_label %}
+                      <button type="button" data-fee="{{ row.suggested|stringformat:'d' }}">수집액 {{ row.suggested_label }} 입력</button>
+                    {% endif %}</div>
+                    <label>변경할 참가비(원) {{ row.form.fee }}{{ row.form.fee.errors }}</label>
+                  </div>
+                {% endfor %}
+              {% endif %}
+              <p><strong>새 코스</strong> · 추가를 체크한 코스만 등록합니다. 참가비 미정은 빈칸, 무료는 0을 입력하세요.</p>
+              {{ editor.additions.management_form }}
+              {{ editor.additions.non_form_errors }}
+              <div class="additions">
+                {% for course in editor.additions %}
+                  {% include "admin/races/instagram_course_row.html" %}
+                {% endfor %}
+              </div>
+              <template>{% include "admin/races/instagram_course_row.html" with course=editor.additions.empty_form %}</template>
+              <button type="button" data-add>+ 코스 입력란 추가</button>
+            {% endif %}
+          </fieldset>
+        {% endfor %}
         <label class="choice"><input type="checkbox" name="confirmed" required>공식 안내에서 주최사, 국내 개최 일정, 일반 참가 자격과 접수 정보를 확인했습니다.</label>
       {% endif %}
       <label for="decision-note">검토 메모 (선택)</label>
@@ -101,6 +143,46 @@
         <button class="exclude" type="submit" name="action" value="exclude" formnovalidate>후보 제외</button>
       </div>
     </form>
+    <script>
+      (() => {
+        const form = document.querySelector('.ig-review form');
+        const editors = form.querySelectorAll('.course-editor');
+        function showTarget() {
+          const target = form.querySelector('[name="target"]:checked')?.value;
+          const hint = form.querySelector('#course-hint');
+          if (hint) hint.hidden = !!target;
+          for (const editor of editors) {
+            editor.hidden = editor.disabled = editors.length > 1 && editor.dataset.target !== target;
+          }
+        }
+        form.querySelectorAll('[name="target"]').forEach(input => input.addEventListener('change', showTarget));
+        showTarget();
+        for (const editor of editors) {
+          editor.addEventListener('click', event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            if (button.hasAttribute('data-fee')) {
+              const input = button.closest('.course-row').querySelector('input');
+              input.value = button.dataset.fee;
+              input.focus();
+            } else if (button.hasAttribute('data-add')) {
+              const count = editor.querySelector('[name$="-TOTAL_FORMS"]');
+              const rows = editor.querySelector('.additions');
+              const template = editor.querySelector('template');
+              rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__prefix__', count.value));
+              count.value = Number(count.value) + 1;
+              rows.lastElementChild.querySelector('input[type=text]').focus();
+            }
+          });
+          editor.addEventListener('input', event => {
+            const row = event.target.closest('.addition');
+            if (row && event.target.type !== 'checkbox') {
+              row.querySelector('input[type=checkbox]').checked = !!row.querySelector('input[type=text]').value.trim();
+            }
+          });
+        }
+      })();
+    </script>
   {% endif %}
 </article>
 {% endblock %}

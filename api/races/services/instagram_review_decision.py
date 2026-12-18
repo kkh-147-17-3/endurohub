@@ -23,6 +23,7 @@ from races.services.official_import import same_title, url_key
 _REQUIRED = {'title', 'sport', 'region', 'location', 'organizer', 'official_url', 'race_date'}
 _DATES = {'race_date', 'race_end_date', 'registration_start', 'registration_end'}
 _HTTPS = URLValidator(schemes=['https'])
+MAX_COURSE_FEE = 10_000_000
 
 
 def _staff(actor: User | AnonymousUser, permission: str | None = None) -> User:
@@ -67,8 +68,52 @@ def _check_official_url(url: str) -> None:
         raise ValidationError('누구나 확인할 수 있는 공식 대회 HTTPS 주소를 입력해 주세요.') from None
 
 
+def course_key(name: str) -> str:
+    key = ''.join(name.casefold().split())
+    return re.sub(r'(?<=\d)km$', 'k', key)
+
+
+def _merge_courses(current: Any, edits: Any) -> list[Any] | None:
+    """Indexes refer to the version-checked race, including separate starts with the same name."""
+    if not isinstance(edits, list) or (current is not None and not isinstance(current, list)):
+        raise ValidationError('코스 목록을 확인해 주세요.')
+    if not edits:
+        return current
+    courses = list(current or [])
+    names = {course_key(name) for name in Race.distance_names(courses) if isinstance(name, str)}
+    updated: set[int] = set()
+    for edit in edits:
+        if not isinstance(edit, dict) or set(edit) not in ({'index', 'fee'}, {'name', 'fee'}):
+            raise ValidationError('코스 이름과 참가비를 확인해 주세요.')
+        fee = edit['fee']
+        if fee is not None and (type(fee) is not int or not 0 <= fee <= MAX_COURSE_FEE):
+            raise ValidationError('참가비는 0원부터 10,000,000원까지 정수로 입력해 주세요.')
+        if 'index' in edit:
+            index = edit['index']
+            if type(index) is not int or not 0 <= index < len(current or []) or index in updated:
+                raise ValidationError('수정할 기존 코스를 확인해 주세요.')
+            updated.add(index)
+            row = courses[index]
+            if isinstance(row, str) and row.strip():
+                row = {'name': row}
+            if not isinstance(row, dict) or fee is None:
+                raise ValidationError('기존 코스의 참가비를 확인해 주세요.')
+            courses[index] = {**row, 'fee': fee}
+        else:
+            name = edit['name']
+            if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 100
+                    or re.fullmatch(r'[\d\s]*:[\d:\s]*|km?|m', name.strip(), re.I)):
+                raise ValidationError('추가할 코스 이름을 확인해 주세요.')
+            key = course_key(name)
+            if key in names:
+                raise ValidationError(f'중복된 코스입니다. {name.strip()} 코스의 참가비를 확인해 주세요.')
+            names.add(key)
+            courses.append({'name': name.strip(), 'fee': fee})
+    return courses
+
+
 def _apply_details(race: Race, details: dict[str, Any]) -> list[str]:
-    if not isinstance(details, dict) or details.keys() - (_REQUIRED | _DATES | {'status'}):
+    if not isinstance(details, dict) or details.keys() - (_REQUIRED | _DATES | {'status', 'distances'}):
         raise ValidationError('수정할 수 없는 대회 항목입니다.')
     changed = []
     for field, value in details.items():
@@ -76,7 +121,9 @@ def _apply_details(race: Race, details: dict[str, Any]) -> list[str]:
             value = value.strip()
         if value is None or value == '':
             continue
-        if field in _DATES:
+        if field == 'distances':
+            value = _merge_courses(race.distances, value)
+        elif field in _DATES:
             if isinstance(value, str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
                 value = DateField().to_python(value)
             if type(value) is not date:

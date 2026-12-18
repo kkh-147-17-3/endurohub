@@ -186,6 +186,27 @@ class ReviewDecisionTests(TestCase):
         review.refresh_from_db()
         self.assertEqual(review.status, 'pending')
 
+    def test_course_edits_cannot_replace_metadata_duplicate_or_bypass_locks(self) -> None:
+        race = self.approve(_review(), {**_DETAILS, 'distances': [{'name': '10K', 'fee': 30000}]})
+        review = _review(race.pk)
+        invalid = [
+            {'index': 0, 'fee': fee} for fee in (-1, True, 1.5, '20000', 10000001, None)
+        ] + [
+            {'name': '10 km', 'fee': 10000}, {'name': ' ', 'fee': 1},
+            {'index': 1, 'fee': 0}, {'index': -1, 'fee': 0},
+            {'index': 0, 'fee': 1, 'distance_meter': 1}, {'name': '5K', 'fee': 1, 'start_time': '12:00'},
+        ]
+        for edit in invalid:
+            with self.subTest(edit=edit), self.assertRaises(ValidationError):
+                self.approve(review, {'distances': [edit]}, race)
+        Race.objects.filter(pk=race.pk).update(locked_fields=['distances'])
+        with self.assertRaisesMessage(ValidationError, '잠긴 항목'):
+            self.approve(review, {'distances': [{'index': 0, 'fee': 40000}]}, race)
+        race.refresh_from_db()
+        review.refresh_from_db()
+        self.assertEqual(race.distances, [{'name': '10K', 'fee': 30000, 'distance_meter': 10000}])
+        self.assertEqual(review.status, 'pending')
+
     def test_decision_failure_rolls_back_race_and_reviewed_change_together(self) -> None:
         review = _review()
         with patch.object(InstagramRaceReview, 'save', side_effect=RuntimeError), self.assertRaises(RuntimeError):
