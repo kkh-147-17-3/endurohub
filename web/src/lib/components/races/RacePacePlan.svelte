@@ -70,10 +70,12 @@
 				else expand();
 			}}>
 			<span>
-				<strong>내 대회 구간표 만들기</strong>
-				<span class="hint">예상 통과 시각을 저장하고 응원할 사람에게 보내세요.</span>
+				<strong>{open ? '구간표 접기' : '구간표 만들기'}</strong>
+				<span class="hint">예상 통과 시각을 저장하고 공유하세요.</span>
 			</span>
-			<img src="/images/tools/running.svg" alt="" width="112" height="70" loading="lazy" />
+			{#if !open || !card}
+				<img src="/images/tools/running.svg" alt="" width="112" height="70" loading="lazy" />
+			{/if}
 			<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 				<path d="m4 7 6 6 6-6" />
 			</svg>
@@ -173,7 +175,6 @@
 	button { cursor: pointer; }
 	button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 	.launch {
-		scroll-margin-top: calc(var(--header-height) + 52px + 2 * var(--sp-2) + var(--sp-3));
 		width: 100%; display: flex; align-items: center; gap: var(--sp-3);
 		padding: 12px 16px; text-align: left; border-radius: var(--r-2);
 		background: var(--bg-section); color: var(--text-strong); word-break: keep-all;
@@ -181,7 +182,6 @@
 	.launch > span { flex: 1; }
 	.launch strong { font-size: 16px; font-weight: var(--w-heading); }
 	.launch svg { flex: none; }
-	.launch[aria-expanded="true"] img { display: none; }
 	.launch[aria-expanded="true"] svg { transform: rotate(180deg); }
 	.launch:hover strong { color: var(--text-accent); }
 	.hint { display: block; margin-top: 4px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
@@ -227,7 +227,7 @@
 	}
 	@container (max-width: 305px) {
 		.course { grid-template-columns: minmax(0, 1fr); }
-		.launch img { display: none; }
+		.launch img { width: 56px; }
 		.hero { gap: 4px; }
 		.ticket { font-size: 13px; }
 	}

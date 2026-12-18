@@ -36,7 +36,13 @@ test('race-specific pace card updates after edits, shares only current values an
         };
     });
     await page.goto(server.baseUrl + '/races/plan');
-    await page.getByRole('button', { name: /내 대회 구간표 만들기/ }).click();
+    const launch = page.getByRole('button', { name: /구간표 만들기/ });
+    assert.equal(await launch.count(), 1);
+    assert.equal(await launch.getAttribute('aria-expanded'), 'false');
+    const illustration = page.locator('#courses #pace-plan img[src="/images/tools/running.svg"]');
+    await illustration.scrollIntoViewIfNeeded();
+    assert.ok(await illustration.isVisible());
+    await illustration.click();
     const plan = page.locator('.plan');
     assert.equal(await plan.locator('table').count(), 0);
     const start = plan.getByLabel('내 출발 시각');
@@ -107,7 +113,7 @@ function startPlanServer() {
     } });
 }
 
-test('the picker and detail shortcut offer the same eligible races, including later pages', async t => {
+test('the picker and detail button offer the same eligible races, including later pages', async t => {
     const server = await startPlanServer();
     t.after(() => server.close());
     const load = async path => {
@@ -120,12 +126,13 @@ test('the picker and detail shortcut offer the same eligible races, including la
         const eligible = ['river', 'park'].includes(slug);
         assert.equal(picker.includes('/races/' + slug + '#pace-plan'), eligible, slug);
         const detail = await load('/races/' + slug);
-        assert.equal(detail.includes('aria-controls="pace-plan"'), eligible, slug);
+        const main = detail.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)[1];
+        assert.equal(main.match(/구간표 만들기/g)?.length ?? 0, eligible ? 1 : 0, slug);
         assert.equal(detail.includes('id="pace-plan"'), eligible, slug);
     }
 });
 
-test('tool menu opens the chosen race plan and the top shortcut restores it from another tab', {
+test('tool menu opens the inline race plan and the single toggle preserves edits across tabs', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
     const server = await startPlanServer();
@@ -153,22 +160,29 @@ test('tool menu opens the chosen race plan and the top shortcut restores it from
     await start.waitFor();
     assert.equal(await start.inputValue(), '08:00');
     assert.equal(await launch.getAttribute('aria-expanded'), 'true');
-    await page.reload();
-    await start.waitFor();
-    await start.fill('08:25');
-    await page.getByRole('tab', { name: '출발 시간' }).click();
-    assert.equal(await start.isVisible(), false);
-    await page.getByRole('button', { name: '구간표 만들기', exact: true }).click();
-    await start.waitFor();
-    assert.equal(await start.inputValue(), '08:25');
-    await page.setViewportSize({ width: 320, height: 780 });
-    await launch.click();
-    await page.getByRole('button', { name: '구간표 만들기', exact: true }).click();
-    await start.waitFor();
     assert.ok(await launch.evaluate(node => {
         const box = node.getBoundingClientRect();
         return document.activeElement === node && box.top >= document.querySelector('.rd-tabs').getBoundingClientRect().bottom
-            && box.bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth;
+            && box.bottom < innerHeight;
+    }));
+    await page.reload();
+    await start.waitFor();
+    await start.fill('08:25');
+    await page.getByRole('button', { name: '구간표 접기' }).click();
+    assert.equal(await start.isVisible(), false);
+    const tab = page.getByRole('tab', { name: '출발 시간' });
+    await tab.click();
+    assert.equal(await launch.isVisible(), false);
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.getByRole('tab', { name: '대회 정보' }).click();
+    await launch.click();
+    await start.waitFor();
+    assert.equal(await start.inputValue(), '08:25');
+    assert.ok(await launch.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const plan = document.getElementById(node.getAttribute('aria-controls')).getBoundingClientRect();
+        return document.activeElement === node && box.bottom <= plan.top && plan.top < innerHeight
+            && document.documentElement.scrollWidth <= innerWidth;
     }));
     await page.getByRole('button', { name: '메뉴', exact: true }).click();
     await page.getByRole('dialog', { name: '전체 메뉴' }).getByRole('link', { name: '구간표 만들기' }).click();

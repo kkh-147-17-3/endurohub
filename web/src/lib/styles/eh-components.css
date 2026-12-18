@@ -206,7 +206,7 @@ a.eh-event, button.eh-event { cursor: pointer; }
   box-sizing: border-box; width: 100%; max-width: 560px; margin-inline: auto;
   height: calc(var(--tabbar-height) - 2 * var(--tabbar-block-inset));
   background: var(--paper-100); border-radius: var(--r-pill); font-family: var(--font-sans);
-  background: color-mix(in srgb, var(--paper-100) 88%, transparent);
+  background: color-mix(in srgb, var(--paper-100) 76%, transparent);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   pointer-events: auto;
 }

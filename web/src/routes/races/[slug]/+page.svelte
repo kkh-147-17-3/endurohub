@@ -161,19 +161,16 @@
             : '월간 캘린더로';
     });
 
-    async function openPacePlan() {
-        detailTab = 'information';
-        await tick();
-        await pacePlan?.reveal();
-    }
-
     async function showLinkedPanel(hash: string) {
         const anchor = hash.slice(1);
-        if (anchor === 'pace-plan' && paceCourses.length) return openPacePlan();
         const previousTab = detailTab;
         if (anchor === 'location' || anchor === 'course-map') detailTab = hasVenue ? 'location' : 'information';
         else if (anchor === 'start-time') detailTab = hasStartTime ? 'start-time' : 'information';
         else detailTab = 'information';
+        if (anchor === 'pace-plan' && paceCourses.length) {
+            await tick();
+            return pacePlan?.reveal();
+        }
         if (anchor && (previousTab !== detailTab || detailTab !== 'information')) {
             await tick();
             document.getElementById(anchor)?.scrollIntoView();
@@ -747,11 +744,6 @@
                 {#if !data.canonicalSlug}
                     <a class="rd-back" href={'/races/year/' + race.raceDate.slice(0, 4)}>{race.raceDate.slice(0, 4)}년 전체 일정</a>
                 {/if}
-                {#if paceCourses.length}
-                    <div class="rd-pace-action">
-                        <Button variant="signal" size="sm" onclick={openPacePlan} aria-controls="pace-plan">구간표 만들기</Button>
-                    </div>
-                {/if}
             </div>
         {/if}
 
@@ -1301,12 +1293,6 @@
     .rd-hero__meta a:hover { color: var(--text-accent); }
     .rd-race-date { margin-top: var(--sp-3); font-size: 13px; }
     .rd-race-date time { color: var(--text-strong); font-size: 15px; font-weight: 700; }
-    .rd-pace-action { margin-left: auto; }
-    .rd-pace-action :global(.eh-btn) { min-height: 40px; }
-    @media (max-width: 600px) {
-        .rd-pace-action { width: 100%; margin-top: var(--sp-2); }
-        .rd-pace-action :global(.eh-btn) { width: 100%; min-height: 44px; }
-    }
     .rd-hero__wx {
         display: flex; align-items: center; gap: var(--sp-3);
         white-space: nowrap; overflow-x: auto;
@@ -1329,6 +1315,12 @@
     }
     .rd-tabs { position: sticky; top: var(--header-height); z-index: 20; border-bottom: var(--border-hair); }
     .rd-tabs__inner { padding-block: var(--sp-2); }
+    /* Keep the 44px touch target while slimming the visible tabs. */
+    .rd-tabs__inner :global(.eh-tabs) {
+        --tab-inset: 6px;
+        --tab-edge: var(--tab-inset);
+        padding-block: 0;
+    }
 
     .rd-grid {
         display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -1343,7 +1335,9 @@
         min-width: 0; padding: var(--sp-5); background: var(--surface-card);
         border: var(--border-hair); border-radius: var(--r-panel);
     }
-    .rd-sec, .rd-supplement { scroll-margin-top: calc(var(--header-height) + 52px + 2 * var(--sp-2) + var(--sp-3)); }
+    .rd-sec, .rd-supplement, .rd-sec :global(#pace-plan) {
+        scroll-margin-top: calc(var(--header-height) + 44px + 2 * var(--sp-2) + var(--sp-3));
+    }
     .rd-supplement { padding-block: var(--sp-5) var(--sp-8); }
     .rd-supplement .rd-sec + .rd-sec { margin-top: var(--sp-3); }
     .rd-sh {
