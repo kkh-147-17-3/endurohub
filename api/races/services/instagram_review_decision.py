@@ -1,5 +1,6 @@
 """Apply a staff decision and its race edit as a single transaction."""
 
+from copy import deepcopy
 from datetime import date
 import re
 from typing import Any
@@ -12,6 +13,7 @@ from django.db import transaction
 from django.db.models import DateField, Q
 from django.utils import timezone
 
+from accounts.courses import courses, recorded_course
 from accounts.race_changes import reviewed_race_edit
 from races.constants import REGIONS, SPORT_LABELS
 from races.listing_cache import invalidate_listings
@@ -80,12 +82,13 @@ def _merge_courses(current: Any, edits: Any) -> list[Any] | None:
     if not edits:
         return current
     courses = list(current or [])
-    names = {course_key(name) for name in Race.distance_names(courses) if isinstance(name, str)}
+    removed: set[int] = set()
+    additions: list[dict[str, Any]] = []
     updated: set[int] = set()
     for edit in edits:
-        if not isinstance(edit, dict) or set(edit) not in ({'index', 'fee'}, {'name', 'fee'}):
+        if not isinstance(edit, dict) or set(edit) not in ({'index', 'fee'}, {'name', 'fee'}, {'index', 'remove'}):
             raise ValidationError('코스 이름과 참가비를 확인해 주세요.')
-        fee = edit['fee']
+        fee = edit.get('fee')
         if fee is not None and (type(fee) is not int or not 0 <= fee <= MAX_COURSE_FEE):
             raise ValidationError('참가비는 0원부터 10,000,000원까지 정수로 입력해 주세요.')
         if 'index' in edit:
@@ -93,6 +96,11 @@ def _merge_courses(current: Any, edits: Any) -> list[Any] | None:
             if type(index) is not int or not 0 <= index < len(current or []) or index in updated:
                 raise ValidationError('수정할 기존 코스를 확인해 주세요.')
             updated.add(index)
+            if 'remove' in edit:
+                if edit['remove'] is not True:
+                    raise ValidationError('삭제할 코스를 확인해 주세요.')
+                removed.add(index)
+                continue
             row = courses[index]
             if isinstance(row, str) and row.strip():
                 row = {'name': row}
@@ -104,12 +112,32 @@ def _merge_courses(current: Any, edits: Any) -> list[Any] | None:
             if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 100
                     or re.fullmatch(r'[\d\s]*:[\d:\s]*|km?|m', name.strip(), re.I)):
                 raise ValidationError('추가할 코스 이름을 확인해 주세요.')
-            key = course_key(name)
-            if key in names:
-                raise ValidationError(f'중복된 코스입니다. {name.strip()} 코스의 참가비를 확인해 주세요.')
-            names.add(key)
-            courses.append({'name': name.strip(), 'fee': fee})
-    return courses
+            additions.append({'name': name.strip(), 'fee': fee})
+
+    # Apply deletions together so that a preceding deletion never shifts another row's index.
+    kept = [row for i, row in enumerate(courses) if i not in removed]
+    names = {course_key(name) for name in Race.distance_names(kept) if isinstance(name, str)}
+    for addition in additions:
+        key = course_key(addition['name'])
+        if key in names:
+            raise ValidationError(f"중복된 코스입니다. {addition['name']} 코스의 참가비를 확인해 주세요.")
+        names.add(key)
+    return kept + additions
+
+
+def _check_course_removal(race: Race, proposed: list[Any] | None) -> None:
+    """A change to one start can also change the codes of the remaining starts."""
+    after = deepcopy(race)
+    after.distances = deepcopy(proposed)
+    after._fill_distance_meters()
+    lost = {c.code for c in courses(race)} - {c.code for c in courses(after)}
+    plans = race.participations.select_for_update().values_list('planned_codes', flat=True)
+    if lost and any(isinstance(plan, list) and lost.intersection(plan) for plan in plans):
+        raise ValidationError('참가 예정 코스가 연결되어 있어 삭제할 수 없습니다. 대회 관리 화면에서 확인해 주세요.')
+    for record in race.records.select_for_update().only('course_code', 'distance'):
+        before = recorded_course(race, record)
+        if before and before != recorded_course(after, record):
+            raise ValidationError('완주 기록이 연결된 코스는 대회 관리 화면에서 확인해 주세요.')
 
 
 def _apply_details(race: Race, details: dict[str, Any]) -> list[str]:
@@ -122,7 +150,10 @@ def _apply_details(race: Race, details: dict[str, Any]) -> list[str]:
         if value is None or value == '':
             continue
         if field == 'distances':
-            value = _merge_courses(race.distances, value)
+            merged = _merge_courses(race.distances, value)
+            if race.pk and any('remove' in edit for edit in value):
+                _check_course_removal(race, merged)
+            value = merged
         elif field in _DATES:
             if isinstance(value, str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
                 value = DateField().to_python(value)

@@ -91,6 +91,10 @@ class FeeForm(forms.Form):
     )
 
 
+class ExistingCourseForm(FeeForm):
+    remove = forms.BooleanField(label='승인 시 삭제', required=False)
+
+
 class AddCourseForm(FeeForm):
     include = forms.BooleanField(label='추가', required=False)
     name = forms.CharField(label='코스명', max_length=100, required=False)
@@ -134,7 +138,7 @@ class CourseEditor:
             self.existing.append({
                 'index': index, 'course': row, 'current': _course_label(row),
                 'suggested': suggested, 'suggested_label': f'{suggested:,}원' if type(suggested) is int else '',
-                'form': FeeForm(data, prefix=f'{prefix}-existing-{index}'),
+                'form': ExistingCourseForm(data, prefix=f'{prefix}-existing-{index}'),
             })
         initial = [row for key, rows in suggestions.items() if key not in existing_keys for row in rows]
         self.additions = CourseFormSet(
@@ -152,7 +156,11 @@ class CourseEditor:
                 continue
             if not form.is_valid():
                 raise ValidationError('기존 코스의 참가비를 확인해 주세요.')
-            if (fee := form.cleaned_data['fee']) is not None:
+            if form.cleaned_data['remove']:
+                if form.data.getlist(form.add_prefix('remove')) != ['on'] or form.cleaned_data['fee'] is not None:
+                    raise ValidationError('삭제할 코스의 참가비 변경을 해제해 주세요.')
+                edits.append({'index': row['index'], 'remove': True})
+            elif (fee := form.cleaned_data['fee']) is not None:
                 edits.append({'index': row['index'], 'fee': fee})
         if self.additions.is_bound:
             if not self.additions.is_valid():

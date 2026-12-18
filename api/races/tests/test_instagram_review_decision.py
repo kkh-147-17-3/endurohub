@@ -10,8 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, connections
 from django.test import TestCase, TransactionTestCase
 
-from accounts.models import RaceEmailChange
-from races.models import InstagramRaceReview, Race, RaceAlias
+from accounts.models import RaceEmailChange, RaceRecord
+from races.models import InstagramRaceReview, Race, RaceAlias, RaceParticipation
 from races.services.instagram_review_decision import approve_review, exclude_review
 
 
@@ -206,6 +206,46 @@ class ReviewDecisionTests(TestCase):
         review.refresh_from_db()
         self.assertEqual(race.distances, [{'name': '10K', 'fee': 30000, 'distance_meter': 10000}])
         self.assertEqual(review.status, 'pending')
+
+    def test_delete_part_of_existing_courses_and_edit_other_start_by_original_index(self) -> None:
+        race = self.approve(_review(), _DETAILS)
+        keep = {'name': '10K', 'start_time': '08:30', 'distance_meter': 10100, 'fee': 50000}
+        race.distances = [{**keep, 'start_time': '08:00'}, '5K', keep]
+        race.save()
+        review = _review(race.pk)
+        self.approve(review, {'distances': [
+            {'index': 0, 'remove': True}, {'index': 2, 'fee': 0},
+        ]}, race)
+        race.refresh_from_db()
+        self.assertEqual(race.distances, ['5K', {**keep, 'fee': 0}])
+
+    def test_removal_respects_race_version_field_lock_and_referenced_courses(self) -> None:
+        race = self.approve(_review(), _DETAILS)
+        race.distances = ['10K', '5K', '3K']
+        race.save()
+        review = _review(race.pk)
+        RaceRecord.objects.create(race=race, user=self.actor, course_code='10K', distance='10K',
+                                  sport='running', duration_seconds=3600)
+        RaceParticipation.objects.create(race=race, user=self.actor, planned_codes=['5K'])
+        removal = {'index': 2, 'remove': True}
+        for edits in ([{'index': 0, 'remove': True}], [{'index': 1, 'remove': True}],
+                      [{'index': -1, 'remove': True}], [{'index': 2, 'remove': 1}],
+                      [removal, removal], [removal, {'index': 2, 'fee': 0}]):
+            with self.subTest(edits=edits), self.assertRaises(ValidationError):
+                self.approve(review, {'distances': edits}, race)
+        Race.objects.filter(pk=race.pk).update(locked_fields=['distances'])
+        with self.assertRaisesMessage(ValidationError, '잠긴 항목'):
+            self.approve(review, {'distances': [removal]}, race)
+        Race.objects.filter(pk=race.pk).update(locked_fields=[], updated_at=race.updated_at + timedelta(seconds=1))
+        with self.assertRaisesMessage(ValidationError, '새로고침'):
+            self.approve(review, {'distances': [removal]}, race)
+        race.refresh_from_db()
+        review.refresh_from_db()
+        self.assertEqual(race.distances, ['10K', '5K', '3K'])
+        self.assertEqual(review.status, 'pending')
+        self.approve(review, {'distances': [removal]}, race)
+        race.refresh_from_db()
+        self.assertEqual(race.distances, ['10K', '5K'])
 
     def test_decision_failure_rolls_back_race_and_reviewed_change_together(self) -> None:
         review = _review()

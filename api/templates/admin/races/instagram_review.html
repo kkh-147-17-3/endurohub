@@ -23,6 +23,9 @@
   .ig-review .course-row { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; padding: .6rem 0; }
   .ig-review .course-row + .course-row { border-top: 1px solid var(--line); }
   .ig-review .course-row > :not(.choice) { flex: 1 1 12rem; min-width: 0; }
+  .ig-review .remove-choice, .ig-review .removal-summary { color: var(--warning); font-weight: 600; }
+  .ig-review .removing strong { text-decoration: line-through; }
+  .ig-review .removing :disabled { opacity: .5; cursor: not-allowed; }
   .ig-review .course-editor button { border: 1px solid var(--line); color: var(--link); padding: .45rem .7rem; }
   .ig-review .course-row input:not([type=checkbox]),
   .ig-review .fields input, .ig-review textarea, .ig-review select { display: block; width: 100%; min-height: 2.6rem;
@@ -108,9 +111,9 @@
               <p>코스 정보가 잠겨 있습니다. 대회 관리 화면에서 수정해 주세요.</p>
             {% else %}
               {% if editor.existing %}
-                <p>기존 코스는 입력한 참가비만 바뀝니다. 빈칸은 기존 금액을 유지하고 0원은 무료로 표시됩니다.</p>
+                <p>기존 코스를 바꾸려면 <strong>승인 시 삭제</strong>를 체크하고 아래에서 새 코스를 추가하세요. 참가비는 비워 두면 유지되고 0원은 무료입니다.</p>
                 {% for row in editor.existing %}
-                  <div class="course-row" role="group" aria-labelledby="{{ row.form.prefix }}-name">
+                  <div class="course-row existing" role="group" aria-labelledby="{{ row.form.prefix }}-name">
                     <div id="{{ row.form.prefix }}-name"><strong>{{ row.current }}</strong>
                       {% if row.course.start_time %} · {{ row.course.start_time }} 출발{% endif %}
                     </div>
@@ -118,6 +121,7 @@
                       <button type="button" data-fee="{{ row.suggested|stringformat:'d' }}">수집액 {{ row.suggested_label }} 입력</button>
                     {% endif %}</div>
                     <label>변경할 참가비(원) {{ row.form.fee }}{{ row.form.fee.errors }}</label>
+                    <label class="choice remove-choice">{{ row.form.remove }} 승인 시 삭제</label>
                   </div>
                 {% endfor %}
               {% endif %}
@@ -131,6 +135,7 @@
               </div>
               <template>{% include "admin/races/instagram_course_row.html" with course=editor.additions.empty_form %}</template>
               <button type="button" data-add>+ 코스 입력란 추가</button>
+              <p class="notice removal-summary" aria-live="polite" hidden></p>
             {% endif %}
           </fieldset>
         {% endfor %}
@@ -158,11 +163,29 @@
         form.querySelectorAll('[name="target"]').forEach(input => input.addEventListener('change', showTarget));
         showTarget();
         for (const editor of editors) {
+          const summary = editor.querySelector('.removal-summary');
+          if (!summary) continue;
+          function updateRemoval() {
+            const existing = editor.querySelectorAll('.existing');
+            const removed = [];
+            for (const row of existing) {
+              const remove = row.querySelector('[name$="-remove"]').checked;
+              row.classList.toggle('removing', remove);
+              row.querySelectorAll('input[type=number], [data-fee]').forEach(input => input.disabled = remove);
+              if (remove) removed.push(row.querySelector('[id$="-name"]').textContent.trim());
+            }
+            const added = editor.querySelectorAll('.addition input[type=checkbox]:checked').length;
+            const total = existing.length - removed.length + added;
+            summary.hidden = !removed.length;
+            summary.textContent = '삭제 예정 ' + removed.join(', ') + ' · 새 코스 ' + added +
+              '개 추가 · 승인 후 ' + (total ? total + '개 코스' : '등록 코스가 없습니다.');
+          }
+          updateRemoval();
           editor.addEventListener('click', event => {
             const button = event.target.closest('button');
             if (!button) return;
             if (button.hasAttribute('data-fee')) {
-              const input = button.closest('.course-row').querySelector('input');
+              const input = button.closest('.course-row').querySelector('input[type=number]');
               input.value = button.dataset.fee;
               input.focus();
             } else if (button.hasAttribute('data-add')) {
@@ -179,6 +202,7 @@
             if (row && event.target.type !== 'checkbox') {
               row.querySelector('input[type=checkbox]').checked = !!row.querySelector('input[type=text]').value.trim();
             }
+            updateRemoval();
           });
         }
       })();

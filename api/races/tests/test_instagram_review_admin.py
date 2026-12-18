@@ -211,3 +211,41 @@ class InstagramReviewAdminTests(TestCase):
         second.refresh_from_db()
         self.assertEqual(first.distances, ['10K'])
         self.assertEqual(second.distances, [{'name': '5K', 'distance_meter': 5000, 'fee': 13000}])
+
+    def test_replace_existing_courses_only_on_approval(self) -> None:
+        race = self._match()
+        race.distances = ['JTR', '70']
+        race.save()
+        prefix = f'courses-{race.pk}'
+        self.assertContains(self.client.get(self.url), f'name="{prefix}-existing-0-remove"')
+        data: dict[str, Any] = {
+            'action': 'approve', 'confirmed': 'on', 'target': race.pk, f'version_{race.pk}': race.updated_at.isoformat(),
+            f'{prefix}-existing-0-remove': 'on', f'{prefix}-existing-1-remove': 'on',
+            f'{prefix}-add-TOTAL_FORMS': '4', f'{prefix}-add-INITIAL_FORMS': '0',
+        }
+        expected = []
+        for index, (name, fee) in enumerate([('JTR 70', 220000), ('JTR 38P', 150000), ('JTR 20', 120000), ('JTR 5', 60000)]):
+            data.update({f'{prefix}-add-{index}-include': 'on', f'{prefix}-add-{index}-name': name,
+                         f'{prefix}-add-{index}-fee': fee})
+            expected.append({'name': name, 'fee': fee})
+        for invalid in ({f'{prefix}-existing-0-fee': '100'}, {f'{prefix}-existing-0-remove': 'x'},
+                        {f'{prefix}-add-1-fee': '-1'}, {'confirmed': ''}):
+            response = self.client.post(self.url, {**data, **invalid})
+            self.assertEqual(response.status_code, 200)
+            race.refresh_from_db()
+            self.assertEqual(race.distances, ['JTR', '70'])
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        race.refresh_from_db()
+        self.assertEqual(race.distances, expected)
+        self.assertTrue(race.is_field_locked('distances'))
+        self.assertContains(self.client.get(self.url), 'JTR 70 220,000원')
+
+    def test_exclusion_ignores_removal_checkboxes(self) -> None:
+        race = self._match()
+        race.distances = ['10K', '5K']
+        race.save()
+        data = {'action': 'exclude', 'target': race.pk, f'courses-{race.pk}-existing-0-remove': 'on',
+                f'version_{race.pk}': race.updated_at.isoformat()}
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        race.refresh_from_db()
+        self.assertEqual(race.distances, ['10K', '5K'])
