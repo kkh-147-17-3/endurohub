@@ -11,6 +11,11 @@ const sample = {
 };
 const fixtures = [
     sample,
+    { ...sample, id: 8, slug: 'forecast', weatherForecast: {
+        condition: '맑음', conditionIcon: '☀️',
+        raceWindow: { condition: '약한 눈', conditionIcon: '🌨️', tempMin: -3.5, tempMax: 0, rainProbMax: 0, wind: '북서풍 3.2 m/s' },
+    } },
+    { ...sample, id: 9, slug: 'daily', weatherForecast: { condition: '맑음', conditionIcon: '☀️' } },
     { ...sample, id: 7, slug: 'waves', distances: [
         { name: '10km', distanceMeter: 10000, startTime: '08:00' },
         { name: '10km', distanceMeter: 10000, startTime: '11:00' },
@@ -93,6 +98,13 @@ test('direct visits keep the fallback, registration deadline, and only meaningfu
     assert.doesNotMatch(body, /id="location"/);
     assert.match(body, /주최 측에서 집결지 확인/);
     assert.match((await render('/races/with-address')).body, /지도에서 보기/);
+});
+test('weather pairs the race-window condition with its emoji and falls back to the daily forecast', async () => {
+    const { body } = await render('/races/forecast');
+    assert.match(body, /🌨️.*약한 눈.*-3\.5°~0°.*강수 0%.*북서풍 3\.2 m\/s/s);
+    assert.doesNotMatch(body, /☀️/);
+    assert.match((await render('/races/daily')).body, /☀️.*맑음/s);
+    assert.doesNotMatch((await render('/races/winter')).body, /대회 시간대 날씨/);
 });
 test('cancelled events keep identity, explain missing refund notices and distinguish the source', async () => {
     const { body } = await render('/races/cancelled');

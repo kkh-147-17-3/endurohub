@@ -273,14 +273,14 @@
         const w = race.weatherForecast;
         if (!w) return null;
         const rw = w.raceWindow;
-        const condition = rw?.condition ?? w.condition;
+        const { condition, conditionIcon } = rw?.condition ? rw : w;
         const tempMin = rw?.tempMin ?? w.tempLow;
         const tempMax = rw?.tempMax ?? w.tempHigh;
         const rain = rw?.rainProbMax ?? w.rainProb;
         const wind = rw?.wind ?? w.wind;
         const hasTemp = tempMin != null && tempMax != null;
         if (!condition && !hasTemp && rain == null && !wind) return null;
-        return { condition, tempMin, tempMax, rain, wind, hasTemp };
+        return { condition, conditionIcon, tempMin, tempMax, rain, wind, hasTemp };
     });
 
     /** km label for the courses table (trim trailing zeros): 21098 → "21.098K" */
@@ -838,12 +838,17 @@
                 </p>
             {/if}
             {#if heroWeather && !underReview && !isCancelled}
-                <div class="rd-hero__wx">
-                    <strong>대회 시간대 날씨</strong>
-                    {#if heroWeather.condition}<span>{heroWeather.condition}</span>{/if}
-                    {#if heroWeather.hasTemp}<span class="eh-data">{heroWeather.tempMin}° / {heroWeather.tempMax}°</span>{/if}
+                <div class="rd-hero__wx" role="group" aria-label="대회 시간대 날씨">
+                    <strong aria-hidden="true">대회 시간대 날씨</strong>
+                    {#if heroWeather.condition}
+                        <span class="rd-wx-condition" class:has-icon={heroWeather.conditionIcon} title={heroWeather.condition}>
+                            {#if heroWeather.conditionIcon}<span class="rd-wx-icon" aria-hidden="true">{heroWeather.conditionIcon}</span>{/if}
+                            <span>{heroWeather.condition}</span>
+                        </span>
+                    {/if}
+                    {#if heroWeather.hasTemp}<span class="eh-data">{heroWeather.tempMin}°~{heroWeather.tempMax}°</span>{/if}
                     {#if heroWeather.rain != null}<span class="eh-data">강수 {heroWeather.rain}%</span>{/if}
-                    {#if heroWeather.wind}<span>{heroWeather.wind}</span>{/if}
+                    {#if heroWeather.wind}<span class="eh-data">{heroWeather.wind}</span>{/if}
                 </div>
             {/if}
         </section>
@@ -1303,9 +1308,24 @@
         .rd-pace-action :global(.eh-btn) { width: 100%; min-height: 44px; }
     }
     .rd-hero__wx {
-        display: flex; flex-wrap: wrap; gap: var(--value-gap) var(--sp-3); align-items: baseline;
+        display: flex; align-items: center; gap: var(--sp-3);
+        white-space: nowrap; overflow-x: auto;
         margin-top: var(--sp-4); padding: var(--sp-3); background: var(--bg-section);
         border-radius: var(--r-2); font-size: 13px;
+    }
+    .rd-wx-condition { font-weight: 600; }
+    /* Keep the emoji on the first line when the full description no longer fits. */
+    .rd-wx-condition.has-icon {
+        display: flex; flex-wrap: wrap; justify-content: center; column-gap: 4px;
+        line-height: 22px; max-height: 22px; overflow: clip; min-width: 22px;
+    }
+    .rd-wx-icon { flex: none; font-size: 18px; }
+    @media (max-width: 580px) {
+        .rd-hero__wx { justify-content: space-between; gap: var(--sp-2); padding-inline: var(--sp-2); }
+        .rd-hero__wx strong { display: none; }
+    }
+    @media (max-width: 450px) {
+        .rd-hero__wx { margin-inline: calc(-1 * var(--sp-2)); font-size: 12px; gap: 6px; }
     }
     .rd-tabs { position: sticky; top: var(--header-height); z-index: 20; border-bottom: var(--border-hair); }
     .rd-tabs__inner { padding-block: var(--sp-2); }
