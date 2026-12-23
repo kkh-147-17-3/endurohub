@@ -39,7 +39,7 @@ test('race-specific pace card updates after edits, shares only current values an
     const launch = page.getByRole('button', { name: /구간표 만들기/ });
     assert.equal(await launch.count(), 1);
     assert.equal(await launch.getAttribute('aria-expanded'), 'false');
-    const illustration = page.locator('#courses #pace-plan img[src="/images/tools/running.svg"]');
+    const illustration = launch.locator('img[src="/images/tools/running.svg"]');
     await illustration.scrollIntoViewIfNeeded();
     assert.ok(await illustration.isVisible());
     await illustration.click();
@@ -83,7 +83,10 @@ test('race-specific pace card updates after edits, shares only current values an
 const planRace = {
     id: 71, slug: 'river', title: '한강 달리기', raceDate: '2099-05-02', region: '서울',
     sport: 'running', sportLabel: '러닝', status: 'upcoming', statusLabel: '예정',
-    startTime: '08:00:00', distances: [{ name: '10K', distanceMeter: 10000 }],
+    startTime: '08:00:00', distances: [
+        { name: '10K', distanceMeter: 10000 },
+        { name: '5K', distanceMeter: 5000, startTime: '08:30:00' },
+    ],
 };
 const planRaces = [
     planRace,
@@ -132,7 +135,7 @@ test('the picker and detail button offer the same eligible races, including late
     }
 });
 
-test('tool menu opens the inline race plan and the single toggle preserves edits across tabs', {
+test('tool menu opens the inline race plan and edits survive reviewing the race start time', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
     const server = await startPlanServer();
@@ -162,7 +165,7 @@ test('tool menu opens the inline race plan and the single toggle preserves edits
     assert.equal(await launch.getAttribute('aria-expanded'), 'true');
     assert.ok(await launch.evaluate(node => {
         const box = node.getBoundingClientRect();
-        return document.activeElement === node && box.top >= document.querySelector('.rd-tabs').getBoundingClientRect().bottom
+        return document.activeElement === node && box.top >= document.querySelector('.eh-nav').getBoundingClientRect().bottom
             && box.bottom < innerHeight;
     }));
     await page.reload();
@@ -170,11 +173,10 @@ test('tool menu opens the inline race plan and the single toggle preserves edits
     await start.fill('08:25');
     await page.getByRole('button', { name: '구간표 접기' }).click();
     assert.equal(await start.isVisible(), false);
-    const tab = page.getByRole('tab', { name: '출발 시간' });
-    await tab.click();
-    assert.equal(await launch.isVisible(), false);
+    await page.locator('#start-time').scrollIntoViewIfNeeded();
+    assert.ok((await page.locator('#start-time').innerText()).includes('08:00'));
+    assert.equal(await page.getByRole('tab', { name: '출발 시간' }).count(), 0);
     await page.setViewportSize({ width: 320, height: 780 });
-    await page.getByRole('tab', { name: '대회 정보' }).click();
     await launch.click();
     await start.waitFor();
     assert.equal(await start.inputValue(), '08:25');

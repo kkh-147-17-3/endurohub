@@ -13,6 +13,7 @@
 	import { menuButton } from '$lib/components/eh/menuButton';
 	import { calendarPath } from '$lib/seo/calendar-url';
 	import type { Race, SportOption, RecommendationsResponse } from '$lib/types';
+	import type { FilterOptions } from '$lib/race-filter-options';
 	import CalendarConditions from './CalendarConditions.svelte';
 	import ScheduleYears from './ScheduleYears.svelte';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
@@ -22,10 +23,11 @@
 	import RegistrationSchedule from './RegistrationSchedule.svelte';
 	import SavedRaceUpdate from './SavedRaceUpdate.svelte';
 	import CalendarDiscovery from './CalendarDiscovery.svelte';
+	import RaceFilterButton from '$lib/components/races/RaceFilterButton.svelte';
 	import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
 
 	let {
-		year, month, racesGrouped, previousMonth, nextMonth, sports, publicMonths,
+		year, month, racesGrouped, previousMonth, nextMonth, sports, publicMonths, filterOptions,
 		registrations, recommendations, regions = [], basePath = '/', initialView = 'cal'
 	}: {
 		year: number;
@@ -35,6 +37,7 @@
 		previousMonth: { year: number; month: number } | null;
 		nextMonth: { year: number; month: number } | null;
 		sports: SportOption[];
+		filterOptions?: FilterOptions;
 		registrations?: RegistrationFeed | null;
 		regions?: string[];
 		recommendations?: RecommendationsResponse | null;
@@ -55,15 +58,17 @@
 	const leading = $derived(new Date(year, month - 1, 1).getDay());
 	const daysInMonth = $derived(new Date(year, month, 0).getDate());
 	const cells = $derived(Array.from({ length: Math.ceil((leading + daysInMonth) / 7) * 7 }, (_, index) => index - leading + 1));
-	const filters = $derived(readCalendarFilters(page.url.searchParams, sports.map((sport) => sport.value), initialView));
+	const options = $derived(filterOptions ?? { sports, regions, distanceCategories: {} });
+	const filters = $derived(readCalendarFilters(page.url.searchParams, options, initialView));
 	const hasFilters = $derived(hasCalendarFilters(filters));
 	const showSport = $derived(filters.sports.length !== 1);
 	const racesByDay = $derived(filteredCalendarDays(racesGrouped, filters));
 	// Keep uncertain entries searchable in the undated group, outside day counts and keyboard jumps.
 	const listRaces = $derived(Object.values(racesGrouped).flat().filter((race) => matchesCalendarFilters(race, filters)));
+	const noMatches = $derived(hasFilters && !listRaces.length);
 	const matchingDay = $derived(calendarListDay(racesByDay.keys(), todayDay ?? 1));
-	let name = $derived(filters.name);
 	let conditions = $state<'filters' | 'month' | null>(null);
+	let filterButton = $state<HTMLButtonElement>();
 	let monthMenu = $state(false);
 	let monthButton: HTMLButtonElement;
 	const recommended = $derived(
@@ -110,13 +115,12 @@
 	}
 
 	async function applyConditions(target: { year: number; month: number }, values: CalendarFilters) {
-		const { sports, regions, openOnly } = values;
+		const { sports, regions, openOnly, statuses, distances, name } = values;
 		if (target.year !== year || target.month !== month) {
 			await goto(buildMonthUrl(target, values), { noScroll: true });
 		} else {
-			await applyFilters({ sports, regions, openOnly, name: values.name });
+			await applyFilters({ sports, regions, openOnly, statuses, distances, name });
 		}
-		name = values.name;
 	}
 
 	async function selectDay(day: number) {
@@ -156,16 +160,14 @@
 <div class="v-container eh-page calendar-page" data-screen-label="월간 캘린더">
 	<header class="eh-page-head">
 		<h1 class="eh-h1">전국 지구력 대회 일정</h1>
-		<span class="month-count eh-data" aria-live="polite">{listRaces.length.toLocaleString()}개 대회</span>
+		<span class="month-count eh-data" aria-live="polite">{listRaces.length.toLocaleString()}개<span class="sr-only">{' 대회'}</span></span>
+		<RaceFilterButton bind:element={filterButton} onclick={() => conditions = 'filters'} />
 	</header>
-	<CalendarDiscovery {month} {filters} bind:name noMatches={hasFilters && !listRaces.length}
-		onsearch={(value) => applyFilters({ name: value })} onopen={() => conditions = 'filters'} />
-
 	<div class="toolbar" class:show-list={filters.view === 'list'}>
 		<div class="month-nav" data-sveltekit-noscroll>
 			{@render monthArrow(previousMonth, true)}
 			<div class="month-select" use:menuButton={(open) => monthMenu = open}>
-				<button type="button" class="eh-btn eh-btn--secondary eh-data" title="개최월 선택 및 연간 일정"
+				<button type="button" class="eh-data" title="개최월 선택 및 연간 일정"
 					aria-haspopup="menu" aria-expanded={monthMenu} aria-controls={viewId + '-months'}
 					bind:this={monthButton} onclick={() => monthMenu = !monthMenu}>
 					{year}년 {month}월
@@ -187,111 +189,115 @@
 			</div>
 			{@render monthArrow(nextMonth, false)}
 		</div>
-		<Tabs label="대회 보기 방식" items={viewTabs} activeId={filters.view === 'list' ? 'list' : 'cal'} onchange={(view) => applyFilters({ view })} />
+		{#if !noMatches}
+			<Tabs label="대회 보기 방식" items={viewTabs} activeId={filters.view === 'list' ? 'list' : 'cal'} onchange={(view) => applyFilters({ view })} />
+		{/if}
 	</div>
+	<CalendarDiscovery {month} {filters} {options} {noMatches} {filterButton} onchange={applyFilters} />
 	{#if conditions}
 		<CalendarConditions current={{ year, month, previousMonth, nextMonth, racesGrouped }}
-			{sports} {regions} filters={{ ...filters, name: name.trim() }} startOnMonth={conditions === 'month'}
+			{options} {filters} startOnMonth={conditions === 'month'}
 			monthUrl={buildMonthUrl} onapply={applyConditions} onclose={() => conditions = null} />
 	{/if}
 
-	<div id={viewTabs[0].panelId} role="tabpanel" aria-labelledby={viewTabs[0].panelId + '-tab'} hidden={filters.view !== 'cal'}>
-		{#if filters.view === 'cal'}
-			<div class="calendar-layout" in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}>
-				<span class="sr-only" id={viewId + '-keys'}>방향키로 날짜를 이동하고 Enter로 선택하세요.</span>
-				<div class="eh-panel calendar" aria-label={year + '년 ' + month + '월 달력'} role="group"
-					aria-describedby={viewId + '-keys'}
-					onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusedDay = null; }}>
-					{#each weekdays as day (day)}
-						<div class="weekday">{day}</div>
-					{/each}
-					{#each cells as day, index (index)}
-						{#if day >= 1 && day <= daysInMonth}
-							{@const races = racesByDay.get(day) ?? []}
-							<button type="button" class="day" class:sunday={index % 7 === 0} class:today={day === todayDay}
-								data-day={day} tabindex={(focusedDay ?? selected) === day ? 0 : -1}
-								onfocus={() => focusedDay = day} onkeydown={(event) => moveFocus(event, day)}
-								aria-pressed={day === selected} aria-controls="calendar-day"
-								onclick={() => selectDay(day)}>
-								<span class="day-top">
-									<span class="day-number eh-data"><span class="sr-only">{month}월 </span>{day}<span class="sr-only">일</span></span>
-									<span class:sr-only={!races.length} class="day-count eh-data"><span class="sr-only">대회 </span>{races.length}개</span>
-									{#if day === todayDay}<span class="day-count" class:sr-only={races.length > 0}>오늘</span>{/if}
-								</span>
-								{#if races.length}<span class="day-preview" title={races[0].title}>{races[0].title}</span>{/if}
-							</button>
-						{:else}
-							<div class="out" aria-hidden="true"></div>
+	{#if !noMatches}
+		<div id={viewTabs[0].panelId} role="tabpanel" aria-labelledby={viewTabs[0].panelId + '-tab'} hidden={filters.view !== 'cal'}>
+			{#if filters.view === 'cal'}
+				<div class="calendar-layout" in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}>
+					<span class="sr-only" id={viewId + '-keys'}>방향키로 날짜를 이동하고 Enter로 선택하세요.</span>
+					<div class="eh-panel calendar" aria-label={year + '년 ' + month + '월 달력'} role="group"
+						aria-describedby={viewId + '-keys'}
+						onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusedDay = null; }}>
+						{#each weekdays as day (day)}
+							<div class="weekday">{day}</div>
+						{/each}
+						{#each cells as day, index (index)}
+							{#if day >= 1 && day <= daysInMonth}
+								{@const races = racesByDay.get(day) ?? []}
+								<button type="button" class="day" class:sunday={index % 7 === 0} class:today={day === todayDay}
+									data-day={day} tabindex={(focusedDay ?? selected) === day ? 0 : -1}
+									onfocus={() => focusedDay = day} onkeydown={(event) => moveFocus(event, day)}
+									aria-pressed={day === selected} aria-controls="calendar-day"
+									onclick={() => selectDay(day)}>
+									<span class="day-top">
+										<span class="day-number eh-data"><span class="sr-only">{month}월 </span>{day}<span class="sr-only">일</span></span>
+										<span class:sr-only={!races.length} class="day-count eh-data"><span class="sr-only">대회 </span>{races.length}개</span>
+										{#if day === todayDay}<span class="day-count" class:sr-only={races.length > 0}>오늘</span>{/if}
+									</span>
+									{#if races.length}<span class="day-preview" title={races[0].title}>{races[0].title}</span>{/if}
+								</button>
+							{:else}
+								<div class="out" aria-hidden="true"></div>
+							{/if}
+						{/each}
+					</div>
+
+					<section class="eh-panel day-agenda" id="calendar-day" aria-labelledby="calendar-day-title">
+						<div class="day-heading" bind:this={dayHeading} aria-live="polite">
+							<h2 id="calendar-day-title">{month}월 {selected}일 대회</h2>
+							<span>{dayRaces.length}개 대회</span>
+							{#if todayDay && selected !== todayDay}
+								<button type="button" class="today-link" onclick={() => selectDay(todayDate)}>오늘로 이동</button>
+							{/if}
+						</div>
+						{#if dayRaces.length}
+							<CalendarRaceList rows={dayRaces} noHead {showSport} onraceclick={openRace} />
+						{:else if hasFilters && matchingDay}
+							<div class="empty">
+								<p>이날은 조건에 맞는 대회가 없습니다.</p>
+								<button type="button" class="matching-day" onclick={() => selectDay(matchingDay)}>{month}월 {matchingDay}일 대회 보기</button>
+							</div>
+						{:else if hasFilters && listRaces.length}
+							<p class="empty">일정 확인이 필요한 대회는 아래 목록에서 볼 수 있습니다.</p>
+						{:else if !hasFilters}
+							<p class="empty">이 날짜에 등록된 대회가 없습니다.</p>
 						{/if}
-					{/each}
+					</section>
 				</div>
 
-				<section class="eh-panel day-agenda" id="calendar-day" aria-labelledby="calendar-day-title">
-					<div class="day-heading" bind:this={dayHeading} aria-live="polite">
-						<h2 id="calendar-day-title">{month}월 {selected}일 대회</h2>
-						<span>{dayRaces.length}개 대회</span>
-						{#if todayDay && selected !== todayDay}
-							<button type="button" class="today-link" onclick={() => selectDay(todayDate)}>오늘로 이동</button>
-						{/if}
-					</div>
-					{#if dayRaces.length}
-						<CalendarRaceList rows={dayRaces} noHead {showSport} onraceclick={openRace} />
-					{:else if hasFilters && matchingDay}
-						<div class="empty">
-							<p>이날은 조건에 맞는 대회가 없습니다.</p>
-							<button type="button" class="matching-day" onclick={() => selectDay(matchingDay)}>{month}월 {matchingDay}일 대회 보기</button>
-						</div>
-					{:else if hasFilters && listRaces.length}
-						<p class="empty">일정 확인이 필요한 대회는 아래 목록에서 볼 수 있습니다.</p>
+				{@render updates()}
+				{#if listRaces.length}
+					{#key `${year}-${month}`}
+						<details class="month-list" id="calendar-list" open>
+							<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
+							<CalendarRaceList rows={listRaces} {showSport} onraceclick={openRace} />
+						</details>
+					{/key}
+				{/if}
+
+			{/if}
+		</div>
+		<div id={viewTabs[1].panelId} role="tabpanel" aria-labelledby={viewTabs[1].panelId + '-tab'} tabindex="0" hidden={filters.view !== 'list'}>
+			{#if filters.view === 'list'}
+				<section id="calendar-list" in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }} aria-label={month + '월 대회 목록'} tabindex="-1">
+					{#if listRaces.length}
+						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear hideSingleCount onraceclick={openRace} />
 					{:else if !hasFilters}
-						<p class="empty">이 날짜에 등록된 대회가 없습니다.</p>
+						<p class="eh-panel empty">이번 달에 등록된 대회가 없습니다.</p>
 					{/if}
 				</section>
-			</div>
-
-			{@render updates()}
-			{#if listRaces.length}
-				{#key `${year}-${month}`}
-					<details class="month-list" id="calendar-list" open>
-						<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-						<CalendarRaceList rows={listRaces} {showSport} onraceclick={openRace} />
-					</details>
-				{/key}
+				{@render updates()}
 			{/if}
-
-			<!-- Guest favorites can change recommendations after hydration. Keep the month list above them. -->
-			{#if recommendations && recommended.length}
-				<RaceRecommendations
-					races={recommended}
-					strategy={recommendations.type} reason={recommendations.reason}
-				/>
-			{/if}
-		{/if}
-	</div>
-	<div id={viewTabs[1].panelId} role="tabpanel" aria-labelledby={viewTabs[1].panelId + '-tab'} tabindex="0" hidden={filters.view !== 'list'}>
-		{#if filters.view === 'list'}
-			<section id="calendar-list" in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }} aria-label={month + '월 대회 목록'} tabindex="-1">
-				{#if listRaces.length}
-					<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear hideSingleCount onraceclick={openRace} />
-				{:else if !hasFilters}
-					<p class="eh-panel empty">이번 달에 등록된 대회가 없습니다.</p>
-				{/if}
-			</section>
-			{@render updates()}
-		{/if}
-	</div>
+		</div>
+	{/if}
+	<!-- Other dates may still match. Keep recommendations after the month list or its empty state. -->
+	{#if filters.view === 'cal' && recommendations && recommended.length}
+		<RaceRecommendations races={recommended} strategy={recommendations.type} reason={recommendations.reason} />
+	{/if}
 </div>
 
 <style>
 	.updates { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 	.updates:has(> :global(*)) { margin-top: var(--sp-4); }
 	.calendar-page { padding-block: 28px var(--sp-8); }
-	.calendar-page .eh-page-head, .toolbar, .month-nav, .month-select > button { display: flex; align-items: center; }
-	.calendar-page .eh-page-head, .toolbar { justify-content: space-between; gap: var(--sp-2); }
-	.calendar-page .eh-page-head { margin-bottom: 18px; }
+	.calendar-page .eh-page-head, .month-nav, .month-select > button { display: flex; align-items: center; }
+	.calendar-page .eh-page-head { gap: var(--sp-2); margin-bottom: var(--sp-3); }
 	.month-count, .day-heading span { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
-	.month-count { font-size: 14px; }
-	.toolbar { --tab-inline-padding: var(--sp-3); margin-block: var(--sp-5) var(--sp-4); }
+	.month-count { margin-right: auto; font-size: 14px; }
+	.toolbar {
+		--tab-inline-padding: var(--sp-3); margin-bottom: var(--sp-3); display: flex;
+		align-items: center; justify-content: space-between; gap: var(--sp-2);
+	}
 	/* Align the track with the 44px month button without reducing the tab hit area. */
 	.toolbar :global(.eh-tabs) { --tab-edge: 6px; padding-block: 0; gap: var(--sp-1); }
 	.toolbar :global(.eh-tab) { --tab-inset: 6px; }
@@ -313,7 +319,7 @@
 	}
 	.month-nav { flex: none; margin-left: -10px; }
 	.month-select { position: relative; }
-	.month-select > button { width: 132px; min-height: 44px; font-size: 18px; font-weight: 700; }
+	.month-select > button { justify-content: center; width: 118px; min-height: 44px; font-size: 18px; font-weight: 700; color: var(--text-strong); }
 	.month-select > button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text-accent); }
 	.month-menu {
 		position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: 5;
@@ -372,16 +378,16 @@
 		.day-preview { display: none; }
 	}
 	@media (max-width: 800px) {
-		.calendar-page { padding-top: 18px; }
-		.calendar-page .eh-page-head { margin-bottom: var(--sp-3); }
+		.calendar-page { padding-top: var(--sp-3); }
+		.calendar-page .eh-page-head { margin-bottom: var(--sp-1); }
 		.month-count { font-size: 13px; }
-		.toolbar { margin-block: var(--sp-4); }
 		.day-agenda { padding-inline: 14px; }
 	}
 	@media (max-width: 600px) {
 		.toolbar { --tab-inline-padding: 10px; }
 	}
 	@media (max-width: 389px) {
+		.calendar-page h1 { font-size: clamp(17px, 5.4vw, 21px); }
 		.month-select > button { width: 112px; font-size: 16px; }
 		.month-nav :global(.eh-iconbtn) { width: 36px; }
 	}

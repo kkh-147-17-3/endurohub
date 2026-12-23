@@ -1,11 +1,11 @@
 import type { PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
-import { isRegion } from '$lib/calendar-filters';
+import { isRegion, selectedDistances } from '$lib/calendar-filters';
 import { validMonthRange } from '$lib/race-search';
 import type { RaceListResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
-	const params: Record<string, string | string[]> = {};
+	const params: Record<string, string | string[]> = { ordering: '-race_date' };
 
 	const sport = url.searchParams.getAll('sport');
 	if (sport.length > 0) params.sport = sport;
@@ -23,14 +23,15 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	if (search) params.name = search;
 
 	const distanceCategory = url.searchParams.getAll('distance_category');
-	if (distanceCategory.length > 0) params.distance_category = distanceCategory;
+	if (sport.length === 1 && distanceCategory.length > 0) params.distance_category = distanceCategory;
 
 	const monthFrom = url.searchParams.get('month_from');
 	const monthTo = url.searchParams.get('month_to');
 	const invalidMonth = !validMonthRange(monthFrom, monthTo);
 	if (!invalidMonth && monthFrom) params.month_from = monthFrom;
 	if (!invalidMonth && monthTo) params.month_to = monthTo;
-	if (!params.month_from && !params.month_to && url.searchParams.get('period') === 'all') params.period = 'all';
+	// The API defaults to upcoming only. The search tab includes past races by default.
+	if (!params.month_from && !params.month_to && url.searchParams.get('period') !== 'upcoming') params.period = 'all';
 
 	const page = url.searchParams.get('page');
 	if (page && !invalidMonth) params.page = page;
@@ -40,5 +41,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		authToken: locals.authToken || undefined,
 		userAgent: locals.userAgent || undefined,
 	}, params);
-	return { ...data, invalidMonth };
+	const { applied, filters } = data;
+	const distances = selectedDistances(applied.sport, applied.distanceCategory ?? [], filters.distanceCategories);
+	return { ...data, applied: { ...applied, distanceCategory: distances }, invalidMonth };
 };

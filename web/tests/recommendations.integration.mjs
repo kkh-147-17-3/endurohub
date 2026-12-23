@@ -64,6 +64,10 @@ test('the month list precedes recommendations that may change after reading gues
 
 test('a region filter narrows the preview and a failed optional read leaves the calendar usable', async () => {
     const filtered = await (await fetch(server.baseUrl + '/?region=부산')).text();
+    assert.ok(filtered.includes('전체 기간에서 찾기'));
+    assert.ok(!filtered.includes('id="calendar-day"'));
+    assert.ok(filtered.indexOf('id="recommendations"') > filtered.indexOf('전체 기간에서 찾기'),
+        'matching recommendations from other dates follow the empty-month action');
     assert.ok(filtered.includes('href="' + link(1) + '"'));
     assert.ok(!filtered.includes('href="' + link(3) + '"'));
     const failed = await fetch(server.baseUrl + '/', { headers: { cookie: 'auth_token=no-api' } });

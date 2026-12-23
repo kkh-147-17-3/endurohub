@@ -147,6 +147,9 @@ test('a missing detail route chunk preserves only public race information and na
     assert.ok((await page.locator('#courses').innerText()).includes('15,000원'));
     assert.equal(await page.locator('#race-top a[href="/races/year/2027"]').count(), 1);
     assert.equal(await page.locator('#courses a').getAttribute('href'), guide.sources[0].url);
+    assert.equal(await page.locator('#race-top a[href="https://example.org/event"]').count(), 1);
+    assert.equal(await page.locator('#race-top button, #guest-save-hint').count(), 0,
+        'unavailable sharing and favorites actions should be absent from the recovered header');
     assert.equal(await page.locator('main button:enabled, main form, #reviews, #records, [data-ssr-race]').count(), 0);
 
     // Once assets are available again the reload link must fetch a fresh, interactive document.

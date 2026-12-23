@@ -65,6 +65,8 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
         data = super().to_representation(instance)
         if self.context.get('admin'):
             return data
+        if self.context.get('calendar_filters'):
+            data['distance_category_values'] = list(dict.fromkeys(instance.matching_distance_categories()))
         if isinstance(data.get('distances'), list):
             data['distances'] = course_rows(public_distances(instance))
         review_public_copy(data)

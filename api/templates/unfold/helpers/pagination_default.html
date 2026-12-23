@@ -1,0 +1,7 @@
+{% load unfold_list %}
+{% if pagination_required %}
+    {% for i in page_range %}
+        <div class="pe-4">{% paginator_number cl i %}</div>
+    {% endfor %}
+{% endif %}
+<div class="py-4">총 {{ cl.result_count }}건</div>

@@ -13,6 +13,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import (
     Avg,
+    Case,
     Count,
     F,
     IntegerField,
@@ -22,6 +23,7 @@ from django.db.models import (
     Q,
     Subquery,
     Value,
+    When,
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -325,12 +327,37 @@ class RecommendationsView(APIView):
         session_id = request.COOKIES.get('ehub_sid') or request.META.get('HTTP_X_SESSION_ID', '')
         events = AnalyticsEvent.objects.filter(build_event_filter(user=user, session_id=session_id))
         result = build_recommendations(events, user)
-        serializer = RecommendationPreviewSerializer if request.query_params.get('compact') == '1' else RaceSerializer
+        compact = request.query_params.get('compact') == '1'
+        serializer = RecommendationPreviewSerializer if compact else RaceSerializer
         # Never reuse a personal ranking across accounts or after a new save.
         return Response({
             **result,
-            'races': serializer(result['races'], many=True).data,
+            'races': serializer(result['races'], many=True, context={'calendar_filters': compact}).data,
         }, headers={'Cache-Control': 'private, no-store'})
+
+
+def _listed_regions() -> list[str]:
+    # Cache the distinct query separately from the per-month calendar.
+    region_key = listing_key('races_calendar_regions_v2')
+    regions: list[str] | None = cache.get(region_key)
+    if regions is None:
+        regions = list(
+            Race.objects.exclude(region__isnull=True)
+            .exclude(region__in=['', '지역'])
+            .values_list('region', flat=True)
+            .distinct()
+            .order_by('region')
+        )
+        cache.set(region_key, regions, 3600)
+    return regions
+
+
+def _race_filters(regions: list[str]) -> dict[str, Any]:
+    return {
+        'regions': list(dict.fromkeys([*REGIONS, *regions])),
+        'sports': SPORTS,
+        'distanceCategories': DISTANCE_CATEGORIES,
+    }
 
 
 class RaceListView(APIView):
@@ -421,9 +448,26 @@ class RaceListView(APIView):
         if distance_category and len(sport) == 1:
             qs = qs.by_distance_category(sport[0], distance_category)
 
+        # Drafts must not record a search or affect the visitor's recommendations.
+        if request.query_params.get('count_only') == '1':
+            return Response({'count': qs.count()})
+
         # Equal-date races need a stable tie-breaker across numbered pages.
         if closing_soon_only:
             qs = qs.order_by('registration_end', 'race_date', 'id')
+        elif request.query_params.get('ordering') == '-race_date':
+            # Match PublicRaceSerializer's undated group before slicing into pages.
+            last_day = Coalesce('race_end_date', 'race_date')
+            needs_review = (
+                Q(schedule_under_review=True) | Q(race_end_date__lt=F('race_date'))
+                | Q(registration_start__gt=F('registration_end'))
+                | Q(registration_start__gt=last_day) | Q(registration_end__gt=last_day)
+            )
+            displayed_date = Case(
+                When(needs_review & ~cancellation_query(), then=None),
+                default=F('race_date'),
+            )
+            qs = qs.order_by(displayed_date.desc(nulls_last=True), 'id')
         else:
             qs = qs.order_by('race_date', 'id')
 
@@ -437,11 +481,7 @@ class RaceListView(APIView):
         serializer = RaceSerializer(page, many=True, context={'favorite_race_ids': favorite_ids})
 
         response_data = paginator.get_paginated_response(serializer.data).data
-        response_data['filters'] = {
-            'regions': REGIONS,
-            'sports': SPORTS,
-            'distanceCategories': DISTANCE_CATEGORIES,
-        }
+        response_data['filters'] = _race_filters(_listed_regions())
         applied = {
             'sport': sport,
             'region': region,
@@ -785,13 +825,11 @@ class RaceCalendarView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
     CACHE_TTL = 300  # 5 minutes
-    REGIONS_CACHE_KEY = 'races_calendar_regions_v2'
-    REGIONS_CACHE_TTL = 3600  # 지역 목록은 거의 안 바뀐다 — 달력 캐시보다 길게 잡는다
 
     @staticmethod
     def _cache_key(year: int, month: int, sport: list[str], region: list[str], min_month: date, max_month: date) -> str:
         # 필터 조합마다 별도 키. 쿼리 파라미터 순서가 달라도 같은 키가 되도록 정렬.
-        return listing_key('races_calendar_status_v6_{}_{}_{}_{}_{}_{}'.format(
+        return listing_key('races_calendar_status_v7_{}_{}_{}_{}_{}_{}'.format(
             year,
             month,
             ','.join(sorted(sport)),
@@ -824,22 +862,6 @@ class RaceCalendarView(APIView):
             'year': month_index // 12,
             'month': month_index % 12 + 1,
         }
-
-    @classmethod
-    def _regions(cls) -> list[str]:
-        """전체 지역 목록 — 매 요청 DISTINCT 전체 스캔하던 것을 캐시한다."""
-        region_key = listing_key(cls.REGIONS_CACHE_KEY)
-        regions: list[str] | None = cache.get(region_key)
-        if regions is None:
-            regions = list(
-                Race.objects.exclude(region__isnull=True)
-                .exclude(region__in=['', '지역'])
-                .values_list('region', flat=True)
-                .distinct()
-                .order_by('region')
-            )
-            cache.set(region_key, regions, cls.REGIONS_CACHE_TTL)
-        return regions
 
     def get(self, request: Request) -> Response:
         year, month, requested_month, current_month = self._query_month(request)
@@ -896,16 +918,15 @@ class RaceCalendarView(APIView):
             qs = qs.by_region(region)
 
         races = _calendar_entries(qs)
-        # 대회마다 시리얼라이저를 새로 만들지 않고 한 번에 직렬화한다 (즐겨찾기는
-        # 캐시 이후 _inject_is_favorited 가 채우므로 context 를 넘기지 않는다).
-        serialized = RaceSerializer(races, many=True).data
+        # Favorites are injected after caching. Course matches are the same for all visitors.
+        serialized = RaceSerializer(races, many=True, context={'calendar_filters': True}).data
 
         grouped = defaultdict(list)
         for race, race_data in zip(races, serialized):
             date_key = race.race_date.strftime('%Y-%m-%d')
             grouped[date_key].append(race_data)
 
-        regions = self._regions()
+        regions = _listed_regions()
 
         # DB에 실제로 존재하는 전체 대회 월 범위를 넘어서는 링크는 만들지 않는다.
         # 범위 내부의 빈 달은 이동 흐름을 유지하기 위해 인접 월 링크를 제공한다.
@@ -932,6 +953,7 @@ class RaceCalendarView(APIView):
             'region': region,
             'sports': SPORTS,
             'regions': regions,
+            'filters': _race_filters(regions),
         }
         cache.set(cache_key, data, self.CACHE_TTL)
 

@@ -15,7 +15,7 @@ class RaceListTests(APITestCase):
         self.date_patch.start()
         self.addCleanup(self.date_patch.stop)
         track_patch = patch('races.views.track')
-        track_patch.start()
+        self.track = track_patch.start()
         self.addCleanup(track_patch.stop)
         self.url = '/api/v1/races/'
 
@@ -38,6 +38,26 @@ class RaceListTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         return [race['id'] for race in response.data['results']]
 
+    def test_filter_count_previews_only_the_matching_total_without_recording_a_search(self) -> None:
+        self.race('first')
+        self.race('second', region='경기')
+        self.race('closed', registration_end=self.today - timedelta(days=1))
+        self.race('full', distances=[{'name': '42.195km'}])
+        self.race('other-month', race_date=date(2026, 12, 1))
+        filters: dict[str, str | list[str]] = {
+            'sport': 'running', 'region': ['서울', '경기'], 'status': ['closing_soon', 'upcoming'],
+            'name': '가을', 'distance_category': 'short', 'month_from': '2026-11', 'month_to': '2026-11',
+        }
+        preview = self.client.get(self.url, {**filters, 'count_only': '1', 'per_page': '1'})
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.json(), {'count': 2})
+        empty = self.client.get(self.url, {**filters, 'count_only': '1', 'name': '없음'})
+        self.assertEqual(empty.json(), {'count': 0})
+        self.track.assert_not_called()
+        results = self.client.get(self.url, filters)
+        self.assertEqual(len(self.ids(results)), preview.json()['count'])
+        self.track.assert_called_once()
+
     def test_default_excludes_finished_races_but_includes_today_and_ongoing_races(self) -> None:
         self.race('past', race_date=self.today - timedelta(days=1))
         self.race('ended-multiday', race_date=date(2026, 10, 30), race_end_date=self.today - timedelta(days=1))
@@ -59,6 +79,26 @@ class RaceListTests(APITestCase):
         self.assertEqual(self.ids(self.client.get(self.url, params)), [old.id, future.id])
         for extra in ({'month_from': '2026-01'}, {'upcoming': 'true'}, {'period': 'invalid'}):
             self.assertEqual(self.ids(self.client.get(self.url, {**params, **extra})), [future.id])
+
+    def test_descending_search_uses_start_date_and_stable_ids_before_pagination(self) -> None:
+        earlier = self.race('earlier', race_date=date(2026, 11, 30), race_end_date=date(2026, 12, 3))
+        first = self.race('first', race_date=date(2026, 12, 1))
+        second = self.race('second', race_date=date(2026, 12, 1))
+        params: dict[str, str | int] = {'period': 'all', 'name': '가을', 'ordering': '-race_date', 'per_page': 1}
+
+        for page, race in enumerate((first, second, earlier), start=1):
+            with self.subTest(page=page):
+                self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': page})), [race.id])
+
+    def test_descending_search_puts_unconfirmed_schedules_after_all_displayed_dates(self) -> None:
+        review = self.race('review', schedule_under_review=True)
+        invalid = self.race('invalid', registration_end=self.today + timedelta(days=11))
+        cancelled = self.race('cancelled', status='cancelled', schedule_under_review=True)
+        past = self.race('past', race_date=date(2024, 1, 9), registration_start=None, registration_end=None)
+        params: dict[str, str | int] = {'period': 'all', 'ordering': '-race_date', 'per_page': 2}
+
+        self.assertEqual(self.ids(self.client.get(self.url, params)), [cancelled.id, past.id])
+        self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': 2})), [review.id, invalid.id])
 
     def test_explicit_current_month_includes_earlier_finished_races(self) -> None:
         self.race('october', race_date=date(2026, 10, 31))

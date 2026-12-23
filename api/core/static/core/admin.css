@@ -1,0 +1,135 @@
+:is(.change-list, .change-form) {
+    --panel: var(--color-base-50);
+    --line: var(--color-base-200);
+    --accent: var(--color-primary-600);
+    --tint: var(--color-primary-50);
+    --control: white;
+    --outline: var(--color-base-300);
+    font-variant-numeric: tabular-nums;
+}
+
+.dark :is(.change-list, .change-form) {
+    --panel: var(--color-base-800);
+    --line: var(--color-base-700);
+    --accent: var(--color-primary-400);
+    --tint: var(--color-primary-950);
+    --control: var(--color-base-900);
+    --outline: var(--color-base-600);
+    color-scheme: dark;
+}
+
+/* 검색과 목록 */
+.list-count {
+    align-self: center;
+    background: var(--tint);
+    color: var(--accent);
+    font-weight: 600;
+    border-radius: 1rem;
+    padding: .25rem .75rem;
+}
+
+#result_list thead { background: var(--panel); }
+#result_list thead th { padding-block: .75rem; }
+#result_list .data-row:hover, #result_list .data-row:has(.action-select:checked) { background: var(--tint); }
+#result_list .data-row > :is(th, td) { word-break: keep-all; overflow-wrap: anywhere; }
+#result_list .data-row a { color: var(--accent); font-weight: 600; }
+#result_list .data-row a:hover { text-decoration: underline; }
+#result_list .field-race_date a { color: inherit; font-weight: 400; }
+#result_list :is(.field-race_date, .field-created_at, .field-updated_at, .field-record_date) { white-space: nowrap; }
+#result_list :is(.field-title_short, .field-content_short, .field-comment_short) { min-width: 13rem; }
+#result_list :is(.field-sport_badge, .field-status_badge, .field-source_badge) { white-space: nowrap; }
+
+@media (min-width: 640px) {
+    #header-inner .addlink { width: auto; gap: .375rem; padding-inline: .75rem; color: white; }
+    #header-inner .addlink::after { content: attr(title); white-space: nowrap; }
+}
+
+@media (max-width: 639px) {
+    #changelist div:has(> .list-count) { flex-direction: row; align-items: center; }
+    #toolbar { flex-basis: 100%; }
+    #changelist .filter-open-button { margin-left: auto; gap: .75rem; }
+    #result_list .field-title_short { min-width: 10rem; }
+    .change-form #header-inner h1:has(a:nth-of-type(3)) > :nth-child(-n+2) { display: none; }
+}
+
+/* 편집 폼과 기본 Django 위젯 */
+.change-form fieldset.module > h2 {
+    gap: .6rem;
+    margin-bottom: .625rem;
+    background: none;
+    padding-inline: 0;
+    font-size: 1rem;
+}
+
+.change-form fieldset.module > h2::before {
+    content: "";
+    width: 4px;
+    height: 1rem;
+    background: var(--accent);
+    border-radius: 2px;
+}
+
+.change-form .form-rows { border-color: var(--line); }
+.change-form .form-row { border-bottom-style: solid; padding-inline: 1rem; }
+.change-form .form-row:focus-within { background: var(--tint); }
+.change-form .form-row > .grow { min-width: 0; }
+.change-form .form-row :is(input[type=text], input[type=number], input[type=email], input[type=password], input[type=url], textarea, select):not(.border, .select2-hidden-accessible) {
+    border: 1px solid var(--outline);
+    border-radius: .5rem;
+    background-color: var(--control);
+    padding: .5rem .75rem;
+    width: 100%;
+    max-width: 42rem;
+    min-width: 0;
+}
+
+.change-form .form-row :is(input, textarea, select):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.change-form .related-widget-wrapper:not(.flex) { display: flex; gap: .5rem; align-items: center; }
+.change-form .related-widget-wrapper-link { flex-shrink: 0; }
+.change-form input[type=file] { max-width: 100%; }
+.change-form input[type=file]::file-selector-button {
+    padding: .45rem .75rem;
+    margin-right: .75rem;
+    border-radius: .5rem;
+    background: var(--panel);
+    border: 1px solid var(--outline);
+    cursor: pointer;
+}
+
+/* 대회 편집 목차 */
+.race-editor { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.race-editor nav {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    align-self: start;
+    overflow: auto;
+    background: var(--control);
+    border: 1px solid var(--line);
+    border-radius: .625rem;
+    padding: .5rem;
+}
+
+.race-editor nav a { padding: .5rem .625rem; border-radius: .375rem; white-space: nowrap; }
+.race-editor nav a:hover, .race-editor nav a:focus-visible { background: var(--tint); color: var(--accent); }
+.race-editor section { scroll-margin-top: 4.5rem; }
+.race-editor section:target h2 { color: var(--accent); }
+#id_locked_fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.dark :is(#distances-widget-distances, #tag-widget-giveaways) > div {
+    background: var(--control) !important;
+    border-color: var(--outline) !important;
+}
+.dark #distances-widget-distances > div > div:not(:has(input)) { color: var(--color-base-600) !important; background: var(--color-base-100); }
+.dark #tag-widget-giveaways input { color: var(--color-base-100); }
+
+@media (min-width: 1024px) {
+    .race-editor { grid-template-columns: 13rem minmax(0, 1fr); }
+    .race-editor nav { flex-direction: column; top: 1rem; max-height: calc(100vh - 6rem); }
+    .race-editor nav a { white-space: normal; word-break: keep-all; }
+    .race-editor section { scroll-margin-top: 1rem; }
+}

@@ -1,0 +1,197 @@
+msgid ""
+msgstr ""
+"Language: ko\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Type to search"
+msgstr "검색어를 입력하세요"
+
+msgid "No results found"
+msgstr "검색 결과가 없습니다"
+
+msgid "This page yielded into no results."
+msgstr "등록된 항목이 없거나 검색 조건과 일치하는 항목이 없습니다."
+
+msgid "Reset filters"
+msgstr "필터 초기화"
+
+msgid "Apply Filters"
+msgstr "필터 적용"
+
+msgid "Run"
+msgstr "실행"
+
+msgid "Run the selected action"
+msgstr "선택한 작업 실행"
+
+msgid "Select record"
+msgstr "항목 선택"
+
+msgid "Select all objects on this page for an action"
+msgstr "이 페이지의 모든 항목 선택"
+
+msgid "Clear selection"
+msgstr "선택 해제"
+
+msgid "Available shortcuts"
+msgstr "키보드 단축키"
+
+msgid "Global shortcuts"
+msgstr "공통 단축키"
+
+msgid "Open command tool"
+msgstr "명령 검색 열기"
+
+msgid "Open shortcuts list"
+msgstr "단축키 목록 열기"
+
+msgid "Toggle sidebar"
+msgstr "사이드바 열기·닫기"
+
+msgid "Toggle dark/light mode"
+msgstr "화면 테마 전환"
+
+msgid "Changelist shortcuts"
+msgstr "목록 단축키"
+
+msgid "Toggle filter"
+msgstr "필터 열기·닫기"
+
+msgid "Create new record"
+msgstr "새 항목 추가"
+
+msgid "Command tool shortcuts"
+msgstr "명령 검색 단축키"
+
+msgid "Navigate"
+msgstr "이동"
+
+msgid "Select"
+msgstr "선택"
+
+msgid "Open selection"
+msgstr "선택 항목 열기"
+
+msgid "Open selection in new tab"
+msgstr "새 탭에서 열기"
+
+msgid "Light"
+msgstr "밝게"
+
+msgid "Dark"
+msgstr "어둡게"
+
+msgid "System"
+msgstr "시스템"
+
+msgid "Save and add another"
+msgstr "저장 후 새 항목 추가"
+
+msgid "Save and continue editing"
+msgstr "저장 후 계속 편집"
+
+msgid "Schedule"
+msgstr "실행 일정"
+
+msgid "Arguments"
+msgstr "실행 인자"
+
+msgid "Execution Options"
+msgstr "실행 옵션"
+
+msgid "Periodic Tasks Using This Schedule"
+msgstr "이 일정을 사용하는 작업"
+
+msgid "Interval Schedule"
+msgstr "반복 간격"
+
+msgid "Crontab Schedule"
+msgstr "크론 일정"
+
+msgid "Solar Schedule"
+msgstr "태양 기준 일정"
+
+msgid "Clocked Schedule"
+msgstr "일회성 일정"
+
+msgid "Clock Time"
+msgstr "실행 시각"
+
+msgid "Solar Event"
+msgstr "태양 현상"
+
+msgid "Positional Arguments"
+msgstr "위치 인자"
+
+msgid "Keyword Arguments"
+msgstr "키워드 인자"
+
+msgid "One-off Task"
+msgstr "한 번만 실행"
+
+msgid "Queue Override"
+msgstr "실행 대기열"
+
+msgid "Exchange"
+msgstr "메시지 교환기"
+
+msgid "Routing Key"
+msgstr "라우팅 키"
+
+msgid "Priority"
+msgstr "우선순위"
+
+msgid "Run the task at clocked time"
+msgstr "지정한 날짜와 시각에 작업을 실행합니다."
+
+msgid "The type of solar event when the job should run"
+msgstr "작업을 실행할 태양 현상을 선택하세요."
+
+msgid "Run the task when the event happens at this latitude"
+msgstr "입력한 위도에서 해당 현상이 발생할 때 실행합니다."
+
+msgid "Run the task when the event happens at this longitude"
+msgstr "입력한 경도에서 해당 현상이 발생할 때 실행합니다."
+
+msgid "Interval Schedule to run the task on.  Set only one schedule type, leave the others null."
+msgstr "일정 유형은 하나만 선택하세요. 일정한 간격으로 반복 실행합니다."
+
+msgid "Crontab Schedule to run the task on.  Set only one schedule type, leave the others null."
+msgstr "지정된 요일이나 시각에 실행합니다. 다른 일정은 비워 두세요."
+
+msgid "Solar Schedule to run the task on.  Set only one schedule type, leave the others null."
+msgstr "일출·일몰 등 태양의 위치에 맞춰 실행합니다. 다른 일정은 비워 두세요."
+
+msgid "Clocked Schedule to run the task on.  Set only one schedule type, leave the others null."
+msgstr "지정한 시각에 한 번 실행합니다. 다른 일정은 비워 두세요."
+
+msgid "Override Exchange for low-level AMQP routing"
+msgstr "메시지 전달에 사용할 교환기를 지정합니다."
+
+msgid "Override Routing Key for low-level AMQP routing"
+msgstr "메시지 전달에 사용할 라우팅 키를 지정합니다."
+
+msgid "Queue defined in CELERY_TASK_QUEUES. Leave None for default queuing."
+msgstr "비워 두면 기본 대기열을 사용합니다."
+
+msgid "Datetime that the schedule last triggered the task to run. Reset to None if enabled is set to False."
+msgstr "작업을 마지막으로 실행한 시각입니다. 비활성화하면 초기화됩니다."
+
+msgid "Cron Minutes to Run. Use \"*\" for \"all\". (Example: \"0,30\")"
+msgstr "실행할 분을 입력하세요. 매분은 *로 지정합니다. 예시 0,30"
+
+msgid "Cron Hours to Run. Use \"*\" for \"all\". (Example: \"8,20\")"
+msgstr "실행할 시각을 입력하세요. 매시간은 *로 지정합니다. 예시 8,20"
+
+msgid "Cron Days Of The Month to Run. Use \"*\" for \"all\". (Example: \"1,15\")"
+msgstr "실행할 날짜를 입력하세요. 매일은 *로 지정합니다. 예시 1,15"
+
+msgid "Cron Months (1-12) Of The Year to Run. Use \"*\" for \"all\". (Example: \"1,12\")"
+msgstr "실행할 월을 1~12로 입력하세요. 매월은 *로 지정합니다. 예시 1,12"
+
+msgid "Cron Days Of The Week to Run. Use \"*\" for \"all\", Sunday is 0 or 7, Monday is 1. (Example: \"0,5\")"
+msgstr "일요일은 0 또는 7, 월요일은 1입니다. 모든 요일은 *로 지정합니다."
+
+msgid "Timezone to Run the Cron Schedule on. Default is UTC."
+msgstr "일정을 실행할 시간대입니다. 기본값은 UTC입니다."

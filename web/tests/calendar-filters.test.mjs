@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	applyCalendarFilters, calendarFilterParams, calendarKeyDay, calendarListDay, filteredCalendarDays, isCalendarNavigation,
-	matchesCalendarFilters, raceSearchHref, readCalendarFilters, readCalendarReturn
+	matchesCalendarFilters, monthlySearchHref, raceSearchHref, readCalendarFilters, readCalendarReturn
 } from '../src/lib/calendar-filters.ts';
 
 const sports = ['running', 'cycling'];
@@ -23,6 +23,22 @@ test('all four discovery conditions combine and cancelled races never match open
 	}
 });
 
+test('calendar combines registration statuses like search and includes both closing-soon boundaries', () => {
+	const filters = readCalendarFilters(new URLSearchParams('status=closing_soon&status=upcoming&status=upcoming&status=unknown'), sports);
+	for (const days of [-1, 0, 7, 8, null]) {
+		assert.equal(matchesCalendarFilters({ ...race, daysUntilRegistrationEnd: days }, filters), days === 0 || days === 7);
+	}
+	assert.equal(matchesCalendarFilters({ ...race, status: 'upcoming' }, filters), true);
+	assert.equal(matchesCalendarFilters({ ...race, status: 'cancelled' }, filters), false);
+	assert.equal(matchesCalendarFilters({ ...race, scheduleUnderReview: true, daysUntilRegistrationEnd: 2 }, filters), false);
+	assert.deepEqual(new URL(raceSearchHref(filters), 'https://example.com').searchParams.getAll('status'), ['closing_soon', 'upcoming']);
+	for (const status of ['registration_open', 'registration_closed', 'cancelled', 'finished']) {
+		const one = readCalendarFilters(new URLSearchParams({ status }), sports);
+		assert.equal(matchesCalendarFilters({ ...race, status }, one), true);
+		assert.equal(matchesCalendarFilters({ ...race, status: 'upcoming' }, one), false);
+	}
+});
+
 test('empty month can expand to all dates without dropping filters or carrying invalid regions', () => {
 	const filters = readCalendarFilters(new URLSearchParams('region=지역&region=서울&region=경기&sport=running&status=registration_open&view=list&name=새해일출런'), sports);
 	const url = new URL(raceSearchHref(filters, 'all'), 'https://example.com');
@@ -32,6 +48,35 @@ test('empty month can expand to all dates without dropping filters or carrying i
 	assert.deepEqual(url.searchParams.getAll('region'), ['서울', '경기']);
 	assert.equal(url.searchParams.get('sport'), 'running');
 	assert.equal(url.searchParams.has('view'), false);
+});
+
+test('the calendar keeps matching courses for one sport across the all-dates round trip', () => {
+	const href = monthlySearchHref('/calendar?month=3&day=12&distance_category=old&status=cancelled', {
+		name: 'Enduro', sport: ['running'], region: ['서울'], status: ['registration_open', 'upcoming'],
+		distanceCategory: ['short', 'full']
+	});
+	const params = new URL(href, 'https://example.com').searchParams;
+	assert.deepEqual(params.getAll('distance_category'), ['short', 'full']);
+	assert.equal(params.get('month'), '3');
+	assert.equal(params.get('day'), '12');
+	assert.deepEqual(params.getAll('status'), ['registration_open', 'upcoming']);
+	const filters = readCalendarFilters(params, sports);
+	for (const [categories, matches] of [[['short'], true], [['half', 'full'], true], [['half'], false], [[], false]]) {
+		assert.equal(matchesCalendarFilters({ ...race, distanceCategoryValues: categories }, filters), matches);
+	}
+	const all = new URL(raceSearchHref(filters), 'https://example.com').searchParams;
+	assert.deepEqual(all.getAll('distance_category'), ['short', 'full']);
+	assert.equal(all.get('name'), 'Enduro');
+	for (const selected of [[], ['running', 'cycling'], ['cycling']]) {
+		const changed = applyCalendarFilters(params, filters, { sports: selected }, {});
+		assert.equal(changed.has('distance_category'), false);
+		assert.deepEqual(changed.getAll('status'), ['registration_open', 'upcoming']);
+	}
+	for (const query of ['distance_category=short', 'sport=running&sport=cycling&distance_category=full']) {
+		const invalid = readCalendarFilters(new URLSearchParams(query), sports);
+		assert.equal(matchesCalendarFilters(race, invalid), true);
+		assert.equal(raceSearchHref(invalid).includes('distance_category'), false);
+	}
 });
 
 test('date-group target stays on the selected day or falls forward, then back at month end', () => {

@@ -13,6 +13,8 @@
 		rows,
 		noHead = false,
 		groupByDate = true,
+		latestFirst = false,
+		separateDays = false,
 		showYear = false,
 		hideSingleCount = false,
 		panel = true,
@@ -25,6 +27,8 @@
 		rows: Race[];
 		noHead?: boolean;
 		groupByDate?: boolean;
+		latestFirst?: boolean;
+		separateDays?: boolean;
 		showYear?: boolean;
 		hideSingleCount?: boolean;
 		panel?: boolean;
@@ -49,7 +53,7 @@
 		return [...groups].sort(([left], [right]) => {
 			if (!left) return right ? 1 : 0;
 			if (!right) return -1;
-			return left.localeCompare(right);
+			return latestFirst ? right.localeCompare(left) : left.localeCompare(right);
 		});
 	});
 
@@ -95,7 +99,7 @@
 </script>
 
 {#snippet raceRows(items: Race[], showDate: boolean)}
-	<ul class="rows">
+	<ul class="rows" class:eh-panel={grouped && separateDays}>
 		{#each items as race (race.id)}
 			{@const registration = badge(race)}
 			{@const details = [
@@ -147,7 +151,7 @@
 {/snippet}
 
 {#if grouped}
-	<div class="eh-panel race-list">
+	<div class="race-list" class:eh-panel={!separateDays} class:separate-days={separateDays}>
 		{#each dateGroups as [date, races], index (date)}
 			{@const target = jumpDay !== undefined && Number(date.slice(-2)) === jumpDay}
 			<section class="day-group" aria-labelledby={listId + '-' + (date || 'undated')}
@@ -176,18 +180,22 @@
 {/if}
 
 <style>
-	.race-list { padding-inline: var(--sp-4); }
+	.race-list.eh-panel, .rows.eh-panel { padding-inline: var(--sp-4); }
 	.day-group { scroll-margin-top: calc(var(--header-height) + 12px); }
 	.list-start { color: var(--text-accent); font-size: 13px; font-weight: 700; margin-left: auto; padding-block: 11px; margin-block: -11px; }
 	.rows { margin: 0; padding: 0; list-style: none; }
 	.rows li + li,
-	.day-group + .day-group { border-top: var(--border-hair); }
+	.race-list.eh-panel .day-group + .day-group { border-top: var(--border-hair); }
 	.day-heading {
 		display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--caption-gap);
 		padding-block: 11px 8px; border-bottom: var(--border-hair);
 	}
 	.day-heading h3 { font-size: 17px; color: var(--text-strong); font-weight: 700; }
 	.day-heading h3 span, .day-count { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+	.separate-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
+	.separate-days .day-heading { padding-block: 0 var(--sp-2); border-bottom: 0; }
+	.separate-days .day-heading h3 { line-height: 1.4; }
+	.separate-days .day-heading h3 span { font-size: var(--text-caption); color: var(--text-body); }
 	.selectable { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 	.race-row {
 		display: flex; align-items: center; gap: var(--sp-2); min-height: 52px;
@@ -214,7 +222,7 @@
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
 	.row-deadline { color: var(--text-accent); font-size: 11px; }
 	@media (max-width: 480px) {
-		.race-list { padding-inline: 14px; }
+		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }
 		.row-copy { column-gap: 6px; }
 		.row-copy--dated { grid-template-columns: minmax(36px, max-content) minmax(0, 1fr); }
 		.race-row { gap: 6px; }

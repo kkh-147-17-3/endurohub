@@ -34,6 +34,7 @@
     previousMonth={data.previousMonth}
     nextMonth={data.nextMonth}
     sports={data.sports as SportOption[]}
+    filterOptions={data.filters}
     regions={data.regions}
     basePath="/calendar"
 />

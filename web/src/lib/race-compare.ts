@@ -51,6 +51,12 @@ export function courseLabel(course: Distance, index: number, courses: Distance[]
 	return name || km || '코스 ' + (index + 1);
 }
 
+export function courseDistanceDetail(label: string, meters: Distance['distanceMeter']) {
+	// Preserve published precision, e.g. 21.0975km can be stored as 21098 m.
+	if (!meters || meters <= 0 || /\d\s*(?:km?|m|㎞|킬로|미터)/i.test(label)) return '';
+	return meters < 1000 ? `${meters}m` : `${meters / 1000}km`;
+}
+
 export function feeText(fee: Distance['fee']): string {
 	if (fee == null || !Number.isFinite(fee) || fee < 0) return '미확인';
 	return fee === 0 ? '무료' : fee.toLocaleString('ko-KR') + '원';

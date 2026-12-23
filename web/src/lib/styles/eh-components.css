@@ -158,10 +158,10 @@ a.eh-event, button.eh-event { cursor: pointer; }
   background: var(--paper-0); border: 1px solid var(--line-control); border-radius: var(--r-2);
   font-family: var(--font-sans);
 }
-.eh-search:focus-within { border-color: var(--text-accent); box-shadow: var(--focus-ring); }
+.eh-search:has(input:focus) { border-color: var(--text-accent); box-shadow: var(--focus-ring); }
 .eh-search__icon { color: var(--ink-500); flex: none; }
 .eh-search input {
-  flex: 1; border: none; outline: none; background: transparent; min-width: 0;
+  flex: 1; border: none; outline: none; box-shadow: none; background: transparent; min-width: 0;
   font-family: var(--font-sans); font-size: 16px; color: var(--text-strong);
 }
 .eh-search input::placeholder { color: var(--text-faint); }

@@ -52,6 +52,7 @@
     previousMonth={data.previousMonth}
     nextMonth={data.nextMonth}
     sports={data.sports as SportOption[]}
+    filterOptions={data.filters}
     regions={data.regions}
     recommendations={data.recommendations}
     registrations={data.registrations}

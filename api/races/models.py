@@ -1,7 +1,7 @@
 import json
 import re
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from typing import Any, Self, TypedDict, cast
 
@@ -218,24 +218,10 @@ class RaceQuerySet(models.QuerySet["Race"]):
 
         # Match against the same course choices the public serializer returns.
         candidates = self.filter(distances__isnull=False)
-        matching_ids: list[int] = []
-        for race in candidates.only('id', *PUBLIC_COURSE_FIELDS):
-            dists = public_distances(race)
-            if not isinstance(dists, list) or not dists:
-                continue
-            for course in dists:
-                name = course.get('name') if isinstance(course, dict) else course
-                label = name.strip() if isinstance(name, str) else ''
-                km = Race.course_km(course)
-                if any(
-                    (cat['type'] == 'range' and km is not None and cat['min'] <= km <= cat['max'])
-                    or (cat['type'] == 'range_m' and km is not None and cat['min'] <= round(km * 1000) <= cat['max'])
-                    or (cat['type'] == 'keyword' and cat['keyword'].lower() in label.lower())
-                    or (cat['type'] == 'non_numeric' and km is None and label and not label[0].isdigit())
-                    for cat in cats
-                ):
-                    matching_ids.append(race.id)
-                    break
+        matching_ids = [
+            race.id for race in candidates.only('id', *PUBLIC_COURSE_FIELDS)
+            if any(race.matching_distance_categories(cats))
+        ]
 
         return self.filter(pk__in=matching_ids)
 
@@ -592,6 +578,26 @@ class Race(models.Model):
         if newly:
             self.locked_fields = current + newly
         return newly
+
+    def matching_distance_categories(self, categories: list[DistanceCategory] | None = None) -> Iterable[str]:
+        """Search can stop at the first match. A calendar row needs every matching course."""
+        if categories is None:
+            categories = cast("list[DistanceCategory]", DISTANCE_CATEGORIES.get(self.sport, []))
+        courses = public_distances(self)
+        if not isinstance(courses, list):
+            return
+        for course in courses:
+            name = course.get('name') if isinstance(course, dict) else course
+            label = name.strip() if isinstance(name, str) else ''
+            km = self.course_km(course)
+            for cat in categories:
+                if (
+                    (cat['type'] == 'range' and km is not None and cat['min'] <= km <= cat['max'])
+                    or (cat['type'] == 'range_m' and km is not None and cat['min'] <= round(km * 1000) <= cat['max'])
+                    or (cat['type'] == 'keyword' and cat['keyword'].lower() in label.lower())
+                    or (cat['type'] == 'non_numeric' and km is None and label and not label[0].isdigit())
+                ):
+                    yield cat['value']
 
     @staticmethod
     def course_km(course: Any) -> float | None:

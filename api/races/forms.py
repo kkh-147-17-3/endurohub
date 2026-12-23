@@ -410,7 +410,7 @@ class RaceAdminForm(forms.ModelForm):
     image_file = forms.ImageField(
         required=False,
         label='대표 이미지 업로드',
-        help_text='업로드하면 기존 image_path를 덮어씁니다.',
+        help_text='업로드하면 기존 이미지 경로를 덮어씁니다.',
         widget=forms.FileInput(attrs={'accept': 'image/*'}),
     )
     course_image_files = MultipleFileField(
