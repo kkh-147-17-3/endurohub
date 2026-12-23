@@ -6,6 +6,7 @@ from typing import Any
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -239,6 +240,7 @@ class InstagramReviewAdmin(ModelAdmin):
     def category(self, obj: InstagramRaceReview) -> str:
         return _BUCKETS.get(obj.bucket, obj.bucket)
 
+    @transaction.atomic
     def change_view(self, request: HttpRequest, object_id: str, form_url: str = '',
                     extra_context: dict[str, Any] | None = None) -> HttpResponse:
         review = self.get_object(request, object_id)
@@ -250,6 +252,10 @@ class InstagramReviewAdmin(ModelAdmin):
         if request.method == 'POST' and not can_decide:
             raise PermissionDenied
 
+        if request.method == 'POST':
+            review = InstagramRaceReview.objects.select_for_update().get(pk=review.pk)
+            if review.payload.get('revision', '') != request.POST.get('review_revision', ''):
+                return HttpResponse('수집 정보가 변경됐습니다. 새로고침 후 다시 검토해 주세요.', status=409)
         payload = review.payload
         races = _matches(payload)
         targets = races if request.user.has_perm('races.change_race') else []

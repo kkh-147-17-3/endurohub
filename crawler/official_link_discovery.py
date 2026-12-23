@@ -58,7 +58,8 @@ def resolve_post_links(hints: list[PostLink], verified: list[Verified], sports: 
     grouped: dict[str, list[PostLink]] = defaultdict(list)
     for hint in hints:
         if sports.intersection(hint.disciplines):
-            grouped[normalize_link(hint.url) or hint.url or hint.permalink].append(hint)
+            # A redacted host such as litt.ly does not identify a destination.
+            grouped[normalize_link(hint.url) or hint.permalink].append(hint)
     stats = {"posts": len({item.permalink for items in grouped.values() for item in items}),
              "visited": 0, "reused": 0, "verified": 0, "untrusted": 0}
     report["instagram_links"] = stats

@@ -7,7 +7,7 @@ from datetime import date
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .extraction_api import _DATA_ONLY, _extract
 
@@ -29,6 +29,7 @@ _NOT_RACE = re.compile(
     r"(?:클래스|레슨|훈련|밋업|정기런|번개런|크루원|회원|체험단|서포터즈)\s*(?:참가자\s*)?(?:모집|신청|접수)|"
     r"참가권\s*(?:증정|추첨|이벤트)|(?:회원|크루원)\s*(?:만|전용)",
 )
+_SCHEDULE_CHANGE = re.compile(r"(?:대회|개최|행사|일정|마라톤|레이스)\s*(?:일자|일시|일)?\s*(?:변경|취소(?!분)|연기)|postponed|cancelled", re.I)
 _RECRUIT = re.compile(r"접수|신청|참가자\s*모집|추가\s*모집|티켓\s*(?:구매|판매|오픈)|매진|참가\s*마감|registration|sign\s*up|sold\s*out", re.I)
 _ADDITIONAL = re.compile(r"취소\s*분|추가\s*(?:모집|티켓|접수|신청|판매)|재\s*접수|[2-9]차\s*(?:접수|모집)|reopen", re.I)
 _STRICT = """주최자의 공식 공지만 대상으로 한다. 일반부, 동호인부, 연령대별 참가, 누구나 신청 가능한 공개 참가 자격 등 명시적인 아마추어 참가 근거가 없으면 제외한다."""
@@ -36,6 +37,10 @@ _DISCOVERY = f"""주최자와 인플루언서가 알린 대회를 찾아 운영�
 - 일반 참가 자격이 명시되지 않은 경우에도 명확한 대회 모집 문구가 있으면 포함하되 amateur_evidence에 정확히 '{UNKNOWN_ELIGIBILITY}'를 쓴다. 원문에 없는 자격은 만들지 않는다.
 - event_evidence는 실제 대회 접수·모집·마감·변경을 확인할 수 있는 원문의 짧은 구절로 쓴다."""
 _SYSTEM = """한국에서 열리는 아마추어 대회의 참가 모집·접수 변경 공지를 추출한다.
+- category는 한국 개최 대회 공지(domestic), 해외 개최만 있는 글(overseas), 대회 무관(unrelated), 근거 부족(unknown) 중 하나다.
+- 개최 국가를 게시자 국적으로 추정하지 않는다. 여러 대회를 소개하면 한국 개최 대회만 events에 포함한다.
+- 앰버서더·봉사자·서포터즈 채용, 강연 홍보, 행사 사진 배포, 앱 광고만 있는 글은 unrelated다.
+- 대회 일정 변경·연기·취소 공지도 국내 대회라면 보존한다. 취소분 재접수와 행사 취소를 구분한다.
 - 미래 일정이나 과거 일정 여부는 추정하지 말고, 대회명과 연도를 포함한 실제 개최일을 자료에서 확인한다.
 - 마라톤·로드러닝 대회(marathon), 트레일러닝 대회(trail_running), 철인3종(triathlon), 듀애슬론(duathlon), 아쿠아슬론(aquathlon), 경영·오픈워터 수영(swimming), 그란폰도·메디오폰도·로드·MTB 자전거 대회(cycling)만 추출한다.
 - 듀애슬론은 달리기·사이클, 아쿠아슬론은 수영·달리기 종목이다. 단순 소개나 다른 종목만 적힌 글은 제외한다.
@@ -109,6 +114,8 @@ class RaceAnnouncement(BaseModel):
 
 class InstagramExtraction(BaseModel):
     events: list[RaceAnnouncement]
+    # A separate decision for links without a date. Mixed posts keep domestic races only.
+    category: Literal["domestic", "overseas", "unrelated", "unknown"] = Field(default_factory=lambda: "unknown")
 
 
 def _normalize_text(value: str) -> str:
@@ -141,6 +148,8 @@ def _parse(caption: str, image: bytes | None, *, discovery: bool) -> InstagramEx
     policy = _DISCOVERY if discovery else _STRICT
     prompt = f"{_SYSTEM}\n{policy}\n{_DATA_ONLY}\n\n캡션(JSON 문자열)\n{json.dumps(caption, ensure_ascii=False)}"
     parsed = _extract(prompt, InstagramExtraction, image)
+    if parsed.category in {"overseas", "unrelated"}:
+        return InstagramExtraction(events=[], category=parsed.category)
     normalized_caption = _normalize_text(caption)
     events = []
     for event in parsed.events:
@@ -158,7 +167,7 @@ def _parse(caption: str, image: bytes | None, *, discovery: bool) -> InstagramEx
                 continue
             # In a roundup an unrelated race's enrollment is not support for this one.
             invitation = proof + (" " + caption if len(parsed.events) == 1 else "")
-            if not _RECRUIT.search(invitation):
+            if not _RECRUIT.search(invitation) and not _SCHEDULE_CHANGE.search(invitation):
                 continue
         if not _supported_by_source(event, normalized_caption, image is not None):
             if not discovery:
@@ -170,4 +179,4 @@ def _parse(caption: str, image: bytes | None, *, discovery: bool) -> InstagramEx
         if image is None and event.registration_url and event.registration_url not in caption:
             changes["registration_url"] = None
         events.append(event.model_copy(update=changes))
-    return InstagramExtraction(events=events)
+    return InstagramExtraction(events=events, category=parsed.category)

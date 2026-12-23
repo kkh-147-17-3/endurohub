@@ -97,6 +97,7 @@ def unverified_entry(group: list[Candidate], rows: list[dict]) -> dict:
         "source_url": lead.source_url, "title": race.title, "discipline": race.discipline,
         "event_date": race.event_date, "event_end_date": race.event_end_date,
         "location": race.location, "amateur_evidence": race.amateur_evidence,
+        "event_evidence": race.event_evidence,
         "organizer": lead.organizer, "verification_url": lead.verification_url,
         "matches": [_match(row) for row in rows
                     if _compatible_sport(race.discipline, row, race.event_date[:4])

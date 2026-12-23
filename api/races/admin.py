@@ -7,7 +7,8 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import ChangeList
 from django.core.files.uploadedfile import UploadedFile
-from django.db.models import IntegerField, OuterRef, Q, QuerySet, Subquery, Value
+from django.forms import BaseForm, Form
+from django.db.models import Model, IntegerField, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
@@ -485,7 +486,8 @@ class RaceAdmin(ModelAdmin):
 
     # --- File upload / delete / reorder handling ---
 
-    def save_model(self, request: HttpRequest, obj: Race, form: RaceAdminForm, change: bool) -> None:
+    def save_model(self, request: HttpRequest, obj: Model, form: BaseForm, change: bool) -> None:
+        obj = cast(Race, obj)
         # Main image: delete / upload
         if request.POST.get('_delete_image'):
             obj.image_path = None
@@ -522,9 +524,10 @@ class RaceAdmin(ModelAdmin):
         self._auto_lock_edited_fields(request, obj, form, change)
 
         with reviewed_race_edit(obj, form.changed_data if change else ()):
-            super().save_model(request, obj, form, change)
+            # Unfold annotates the hook as Form even for Django ModelForm instances.
+            super().save_model(request, obj, cast(Form, form), change)
 
-    def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: RaceAdminForm, change: bool) -> None:
+    def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: BaseForm, change: bool) -> None:
         """편집된 크롤러 추적 필드를 locked_fields 에 자동 추가.
 
         - 신규 생성(change=False)에는 적용하지 않는다 (어차피 처음 만드는 값).
