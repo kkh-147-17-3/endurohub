@@ -7,7 +7,7 @@
     import { page } from '$app/state';
     import { afterNavigate, goto, replaceState } from '$app/navigation';
     import { onMount, tick } from 'svelte';
-    import { officialSite } from '$lib/race-compare';
+    import { courseDistanceDetail, officialSite } from '$lib/race-compare';
     import { isCalendarNavigation, readCalendarReturn } from '$lib/calendar-filters';
     import { copyWithNotice, notify } from '$lib/notify';
     import ShareMeta from '$lib/components/ShareMeta.svelte';
@@ -23,9 +23,9 @@
     import RaceRecommendations from '$lib/components/races/RaceRecommendations.svelte';
     import { finishAllowed } from '$lib/race-result';
     import ReviewForm from '$lib/components/ReviewForm.svelte';
-    import { Badge, Button, FilterChip, Select, Tabs, type TabItem } from '$lib/components/eh';
+    import { Badge, Button, FilterChip, Select } from '$lib/components/eh';
     import { BADGE_LABELS, dsBadgeStatus } from '$lib/components/eh/meta';
-    import type { Race, RaceGuide, Review, ReviewStats, Distance, FavoriteToggleResponse, LikeToggleResponse, SeasonRecord } from '$lib/types';
+    import type { Race, RaceGuide, RegistrationPhase, Review, ReviewStats, Distance, FavoriteToggleResponse, LikeToggleResponse, SeasonRecord } from '$lib/types';
     import { formatDate, formatDateFull, formatDateDay, formatDateShort, formatDistanceToNow, kstTodayStr } from '$lib/date';
     import {
         arenaFeeRange,
@@ -122,10 +122,21 @@
         ? course : course.name || fmtKm(course.distanceMeter)).filter(Boolean))]);
     const starts = $derived([...new Set([race.startTime, ...distanceList.map(course => course.startTime)]
         .filter((value): value is string => !!value).map(timeLabel))].sort());
-    const hasDistanceStart = $derived(distanceList.some((distance) => distance.startTime));
-    const hasStartTime = $derived(!underReview && (!!race.startTime || hasDistanceStart));
+    const courseStarts = $derived(distanceList.map(course => timeLabel(course.startTime?.trim() || race.startTime || '')));
+    const courseFees = $derived(distanceList.some(course => course.fee != null));
+    const courseDetails = $derived(!guide && (courseFees || distanceList.some(course => course.cutoff?.trim())));
+    const showStartTable = $derived(new Set(courseStarts).size > 1
+        && (courseNames.length > 1 || courseStarts.includes('') || courseDetails));
+    const showCourseTable = $derived(showStartTable || courseDetails);
+    const basicCourses = $derived([...new Set(distanceList.map(course => {
+        if (typeof course === 'string') return course;
+        if (!course.name) return fmtKm(course.distanceMeter);
+        const distance = courseDistanceDetail(course.name, course.distanceMeter);
+        return distance ? course.name + ' (' + distance + ')' : course.name;
+    }).filter(Boolean))]);
+    const extraRaceStart = $derived(race.startTime && !courseStarts.includes(timeLabel(race.startTime)) ? timeLabel(race.startTime) : '');
     const hasVenue = $derived(!underReview && !!((race.location && race.address && race.address !== race.location)
-        || (race.latitude && race.longitude) || race.parking || race.courseImageSrcs?.length));
+        || (race.latitude && race.longitude) || race.parking));
     const feeLabel = $derived.by(() => {
         const { min, max } = arenaFeeRange(race);
         const free = distanceList.some((distance) => distance.fee === 0);
@@ -133,15 +144,6 @@
         if (min == null) return '확인 필요';
         const low = min.toLocaleString('ko-KR');
         return max != null && max !== min ? low + ' ~ ' + max.toLocaleString('ko-KR') + '원' : low + '원';
-    });
-
-    type DetailTab = 'information' | 'start-time' | 'location';
-    let detailTab = $state<DetailTab>('information');
-    const detailTabs = $derived.by(() => {
-        const items: TabItem<DetailTab>[] = [{ id: 'information', label: '대회 정보', panelId: 'race-info' }];
-        if (hasStartTime) items.push({ id: 'start-time', label: '출발 시간', panelId: 'start-time' });
-        if (hasVenue) items.push({ id: 'location', label: '대회장 안내', panelId: 'location' });
-        return items;
     });
 
     // Clean links carry their source in the history entry. Bookmarks made before
@@ -161,20 +163,10 @@
             : '월간 캘린더로';
     });
 
-    async function showLinkedPanel(hash: string) {
-        const anchor = hash.slice(1);
-        const previousTab = detailTab;
-        if (anchor === 'location' || anchor === 'course-map') detailTab = hasVenue ? 'location' : 'information';
-        else if (anchor === 'start-time') detailTab = hasStartTime ? 'start-time' : 'information';
-        else detailTab = 'information';
-        if (anchor === 'pace-plan' && paceCourses.length) {
-            await tick();
-            return pacePlan?.reveal();
-        }
-        if (anchor && (previousTab !== detailTab || detailTab !== 'information')) {
-            await tick();
-            document.getElementById(anchor)?.scrollIntoView();
-        }
+    async function revealPacePlan(hash: string) {
+        if (hash !== '#pace-plan' || !paceCourses.length) return;
+        await tick();
+        pacePlan?.reveal();
     }
 
     afterNavigate(({ from, type, delta }) => {
@@ -186,7 +178,7 @@
         } else if (calendarReturn && source === calendarReturn && (type === 'link' || (type === 'popstate' && (delta ?? 0) > 0))) {
             replaceState('', { ...page.state, calendarReturn });
         }
-        void showLinkedPanel(page.url.hash);
+        void revealPacePlan(page.url.hash);
     });
 
     function returnToList(event: MouseEvent) {
@@ -211,6 +203,7 @@
 
     const archived = $derived(!underReview && race.status === 'finished');
     const validOfficialUrl = $derived(officialSite(race.officialUrl));
+    const actionUrl = $derived(isCancelled || archived ? null : validOfficialUrl);
     const recapUrl = $derived(archived ? officialSite(race.recapUrl) : null);
     const sourceUrl = $derived(officialSite(race.sourceUrl));
     const reportHref = $derived('mailto:contact@endurohub.kr?subject=' +
@@ -299,6 +292,7 @@
     let favoriteError = $state('');
     const isFavorited = $derived(page.data.user ? (favoriteOverride ?? race.isFavorited) : $guestFavorites.ids.includes(race.id));
     let isTogglingFavorite = $state(false);
+    const favoriteLabel = $derived(isFavorited ? '관심 대회 해제' : '관심 대회 저장');
 
     $effect(() => {
         race.slug;
@@ -474,6 +468,8 @@
         ],
     });
 
+    let mapUnavailable = $state(false);
+
     function initMap(lat: number, lng: number, locationName: string) {
         kakao.maps.load(() => {
             const container = document.getElementById('detail-kakao-map');
@@ -492,75 +488,66 @@
         const lat = race.latitude;
         const lng = race.longitude;
         const loc = race.location || race.address || race.title;
-        if (detailTab !== 'location' || !lat || !lng || !kakaoJsKey) return;
+        if (!hasVenue || !lat || !lng || !kakaoJsKey) return;
+        mapUnavailable = false;
         if (typeof kakao !== 'undefined' && kakao.maps) {
             initMap(lat, lng, loc);
             return;
         }
         const existing = document.querySelector<HTMLScriptElement>('script[src*="dapi.kakao.com"]');
         const script = existing ?? document.createElement('script');
-        const loadMap = () => initMap(lat, lng, loc);
+        const hideMap = () => {
+            mapUnavailable = true;
+            if (!existing) script.remove();
+        };
+        const loadMap = () => {
+            if (typeof kakao !== 'undefined' && kakao.maps) initMap(lat, lng, loc);
+            else hideMap();
+        };
         script.addEventListener('load', loadMap);
+        script.addEventListener('error', hideMap);
         if (!existing) {
             script.src = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(kakaoJsKey) + '&autoload=false';
             document.head.appendChild(script);
         }
-        return () => script.removeEventListener('load', loadMap);
+        return () => {
+            script.removeEventListener('load', loadMap);
+            script.removeEventListener('error', hideMap);
+        };
     });
 
-    type TimelineStatus = 'done' | 'now' | 'upcoming';
-    function timelineStatus(start: string | null | undefined, end?: string | null): TimelineStatus {
-        if (!start) return 'upcoming';
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const startD = new Date(start);
-        startD.setHours(0, 0, 0, 0);
-        if (Number.isNaN(startD.getTime())) return 'upcoming';
-        if (end) {
-            const endD = new Date(end);
-            endD.setHours(0, 0, 0, 0);
-            if (Number.isNaN(endD.getTime())) {
-                if (today < startD) return 'upcoming';
-                if (today > startD) return 'done';
-                return 'now';
-            }
-            if (today < startD) return 'upcoming';
-            if (today > endD) return 'done';
-            return 'now';
+    // Compare published calendar days with the same KST date as the race header.
+    const timelineItems = $derived.by(() => {
+        const raw: { date: string; label: string; phase?: RegistrationPhase; bold?: boolean }[] = [];
+        for (const phase of race.registrationPhases ?? []) {
+            const date = phase.start || phase.end;
+            if (date) raw.push({ date, label: phase.label, phase });
         }
-        if (today < startD) return 'upcoming';
-        if (today > startD) return 'done';
-        return 'now';
-    }
-
-    interface TimelineItem {
-        date: string;
-        label: string;
-        done: boolean;
-        current: boolean;
-        bold: boolean;
-    }
-    /** Registration milestones for the 타임라인 section. */
-    const timelineItems = $derived.by<TimelineItem[]>(() => {
-        const raw: { date: string; label: string; end?: string | null; bold?: boolean }[] = [];
-        if (race.registrationStart) raw.push({ date: race.registrationStart, label: '접수 오픈' });
-        for (const p of race.registrationPhases ?? []) {
-            if (p.start || p.end) raw.push({ date: (p.start ?? p.end) as string, label: p.label, end: p.end });
-        }
+        // Standard registration and race dates are already visible in the header and basic information.
+        if (!raw.length) return [];
+        if (race.registrationStart) raw.unshift({ date: race.registrationStart, label: '접수 시작' });
         if (race.registrationEnd) raw.push({ date: race.registrationEnd, label: '접수 마감' });
         if (race.raceDate) raw.push({ date: race.raceDate, label: multiDay ? '대회 시작' : '대회일', bold: true });
         if (multiDay && race.raceEndDate) raw.push({ date: race.raceEndDate, label: '대회 종료', bold: true });
 
-        let currentAssigned = false;
-        return raw.map((r) => {
-            const done = timelineStatus(r.date, r.end) === 'done';
-            let current = false;
-            if (!done && !currentAssigned) {
-                current = true;
-                currentAssigned = true;
-            }
-            return { date: r.date, label: r.label, done, current, bold: !!r.bold };
+        let currentAssigned = isCancelled || archived;
+        return raw.map(({ date, phase, label, bold }) => {
+            const day = date.slice(0, 10);
+            const done = (phase?.end || date).slice(0, 10) < today;
+            const current = !done && !currentAssigned;
+            if (current) currentAssigned = true;
+            const hint = day > today ? '다음 일정' : day === today ? '오늘' : '진행 중';
+            return { date, phase, label, bold, done, hint: current ? hint : '' };
         });
+    });
+
+    const scheduleDate = $derived.by(() => {
+        const years = new Set<string>();
+        for (const { date, phase } of timelineItems) {
+            years.add(date.slice(0, 4));
+            if (phase?.end) years.add(phase.end.slice(0, 4));
+        }
+        return years.size > 1 ? formatDate : formatDateShort;
     });
 
     const difficultyLabel: Record<string, string> = {
@@ -570,32 +557,20 @@
     };
 
     // ── 개요 info table (folds in organizer + course meta) ─
-    const scheduleDate = $derived(
-        race.raceDate && [race.registrationStart, race.registrationEnd, race.raceEndDate]
-            .some(date => date && date.slice(0, 4) !== race.raceDate?.slice(0, 4))
-            ? formatDate : formatDateShort
-    );
     const overviewRows = $derived.by<{ k: string; v: string; href?: string }[]>(() => {
         const rows: { k: string; v: string; href?: string }[] = [];
         if (validOfficialUrl && !archived) rows.push({ k: '공식 사이트', v: officialHost, href: validOfficialUrl });
-        if (!underReview && !isCancelled && (race.registrationStart || race.registrationEnd)) {
-            const s = race.registrationStart ? scheduleDate(race.registrationStart) : '';
-            const e = race.registrationEnd ? scheduleDate(race.registrationEnd) : '';
-            rows.push({ k: '접수 기간', v: s && e ? `${s} — ${e}` : s || e });
-        }
         const surfaceLabel = race.sport === 'trail_running' ? '지형' : '노면';
         if (race.courseSurface) rows.push({ k: surfaceLabel, v: race.courseSurface });
         if (race.courseDifficulty) rows.push({ k: '코스 난이도', v: race.courseDifficulty });
         if (race.aidStations)
             rows.push({ k: race.sport === 'trail_running' ? '보급소' : '급수대', v: race.aidStations });
         if (race.timingMethod) rows.push({ k: '기록 측정', v: race.timingMethod });
-        if (race.parking) rows.push({ k: '주차', v: race.parking });
         return rows;
     });
 
     const descBody = $derived(race.description?.trim() || '');
     const descNeedsClamp = $derived(descBody.length > 140);
-    const hasOverview = $derived(!!aiSummary || !!descBody || overviewRows.length > 0);
 
     // ── 시즌 기록 ─────────────────────────────────────────
     let recCourse = $state<string | null>(null);
@@ -684,7 +659,7 @@
 
 </script>
 
-<svelte:window onhashchange={() => showLinkedPanel(window.location.hash)} />
+<svelte:window onhashchange={() => revealPacePlan(window.location.hash)} />
 
 <svelte:head>
     <title>{race.title} | {titleDetail} - 엔듀로허브</title>
@@ -696,11 +671,34 @@
 </svelte:head>
 <ShareMeta title={preview.title} description={preview.description} image={ogImage} imageAlt={preview.alt} />
 
+{#snippet timelineDate(date: string, boundary?: '시작' | '마감')}
+    {@const day = date.slice(0, 10)}
+    <span class="rd-tl__date">
+        <time datetime={date}>{scheduleDate(day)} ({formatDateDay(day)})</time>
+        {#if boundary}<span class="rd-tl__boundary">{boundary}</span>{/if}
+    </span>
+{/snippet}
+
 {#snippet sechead(title: string, aux?: string)}
     <header class="rd-sh">
         <h2 class="rd-sh__t">{title}</h2>
         {#if aux}<span class="rd-sh__aux">{aux}</span>{/if}
     </header>
+{/snippet}
+
+{#snippet heart(filled: boolean, size: number)}
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z" />
+    </svg>
+{/snippet}
+
+{#snippet favoriteButton()}
+    <button type="button" class="eh-iconbtn rd-favorite" aria-label={favoriteLabel} title={favoriteLabel}
+        aria-pressed={!!isFavorited} aria-busy={isTogglingFavorite} disabled={isTogglingFavorite}
+        aria-describedby={!page.data.user && !isFavorited ? 'guest-save-hint' : undefined}
+        onclick={toggleFavorite}>
+        {@render heart(!!isFavorited, 23)}
+    </button>
 {/snippet}
 
 <section id="race-top" class="rd-hero" data-ssr-race={publicDocument}>
@@ -713,7 +711,10 @@
             {:else}
                 <a class="rd-back" href="/races">‹ 대회 검색</a>
             {/if}
-            {#if lastUpdated}<span class="rd-hero__updated">마지막 업데이트 {lastUpdated}</span>{/if}
+            <div class="rd-utilities">
+                {#if !actionUrl}{@render favoriteButton()}{/if}
+                <button type="button" class="rd-share" aria-haspopup="dialog" onclick={() => (shareModalOpen = true)}>↗ 공유하기</button>
+            </div>
         </div>
 
         {#if data.canonicalSlug}
@@ -792,39 +793,121 @@
         {:else if archived && !data.canonicalSlug}
             <a class="rd-next-races" href={sportLandingPath(race.sport)}>{race.sportLabel} 대회 일정 보기</a>
         {/if}
+
+        {#if actionUrl}
+            <div class="rd-actions">
+                <Button variant="signal" fullWidth href={actionUrl} target="_blank" rel="noopener"
+                    onclick={handleOfficialClick}>
+                    {underReview ? '주최 측 안내 확인 ↗' : race.status === 'registration_open'
+                        ? feeLabel === '확인 필요' ? '참가비 확인 및 접수 ↗' : '접수하기 ↗'
+                        : '대회 홈페이지 ↗'}
+                </Button>
+                {@render favoriteButton()}
+            </div>
+        {/if}
+        {#if !page.data.user && !isFavorited}
+            <span id="guest-save-hint" class="sr-only">로그인 없이 이 브라우저에 저장할 수 있어요.</span>
+        {/if}
+        {#if favoriteError}
+            <div class="save-note" role="alert">
+                <span class="save-error">{favoriteError}</span>
+                <a href="/mypage/favorites">관심 대회 보기</a>
+            </div>
+        {/if}
     </div>
 </section>
 
-{#if detailTabs.length > 1}
-    <div class="rd-tabs">
-        <div class="v-container rd-tabs__inner">
-            <Tabs label="대회 상세 메뉴" items={detailTabs} activeId={detailTab} onchange={(id) => (detailTab = id)} />
-        </div>
-    </div>
-{/if}
-
-<div id="race-info" hidden={detailTab !== 'information'}
-    {...detailTabs.length > 1 ? { role: 'tabpanel', 'aria-labelledby': 'race-info-tab', tabindex: 0 } : {}}>
+<div id="race-info">
     <div class="v-container rd-grid">
         <section id="overview" class="rd-sec rd-basics">
             {@render sechead('대회 기본정보')}
             {#if underReview}
                 <p class="rd-prose">일정과 대회장 정보가 확인될 때까지 출발 시간과 지도는 표시하지 않습니다.</p>
-            {:else if distanceList.length || race.location || race.address || race.startTime || race.organizer}
+                <dl class="rd-facts"><div><dt>접수 상태</dt><dd>확인 필요</dd></div></dl>
+            {:else}
                 {#if guide}<p class="rd-prose rd-guide-summary">{guide.summary}</p>{/if}
+                {#if showCourseTable}
+                    <section id={guide ? undefined : 'courses'} class="rd-starts" aria-label="종목별 정보">
+                        <div id={showStartTable ? 'start-time' : undefined}>
+                            <RaceCourses courses={distanceList} startTime={race.startTime} showStart={showStartTable} />
+                        </div>
+                    </section>
+                {/if}
                 <dl class="rd-facts">
-                    {#if distanceList.length}
-                        <div><dt>종목</dt><dd>{courseNames.join(' · ')}</dd></div>
+                    {#if !showCourseTable && basicCourses.length}
+                        <div id={guide ? undefined : 'courses'}><dt>종목</dt><dd>{basicCourses.join(' · ')}</dd></div>
                     {/if}
-                    {#if starts.length}<div><dt>출발 시간</dt><dd>{starts.join(', ')}</dd></div>{/if}
-                    {#if race.location || race.address}<div><dt>대회장</dt><dd>{race.location || race.address}</dd></div>{/if}
+                    {#if !showStartTable && starts.length}
+                        <div id="start-time"><dt>출발 시간</dt><dd>{starts.join(', ')}</dd></div>
+                    {:else if showStartTable && extraRaceStart}
+                        <div><dt>대회 출발</dt><dd>{extraRaceStart}</dd></div>
+                    {/if}
+                    {#if !isCancelled}
+                        {#if race.registrationStart}
+                            {@const start = race.registrationStart.slice(0, 10)}
+                            <div><dt>접수 시작일</dt><dd><time datetime={race.registrationStart}>{formatDate(start)} ({formatDateDay(start)})</time></dd></div>
+                        {/if}
+                        {#if race.registrationEnd}
+                            {@const end = race.registrationEnd.slice(0, 10)}
+                            <div><dt>접수 마감일</dt><dd><time datetime={race.registrationEnd}>{formatDate(end)} ({formatDateDay(end)})</time>{#if guide?.cutoff} {timeLabel(guide.cutoff)}{/if}</dd></div>
+                        {/if}
+                        {#if guide || !courseFees || race.entryFee?.length}
+                            <div>
+                                <dt>{archived ? '당시 참가비' : '참가비'}</dt>
+                                <dd>{feeLabel}</dd>
+                                {#if guide}<dd><a class="rd-back" href="#courses">참가 유형별 비용 보기</a></dd>{/if}
+                            </div>
+                        {/if}
+                        {#if race.minimumCondition}<div><dt>참가 조건</dt><dd>{race.minimumCondition}</dd></div>{/if}
+                    {:else}
+                        <div><dt>접수 상태</dt><dd>대회 취소</dd></div>
+                    {/if}
+                    {#if !hasVenue && (race.location || race.address)}<div><dt>대회장</dt><dd>{race.location || race.address}</dd></div>{/if}
                     {#if race.organizer}<div><dt>주최</dt><dd>{race.organizer}</dd></div>{/if}
                     {#if guide?.operator}<div><dt>주관</dt><dd>{guide.operator}</dd></div>{/if}
+                    {#each overviewRows as row (row.k)}
+                        <div>
+                            <dt>{row.k}</dt>
+                            <dd>
+                                {#if row.href}
+                                    <a class="rd-meta-link" href={row.href} target="_blank" rel="noopener"
+                                        onclick={() => trackOutboundClick(row.href as string, race.title)}>
+                                        {row.v} <span class="rd-meta-link__arrow">↗</span>
+                                    </a>
+                                {:else}
+                                    {row.v}
+                                {/if}
+                            </dd>
+                        </div>
+                    {/each}
                 </dl>
-            {:else}
-                <p class="rd-prose">공개된 대회 기본정보가 없습니다.</p>
+                {#if aiSummary || descBody}
+                    <div id="description">
+                        {#if aiSummary}
+                            <div class="rd-ov-sum">
+                                <p class="rd-prose rd-ov-sum__body">{aiSummary}</p>
+                            </div>
+                        {/if}
+                        {#if descBody}
+                            {#if aiSummary}
+                                <div class="eh-micro rd-ov-srclabel">주최 측 원문</div>
+                            {/if}
+                            <div
+                                class="rd-prose rd-ov-desc"
+                                class:rd-ov-desc--clamp={descNeedsClamp && !descExpanded}
+                            >
+                                {descBody}
+                            </div>
+                            {#if descNeedsClamp}
+                                <button class="rd-more" onclick={() => (descExpanded = !descExpanded)}>
+                                    {descExpanded ? '접기' : '더보기'}
+                                </button>
+                            {/if}
+                        {/if}
+                    </div>
+                {/if}
             {/if}
-            {#if !underReview && !isCancelled && !archived && !hasVenue && !race.address}
+            {#if !underReview && !isCancelled && !archived && !hasVenue && !race.address && !race.courseImageSrcs?.length}
                 <p class="rd-venue-hint">상세 주소가 등록되지 않았습니다.
                     {#if validOfficialUrl}<a href={validOfficialUrl} target="_blank" rel="noopener">주최 측에서 집결지 확인 ↗</a>{/if}
                 </p>
@@ -846,64 +929,51 @@
         </section>
 
         <aside class="rd-rail">
-            <section class="eh-panel rd-reg" aria-label={archived ? '지난 대회 정보' : '참가 안내'}>
-                {@render sechead(archived ? '지난 대회 정보' : '참가 안내')}
-                <dl class="rd-reg__metrics">
-                    {#if !isCancelled && !underReview}
-                        <div>
-                            <dt>{race.status === 'finished' ? '당시 참가비' : '참가비'}</dt>
-                            <dd class="rd-reg__fee eh-data">{feeLabel}</dd>
-                            {#if race.minimumCondition}<dd>{race.minimumCondition}</dd>{/if}
-                            {#if guide}<dd><a class="rd-back" href="#courses">참가 유형별 비용 보기</a></dd>{/if}
-                        </div>
+            {#if hasVenue}
+                <section id="location" class="rd-sec rd-venue" aria-label="대회장">
+                    <div class="rd-venue__head">
+                        <h2 class="rd-sh__t">{race.location || race.address || '대회장'}</h2>
+                        {#if race.latitude && race.longitude}
+                            <a class="rd-map-link" href={'https://map.kakao.com/link/map/' + encodeURIComponent(race.location || race.address || race.title) + ',' + race.latitude + ',' + race.longitude} target="_blank" rel="noopener">지도에서 보기 ↗</a>
+                        {/if}
+                    </div>
+                    {#if race.location && race.address && race.address !== race.location}<p>{race.address}</p>{/if}
+                    {#if race.parking}<p>주차 {race.parking}</p>{/if}
+                    {#if race.latitude && race.longitude && kakaoJsKey}
+                        <div id="detail-kakao-map" class="rd-map-frame" hidden={mapUnavailable}></div>
                     {/if}
-                    {#if underReview}
-                        <div><dt>접수 상태</dt><dd>확인 필요</dd></div>
-                    {:else if !isCancelled && race.registrationEnd}
-                        <div><dt>접수 마감일</dt><dd><time datetime={race.registrationEnd}>{formatDateFull(race.registrationEnd.slice(0, 10))}</time>{#if guide?.cutoff} {timeLabel(guide.cutoff)}{/if}</dd></div>
-                    {:else if !isCancelled && race.registrationStart}
-                        <div><dt>접수 시작일</dt><dd><time datetime={race.registrationStart}>{formatDateFull(race.registrationStart.slice(0, 10))}</time></dd></div>
-                    {:else}
-                        <div><dt>접수 상태</dt><dd>{isCancelled ? '대회 취소' : race.statusLabel}</dd></div>
-                    {/if}
-                </dl>
-
-                {#if validOfficialUrl && !isCancelled && !archived}
-                    <Button variant="signal" fullWidth href={validOfficialUrl} target="_blank" rel="noopener"
-                        onclick={handleOfficialClick}>
-                        {underReview ? '주최 측 안내 확인 ↗' : race.status === 'registration_open'
-                            ? feeLabel === '확인 필요' ? '참가비 확인 및 접수 ↗' : '접수하기 ↗'
-                            : '대회 홈페이지 ↗'}
-                    </Button>
-                {/if}
-
-                <div class="rd-reg__acts">
-                    <button
-                        class="rd-reg__act"
-                        onclick={toggleFavorite}
-                        aria-pressed={isFavorited}
-                        disabled={isTogglingFavorite}
-                    >
-                        <span aria-hidden="true">{isFavorited ? '♥' : '♡'}</span>
-                        {isTogglingFavorite ? '처리 중…' : isFavorited ? '관심 대회 해제' : '관심 대회 저장'}
-                    </button>
-                    <button class="rd-reg__act" aria-haspopup="dialog" onclick={() => (shareModalOpen = true)}>↗ 공유하기</button>
-                </div>
-                <div class="save-note" role="status">
-                    {#if favoriteError}
-                        <span class="save-error">{favoriteError}</span>
-                        <a href="/mypage/favorites">관심 대회 보기</a>
-                    {:else if isFavorited && !isTogglingFavorite}
-                        {page.data.user ? '계정에 저장했습니다.' : '이 브라우저에 저장했습니다.'}
-                        <a href="/mypage/favorites">관심 대회 보기</a>
-                    {:else if favoriteOverride === false && !isTogglingFavorite}
-                        관심 대회에서 해제했습니다.
-                    {:else if !page.data.user}
-                        로그인 없이 이 브라우저에 저장할 수 있어요.
-                    {/if}
-                </div>
-            </section>
+                </section>
+            {/if}
+            <!-- 타임라인 -->
+            {#if timelineItems.length > 0 && !underReview}
+                <section id="timeline" class="rd-sec">
+                    {@render sechead('타임라인', isCancelled ? '취소 전 일정' : undefined)}
+                    <ol class="rd-tl">
+                        {#each timelineItems as t, i (i)}
+                            <li class="rd-tl__item" aria-current={t.hint ? 'step' : undefined}
+                                class:rd-tl__item--done={t.done} class:rd-tl__item--bold={t.bold}>
+                                <div class="rd-tl__dates">
+                                    {#if t.phase}
+                                        {#if t.phase.start}{@render timelineDate(t.phase.start, '시작')}{/if}
+                                        {#if t.phase.end}{@render timelineDate(t.phase.end, '마감')}{/if}
+                                    {:else}
+                                        {@render timelineDate(t.date)}
+                                    {/if}
+                                </div>
+                                <div class="rd-tl__event">
+                                    <span class="rd-tl__label">{t.label}</span>
+                                    {#if t.hint}<span class="rd-tl__hint">{t.hint}</span>{/if}
+                                </div>
+                            </li>
+                        {/each}
+                    </ol>
+                </section>
+            {/if}
             <div class="rd-railnote">
+                {#if lastUpdated}<span class="rd-hero__updated">마지막 업데이트 {lastUpdated}</span>{/if}
+                {#if isFavorited && !isTogglingFavorite}
+                    <a class="rd-railnote__link" href="/mypage/favorites">관심 대회 보기</a>
+                {/if}
                 {#if race.organizerContact}<p>문의 {race.organizerContact}</p>{/if}
                 <a href={reportHref} class="rd-railnote__link">대회 정보 오류 제보</a>
             </div>
@@ -911,92 +981,37 @@
             {#if isAdmin}
                 <a class="rd-admin-link" href="/admin/races/{race.slug}">관리자 페이지에서 수정 →</a>
             {/if}
-
         </aside>
-        <div class="rd-main">
-            <!-- 개요 -->
-            {#if hasOverview && !underReview}
-                <section id="description" class="rd-sec">
-                    {@render sechead(
-                        '상세 안내',
-                    )}
-                    {#if aiSummary}
-                        <div class="rd-ov-sum">
-                            <p class="rd-prose rd-ov-sum__body">{aiSummary}</p>
-                        </div>
-                    {/if}
-                    {#if descBody}
-                        {#if aiSummary}
-                            <div class="eh-micro rd-ov-srclabel">상세 안내</div>
-                        {/if}
-                        <div
-                            class="rd-prose rd-ov-desc"
-                            class:rd-ov-desc--clamp={descNeedsClamp && !descExpanded}
-                        >
-                            {descBody}
-                        </div>
-                        {#if descNeedsClamp}
-                            <button class="rd-more" onclick={() => (descExpanded = !descExpanded)}>
-                                {descExpanded ? '접기' : '더보기'}
-                            </button>
-                        {/if}
-                    {/if}
-                    {#if overviewRows.length > 0}
-                        <div class="v-table rd-ov-table">
-                            {#each overviewRows as row (row.k)}
-                                <div class="v-trow rd-meta-row">
-                                    <span class="eh-micro rd-meta-key">{row.k}</span>
-                                    {#if row.href}
-                                        <a
-                                            class="rd-meta-link"
-                                            href={row.href}
-                                            target="_blank"
-                                            rel="noopener"
-                                            onclick={() => trackOutboundClick(row.href as string, race.title)}
-                                        >
-                                            {row.v} <span class="rd-meta-link__arrow">↗</span>
-                                        </a>
-                                    {:else}
-                                        <span class="rd-meta-val">{row.v}</span>
-                                    {/if}
-                                </div>
-                            {/each}
-                        </div>
-                    {/if}
-                </section>
-            {/if}
 
-            <!-- 종목 · 참가비 -->
+        <div class="rd-main">
+
             {#if distanceList.length > 0 && !underReview}
-                <section id="courses" class="rd-sec">
-                    {#if guide}
+                {#if guide}
+                    <section id="courses" class="rd-sec">
                         {@render sechead(guide.heading)}
                         <RaceEntryGuide {guide} />
-                    {:else}
-                        {@render sechead('종목별 참가 안내')}
-                        <RaceCourses courses={distanceList} startTime={race.startTime} />
-                    {/if}
-                    {#key race.id}
-                        <RacePacePlan bind:this={pacePlan} {race} courses={distanceList} options={paceCourses} />
-                    {/key}
-                </section>
+                    </section>
+                {/if}
+                {#key race.id}
+                    <RacePacePlan bind:this={pacePlan} {race} courses={distanceList} options={paceCourses} />
+                {/key}
             {/if}
 
-            <!-- 타임라인 -->
-            {#if timelineItems.length > 0 && !underReview}
-                <section id="timeline" class="rd-sec">
-                    {@render sechead('타임라인', isCancelled ? '취소 전 일정' : '접수부터 대회일까지')}
-                    <div class="rd-tl">
-                        {#each timelineItems as t, i (i)}
-                            <div
-                                class="rd-tl__item"
-                                class:rd-tl__item--done={t.done}
-                                class:rd-tl__item--current={t.current}
-                                class:rd-tl__item--bold={t.bold}
+            <!-- 코스 지도 -->
+            {#if !underReview && race.courseImageSrcs?.length}
+                <section id="course-map" class="rd-sec">
+                    {@render sechead(
+                        '코스 지도',
+                        race.courseImageSrcs.length > 1 ? race.courseImageSrcs.length + '장' : undefined,
+                    )}
+                    <div class="rd-map-images" class:rd-map-images--multi={race.courseImageSrcs.length > 1}>
+                        {#each race.courseImageSrcs as src, idx}
+                            <button
+                                class="rd-map-btn" aria-haspopup="dialog"
+                                onclick={() => openImageModal(race.courseImageSrcs ?? [], race.title + " 코스", idx)}
                             >
-                                <time class="rd-tl__date eh-data" datetime={t.date}>{scheduleDate(t.date)}</time>
-                                <span class="rd-tl__label">{t.label}</span>
-                            </div>
+                                <img src={src} alt={`${race.title} 코스 ${idx + 1}`} loading="lazy" />
+                            </button>
                         {/each}
                     </div>
                 </section>
@@ -1084,9 +1099,7 @@
                         <Button variant="secondary" size="sm"
                             onclick={() => toggleReviewLike(review)} disabled={likingId !== null}
                             aria-pressed={like.liked} aria-label={review.nickname + '님의 리뷰 공감 ' + like.count + '개'}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill={like.liked ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z" />
-                            </svg>
+                            {@render heart(like.liked, 16)}
                             <span class="eh-data" aria-live="polite">공감 {like.count}</span>
                         </Button>
                     </div>
@@ -1170,57 +1183,7 @@
     </div>
 </div>
 
-{#if hasStartTime}
-    <div class="v-container rd-supplement" id="start-time" role="tabpanel" aria-labelledby="start-time-tab" tabindex="0" hidden={detailTab !== 'start-time'}>
-        <div class="rd-sec">
-            {@render sechead('출발 시간')}
-            <dl class="rd-facts">
-                {#if race.startTime}<div><dt>대회 출발</dt><dd>{timeLabel(race.startTime)}</dd></div>{/if}
-                {#each distanceList.filter((distance) => !!distance.startTime) as distance, i (i)}
-                    <div><dt>{distance.name || fmtKm(distance.distanceMeter)}</dt><dd>{timeLabel(distance.startTime!)}</dd></div>
-                {/each}
-            </dl>
-        </div>
-    </div>
-{/if}
 
-{#if hasVenue}
-    <div class="v-container rd-supplement" id="location" role="tabpanel" aria-labelledby="location-tab" tabindex="0" hidden={detailTab !== 'location'}>
-        <div class="rd-sec">
-            {@render sechead('대회장 안내')}
-            <dl class="rd-facts">
-                {#if race.location}<div><dt>대회장</dt><dd>{race.location}</dd></div>{/if}
-                {#if race.address && race.address !== race.location}<div><dt>주소</dt><dd>{race.address}</dd></div>{/if}
-                {#if race.parking}<div><dt>주차</dt><dd>{race.parking}</dd></div>{/if}
-            </dl>
-            {#if race.latitude && race.longitude}
-                {#if kakaoJsKey}<div id="detail-kakao-map" class="rd-map-frame"></div>{/if}
-                <a class="rd-map-link" href={'https://map.kakao.com/link/map/' + encodeURIComponent(race.location || race.title) + ',' + race.latitude + ',' + race.longitude} target="_blank" rel="noopener">지도에서 보기 ↗</a>
-            {/if}
-        </div>
-            <!-- 코스 지도 -->
-            {#if race.courseImageSrcs && race.courseImageSrcs.length > 0}
-                <section id="course-map" class="rd-sec">
-                    {@render sechead(
-                        '코스 지도',
-                        race.courseImageSrcs.length > 1 ? race.courseImageSrcs.length + '장' : undefined,
-                    )}
-                    <div class="rd-map-images" class:rd-map-images--multi={race.courseImageSrcs.length > 1}>
-                        {#each race.courseImageSrcs as src, idx}
-                            <button
-                                class="rd-map-btn" aria-haspopup="dialog"
-                                onclick={() => openImageModal(race.courseImageSrcs ?? [], race.title + " 코스", idx)}
-                            >
-                                <img src={src} alt={`${race.title} 코스 ${idx + 1}`} loading="lazy" />
-                            </button>
-                        {/each}
-                    </div>
-                </section>
-            {/if}
-
-
-    </div>
-{/if}
 
 <!-- Review form modal -->
 <ReviewForm
@@ -1272,13 +1235,17 @@
     .rd-deadline, .rd-venue-hint a { color: var(--text-accent); }
     .rd-venue-hint { margin-top: var(--sp-3); font-size: 13px; color: var(--text-muted); }
     .rd-venue-hint a { font-weight: 700; text-decoration: underline; }
-    .rd-reg__act[aria-pressed="true"] { color: var(--text-accent); border-color: var(--accent-border); }
-    .rd-hero, .rd-tabs { background: var(--surface-card); }
-    .rd-hero__inner { padding-block: var(--sp-5) var(--sp-3); }
-    .rd-hero__top {
-        display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
-        gap: var(--caption-gap); margin-bottom: var(--sp-5);
-    }
+    .rd-hero { background: var(--surface-card); }
+    .rd-hero__inner { padding-block: var(--sp-1) var(--sp-4); }
+    .rd-hero__top, .rd-utilities, .rd-actions { display: flex; align-items: center; gap: var(--sp-2); }
+    .rd-hero__top { justify-content: space-between; flex-wrap: wrap; margin-bottom: var(--sp-2); }
+    .rd-hero__top .rd-back, .rd-share { display: inline-flex; align-items: center; min-height: 44px; }
+    .rd-share { color: var(--text-body); font-size: 13px; font-weight: 600; }
+    .rd-share:hover { color: var(--text-accent); }
+    .rd-actions { max-width: 420px; margin-top: var(--sp-4); }
+    .rd-actions :global(.eh-btn) { min-width: 0; min-height: 46px; }
+    .rd-favorite { flex: none; width: 46px; height: 46px; color: var(--text-strong); }
+    .rd-favorite[aria-pressed="true"] { color: var(--text-accent); }
     .rd-back { color: var(--text-accent); font-size: 13px; font-weight: 700; text-decoration: none; }
     .rd-back:hover { text-decoration: underline; }
     .rd-hero__updated { color: var(--text-muted); font-size: 12px; }
@@ -1313,14 +1280,6 @@
     @media (max-width: 450px) {
         .rd-hero__wx { margin-inline: calc(-1 * var(--sp-2)); font-size: 12px; gap: 6px; }
     }
-    .rd-tabs { position: sticky; top: var(--header-height); z-index: 20; border-bottom: var(--border-hair); }
-    .rd-tabs__inner { padding-block: var(--sp-2); }
-    /* Keep the 44px touch target while slimming the visible tabs. */
-    .rd-tabs__inner :global(.eh-tabs) {
-        --tab-inset: 6px;
-        --tab-edge: var(--tab-inset);
-        padding-block: 0;
-    }
 
     .rd-grid {
         display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -1330,16 +1289,18 @@
     }
     .rd-basics { grid-area: basics; }
     .rd-main { grid-area: main; min-width: 0; display: grid; gap: var(--sp-3); }
-    .rd-rail { grid-area: rail; }
+    .rd-rail { grid-area: rail; display: grid; gap: var(--sp-3); min-width: 0; }
     .rd-sec {
         min-width: 0; padding: var(--sp-5); background: var(--surface-card);
         border: var(--border-hair); border-radius: var(--r-panel);
     }
-    .rd-sec, .rd-supplement, .rd-sec :global(#pace-plan) {
-        scroll-margin-top: calc(var(--header-height) + 44px + 2 * var(--sp-2) + var(--sp-3));
+    .rd-sec, #courses, .rd-main :global(#pace-plan) {
+        scroll-margin-top: calc(var(--header-height) + var(--sp-3));
     }
-    .rd-supplement { padding-block: var(--sp-5) var(--sp-8); }
-    .rd-supplement .rd-sec + .rd-sec { margin-top: var(--sp-3); }
+    /* Keep the registration action above the schedule when following an old #start-time link. */
+    #start-time { scroll-margin-top: min(45vh, 15rem); }
+    .rd-starts + .rd-facts:not(:empty) { margin-top: var(--sp-4); }
+    .rd-main :global(.plan) { margin-top: 0; }
     .rd-sh {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
         gap: 4px var(--caption-gap); margin-bottom: var(--sp-4);
@@ -1347,19 +1308,27 @@
     .rd-sh__t { font-size: var(--text-h2); line-height: var(--leading-heading); font-weight: 700; color: var(--text-strong); }
     .rd-sh__aux { color: var(--text-muted); font-size: 13px; }
     .rd-guide-summary { margin-bottom: var(--sp-4); word-break: keep-all; overflow-wrap: anywhere; }
-    .rd-facts { display: grid; gap: var(--value-gap); }
-    .rd-facts > div { display: grid; grid-template-columns: minmax(66px, 24%) minmax(0, 1fr); gap: var(--caption-gap); }
-    .rd-facts dt, .rd-reg__metrics dt { color: var(--text-muted); font-size: 13px; }
-    .rd-facts dd, .rd-reg__metrics dd { font-size: 14px; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
-    .rd-map-link { display: inline-block; margin-top: var(--sp-3); color: var(--text-accent); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+    .rd-facts { display: grid; gap: var(--sp-2); }
+    .rd-facts > div { display: grid; grid-template-columns: clamp(76px, 25%, 115px) minmax(0, 1fr); gap: 4px var(--sp-2); align-items: baseline; }
+    .rd-facts dt { color: var(--text-muted); font-size: 13px; }
+    .rd-facts dd { grid-column: 2; font-size: 14px; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+    .rd-facts time { font-variant-numeric: tabular-nums; }
+    #description { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: var(--border-hair); }
+    .rd-venue__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+    .rd-venue__head h2 { font-size: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+    .rd-venue p { color: var(--text-body); font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+    .rd-map-link {
+        flex: none; display: inline-flex; align-items: center; min-height: 44px; margin-block: -8px;
+        color: var(--text-accent); font-size: 13px; font-weight: 700; text-decoration: none;
+    }
+    .rd-map-link:hover { text-decoration: underline; }
     :global(.rd-map-label) { padding: 8px 12px; font-size: 13px; color: #202824; }
     @media (max-width: 900px) {
         .rd-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'basics' 'rail' 'main'; }
     }
     @media (max-width: 800px) {
-        .rd-hero__top { margin-bottom: var(--sp-4); }
         .rd-profile img { width: 52px; height: 52px; }
-        .rd-grid, .rd-supplement { padding-block-start: var(--sp-4); }
+        .rd-grid { padding-block-start: var(--sp-4); }
         .rd-sec { padding: var(--sp-4); }
     }
 
@@ -1406,12 +1375,6 @@
         text-underline-offset: 3px;
     }
     .rd-more:hover { color: var(--text-accent); }
-    .rd-ov-table { margin-top: 22px; }
-
-    /* meta table (개요 정보) */
-    .rd-meta-row { grid-template-columns: 120px 1fr; gap: 16px; }
-    .rd-meta-key { color: var(--text-faint); white-space: nowrap; }
-    .rd-meta-val { font-weight: 600; color: var(--text-body); }
     .rd-meta-link {
         font-weight: 600;
         color: var(--text-strong);
@@ -1438,25 +1401,38 @@
     }
     .rd-map-btn img { width: 100%; display: block; }
     .rd-map-btn:hover { border-color: var(--ink-900); }
-    .rd-map-frame { width: 100%; height: 360px; border: var(--border-hair); background: var(--paper-50); }
-
-    /* timeline (main section) */
-    .rd-tl { display: flex; flex-direction: column; border: var(--border-hair); background: var(--surface-card); padding: 4px 18px; }
-    .rd-tl__item {
-        display: grid;
-        grid-template-columns: 110px 1fr;
-        gap: 14px;
-        align-items: baseline;
-        padding: 13px 0;
-        border-bottom: var(--border-hair);
+    .rd-map-frame {
+        width: 100%; height: clamp(180px, 50vw, 300px); margin-top: var(--sp-3);
+        border-radius: var(--r-2); overflow: hidden; background: var(--paper-50);
     }
-    .rd-tl__item:last-child { border-bottom: 0; }
-    .rd-tl__date { font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
-    .rd-tl__label { font-size: 14px; font-weight: 500; color: var(--text-strong); }
-    .rd-tl__item--current .rd-tl__label { font-weight: 700; color: var(--text-accent); }
-    .rd-tl__item--bold .rd-tl__label { font-weight: 800; }
-    .rd-tl__item--done .rd-tl__date,
-    .rd-tl__item--done .rd-tl__label { color: var(--text-faint); }
+
+    /* Timeline */
+    .rd-tl { list-style: none; padding: 0; margin: 0; }
+    .rd-tl__item {
+        display: grid; grid-template-columns: minmax(8.75rem, 45%) minmax(0, 1fr);
+        gap: var(--sp-3); align-items: center; padding: 13px 0;
+        font-size: 14px; font-weight: 600; color: var(--text-strong);
+    }
+    .rd-tl__item + .rd-tl__item { border-top: var(--border-hair); }
+    .rd-tl__dates { display: grid; gap: 4px; }
+    .rd-tl__date {
+        display: flex; align-items: baseline; gap: var(--sp-2);
+        font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .rd-tl__boundary { font-size: 12px; font-weight: 500; }
+    .rd-tl__event { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px var(--sp-2); }
+    .rd-tl__label { word-break: keep-all; overflow-wrap: anywhere; }
+    .rd-tl__item--bold .rd-tl__label { font-weight: 700; }
+    .rd-tl__item--done { color: var(--text-muted); font-weight: 500; }
+    .rd-tl__item[aria-current], .rd-tl__item[aria-current] + .rd-tl__item { border-top: none; }
+    .rd-tl__item[aria-current] {
+        margin-inline: -10px; padding-inline: 10px; border-radius: var(--r-2);
+        background: var(--accent-tint); color: var(--text-accent); font-weight: 700;
+    }
+    .rd-tl__hint { font-size: 12px; white-space: nowrap; }
+    @media (max-width: 360px) {
+        .rd-tl__item { gap: var(--sp-2); }
+    }
 
     /* includes grid */
     .rd-incl-grid {
@@ -1528,32 +1504,13 @@
     /* ══════════════════════════════════════════
        RAIL
     ══════════════════════════════════════════ */
-    .rd-rail { display: grid; gap: var(--sp-3); min-width: 0; }
-    @media (min-width: 901px) {
-        .rd-rail { position: sticky; top: calc(var(--header-height) + 58px); }
-    }
-    .rd-reg { padding: var(--sp-5); }
-    .rd-reg__metrics { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
-    .rd-reg__metrics > div { display: grid; align-content: start; gap: var(--value-gap); }
-    .rd-reg__metrics .rd-reg__fee { font-size: 19px; font-weight: 800; line-height: 1.3; }
-    .rd-reg :global(.eh-btn) { margin-top: var(--sp-4); }
-    .rd-reg__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
-    .rd-reg__act {
-        flex: 1 1 auto; min-height: 40px; padding: 6px 10px;
-        background: var(--surface-card); color: var(--text-body);
-        border: var(--border-hair); border-radius: var(--r-2); font-size: 13px;
-    }
-    .rd-reg__act:hover { border-color: var(--text-accent); color: var(--text-accent); }
-    .rd-reg__act[aria-pressed="true"] { color: var(--text-accent); border-color: var(--accent-border); background: var(--accent-tint); }
-    .save-note { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
-    .save-note:not(:empty) { margin-top: var(--sp-2); }
+    .save-note { margin-top: var(--sp-2); font-size: 13px; overflow-wrap: anywhere; }
     .save-note a { color: var(--text-accent); font-weight: 700; text-underline-offset: 3px; }
     .save-error { color: var(--danger); }
-    .rd-reg__act:disabled { opacity: 0.5; cursor: not-allowed; }
-    @media (max-width: 800px) { .rd-reg { padding: var(--sp-4); } }
 
     /* contact note */
     .rd-railnote {
+        display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2);
         font-size: 12px;
         color: var(--text-faint);
         line-height: 1.6;

@@ -71,6 +71,7 @@ export interface Race {
 	distances: Distance[] | null;
 	/** Official public timetable when the stored record choices differ. */
 	publishedCourses?: Distance[];
+	distanceCategoryValues?: string[];
 
 	registrationStart: string | null;
 	registrationEnd: string | null;
@@ -458,6 +459,7 @@ export interface RaceYearlyResponse {
 }
 
 export interface CalendarResponse {
+	filters?: RaceListResponse['filters'];
 	publicMonths?: string[];
 	year: number;
 	month: number;

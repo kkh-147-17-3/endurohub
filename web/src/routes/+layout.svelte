@@ -13,7 +13,8 @@
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
     import { recordBrowserVisit, track } from '$lib/analytics';
     import { guestFavorites, watchGuestFavorites } from '$lib/guest-favorites-store';
-    import { readCalendarReturn } from '$lib/calendar-filters';
+    import { hasCalendarFilters, raceSearchHref, readCalendarFilters, readCalendarReturn } from '$lib/calendar-filters';
+    import type { CalendarResponse } from '$lib/types';
     import SignInForm from '$lib/components/SignInForm.svelte';
     import { getTheme, toggleTheme, type Theme } from '$lib/theme';
     import { menuButton } from '$lib/components/eh/menuButton';
@@ -230,11 +231,19 @@
         userMenuOpen = false;
     });
 
+    const searchHref = $derived.by(() => {
+        if (currentPath !== '/' && currentPath !== CALENDAR_PATH) return '/races';
+        const options = page.data.filters as CalendarResponse['filters'];
+        const sports = (page.data.sports ?? []) as CalendarResponse['sports'];
+        const filters = readCalendarFilters(page.url.searchParams, options ?? sports.map(s => s.value));
+        return hasCalendarFilters(filters) ? raceSearchHref(filters, 'all') : '/races';
+    });
+
     // Primary nav — mirrors the DS shell (대회 / 검색 / 시즌 / 커뮤니티 / 공지 / 도구).
     type NavItem = { id: string; href: string; label: string; match: (p: string) => boolean };
     const navItems: NavItem[] = $derived([
         { id: 'home', href: '/', label: '대회', match: (p) => p === '/' || p.startsWith('/calendar') },
-        { id: 'search', href: '/races', label: '검색', match: (p) => p.startsWith('/races') && !p.startsWith('/races/year') },
+        { id: 'search', href: searchHref, label: '검색', match: (p) => p.startsWith('/races') && !p.startsWith('/races/year') },
         { id: 'year', href: scheduleHref, label: `${scheduleYear} 대회`, match: (p) => p === scheduleHref },
         { id: 'season', href: '/timeline', label: '시즌', match: (p) => p.startsWith('/timeline') },
         { id: 'community', href: '/community', label: '커뮤니티', match: (p) => p.startsWith('/community') || p.startsWith('/posts') },
@@ -254,12 +263,12 @@
     ];
 
     // Bottom tab bar (mobile) — primary destinations + a "메뉴" sheet trigger.
-    const tabItems = [
+    const tabItems = $derived([
         { id: 'home', href: '/', label: '대회' },
-        { id: 'search', href: '/races', label: '검색' },
+        { id: 'search', href: searchHref, label: '검색' },
         { id: 'season', href: '/timeline', label: '시즌' },
         { id: 'community', href: '/community', label: '커뮤니티' }
-    ];
+    ]);
 
     const otherMenuRoutes = [...sportLinks,
         { href: '/about', label: '서비스 소개' },
@@ -314,7 +323,7 @@
                     <span aria-hidden="true">♥</span> {$guestFavorites.ids.length}
                 </a>
             {:else}
-            <a class="eh-iconbtn eh-nav__searchbtn" href="/races" aria-label="검색" title="검색">
+            <a class="eh-iconbtn eh-nav__searchbtn" href={searchHref} aria-label="검색" title="검색">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
             </a>
             {/if}

@@ -34,6 +34,49 @@ class RaceCalendarTests(APITestCase):
             region='서울',
         )
 
+    def test_calendar_uses_the_same_region_sport_and_distance_choices_as_search(self) -> None:
+        today = timezone.localdate()
+        self.create_race(today, 'registered')
+        extra = self.create_race(today, 'extra-region')
+        Race.objects.filter(pk=extra.pk).update(region='기타')
+        calendar = self.client.get(self.url).json()
+        search = self.client.get('/api/v1/races/').json()
+        self.assertEqual(calendar['filters'], search['filters'])
+        self.assertIn('기타', calendar['filters']['regions'])
+        self.assertEqual(calendar['filters']['regions'].count('서울'), 1)
+        self.assertIn('부산', calendar['filters']['regions'])
+        self.assertIn('running', calendar['filters']['distanceCategories'])
+
+    def test_every_calendar_distance_matches_the_same_public_courses_as_search(self) -> None:
+        today = timezone.localdate()
+        examples = [
+            ('running', ['10km', '42.195km', '10km', '가족 걷기'], {'short', 'full', 'special'}),
+            ('trail_running', [{'name': '숲길', 'distance_meter': 20000}], {'short'}),
+            ('swimming', ['1,500m'], {'short'}),
+            ('swimming', ['1,501m'], {'long'}),
+            ('cycling', ['MTB 20K', '로드 40km'], {'mtb', 'road'}),
+            ('triathlon', ['70.3'], {'half'}),
+            ('running', [], set()),
+        ]
+        expected = {}
+        for i, (sport, courses, categories) in enumerate(examples):
+            race = self.create_race(today, f'distance-{i}')
+            Race.objects.filter(pk=race.pk).update(sport=sport, distances=courses)
+            expected[race.id] = categories
+        data = self.client.get(self.url).json()
+        rows = data['racesGrouped'][today.isoformat()]
+        self.assertEqual(len(rows), len(examples))
+        for row in rows:
+            self.assertCountEqual(row['distanceCategoryValues'], expected[row['id']])
+        for sport, value in [('running', 'short'), ('running', 'half'), ('swimming', 'long'), ('cycling', 'mtb')]:
+            search = self.client.get('/api/v1/races/', {
+                'sport': sport, 'distance_category': value, 'period': 'all',
+            }).json()
+            self.assertCountEqual(
+                [row['id'] for row in rows if row['sport'] == sport and value in row['distanceCategoryValues']],
+                [row['id'] for row in search['results']],
+            )
+
     def test_month_and_year_navigation_only_include_populated_public_schedule_months(self) -> None:
         self.create_race(date(2024, 12, 4), 'outside-window')
         self.create_race(date(2025, 12, 8), 'last-year')

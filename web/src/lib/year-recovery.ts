@@ -49,7 +49,7 @@ export function restoreRaceDetail(host: HTMLElement, [hero, overview]: RaceDetai
 	hero.removeAttribute('data-ssr-race');
 	for (const section of [hero, overview]) {
 		for (const action of section.querySelectorAll(
-			'.rd-reg__acts, .save-note, .rd-pace-action, #pace-plan, a[href="#records"]'
+			'.rd-utilities, .rd-favorite, #guest-save-hint, .save-note, #pace-plan, a[href="#records"]'
 		)) action.remove();
 		disableControls(section);
 	}
