@@ -52,6 +52,12 @@ export interface Race {
 	id: number;
 	titleFromSlug?: boolean;
 	scheduleUnderReview?: boolean;
+	officialConfirmation?: {
+		date: boolean;
+		location: boolean;
+		courses?: Pick<Distance, 'name' | 'fee'>[];
+		url: string;
+	};
 	slug: string;
 	title: string;
 	edition: string | null;

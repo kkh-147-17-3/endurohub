@@ -2,7 +2,7 @@
 
 import base64
 import json
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -23,6 +23,26 @@ _Result = TypeVar("_Result", bound=BaseModel)
 
 class _PosterExtraction(BaseModel):
     value: str | None
+
+
+class _RaceImage(BaseModel):
+    kind: Literal["course", "giveaway", "other", "unknown"]
+    has_map: bool
+    has_route: bool
+
+
+def classify_image(image: bytes, context: str) -> str:
+    prompt = (
+        "이미지에 지리적 배경 지도나 코스 약도가 있으면 has_map, 그 위에 경기를 따라갈 수 있는 "
+        "경로 선 또는 화살표가 실제로 보이면 has_route. 두 가지가 모두 있는 경기 코스도만 course. "
+        "도로·주자·행사장 사진, 광고, 고도표, 교통통제, 주차장, 오시는 길, 추첨·시상 경품은 other. "
+        "참가자 또는 완주자에게 주는 기념품 사진·시안은 giveaway. 불명확하면 unknown. "
+        "파일명과 주변 문구로 지도 존재를 추측하지 말 것. 참고 자료 " + json.dumps(context, ensure_ascii=False)
+    )
+    result = _extract(prompt, _RaceImage, image)
+    if result.kind == "course" and not (result.has_map and result.has_route):
+        return "other"
+    return result.kind
 
 
 def _image_url(image: bytes) -> str:

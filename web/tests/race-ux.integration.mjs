@@ -13,6 +13,14 @@ const sample = {
 const earlyBird = { type: 'early', label: '얼리버드', start: '2000-11-02', end: '2000-11-15' };
 const fixtures = [
     sample,
+    ...[true, false].map((confirmed, i) => ({
+        ...sample, id: 150 + i, slug: 'official-' + i, scheduleUnderReview: true,
+        officialConfirmation: {
+            date: true, location: true, url: 'https://example.org/event/42',
+            courses: confirmed ? [{ name: '18km', fee: 29800 }, { name: '10km', fee: 29800 }] : undefined,
+        },
+        courseImageSrcs: ['/images/course-map.jpg'],
+    })),
     { ...sample, id: 15, slug: 'race-day-only', registrationEnd: null, registrationPhases: null },
     { ...sample, id: 16, slug: 'undated', registrationPhases: [{ ...earlyBird, start: null, end: null }] },
     { ...sample, id: 17, slug: 'additional', registrationPhases: [
@@ -873,6 +881,19 @@ test('cancelled events keep identity, explain missing refund notices and disting
     assert.match(body, /확인된 환불 공지가 없습니다/);
     assert.match(body, /대회 정보 출처 보기/);
     assert.doesNotMatch(body, /마감 D-|접수하기|주최 측 홈페이지/);
+});
+test('official confirmation shows only verified facts while registration is under review', async () => {
+    for (const i of [0, 1]) {
+        const { head, body } = await render('/races/official-' + i);
+        const main = body.split('<main')[1].split('</main>')[0];
+        assert.ok(main.includes('평화광장') && main.includes('datetime="2026-12-26"'));
+        assert.ok(main.includes('https://example.org/event/42'));
+        assert.doesNotMatch(main, /08:00|접수하기|마감 D-|2026-12-16/);
+        assert.doesNotMatch(head, /"SportsEvent"/);
+        for (const term of ['18km', '10km', '29,800', 'id="course-map"']) {
+            assert.equal(main.includes(term), i === 0, term);
+        }
+    }
 });
 test('unconfirmed races do not publish a map, registration CTA, offer or misleading schedule', async () => {
     const { head, body } = await render('/races/review');

@@ -12,6 +12,7 @@ from accounts.serializers import RaceResultInputSerializer
 from .models import DeviceToken, Race, RaceParticipation, Review, schedule_errors
 from .edition_guides import apply_edition_guide, public_distances
 from .publication import review_public_copy
+from .services.enrichment import confirmed_fields, hide_disputed_fees
 from .status import CANCELLATION_ONLY, PLACEHOLDER_PHONE
 
 
@@ -97,11 +98,15 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
                     data['is_verified'] = False
         if (instance.schedule_under_review or invalid) and data['status'] != 'cancelled':
             data['schedule_under_review'] = True
+            if not invalid and 'course_image_srcs' in data and (confirmed := confirmed_fields(instance)):
+                data['official_confirmation'] = confirmed
         if data['status'] == 'cancelled':
             for field in ('location', 'address', 'organizer', 'organizer_contact'):
                 if CANCELLATION_ONLY.fullmatch(data.get(field) or ''):
                     data[field] = '' if field == 'location' else None
         apply_edition_guide(instance, data)
+        if 'course_image_srcs' in data:
+            hide_disputed_fees(instance, data)
         if PLACEHOLDER_PHONE.fullmatch((data.get('organizer_contact') or '').strip()):
             data['organizer_contact'] = None
         return data

@@ -26,6 +26,7 @@ from .image_utils import delete_upload, get_webp_path, process_image, save_uploa
 from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
+from .services.enrichment import course_audit, generic_gift, identity, matches_target, merge_official, queue_image_review
 
 
 class IsAdminBearer(BasePermission):
@@ -135,21 +136,25 @@ class RaceAdminListView(APIView):
         })
 
 
-def _missing_enrich_fields(race: Race) -> list[str]:
+def _missing_enrich_fields(race: Race, *, official: bool = False) -> list[str]:
     """보강(enrich) 크롤러가 채울 수 있는 누락 필드 목록. locked_fields 는 제외."""
     locked = set(race.locked_fields or [])
     missing = []
     if 'distances' not in locked:
-        if not Race.distance_names(race.distances):
+        if official or not Race.distance_names(race.distances):
             missing.append('distances')
         elif not any(isinstance(d, dict) and d.get('fee') is not None
                      for d in race.distances or []):
             missing.append('fee')
-    if not race.giveaways and 'giveaways' not in locked:
+    if 'giveaways' not in locked and (not race.giveaways or (
+            official and any(isinstance(g, str) and generic_gift(g) for g in race.giveaways))):
         missing.append('giveaways')
     if (not race.course_images and not race.course_image_uploads
-            and 'course_images' not in locked):
+            and not locked.intersection({'course_images', 'course_image_uploads'})):
         missing.append('course_images')
+    if (official and not race.giveaway_images and not race.giveaway_image_uploads
+            and not locked.intersection({'giveaway_images', 'giveaway_image_uploads'})):
+        missing.append('giveaway_images')
     return missing
 
 
@@ -178,16 +183,25 @@ class RaceAdminEnrichTargetsView(APIView):
         )
         targets: list[dict[str, Any]] = []
         for race in qs.iterator():
-            missing = _missing_enrich_fields(race)
-            if not missing:
+            official = request.query_params.get('version') == '2' and bool(race.official_url)
+            if race.computed_status == 'cancelled' or (race.schedule_under_review and not official):
+                continue
+            missing = _missing_enrich_fields(race, official=official)
+            audit = course_audit(race) if request.query_params.get('version') == '2' else None
+            if not missing and not audit:
                 continue
             targets.append({
+                **({'course_audit': audit} if audit else {}),
+                'identity': identity(race) if official else None,
                 'id': race.id,
                 'slug': race.slug,
                 'title': race.title,
                 'sport': race.sport,
                 'sport_label': race.sport_label,
                 'race_date': race.race_date.isoformat() if race.race_date else None,
+                'location': race.location,
+                'schedule_under_review': race.schedule_under_review,
+                'giveaways': race.giveaways,
                 'official_url': race.official_url,
                 'source_url': race.source_url,
                 'distances': race.distances,
@@ -197,6 +211,56 @@ class RaceAdminEnrichTargetsView(APIView):
             if len(targets) >= limit:
                 break
         return Response({'targets': targets})
+
+
+class ImageAudit(drf_serializers.Serializer):
+    token = drf_serializers.CharField(max_length=64)
+    exclude = drf_serializers.ListField(child=drf_serializers.IntegerField(min_value=0))
+
+
+class CourseAuditView(APIView):
+    authentication_classes = []
+    permission_classes = [IsAdminBearer]
+
+    @transaction.atomic
+    def post(self, request: Request, slug: str) -> Response:
+        serializer = ImageAudit(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        race = Race.objects.select_for_update().filter(slug=slug).first()
+        values = serializer.validated_data
+        if not race or not queue_image_review(race, values['token'], set(values['exclude'])):
+            return Response(status=status.HTTP_409_CONFLICT)
+        return Response({'review': bool(values['exclude'])})
+
+
+class ObservedCourse(drf_serializers.Serializer):
+    name = drf_serializers.CharField(max_length=30)
+    fee = drf_serializers.IntegerField(min_value=1000, max_value=2000000, required=False)
+
+
+class OfficialObservation(drf_serializers.Serializer):
+    identity = drf_serializers.CharField(max_length=64)
+    detail_url = drf_serializers.URLField(max_length=500)
+    distances = drf_serializers.ListField(child=ObservedCourse(), required=False, max_length=20)
+    giveaways = drf_serializers.ListField(
+        child=drf_serializers.CharField(max_length=30), required=False, max_length=10,
+    )
+
+
+class RaceEnrichmentView(APIView):
+    authentication_classes = []
+    permission_classes = [IsAdminBearer]
+
+    @transaction.atomic
+    def post(self, request: Request, slug: str) -> Response:
+        serializer = OfficialObservation(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        race = Race.objects.select_for_update().filter(slug=slug).first()
+        if not race or not matches_target(race, values['identity'], values['detail_url']):
+            return Response(status=status.HTTP_409_CONFLICT)
+        allowed = set(_missing_enrich_fields(race, official=True))
+        return Response({'changed': merge_official(race, values, allowed)})
 
 
 def _admin_payload(race: Race) -> dict[str, Any]:
@@ -304,6 +368,7 @@ class RaceAdminImageView(APIView):
             )
         return race, cfg, None
 
+    @transaction.atomic
     def post(self, request: Request, slug: str) -> Response:
         data = cast("dict[str, Any]", request.data)
         kind = data.get('kind') or request.query_params.get('kind')
@@ -313,6 +378,11 @@ class RaceAdminImageView(APIView):
         race = cast(Race, race)
         cfg = cast("dict[str, str]", cfg)
 
+        race = Race.objects.select_for_update().get(pk=race.pk)
+        if request.headers.get('X-EnduroHub-Enrich') == '2':
+            if (not matches_target(race, data.get('identity', ''), data.get('detail_url', ''))
+                    or f'{kind}_images' not in _missing_enrich_fields(race, official=True)):
+                return Response(status=status.HTTP_409_CONFLICT)
         files = request.FILES.getlist('images')
         if not files:
             return Response(

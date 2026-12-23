@@ -84,6 +84,8 @@
 
     const race: Race = $derived(data.race);
     const underReview = $derived(!!race.scheduleUnderReview && race.status !== 'cancelled');
+    const confirmed = $derived(underReview ? race.officialConfirmation : undefined);
+    const reviewLabel = $derived(confirmed?.date ? '접수 확인 필요' : '일정 확인 필요');
     const guide: RaceGuide | undefined = $derived(
         data.canonicalSlug || underReview || race.status === 'cancelled' ? undefined : race.entryGuide
     );
@@ -203,7 +205,7 @@
     const aiSummary = $derived(race.aiSummary?.trim() || '');
 
     const archived = $derived(!underReview && race.status === 'finished');
-    const validOfficialUrl = $derived(officialSite(race.officialUrl));
+    const validOfficialUrl = $derived(officialSite(confirmed?.url ?? null) ?? officialSite(race.officialUrl));
     const actionUrl = $derived(isCancelled || archived ? null : validOfficialUrl);
     const recapUrl = $derived(archived ? officialSite(race.recapUrl) : null);
     const sourceUrl = $derived(officialSite(race.sourceUrl));
@@ -226,7 +228,7 @@
      * 자체 생성한 요약이 있으면 그쪽이 훨씬 나은 스니펫이므로 우선 쓴다.
      */
     const metaDesc = $derived(() => {
-        if (underReview) return race.title + ' 대회명과 일정, 장소 정보 확인이 필요합니다. 참가 전 주최 측의 안내를 확인하세요.';
+        if (underReview) return race.title + ' ' + reviewLabel + '. 참가 전 주최 측의 안내를 확인하세요.';
         if (isCancelled) return `${race.title} — 대회가 취소되었습니다. 주최 측 공식 공지에서 취소 및 후속 안내를 확인하세요.`.substring(0, 160);
         if (guide) return clampAtWord(preview.description, 160);
         const summary = aiSummary.replace(/\s+/g, ' ').trim();
@@ -252,7 +254,7 @@
         return guide ? { ...card, description: [card.date, guide.summary].filter(Boolean).join('. ') } : card;
     });
     const titleDetail = $derived(guide?.heading ?? [
-        underReview ? '일정 확인 필요' : race.raceDate ? formatDateFull(race.raceDate) : '', race.sportLabel,
+        underReview ? reviewLabel : race.raceDate ? formatDateFull(race.raceDate) : '', race.sportLabel,
     ].filter(Boolean).join(' '));
     const ogImage = $derived(raceImageUrl(appUrl, race));
 
@@ -707,17 +709,17 @@
                 <div class="rd-hero__meta">
                     <a href={sportLandingPath(race.sport)}>{race.sportLabel}</a>
                     {#if race.region && !underReview}<span>{race.region}</span>{/if}
-                    <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{underReview ? '일정 확인 필요' : inProgress ? '대회 진행 중' : race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
+                    <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{underReview ? reviewLabel : inProgress ? '대회 진행 중' : race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
                     {#if registrationHint}<strong class="rd-deadline">{registrationHint}</strong>{/if}
                 </div>
             </div>
         </div>
 
-        {#if race.raceDate && !underReview}
+        {#if race.raceDate && (!underReview || confirmed?.date)}
             <div class="rd-race-date">
                 <span>{isCancelled ? '기존 대회일' : archived ? '지난 대회일' : '대회일'}</span>
                 <time class="eh-data" datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>
-                {#if multiDay && race.raceEndDate}
+                {#if !underReview && multiDay && race.raceEndDate}
                     <span>~ <time class="eh-data" datetime={race.raceEndDate}>{formatDate(race.raceEndDate)} ({formatDateDay(race.raceEndDate)})</time></span>
                 {/if}
                 {#if !data.canonicalSlug}
@@ -740,9 +742,14 @@
             </div>
         {:else if underReview}
             <div class="rd-cancel-notice" role="note" aria-label="대회 정보 확인 필요">
+                {#if confirmed}
+                    <strong>접수 일정과 출발 시간은 주최 측에 확인해 주세요.</strong>
+                    {#if !confirmed.courses?.length}<p>코스와 참가비를 확인하고 있습니다.</p>{/if}
+                {:else}
                 <strong>대회명과 일정, 장소를 확인하고 있습니다.</strong>
                 <p>참가를 결정하기 전에 주최 측에서 대회명, 일정과 집결지를 확인해 주세요.</p>
                 {#if sourceUrl}<a href={sourceUrl} target="_blank" rel="noopener noreferrer">대회 정보 출처 보기 ↗</a>{/if}
+                {/if}
             </div>
         {/if}
         {#if archived && (validOfficialUrl || recapUrl || seasonRecords.length)}
@@ -800,8 +807,18 @@
         <section id="overview" class="rd-sec rd-basics">
             {@render sechead('대회 기본정보')}
             {#if underReview}
-                <p class="rd-prose">일정과 대회장 정보가 확인될 때까지 출발 시간과 지도는 표시하지 않습니다.</p>
-                <dl class="rd-facts"><div><dt>접수 상태</dt><dd>확인 필요</dd></div></dl>
+                {#if !confirmed}
+                    <p class="rd-prose">일정과 대회장 정보가 확인될 때까지 출발 시간과 지도는 표시하지 않습니다.</p>
+                {/if}
+                {#if confirmed?.courses?.length}
+                    <section id="courses" class="rd-starts" aria-label="종목별 정보">
+                        <RaceCourses courses={confirmed.courses} showStart={false} />
+                    </section>
+                {/if}
+                <dl class="rd-facts">
+                    {#if confirmed?.location && race.location}<div><dt>대회장</dt><dd>{race.location}</dd></div>{/if}
+                    <div><dt>접수 상태</dt><dd>확인 필요</dd></div>
+                </dl>
             {:else}
                 {#if guide}<p class="rd-prose rd-guide-summary">{guide.summary}</p>{/if}
                 {#if showCourseTable}
@@ -984,7 +1001,7 @@
             {/if}
 
             <!-- 코스 지도 -->
-            {#if !underReview && race.courseImageSrcs?.length}
+            {#if (!underReview || confirmed?.courses?.length) && race.courseImageSrcs?.length}
                 <section id="course-map" class="rd-sec">
                     {@render sechead(
                         '코스 지도',
@@ -1175,7 +1192,7 @@
 <ReviewForm
     raceSlug={race.slug}
     raceTitle={race.title}
-    raceMeta={underReview ? '일정 확인 필요' : [race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
+    raceMeta={underReview ? reviewLabel : [race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
     {hasReviewed}
     {canLog}
     distances={race.distances}
@@ -1426,7 +1443,7 @@
     /* includes grid */
     .rd-incl-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
         gap: 1px;
         background: var(--line);
         border: 1px solid var(--line);

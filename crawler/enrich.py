@@ -1,29 +1,13 @@
-"""보강(enrich) 잡 — 대회 공식 페이지에서 누락 필드만 채운다 (fill-only).
+"""공식 요강에서 대회명·일자·장소를 대조한 뒤 종목, 참가비, 기념품, 이미지를 보강한다.
 
-대상 필드 4종 (서버가 대회별 누락 목록을 계산해 준다 — admin API enrich-targets):
-  - distances      : 대회 종목/거리 (비어 있을 때만)
-  - fee            : 참가비 — distances 항목 안의 fee (전부 없을 때만)
-  - giveaways      : 기념품 목록 (비어 있을 때만)
-  - course_images  : 코스 지도 이미지 URL (비어 있을 때만)
-
-흐름 (대회당, Playwright 브라우저 1개 재사용):
-  1. 공식 페이지 로드 → 렌더링된 본문 텍스트
-  2. OpenAI API로 본문 추출 → 원문 검증을 통과한 값만 인정
-  3. 본문에서 찾지 못한 필드는 OpenAI API에 포스터/요강 캡처를 첨부해 판독
-  4. 코스 지도: alt/src/class에 코스 키워드가 있는 이미지를 찾아 실제로 다운로드한 뒤
-     admin 이미지 업로드 API(kind=course)로 올린다 — 외부 URL을 저장하지 않고
-     로컬 경로(course_image_uploads)로 관리 (webp 변환 파이프라인 재사용)
-  5. 텍스트 필드는 admin API PATCH (서버에서 최신 잠금 상태 확인)
-
-fill-only 원칙: 이미 값 있는 필드는 절대 덮어쓰지 않는다. LLM 출력은 신뢰하지
-않는다 — 텍스트 추출은 페이지 원문에 실존하는 문자열만, 참가비는 파싱 가능한
-정수 + 상식 범위만 인정한다. vision 결과는 형식 검증만 가능하므로 보수적으로 파싱한다.
+공식 사이트가 없는 경우 기존 누락 필드만 보강한다. 공식 관측값은 저장 직전에
+서버에서 잠금과 기존 값을 다시 대조한다. 기존 이미지의 제외는 승인 후에만 반영한다.
 """
 import hashlib
 import json
 import logging
 import re
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 from playwright.sync_api import (
@@ -31,7 +15,7 @@ from playwright.sync_api import (
 )
 
 from . import config
-from .extraction_api import extract_poster, extract_text
+from .extraction_api import classify_image, extract_poster, extract_text
 from .models import EnrichExtraction
 from .extract import _pick_image_el
 
@@ -51,9 +35,9 @@ _SYSTEM = (
     "- distances의 name은 페이지 원문 표기 그대로(수정 없이) 인용한다 (예: '10km', '하프', '풀코스').\n"
     "  대회 참가 종목만 넣는다 — 사전행사·자원봉사·응원단 등은 제외.\n"
     "- fee는 해당 종목의 참가비를 원 단위 정수로. 페이지에 없으면 null.\n"
-    "- giveaways는 참가자 전원에게 기념으로 지급되는 물품만 (예: 완주메달, 기념티셔츠, 기념품). "
+    "- giveaways는 참가자 전원 또는 완주자에게 지급하는 구체적인 물품명만 (예: 완주메달, 완주서예작품). "
     "페이지 원문 표기 그대로. 배번·기록칩, 생수·간식·보급품, 셔틀 등 편의 제공, "
-    "추첨 경품(경품권·여행권 등)은 제외.\n"
+    "추첨 경품과 순위 시상품은 제외. '기념품' 같은 항목명은 쓰지 않는다.\n"
     "- 추측하지 마라. 확신이 없으면 null."
 )
 
@@ -67,7 +51,9 @@ def _headers() -> dict[str, str]:
 
 
 def fetch_targets(limit: int | None = None) -> list[dict]:
-    params = {"limit": limit} if limit else {}
+    params = {"version": 2}
+    if limit:
+        params["limit"] = limit
     resp = requests.get(_api("/api/v1/admin/races/enrich-targets/"),
                         headers=_headers(), params=params, timeout=30)
     resp.raise_for_status()
@@ -173,11 +159,14 @@ def _page_text(page: Page) -> str:
 
 _COLLECT_IMGS_JS = """els => els.map(e => {
     const r = e.getBoundingClientRect();
+    const block = e.closest('figure,li,td,section,article') || e.parentElement;
     return {
+        context: [block?.previousElementSibling?.innerText?.slice(-60),
+                  block?.innerText?.slice(0, 120)].filter(Boolean).join(' '),
         meta: [e.getAttribute('alt'), e.getAttribute('src'), e.getAttribute('class')]
             .filter(Boolean).join(' ').toLowerCase(),
-        src: e.getAttribute('src') || e.getAttribute('data-src') || '',
-        w: r.width, h: r.height,
+        src: e.getAttribute('data-src') || e.currentSrc || e.getAttribute('src') || '',
+        w: r.width || e.naturalWidth, h: r.height || e.naturalHeight,
     };
 })"""
 
@@ -235,11 +224,16 @@ def _download_image(url: str, referer: str) -> tuple[str, bytes, str] | None:
     return f"course{ext}", resp.content, mime
 
 
-def _upload_course_images(slug: str, downloads: list[tuple[str, bytes, str]]) -> None:
-    files = [("images", (f"course_{i}{name[name.rfind('.'):]}", data, mime))
+def _upload_course_images(slug: str, downloads: list[tuple[str, bytes, str]],
+                          kind: str = "course", proof: dict | None = None) -> None:
+    files = [("images", (f"{kind}_{i}{name[name.rfind('.'):]}", data, mime))
              for i, (name, data, mime) in enumerate(downloads)]
+    headers, form = _headers(), {"kind": kind}
+    if proof:
+        headers["X-EnduroHub-Enrich"] = "2"
+        form.update(identity=proof["identity"], detailUrl=proof["detailUrl"])
     resp = requests.post(_api(f"/api/v1/admin/races/{slug}/images/"),
-                         headers=_headers(), data={"kind": "course"},
+                         headers=headers, data=form,
                          files=files, timeout=120)
     resp.raise_for_status()
 
@@ -248,8 +242,8 @@ def _upload_course_images(slug: str, downloads: list[tuple[str, bytes, str]]) ->
 _VISION_FIELDS = {
     "distances": "참가 종목(거리) 목록 — 쉼표로 구분 (예: 5km, 10km, 하프)",
     "fee": "참가비 — '종목 금액' 형태로 쉼표 구분 (예: 10km 30000원, 하프 40000원)",
-    "giveaways": "참가자 전원에게 지급되는 기념품 목록 — 쉼표로 구분 (예: 완주메달, 기념티셔츠). "
-                 "배번·생수·간식·추첨 경품은 제외",
+    "giveaways": "참가자 전원 또는 완주자에게 지급되는 구체적인 기념품명만 쉼표로 구분. "
+                 "배번·생수·간식·추첨 경품·순위 시상품은 제외",
 }
 
 
@@ -277,28 +271,34 @@ def _parse_vision_distances(raw: str) -> list[dict]:
     return _validate_distances(items, None)
 
 
+def _course_key(name: str) -> str:
+    value = "".join(name.lower().split())
+    if value in {"풀", "풀코스", "풀마라톤", "full", "fullcourse"}:
+        return "42.195km"
+    return re.sub(r"^(\d+(?:\.\d+)?)km?$", r"\1km", value)
+
+
+def _merge_fees(existing: list[dict], by_name: dict[str, int]) -> bool:
+    changed = False
+    keys = [_course_key(d.get("name") or "") for d in existing]
+    for row, key in zip(existing, keys):
+        if key and key in by_name and keys.count(key) == 1 and row.get("fee") is None:
+            row["fee"] = by_name[key]
+            changed = True
+    return changed
+
+
 def _parse_vision_fees(raw: str, existing: list[dict]) -> bool:
     """'10km 30000원, 하프 40000원' → 기존 distances 항목에 fee 병합. 채웠으면 True."""
     fee_by_name: dict[str, int] = {}
-    for part in re.split(r"[,/·]", raw):
+    for part in re.split(r"[,/·]", re.sub(r"(?<=\d),(?=\d{3}\b|\d{3}원)", "", raw)):
         m = re.match(r"(.+?)\s*([\d,]+)\s*원?\s*$", part.strip())
         if not m:
             continue
         fee = _parse_fee(m.group(2))
         if _fee_ok(fee):
-            fee_by_name[m.group(1).strip()] = fee
-    if not fee_by_name:
-        return False
-    changed = False
-    for d in existing:
-        if d.get("fee") is not None:
-            continue
-        for name, fee in fee_by_name.items():
-            if name and (name in d["name"] or d["name"] in name):
-                d["fee"] = fee
-                changed = True
-                break
-    return changed
+            fee_by_name[_course_key(m.group(1))] = fee
+    return _merge_fees(existing, fee_by_name)
 
 
 # ── 하위 페이지 탐색 — 요강/코스 안내는 대부분 랜딩이 아닌 하위 페이지에 있다 ──
@@ -306,21 +306,28 @@ MAX_SUBPAGES = 4
 LINK_KEYWORDS_ANY = ("요강", "대회안내", "대회정보", "모집", "개요", "참가안내")   # 필드 무관 요강류
 LINK_KEYWORDS_BY_FIELD = {
     "distances": ("종목", "참가", "코스"),
-    "fee": ("참가비", "접수", "신청", "엔트리", "요금"),
+    "fee": ("참가비", "접수", "신청", "엔트리", "요금", "apply", "fees", "register"),
     "giveaways": ("기념품", "사은품", "시상"),
     "course_images": ("코스", "course", "지도", "맵", "map"),
+    "giveaway_images": ("기념품", "사은품", "완주품", "souvenir", "giveaway"),
 }
 
 
 def _same_site(href: str, base_url: str) -> bool:
-    """등록 도메인이 같을 때만 따라간다 (SNS/포털/외부 접수대행으로 새는 것 방지)."""
-    a, b = urlparse(href).netloc.lower(), urlparse(base_url).netloc.lower()
-    if not a or not b:
-        return False
-    return ".".join(a.split(".")[-2:]) == ".".join(b.split(".")[-2:])
+    a, b = urlparse(href).hostname, urlparse(base_url).hostname
+    return bool(a and b and a.removeprefix("www.") == b.removeprefix("www."))
 
 
-def _candidate_links(page: Page, remaining: set[str], base_url: str) -> list[str]:
+def _compact(text: str) -> str:
+    return re.sub(r"[\W_]", "", text.casefold())
+
+
+def _title_key(race: dict) -> str:
+    return _compact(re.sub(r"\b20\d{2}년?", "", race["title"]))
+
+
+def _candidate_links(page: Page, remaining: set[str], base_url: str, race: dict,
+                     *, specific: bool = False) -> list[str]:
     """링크 텍스트/href를 키워드 스코어링해 방문할 하위 페이지 URL을 고른다."""
     try:
         links = page.eval_on_selector_all(
@@ -331,15 +338,24 @@ def _candidate_links(page: Page, remaining: set[str], base_url: str) -> list[str
         return []
     field_keywords = {k for f in remaining for k in LINK_KEYWORDS_BY_FIELD.get(f, ())}
     scored: dict[str, int] = {}
+    key = _title_key(race)
     for link in links:
         href = link.get("href") or ""
         if (not href.startswith(("http://", "https://"))
                 or href.rstrip("/") == page.url.rstrip("/")
                 or not _same_site(href, base_url)):
             continue
-        meta = f"{link.get('text', '')} {href}".lower()
+        label = link.get("text", "")
+        years = re.findall(r"(?<!\d)20\d{2}(?!\d)", label)
+        if years and race["raceDate"][:4] not in years:
+            continue
+        meta = f"{label.replace(' ', '')} {href}".lower()
+        if specific and not any(k in meta for k in field_keywords):
+            continue
         score = (3 * sum(1 for k in LINK_KEYWORDS_ANY if k in meta)
                  + 2 * sum(1 for k in field_keywords if k in meta))
+        if key and key in _compact(label):
+            score += 100 if key == _compact(label) else 80
         if score > 0:
             scored[href] = max(scored.get(href, 0), score)
     ranked = sorted(scored.items(), key=lambda t: t[1], reverse=True)
@@ -367,6 +383,101 @@ def _goto(page: Page, url: str, slug: str) -> None:
         pass
 
 
+def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, cache: dict) -> None:
+    fields = remaining.intersection({"course_images", "giveaway_images"})
+    if not fields:
+        return
+    keywords = {k for field in fields for k in LINK_KEYWORDS_BY_FIELD[field]}
+    ranked = []
+    for img in page.eval_on_selector_all("img", _COLLECT_IMGS_JS):
+        if not img["src"] or min(img["w"], img["h"]) < ICON_MIN_SIDE:
+            continue
+        url = urljoin(page.url, img["src"])
+        if not url.startswith(("http://", "https://")) or not _same_site(url, page.url):
+            continue
+        context = f"{img['meta']} {img.get('context', '')}".strip()[:240]
+        relevant = any(k in context.lower() for k in keywords)
+        if relevant or max(img["w"], img["h"]) >= 320:
+            priority = relevant and not re.search("주차장|오시는 길|찾아오는 길|추첨|시상", context)
+            ranked.append((priority, img["w"] * img["h"], url, context))
+    seen = state.setdefault("seen", set())
+    for _, _, url, context in sorted(ranked, reverse=True):
+        if len(seen) >= 6 or url in seen:
+            continue
+        seen.add(url)
+        image = _download_image(url, page.url)
+        if not image:
+            continue
+        key = (race["identity"], hashlib.sha256(image[1]).digest())
+        if key in cache:
+            continue
+        prompt = f"{race['title']} {race['raceDate']} {context}"
+        try:
+            cache[key] = classify_image(image[1], prompt)
+        except Exception as exc:
+            logger.warning("이미지 분류 실패: %s", exc)
+            continue
+        kind = cache[key]
+        if kind in ("course", "giveaway") and f"{kind}_images" in fields:
+            state["downloads"].setdefault(kind, []).append(image)
+    for kind in state["downloads"]:
+        remaining.discard(f"{kind}_images")
+
+
+def _fee_table(text: str) -> list[dict]:
+    """Only pair a price with the course directly beside it in the entry fee section."""
+    matches = re.search(r"(?:참가|접수)\s*(?:비용|비|요금)", text)
+    if not matches:
+        return []
+    section = re.split(r"환불|할인|시상|경품|참가자격|문의|입금계좌", text[matches.end():][:450])[0]
+    pairs = re.findall(
+        r"(?<![\d.])(\d+(?:\.\d+)?\s*km?|풀(?:코스|마라톤)?|하프(?:코스)?)"
+        r"\s*[:：-]?\s*(\d[\d,]*(?:\.\d+)?\s*만?)\s*원", section, re.I,
+    )
+    table: dict[str, dict] = {}
+    for name, amount in pairs:
+        fee, key = _parse_fee(amount), _course_key(name)
+        if not _fee_ok(fee) or (key in table and table[key]["fee"] != fee):
+            return []
+        table[key] = {"name": name, "fee": fee}
+    return list(table.values())[:20]
+
+
+def _guide_courses(text: str, rows: list[dict]) -> list[dict]:
+    """Recover an explicit list and check that amounts actually occur in the guide."""
+    events = re.search(
+        r"(?:참가\s*(?:부문|종목)|대회\s*종목)\s*[:：]\s*"
+        r"((?:\d+(?:\.\d+)?\s*k(?:m)?(?:\s*[,/·]\s*|\s+|$))+)", text, re.I,
+    )
+    if events:
+        names = re.findall(r"\d+(?:\.\d+)?\s*km?", events[1], re.I)
+        if len(names) >= 2:
+            supplied = {row["name"]: row for row in rows}
+            rows = [supplied.get(n, {"name": n}) for n in dict.fromkeys(names)]
+    cash = r"(\d[\d,]*(?:\.\d+)?\s*(?:만(?:\s*\d천)?)?)\s*원"
+    base_prices = re.sub(r"[+＋]\s*" + cash, "", text)
+    amounts = {_parse_fee(v) for v in re.findall(cash, base_prices)}
+    common = re.findall(r"참가비\s*[:：]?\s*" + cash, text)
+    for row in rows:
+        if row.get("fee") not in amounts or len(amounts) > 1:
+            row.pop("fee", None)
+        if len(common) == 1 and len(amounts) == 1 and _fee_ok(fee := _parse_fee(common[0])):
+            row["fee"] = fee
+    by_name = {_course_key(row["name"]): row for row in rows}
+    by_name.update({_course_key(row["name"]): row for row in _fee_table(text)})
+    return list(by_name.values())[:20]
+
+
+def _guide_gifts(text: str, items: list[str]) -> list[str]:
+    item = re.search(r"기념품(?:은|는|[:：])\s*([가-힣A-Za-z0-9 ]{2,30}?)입니다", text)
+    if item and not re.search("미정|예정|준비|추첨|시상|없음", item[1]):
+        items = [item[1].strip(), *items]
+    return list(dict.fromkeys(
+        v for v in items if _compact(v) not in {"기념품", "완주기념품", "사은품", "참가기념품"}
+        and not re.search(r"(?:추첨|시상|경품|입상자)[^.\-]{0,16}" + re.escape(v), text)
+    ))[:MAX_GIVEAWAYS]
+
+
 def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: dict) -> None:
     """현재 페이지에서 아직 못 채운 필드만 추출해 state 에 누적한다.
 
@@ -374,7 +485,7 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
     """
     text = _page_text(page)
     extraction: EnrichExtraction | None = None
-    if text and len(text) >= MIN_PAGE_TEXT and ({"distances", "fee", "giveaways"} & remaining):
+    if text and (race.get("identity") or len(text) >= MIN_PAGE_TEXT) and ({"distances", "fee", "giveaways"} & remaining):
         user = (
             f"대회명: {race['title']}\n종목(스포츠): {race['sportLabel']}\n"
             f"대회일: {race['raceDate']}\n채워야 할 누락 필드: {', '.join(sorted(remaining))}\n\n"
@@ -385,9 +496,11 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
         except Exception as exc:
             logger.warning("  [%s] 본문 추출 실패: %s", race["slug"], exc)
 
-    # distances (종목 자체가 없음)
+    # 서버에서 기존 코스와 병합할 관측값
     if "distances" in remaining:
         distances = _validate_distances(extraction.distances if extraction else None, text)
+        if race.get("identity"):
+            distances = _guide_courses(text, distances)
         if not distances:                                   # vision 폴백
             raw = _vision_fallback(page, "distances", cache)
             if raw:
@@ -400,16 +513,8 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
     if "fee" in remaining:
         existing = state["existing"]
         extracted = _validate_distances(extraction.distances if extraction else None, text)
-        fee_by_name = {e["name"]: e["fee"] for e in extracted if e.get("fee")}
-        changed = False
-        for d in existing:
-            if d.get("fee") is not None:
-                continue
-            for name, fee in fee_by_name.items():
-                if name in d.get("name", "") or d.get("name", "") in name:
-                    d["fee"] = fee
-                    changed = True
-                    break
+        fee_by_name = {_course_key(e["name"]): e["fee"] for e in extracted if e.get("fee")}
+        changed = _merge_fees(existing, fee_by_name)
         if not changed:                                     # vision 폴백
             raw = _vision_fallback(page, "fee", cache)
             if raw:
@@ -421,6 +526,8 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
     # giveaways
     if "giveaways" in remaining:
         giveaways = _validate_giveaways(extraction.giveaways if extraction else None, text)
+        if race.get("identity"):
+            giveaways = _guide_gifts(text, giveaways)
         if not giveaways:                                   # vision 폴백
             raw = _vision_fallback(page, "giveaways", cache)
             if raw:
@@ -429,36 +536,142 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
             state["payload"]["giveaways"] = giveaways
             remaining.discard("giveaways")
 
-    # course_images — 키워드 매칭 이미지를 실제 다운로드 (업로드는 호출자가)
-    if "course_images" in remaining:
+    # 업로드는 dry_run 여부를 아는 호출자가 담당한다.
+    if race.get("identity"):
+        _classify_images(page, race, remaining, state, cache)
+    elif "course_images" in remaining:
         for u in _course_image_urls(page):
             dl = _download_image(u, page.url)
-            if dl:
-                state["downloads"].append(dl)
+            if dl and classify_image(dl[1], race["title"]) == "course":
+                state["downloads"].setdefault("course", []).append(dl)
         if state["downloads"]:
             remaining.discard("course_images")
 
 
 # ── 대회 1건 처리 ──
-def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, list]:
-    """누락 필드를 추출해 (PATCH payload, 코스지도 다운로드 목록)을 반환한다.
+def _event_date_pattern(race: dict) -> str:
+    year, month, day = map(int, race["raceDate"].split("-"))
+    return rf"(?<!\d){year}\s*[년./-]\s*0?{month}\s*[월./-]\s*0?{day}(?!\d)"
 
-    랜딩 페이지에서 먼저 추출하고, 못 채운 필드가 남으면 요강/코스 안내류
-    하위 페이지(키워드 스코어 상위, 같은 도메인, 최대 MAX_SUBPAGES개)를
-    순회하며 남은 필드만 재추출한다. 다 채워지면 조기 종료.
 
-    어느 페이지에서 터지든 그때까지 모은 결과는 그대로 반환한다 — 한 페이지
-    실패로 이미 뽑아둔 다른 필드까지 버리지 않는다.
-    """
+def _matches_event(text: str, race: dict) -> bool:
+    """Require title, race day and venue on the same page, not just a menu match."""
+    date_pattern = _event_date_pattern(race)
+    venue = _compact(race.get("location") or "")
+    if len(venue) < 2:
+        return False
+    date_label = re.search(
+        r"(?:(?:대\s*회|행사|개최)\s*(?:일\s*[시자정]|일|날짜)|(?<!\S)일\s*[시정])\s*[:：]?\s*(?=\d{4})", text,
+    )
+    if date_label:
+        if not re.match(date_pattern, text[date_label.end():]):
+            return False
+    elif (not re.search(date_pattern, text)
+          or len(re.findall(r"(?<!\d)20\d\d\s*[년./-]\s*\d{1,2}\s*[월./-]\s*\d{1,2}", text)) != 1):
+        return False
+    place_label = re.search(r"(?:(?:대회|행사|집결|개최)\s*|(?<!\S))장\s*소\s*[:：]?\s*", text)
+    place = re.split(r"참가|주최|주관|접수|신청|코스|일시|문의", text[place_label.end():][:80])[0] if place_label else text
+    if venue not in _compact(place):
+        return False
+    title = re.search(r"대\s*회\s*명\s*[:：]?\s*(.{1,100}?)(?=\s*(?:대회일|일\s*[시정]|접수|장\s*소|주최|참가|$))", text)
+    label = title.group(1) if title else text
+    parts = re.findall(r"[가-힣a-z0-9]+", re.sub(r"\b20\d{2}년?", "", race["title"].lower()))
+    return bool(parts and re.search(".{0,3}".join(parts), _compact(label)))
+
+
+def _related_page(detail: str, child: str) -> bool:
+    if not _same_site(child, detail):
+        return False
+    first, second = (parse_qs(urlparse(u).query, keep_blank_values=True) for u in (detail, child))
+    return all(first[k] == second[k] for k in first.keys() & second.keys()
+               if k.lower() in {"id", "wma", "race", "raceid", "race_id", "event", "event_id", "year"})
+
+
+def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, cache: dict) -> None:
+    base = race["officialUrl"]
+    if not _same_site(page.url, base):
+        return
+    links = _candidate_links(page, remaining, page.url, race)
+    notices = (_candidate_links(page, {"giveaway_images"}, page.url, race, specific=True)
+               if "giveaway_images" in remaining else [])
+    for url in [None, *links]:
+        if url:
+            _goto(page, url, race["slug"])
+        if not _same_site(page.url, base) or not _matches_event(_page_text(page), race):
+            continue
+        detail = page.url
+        state["payload"].update(identity=race["identity"], detailUrl=detail)
+        _harvest(page, race, remaining, state, cache)
+        rows = state["payload"].get("distances", [])
+        fees = []
+        if "distances" in race["missing"] and (not rows or not all(r.get("fee") for r in rows)):
+            fees = _candidate_links(page, {"fee"}, detail, race, specific=True)
+        images = remaining.intersection({"course_images", "giveaway_images"})
+        if images:
+            children = _candidate_links(page, images, detail, race, specific=True)
+            for child in children:
+                if not _related_page(detail, child):
+                    continue
+                _goto(page, child, race["slug"])
+                text = _page_text(page)
+                if re.search(r"코스\s*(?:안내|지도|도)?\s*준비\s*중|코스는\s*확정되는\s*대로", text):
+                    continue
+                if (_related_page(detail, page.url) and
+                        (not re.search(r"대\s*회\s*명|대회일시", text) or _matches_event(text, race))):
+                    _harvest(page, race, images, state, cache)
+                if not images:
+                    break
+            # A shared organizer notice can only illustrate a product already
+            # named in this event's own guide. Never import courses from it.
+            names = state["payload"].get("giveaways") or race.get("giveaways") or []
+            products = {_compact(n).removeprefix("완주") for n in names if isinstance(n, str)}
+            products -= {"기념품", "사은품", "참가기념품", "메달", "티셔츠"}
+            for notice in notices:
+                if "giveaway_images" not in images or not products:
+                    break
+                if notice in children or notice == detail:
+                    continue
+                _goto(page, notice, race["slug"])
+                text = _compact(_page_text(page))
+                if _same_site(page.url, detail) and any(len(p) >= 3 and p in text for p in products):
+                    _classify_images(page, race, {"giveaway_images"}, state, cache)
+                    if "giveaway" in state["downloads"]:
+                        break
+        for link in fees:
+            if not _related_page(detail, link):
+                continue
+            _goto(page, link, race["slug"])
+            text = _page_text(page)
+            if not _related_page(detail, page.url):
+                continue
+            if re.search(r"대회일(?:시)?\s*[:：]?\s*\d{4}", text) and not re.search(
+                r"대회일(?:시)?\s*[:：]?\s*" + _event_date_pattern(race), text,
+            ):
+                continue
+            table = _fee_table(text)
+            known = {_course_key(d["name"]) for d in [*rows, *state["existing"]] if d.get("name")}
+            if table and known.intersection(_course_key(d["name"]) for d in table):
+                combined = {_course_key(row["name"]): row for row in rows}
+                combined.update({_course_key(row["name"]): row for row in table})
+                state["payload"]["distances"] = list(combined.values())[:20]
+                break
+        return
+
+
+def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
+    """서버에 보낼 관측값과 종류별 이미지 파일을 반환한다."""
     url = race.get("officialUrl") or race.get("sourceUrl")
     remaining = set(race["missing"])
     state: dict = {
         "payload": {},
-        "downloads": [],
+        "downloads": {},
         "existing": [dict(d) for d in (race.get("distances") or []) if isinstance(d, dict)],
     }
 
     _goto(page, url, race["slug"])
+    if race.get("identity"):
+        _official_detail(page, race, remaining, state, cache)
+        return state["payload"], state["downloads"]
     try:
         _harvest(page, race, remaining, state, cache)
     except Exception as exc:
@@ -466,7 +679,7 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, list]:
 
     if remaining:
         # 리다이렉트 후 실제 도메인(page.url) 기준으로 같은 사이트 여부를 판정한다
-        for sub_url in _candidate_links(page, remaining, page.url):
+        for sub_url in _candidate_links(page, remaining, page.url, race):
             if not remaining:
                 break
             logger.info("  [%s] 하위 페이지 탐색: %s", race["slug"], sub_url)
@@ -480,8 +693,32 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, list]:
 
 
 def _patch(race: dict, payload: dict) -> None:
+    if race.get("identity"):
+        resp = requests.post(_api(f"/api/v1/admin/races/{race['slug']}/enrichment/"),
+                             json=payload, headers=_headers(), timeout=30)
+        resp.raise_for_status()
+        return
     resp = requests.patch(_api(f"/api/v1/admin/races/{race['slug']}/"),
                           json=payload, headers=_headers(), timeout=30)
+    resp.raise_for_status()
+
+
+def _audit_courses(race: dict, dry_run: bool) -> None:
+    audit = race["courseAudit"]
+    exclude = []
+    for index, url in enumerate(audit["urls"]):
+        image = _download_image(url, race.get("officialUrl") or url)
+        if not image:
+            return
+        kind = classify_image(image[1], race["title"])
+        if kind != "course":
+            exclude.append(index)
+    if dry_run:
+        logger.info("[%s] 기존 코스 이미지 검토 후보 %s", race["slug"], exclude)
+        return
+    resp = requests.post(_api(f"/api/v1/admin/races/{race['slug']}/course-audit/"),
+                         json={"token": audit["token"], "exclude": exclude},
+                         headers=_headers(), timeout=30)
     resp.raise_for_status()
 
 
@@ -489,15 +726,26 @@ def run(limit: int | None = None, dry_run: bool = False) -> dict:
     """잡 1회 실행. 요약 카운트를 반환한다."""
     if not config.ADMIN_SECRET:
         raise RuntimeError("ADMIN_SECRET 미설정 — 환경변수로 지정 필요")
-    config.require_llm_key()
 
+    config.require_llm_key()
+    return run_targets(fetch_targets(limit), dry_run)
+
+
+def run_targets(targets: list[dict], dry_run: bool) -> dict:
+    """Process a snapshot selected from the authenticated target list."""
     summary = {"total": 0, "filled": 0, "unfilled": 0, "errors": 0}
-    targets = fetch_targets(limit)
     cache: dict = {}                     # 이미지 해시 -> vision 결과 (이번 실행 동안)
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for race in targets:
             summary["total"] += 1
+            if race.get("courseAudit"):
+                try:
+                    _audit_courses(race, dry_run)
+                except Exception:
+                    logger.exception("[%s] 기존 코스 이미지 재검사 실패", race["slug"])
+                if not race["missing"]:
+                    continue
             # 대회마다 새 컨텍스트를 쓴다. page 하나를 재사용하면 앞 대회의 지연
             # 리다이렉트(meta refresh 등)가 뒤늦게 발동해 다음 대회의 goto 를
             # "interrupted by another navigation" 으로 가로챈다 — 한 사이트가
@@ -505,21 +753,21 @@ def run(limit: int | None = None, dry_run: bool = False) -> dict:
             context = browser.new_context()
             page = context.new_page()
             try:
-                payload, course_downloads = enrich_race(page, race, cache)
-                if not payload and not course_downloads:
+                payload, downloads = enrich_race(page, race, cache)
+                if not payload and not downloads:
                     summary["unfilled"] += 1
                     continue
                 filled = list(payload)
-                if course_downloads:
-                    filled.append(f"course_images({len(course_downloads)})")
+                for kind, files in downloads.items():
+                    filled.append(f"{kind}_images({len(files)})")
                 if dry_run:
                     logger.info("  [%s] [dry-run] 채울 필드: %s → %s", race["slug"], filled,
                                 json.dumps(payload, ensure_ascii=False)[:200])
                 else:
                     if payload:
                         _patch(race, payload)
-                    if course_downloads:
-                        _upload_course_images(race["slug"], course_downloads)
+                    for kind, files in downloads.items():
+                        _upload_course_images(race["slug"], files, kind, payload if race.get("identity") else None)
                     logger.info("  [%s] 보강 완료: %s", race["slug"], filled)
                 summary["filled"] += 1
             except Exception:

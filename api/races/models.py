@@ -297,6 +297,8 @@ class Race(models.Model):
     giveaway_images = models.JSONField(null=True, blank=True)
     course_image_uploads = models.JSONField(null=True, blank=True)
     giveaway_image_uploads = models.JSONField(null=True, blank=True)
+    official_evidence = models.JSONField(null=True, editable=False)
+    course_audit_token = models.CharField(max_length=64, null=True, editable=False)
     view_count = models.PositiveIntegerField(default=0)
     weather_forecast = models.JSONField(null=True, blank=True)
     course_surface = models.CharField(max_length=100, null=True, blank=True)
@@ -913,6 +915,7 @@ class RacePendingChange(models.Model):
         'organizer': '주최',
         'image_path': '대표 이미지',
         'course_image_uploads': '코스 이미지',
+        'course_images': '코스 이미지 링크',
         'giveaway_image_uploads': '기념품 이미지',
     }
 
@@ -1015,6 +1018,8 @@ class RacePendingChange(models.Model):
         locked = race.is_field_locked(self.field_name) and not (
             self.field_name == 'distances' and self._course_fees_only(current, new_value)
         )
+        if self.field_name in {'course_images', 'course_image_uploads'}:
+            locked = locked or race.is_field_locked('course_images') or race.is_field_locked('course_image_uploads')
         disabled = self.source in {'crawler', 'reg_status', 'official_verification'} and not race.auto_update_enabled
         placeholder = self.field_name in {'title', 'description'} and missing_race_text(new_value)
         if current != old_value or unsafe or locked or disabled or placeholder:
