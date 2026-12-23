@@ -62,6 +62,7 @@ STAMP = DATE + CLOCK
 PERIOD = re.compile(r'(얼리버드|추가|일반|[1-9]차)?\s*(?:접수|신청|모집)\s*기간(?:은)?\s*[:：]?\s*('
                     + STAMP + r')\s*(?:부터|~|～|–|-)\s*(' + STAMP + r')(?:까지)?[, ]*(선착순\s*[\d,]*명?)?')
 DEADLINE = re.compile(r'(환불|정보수정|결제|납부)(?:\s*신청)?\s*(?:기한|마감|:)\s*:?\s*(' + STAMP + ')')
+COURSE_SUFFIX = re.compile(r'(?<!\w)(?:하프|풀|[0-9]+(?:\.[0-9]+)?\s*(?:km?|m))(?:\s*코스)?$', re.I)
 
 
 def parse_stamp(stamp):
@@ -110,9 +111,12 @@ def explicit_dates(race, body):
         first, last = parse_stamp(m[2]), parse_stamp(m[3])
         if (first[0], first[1] or '') > (last[0], last[1] or '23:59'):
             continue
+        course = COURSE_SUFFIX.search(context)
+        evidence = body[body.rfind(course[0], 0, m.start()):m.end()] if course else m[0]
         for kind, (day, at) in zip(('open', 'close'), (first, last)):
             yield Milestone(kind=kind, day=day, at=at, phase='' if m[1] in (None, '일반') else m[1],
-                            detail=(m[4] or '').strip() if kind == 'open' else '', evidence=m[0].strip())
+                            course=course[0] if course else '',
+                            detail=(m[4] or '').strip() if kind == 'open' else '', evidence=evidence.strip())
     for m in DEADLINE.finditer(body):
         if valid_date(m[2]):
             day, at = parse_stamp(m[2])
@@ -128,13 +132,16 @@ def valid_date(stamp):
         return False
 
 
-def proposals(race, documents, issues, *, llm=False):
+def proposals(race, documents, issues, *, llm=False, notices=None):
     found = {}
     day = date.fromisoformat(race['raceDate'])
     finish = date.fromisoformat(race.get('raceEndDate') or race['raceDate'])
     for url, body, images in documents:
         try:
-            events = extract(race, body, images) if llm else explicit_dates(race, body)
+            if notices is not None:
+                events = notices[url].events
+            else:
+                events = extract(race, body, images) if llm else explicit_dates(race, body)
             for event in events:
                 if (not images and ' '.join(event.evidence.split()) not in ' '.join(body.split())
                         or event.kind in ('open', 'close') and event.day > finish

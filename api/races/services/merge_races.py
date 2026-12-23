@@ -13,7 +13,7 @@ from posts.models import PostRace
 from races.listing_cache import invalidate_listings
 from races.models import (
     Race, RaceAlias, RaceFavorite, RaceMergeLog, RaceParticipation,
-    RacePendingChange, Review, RaceTimelineEvent,
+    RacePendingChange, Review, RaceTimelineEvent, RaceVerification,
 )
 
 
@@ -23,7 +23,7 @@ class MergeConflict(ValueError):
 
 RELATION_MODELS: tuple[type[Model], ...] = (
     Review, RaceRecord, RaceFavorite, RaceParticipation, RacePendingChange,
-    PostRace, RaceAlias, RaceEmailChange, RaceTimelineEvent,
+    PostRace, RaceAlias, RaceEmailChange, RaceTimelineEvent, RaceVerification,
 )
 
 
@@ -198,6 +198,7 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
         # same event. Imported overlaps are excluded from normal-write UNIQUE.
         active.filter(race=source, reviewer='migration', source='').update(state='superseded')
         RaceTimelineEvent.objects.filter(race=source).update(race=target)
+        RaceVerification.objects.filter(race=source).update(race=target)
         Review.objects.filter(race=source, merge_source_race_id__isnull=True).update(
             merge_source_race_id=source_id,
         )

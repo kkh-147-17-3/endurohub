@@ -35,17 +35,21 @@ def current(race: Race, event: Event) -> dict[str, Any]:
                 detail=match.detail if match else '')
 
 
+def validate_source(race: Race, url: str) -> None:
+    source = urlsplit(url)
+    official = urlsplit(race.official_url or '')
+    if (not source.hostname or source.scheme != 'https' or source.username is not None
+            or source.port not in (None, 443) or '\\' in url
+            or source.hostname.removeprefix('www.') != (official.hostname or '').removeprefix('www.')):
+        raise ValidationError('등록된 공식 홈페이지와 출처가 일치하지 않습니다.')
+
+
 def validate(race: Race, e: Event) -> None:
     if race.schedule_under_review or race.status == 'cancelled':
         raise ValidationError('대회 일정 또는 취소 여부를 확인하세요.')
     if e.kind not in LABELS or not e.evidence.strip() or len(e.evidence) > 800:
         raise ValidationError('일정 유형 또는 근거 오류')
-    source = urlsplit(e.source)
-    official = urlsplit(race.official_url or '')
-    if (not source.hostname or source.scheme != 'https' or source.username is not None
-            or source.port not in (None, 443) or '\\' in e.source
-            or source.hostname.removeprefix('www.') != (official.hostname or '').removeprefix('www.')):
-        raise ValidationError('등록된 공식 홈페이지와 출처가 일치하지 않습니다.')
+    validate_source(race, e.source)
     end = race.race_end_date or race.race_date
     if (e.day - race.race_date).days < -366 or (e.day - end).days > 90:
         raise ValidationError('대회 연도 확인 필요')

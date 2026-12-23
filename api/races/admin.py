@@ -13,7 +13,7 @@ from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin
 
@@ -21,6 +21,7 @@ from accounts.race_changes import reviewed_race_edit, set_reviewed_status
 
 from . import instagram_review_admin  # noqa: F401
 from . import timeline_admin  # noqa: F401
+from . import verification_admin  # noqa: F401
 from .forms import RaceAdminForm
 from .models import (
     DeviceToken,
@@ -658,7 +659,7 @@ class RacePendingChangeAdmin(ModelAdmin):
     readonly_fields = [
         'race', 'field_name', 'old_value', 'new_value',
         'source', 'status', 'reviewed_by', 'reviewed_at',
-        'value_comparison_detail',
+        'value_comparison_detail', 'official_evidence',
     ]
 
     fieldsets = (
@@ -666,7 +667,7 @@ class RacePendingChangeAdmin(ModelAdmin):
             'fields': ('race', 'field_name', 'source', 'status'),
         }),
         ('값 비교', {
-            'fields': ('value_comparison_detail',),
+            'fields': ('value_comparison_detail', 'official_evidence'),
         }),
         ('검토 정보', {
             'fields': ('reviewed_by', 'reviewed_at'),
@@ -690,6 +691,14 @@ class RacePendingChangeAdmin(ModelAdmin):
     @admin.display(description='필드')
     def field_label_display(self, obj: RacePendingChange) -> str:
         return obj.field_label
+
+    @admin.display(description='공식 원문 근거')
+    def official_evidence(self, obj: RacePendingChange) -> str:
+        return format_html_join(
+            '', '<p><a href="{}" target="_blank" rel="noopener noreferrer">{}</a><br>{}</p>',
+            ((row.source, row.source, row.evidence) for row in
+             obj.observations.order_by('-run__checked_at')[:5]),
+        ) or '—'
 
     @admin.display(description='변경 내용')
     def value_comparison(self, obj: RacePendingChange) -> str:

@@ -681,6 +681,9 @@ class MarathonCrawlerService:
                 return {'status': 'skipped', 'race': existing}
 
             locked_fields = existing.locked_fields or []
+            official_fields = set(existing.verifications.filter(
+                observations__verified_at__isnull=False,
+            ).values_list('observations__field', flat=True))
             allowed_changes: dict[str, Any] = {}
             pending_changes: dict[str, Any] = {}
             dates = {field: observed[field] for field in REGISTRATION_FIELDS.intersection(changes)}
@@ -689,7 +692,8 @@ class MarathonCrawlerService:
                           and can_fill_registration(existing, dates))
 
             for field, change in changes.items():
-                protected = (identity_changed or field in locked_fields or (cancellation and 'title' in locked_fields)
+                protected = (identity_changed or field in locked_fields or field in official_fields
+                             or (cancellation and 'title' in locked_fields)
                              or (field == 'distances' and bool(existing.distances))
                              or existing.schedule_under_review or (existing.verified_at and field != 'description')
                              or (field in self.CRITICAL_FIELDS and not (fill_dates and field in dates)))

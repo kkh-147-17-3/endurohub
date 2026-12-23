@@ -1,0 +1,93 @@
+from datetime import datetime, timedelta
+from unittest.mock import patch
+
+from django.conf import settings
+from django.test import TestCase
+from django.utils import timezone
+
+from races import tasks
+from races.models import Race
+
+
+class ScheduleTests(TestCase):
+    def setUp(self) -> None:
+        self.now = timezone.make_aware(datetime(2037, 9, 1, 10))
+        self.send = self.enterContext(patch('celery.current_app.send_task'))
+        self.enterContext(patch('django.utils.timezone.now', return_value=self.now))
+
+    def race(self, name: str, days: int, **extra: object) -> Race:
+        return Race.objects.create(title=name, race_date=self.now.date() + timedelta(days=days),
+                                   slug=name, sport='running', region='서울', location='서울',
+                                   official_url='https://rocknrun.kr/', **extra)
+
+    def test_daily_once_until_the_day_before_in_existing_collection_years(self) -> None:
+        self.race('today', 0)
+        self.race('past', -1)
+        self.race('future', 500)
+        self.race('cancelled', 2, status='cancelled')
+        self.race('tomorrow', 1)
+        self.race('next', 200)
+        tasks.schedule_verifications()
+        tasks.schedule_verifications()
+        self.assertEqual([c.kwargs['args'][0]['title'] for c in self.send.call_args_list], ['tomorrow', 'next'])
+        self.assertEqual(self.send.call_args.kwargs['queue'], 'crawler')
+        self.assertEqual(settings.CELERY_BEAT_SCHEDULE['official-verification-daily']['task'],
+                         tasks.schedule_verifications.name)
+
+    def test_exact_five_calendar_months_with_shorter_february(self) -> None:
+        now = timezone.make_aware(datetime(2037, 2, 28, 10))
+        first = timezone.make_aware(datetime(2036, 9, 30, 10))
+        for name, delta in [('inclusive', 0), ('expired', -1), ('newer', 1)]:
+            race = self.race(name, -400, schedule_under_review=True)
+            Race.objects.filter(pk=race.pk).update(created_at=first + timedelta(seconds=delta))
+        with patch('django.utils.timezone.now', return_value=now):
+            tasks.schedule_verifications()
+        self.assertEqual([c.kwargs['args'][0]['title'] for c in self.send.call_args_list], ['inclusive', 'newer'])
+        self.assertTrue(self.send.call_args.kwargs['args'][0]['scheduleUnderReview'])
+
+    def test_manual_year_preview_is_read_only_and_queues_only_with_apply(self) -> None:
+        from django.core.management import call_command
+        from io import StringIO
+        self.race('next-year', 200)
+        self.race('this-year', 10)
+        out = StringIO()
+        call_command('verify_races', 2038, stdout=out)
+        self.assertIn('1건', out.getvalue())
+        self.send.assert_not_called()
+        call_command('verify_races', 2038, apply=True, llm=True, stdout=out)
+        self.send.assert_called_once()
+        snapshot = self.send.call_args.kwargs['args'][0]
+        self.assertEqual(snapshot['title'], 'next-year')
+        self.assertTrue(snapshot['llm'])
+
+    def test_failure_is_recorded_then_retried_once_next_day(self) -> None:
+        race = self.race('target', 4)
+        tasks.schedule_verifications()
+        snapshot = self.send.call_args.kwargs['args'][0]
+        report = dict(fields=[], events=[], pages=0, issues=[{'message': 'TimeoutError'}])
+        tasks.receive_verification(snapshot, report)
+        tasks.receive_verification(snapshot, report)
+        self.assertEqual(race.verifications.get().issues, report['issues'])
+        tasks.schedule_verifications()
+        self.send.assert_called_once()
+        with patch('django.utils.timezone.now', return_value=self.now + timedelta(days=1)):
+            tasks.schedule_verifications()
+            tasks.schedule_verifications()
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(race.verifications.count(), 2)
+
+    def test_delay_cannot_cause_two_crawls_on_the_following_day(self) -> None:
+        self.race('target', 20)
+        tasks.schedule_verifications()
+        deadline = datetime.fromisoformat(self.send.call_args.kwargs['args'][0]['deadline'])
+        self.assertLess(deadline, (self.now + timedelta(days=1)).replace(hour=0))
+
+    def test_failed_queue_dispatch_is_auditable_and_can_resume(self) -> None:
+        race = self.race('organizer', 20)
+        self.send.side_effect = ConnectionError('broker')
+        with self.assertRaises(ConnectionError):
+            tasks.schedule_verifications()
+        self.assertTrue(race.verifications.get().issues)
+        self.send.side_effect = None
+        tasks.schedule_verifications()
+        self.assertEqual(self.send.call_count, 2)

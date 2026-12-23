@@ -59,6 +59,22 @@ def queue_review_report(report: dict, *, scheduled: bool = False) -> bool:
     return True
 
 
+@app.task(name='crawler.verify_race')
+def verify_race(snapshot):
+    from .verification import verify
+
+    report = dict(pages=0, fields=[], events=[], issues=[])
+    if datetime.now(timezone.utc) > datetime.fromisoformat(snapshot['deadline']):
+        report['issues'].append({'message': '수집 기간 만료'})
+    else:
+        try:
+            report = verify(snapshot)
+        except Exception as exc:
+            report['issues'].append({'message': type(exc).__name__})
+    app.send_task('races.tasks.receive_verification', args=[snapshot, report], queue='celery',
+                  ignore_result=True, argsrepr='(official verification,)')
+
+
 @app.task(name="crawler.enrich")
 def enrich_task(limit=None, dry_run=False):
     from .enrich import run

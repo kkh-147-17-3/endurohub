@@ -261,6 +261,10 @@ CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 RACE_AUTO_IMPORT_ENABLED = os.environ.get('RACE_AUTO_IMPORT_ENABLED', 'true').strip().lower() in ('1', 'true', 'yes')
 CELERY_BEAT_SCHEDULE = {
+    'official-verification-daily': {
+        'task': 'races.tasks.schedule_verifications',
+        'schedule': crontab(hour=7, minute=15),
+    },
     'race-review-hourly': {
         'task': 'races.tasks.notify_race_review',
         'schedule': crontab(minute=20),
