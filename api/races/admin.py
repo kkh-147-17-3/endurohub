@@ -273,6 +273,7 @@ class PendingStatusDefaultFilter(admin.SimpleListFilter):
 @admin.register(Race)
 class RaceAdmin(ModelAdmin):
     form = RaceAdminForm
+    list_display_links = ['race_date', 'title_short']
 
     list_display = [
         'race_date', 'title_short', 'sport_badge', 'region',
@@ -309,7 +310,7 @@ class RaceAdmin(ModelAdmin):
         }),
         ('대회 정보 (러닝/트레일 한정)', {
             'fields': ('course_surface', 'course_difficulty', 'aid_stations', 'timing_method', 'parking'),
-            'description': '러닝·트레일러닝 상세 페이지 우측 AT A GLANCE 카드에 노출됩니다. 다른 종목은 사용 안 함.',
+            'description': '러닝·트레일러닝 대회 상세 페이지의 요약 카드에 표시됩니다.',
         }),
         ('대표 이미지', {
             'fields': ('image_preview', 'image_file', 'image_path', 'image_url'),
@@ -338,9 +339,8 @@ class RaceAdmin(ModelAdmin):
             ),
             'description': (
                 '검증된 정보가 크롤러에 의해 덮어쓰기 되는 것을 방지합니다. '
-                '어드민에서 어떤 필드든 직접 편집하면 자동으로 locked_fields 에 추가되어 '
-                '이후 크롤링에서 보호됩니다. 보호를 해제하려면 위 locked_fields 에서 '
-                '해당 필드명을 직접 제거하세요.'
+                '관리자가 직접 편집한 항목은 자동으로 잠깁니다. 보호를 해제하려면 잠금 필드에서 '
+                '해당 항목의 체크를 해제하세요.'
             ),
         }),
         ('메타 정보', {
@@ -556,11 +556,11 @@ class RaceAdmin(ModelAdmin):
     @admin.display(description='종목')
     def sport_badge(self, obj: Race) -> str:
         colors = {
-            'running': '#22c55e',
-            'swimming': '#3b82f6',
-            'cycling': '#f59e0b',
-            'triathlon': '#ef4444',
-            'trail_running': '#8b5cf6',
+            'running': '#087856',
+            'swimming': '#1d4ed8',
+            'cycling': '#92400e',
+            'triathlon': '#b91c1c',
+            'trail_running': '#6d28d9',
         }
         color = colors.get(obj.sport, '#6b7280')
         return format_html(
@@ -574,9 +574,9 @@ class RaceAdmin(ModelAdmin):
         status = obj.computed_status
         colors = {
             'upcoming': '#6b7280',
-            'registration_open': '#22c55e',
-            'registration_closed': '#f59e0b',
-            'finished': '#ef4444',
+            'registration_open': '#087856',
+            'registration_closed': '#92400e',
+            'finished': '#475569',
             'cancelled': '#b91c1c',
         }
         color = colors.get(status, '#6b7280')

@@ -10,6 +10,7 @@ from .models import Post, PostComment, PostLike, PostRace
 
 class PostRaceInline(TabularInline):
     model = PostRace
+    verbose_name = verbose_name_plural = '관련 대회'
     extra = 1
     autocomplete_fields = ['race']
 

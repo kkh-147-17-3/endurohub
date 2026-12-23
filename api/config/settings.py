@@ -70,6 +70,7 @@ MIDDLEWARE = [
     'core.middleware.RequestLoggingMiddleware',
     'core.middleware.ErrorNotificationMiddleware',
     'core.middleware.AdminTokenCookieMiddleware',
+    'core.admin_labels.AdminLabelsMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -111,6 +112,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = 'ko-kr'
+LOCALE_PATHS = [BASE_DIR / 'locale']
 TIME_ZONE = 'Asia/Seoul'
 USE_I18N = True
 USE_TZ = True
@@ -226,6 +228,15 @@ CRAWL_SEND_EMPTY_REPORT = os.environ.get('CRAWL_SEND_EMPTY_REPORT', 'false').low
 UNFOLD = {
     'SITE_TITLE': 'EnduroHub Admin',
     'SITE_HEADER': 'EnduroHub',
+    'SITE_SYMBOL': 'directions_run',
+    'COLORS': {
+        'primary': {
+            '50': '#f1faf6', '100': '#e4f5ed', '200': '#bce7d5',
+            '300': '#85d5b6', '400': '#45c49b', '500': '#16a779',
+            '600': '#087856', '700': '#056247', '800': '#084e3b',
+            '900': '#0b4033', '950': '#062c24',
+        },
+    },
 }
 
 # File upload settings (match nginx client_max_body_size 20M)
