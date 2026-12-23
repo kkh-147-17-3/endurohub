@@ -91,6 +91,9 @@ jobs:
       - name: Run Django system checks against PostgreSQL
         run: python manage.py check --fail-level WARNING
 
+      - name: Verify timeline decisions and date synchronization
+        run: python manage.py test races.tests.test_timeline --noinput
+
       - name: Verify Instagram review intake and decisions on PostgreSQL
         run: python manage.py test races.tests.test_instagram_review_intake races.tests.test_instagram_review_admin races.tests.test_instagram_review_decision --noinput
 

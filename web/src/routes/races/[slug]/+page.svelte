@@ -36,6 +36,7 @@
     import { raceCanonicalUrl } from '$lib/seo/race-url';
     import { track, trackOutboundClick, trackRaceAction } from '$lib/analytics';
     import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
+    import { raceTimeline } from '$lib/race-timeline';
     import { raceCanonicalPath } from '$lib/seo/race-url';
     import { clientApiFetch } from '$lib/api.client';
 
@@ -508,60 +509,7 @@
         return () => script.removeEventListener('load', loadMap);
     });
 
-    type TimelineStatus = 'done' | 'now' | 'upcoming';
-    function timelineStatus(start: string | null | undefined, end?: string | null): TimelineStatus {
-        if (!start) return 'upcoming';
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const startD = new Date(start);
-        startD.setHours(0, 0, 0, 0);
-        if (Number.isNaN(startD.getTime())) return 'upcoming';
-        if (end) {
-            const endD = new Date(end);
-            endD.setHours(0, 0, 0, 0);
-            if (Number.isNaN(endD.getTime())) {
-                if (today < startD) return 'upcoming';
-                if (today > startD) return 'done';
-                return 'now';
-            }
-            if (today < startD) return 'upcoming';
-            if (today > endD) return 'done';
-            return 'now';
-        }
-        if (today < startD) return 'upcoming';
-        if (today > startD) return 'done';
-        return 'now';
-    }
-
-    interface TimelineItem {
-        date: string;
-        label: string;
-        done: boolean;
-        current: boolean;
-        bold: boolean;
-    }
-    /** Registration milestones for the 타임라인 section. */
-    const timelineItems = $derived.by<TimelineItem[]>(() => {
-        const raw: { date: string; label: string; end?: string | null; bold?: boolean }[] = [];
-        if (race.registrationStart) raw.push({ date: race.registrationStart, label: '접수 오픈' });
-        for (const p of race.registrationPhases ?? []) {
-            if (p.start || p.end) raw.push({ date: (p.start ?? p.end) as string, label: p.label, end: p.end });
-        }
-        if (race.registrationEnd) raw.push({ date: race.registrationEnd, label: '접수 마감' });
-        if (race.raceDate) raw.push({ date: race.raceDate, label: multiDay ? '대회 시작' : '대회일', bold: true });
-        if (multiDay && race.raceEndDate) raw.push({ date: race.raceEndDate, label: '대회 종료', bold: true });
-
-        let currentAssigned = false;
-        return raw.map((r) => {
-            const done = timelineStatus(r.date, r.end) === 'done';
-            let current = false;
-            if (!done && !currentAssigned) {
-                current = true;
-                currentAssigned = true;
-            }
-            return { date: r.date, label: r.label, done, current, bold: !!r.bold };
-        });
-    });
+    const timelineItems = $derived(raceTimeline(race, data.timelineEvents ?? []));
 
     const difficultyLabel: Record<string, string> = {
         easy: '쉬움',
@@ -985,7 +933,7 @@
             <!-- 타임라인 -->
             {#if timelineItems.length > 0 && !underReview}
                 <section id="timeline" class="rd-sec">
-                    {@render sechead('타임라인', isCancelled ? '취소 전 일정' : '접수부터 대회일까지')}
+                    {@render sechead('타임라인', isCancelled ? '취소 전 일정' : '주요 일정 (한국 시간)')}
                     <div class="rd-tl">
                         {#each timelineItems as t, i (i)}
                             <div
@@ -994,8 +942,17 @@
                                 class:rd-tl__item--current={t.current}
                                 class:rd-tl__item--bold={t.bold}
                             >
-                                <time class="rd-tl__date eh-data" datetime={t.date}>{scheduleDate(t.date)}</time>
-                                <span class="rd-tl__label">{t.label}</span>
+                                <time class="rd-tl__date eh-data" datetime={t.at ? t.date + 'T' + t.at + '+09:00' : t.date}>
+                                    {scheduleDate(t.date)}
+                                    {#if t.at}<strong class="rd-tl__time">{t.at}</strong>{/if}
+                                </time>
+                                <div class="rd-tl__label">
+                                    {t.label}
+                                    {#if t.detail}<small>{t.detail}</small>{/if}
+                                    {#if t.source}
+                                        <a href={t.source} target="_blank" rel="noopener noreferrer" aria-label={t.label + ' 공식 안내 열기'}>공식 안내 ↗</a>
+                                    {/if}
+                                </div>
                             </div>
                         {/each}
                     </div>
@@ -1452,7 +1409,10 @@
     }
     .rd-tl__item:last-child { border-bottom: 0; }
     .rd-tl__date { font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
-    .rd-tl__label { font-size: 14px; font-weight: 500; color: var(--text-strong); }
+    .rd-tl__time, .rd-tl__label small { display: block; margin-top: 4px; }
+    .rd-tl__label small, .rd-tl__label a { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    .rd-tl__label a { display: inline-block; margin-inline-start: 6px; text-decoration: underline; }
+    .rd-tl__label { min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 500; color: var(--text-strong); }
     .rd-tl__item--current .rd-tl__label { font-weight: 700; color: var(--text-accent); }
     .rd-tl__item--bold .rd-tl__label { font-weight: 800; }
     .rd-tl__item--done .rd-tl__date,

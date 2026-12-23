@@ -52,6 +52,7 @@ from .edition_guides import PUBLIC_COURSE_FIELDS
 from .publication import preferred_slug, public_races
 from .services.crawl_policy import title_year_mismatch
 from .services.race_editions import race_options
+from .services.timeline import published
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
 from .status import cancellation_query
 
@@ -634,6 +635,7 @@ class RaceDetailView(APIView):
 
         return Response({
             'race': RaceSerializer(race, context=ctx).data,
+            'timelineEvents': published(race),
             **({'canonicalSlug': canonical} if canonical else {}),
             'nextEdition': RecommendationPreviewSerializer(next_edition).data if next_edition else None,
             'nearbyRaces': RecommendationPreviewSerializer(nearby, many=True).data,

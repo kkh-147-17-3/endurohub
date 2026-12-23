@@ -1184,3 +1184,39 @@ class ReviewLike(models.Model):
 
     def __str__(self) -> str:
         return f'Like on Review#{self.review_id} by {self.ip_hash[:8]}...'
+
+
+class RaceTimelineEvent(models.Model):
+    """One milestone revision. A pending revision never hides the published one."""
+    class State(models.TextChoices):
+        PENDING = 'pending', '검토 대기'
+        LIVE = 'approved', '승인'
+        REJECTED = 'rejected', '제외'
+        OLD = 'superseded', '이전 버전'
+
+    race = models.ForeignKey(Race, on_delete=models.CASCADE, related_name='timeline_events')
+    kind = models.CharField('유형', max_length=32)
+    course = models.CharField('코스', max_length=80, blank=True)
+    phase = models.CharField('차수', max_length=60, blank=True)
+    day = models.DateField('날짜')
+    at = models.TimeField('시각', null=True, blank=True)
+    detail = models.CharField('조건', max_length=180, blank=True)
+    source = models.URLField('출처', max_length=1000, blank=True)
+    evidence = models.TextField('근거')
+    state = models.CharField('상태', choices=State.choices, max_length=16, default=State.PENDING)
+    baseline = models.JSONField(default=dict)
+    checked_at = models.DateTimeField('마지막 확인', default=timezone.now)
+    reviewed_at = models.DateTimeField('처리 시각', null=True)
+    reviewer = models.CharField('처리자', max_length=160, blank=True)
+
+    class Meta:
+        verbose_name = '대회 일정 검토'
+        verbose_name_plural = '대회 일정 검토'
+        indexes = [models.Index(fields=['race', 'state', 'day'])]
+        constraints = [models.UniqueConstraint(
+            fields=['race', 'kind', 'course', 'phase'], condition=models.Q(state='approved'),
+            name='unique_live_race_milestone',
+        )]
+
+    def __str__(self) -> str:
+        return f'{self.race} {self.day} {self.course} {self.phase} {self.kind}'

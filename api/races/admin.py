@@ -20,6 +20,7 @@ from unfold.admin import ModelAdmin
 from accounts.race_changes import reviewed_race_edit, set_reviewed_status
 
 from . import instagram_review_admin  # noqa: F401
+from . import timeline_admin  # noqa: F401
 from .forms import RaceAdminForm
 from .models import (
     DeviceToken,
