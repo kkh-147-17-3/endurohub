@@ -232,26 +232,28 @@
 						{/each}
 					</div>
 
-					<section class="eh-panel day-agenda" id="calendar-day" aria-labelledby="calendar-day-title">
+					<section class="day-agenda" id="calendar-day" aria-labelledby="calendar-day-title">
 						<div class="day-heading" bind:this={dayHeading} aria-live="polite">
-							<h2 id="calendar-day-title">{month}월 {selected}일 대회</h2>
+							<h2 id="calendar-day-title">{month}월 {selected}일 <span>{weekdays[(leading + selected - 1) % 7]}요일</span></h2>
 							<span>{dayRaces.length}개 대회</span>
 							{#if todayDay && selected !== todayDay}
 								<button type="button" class="today-link" onclick={() => selectDay(todayDate)}>오늘로 이동</button>
 							{/if}
 						</div>
-						{#if dayRaces.length}
-							<CalendarRaceList rows={dayRaces} noHead {showSport} onraceclick={openRace} />
-						{:else if hasFilters && matchingDay}
-							<div class="empty">
-								<p>이날은 조건에 맞는 대회가 없습니다.</p>
-								<button type="button" class="matching-day" onclick={() => selectDay(matchingDay)}>{month}월 {matchingDay}일 대회 보기</button>
-							</div>
-						{:else if hasFilters && listRaces.length}
-							<p class="empty">일정 확인이 필요한 대회는 아래 목록에서 볼 수 있습니다.</p>
-						{:else if !hasFilters}
-							<p class="empty">이 날짜에 등록된 대회가 없습니다.</p>
-						{/if}
+						<div class="eh-panel agenda-body">
+							{#if dayRaces.length}
+								<CalendarRaceList rows={dayRaces} noHead {showSport} onraceclick={openRace} />
+							{:else if hasFilters && matchingDay}
+								<div class="empty">
+									<p>이날은 조건에 맞는 대회가 없습니다.</p>
+									<button type="button" class="matching-day" onclick={() => selectDay(matchingDay)}>{month}월 {matchingDay}일 대회 보기</button>
+								</div>
+							{:else if hasFilters && listRaces.length}
+								<p class="empty">일정 확인이 필요한 대회는 아래 목록에서 볼 수 있습니다.</p>
+							{:else if !hasFilters}
+								<p class="empty">이 날짜에 등록된 대회가 없습니다.</p>
+							{/if}
+						</div>
 					</section>
 				</div>
 
@@ -260,7 +262,7 @@
 					{#key `${year}-${month}`}
 						<details class="month-list" id="calendar-list" open>
 							<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-							<CalendarRaceList rows={listRaces} {showSport} onraceclick={openRace} />
+							<CalendarRaceList rows={listRaces} {showSport} separateDays onraceclick={openRace} />
 						</details>
 					{/key}
 				{/if}
@@ -271,7 +273,7 @@
 			{#if filters.view === 'list'}
 				<section id="calendar-list" in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }} aria-label={month + '월 대회 목록'} tabindex="-1">
 					{#if listRaces.length}
-						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear hideSingleCount onraceclick={openRace} />
+						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear separateDays onraceclick={openRace} />
 					{:else if !hasFilters}
 						<p class="eh-panel empty">이번 달에 등록된 대회가 없습니다.</p>
 					{/if}
@@ -292,7 +294,7 @@
 	.calendar-page { padding-block: 28px var(--sp-8); }
 	.calendar-page .eh-page-head, .month-nav, .month-select > button { display: flex; align-items: center; }
 	.calendar-page .eh-page-head { gap: var(--sp-2); margin-bottom: var(--sp-3); }
-	.month-count, .day-heading span { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+	.month-count, .day-heading > span { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 	.month-count { margin-right: auto; font-size: 14px; }
 	.toolbar {
 		--tab-inline-padding: var(--sp-3); margin-bottom: var(--sp-3); display: flex;
@@ -352,25 +354,27 @@
 	.day.today:not([aria-pressed=true]) .day-number { outline: 1px solid var(--accent-border); border-radius: var(--r-pill); }
 	.day-count { color: var(--text-accent); font-size: 11px; font-weight: 700; }
 	.day-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
-	.day-agenda { min-width: 0; padding: 14px 16px 4px; }
+	.day-agenda { min-width: 0; }
+	.agenda-body { padding-inline: var(--sp-4); }
 	.day-heading {
 		display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--caption-gap);
-		border-bottom: var(--border-hair); padding-bottom: var(--sp-3);
+		padding-bottom: var(--sp-2);
 		scroll-margin-top: calc(var(--header-height) + 8px);
 		scroll-margin-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + 24px);
 	}
 	.today-link { padding-block: 10px; margin-block: -10px; color: var(--text-accent); font-size: 13px; font-weight: 700; }
 	.today-link:hover { text-decoration: underline; }
-	.day-heading h2 { font-size: 18px; line-height: 1.3; font-weight: 700; color: var(--text-strong); }
+	.day-heading h2 { font-size: 17px; line-height: 1.4; font-weight: 700; color: var(--text-strong); }
+	.day-heading h2 span { font-size: var(--text-caption); font-weight: 600; color: var(--text-body); }
 	#calendar-day, #calendar-list { scroll-margin-top: calc(var(--header-height) + 12px); }
 	.empty { padding: var(--sp-5) var(--sp-2); text-align: center; color: var(--text-muted); font-size: 14px; }
 	.matching-day { min-height: 44px; color: var(--text-accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 	.month-list { margin-top: var(--sp-5); }
-	.month-list summary { padding: var(--sp-2) 4px; font-size: 14px; font-weight: 700; color: var(--text-body); cursor: pointer; }
+	.month-list summary { padding-block: var(--sp-2) var(--sp-4); font-size: 14px; font-weight: 700; color: var(--text-body); cursor: pointer; }
 	.month-list summary span { margin-left: var(--caption-gap); color: var(--text-muted); font-size: 12px; font-weight: 600; }
 
 	@media (max-width: 899px) {
-		.calendar-layout { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+		.calendar-layout { grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
 		.day, .out { min-height: 48px; }
 		.day { padding: 4px 2px; }
 		.day-top { flex-direction: column; gap: 0; }
@@ -381,10 +385,12 @@
 		.calendar-page { padding-top: var(--sp-3); }
 		.calendar-page .eh-page-head { margin-bottom: var(--sp-1); }
 		.month-count { font-size: 13px; }
-		.day-agenda { padding-inline: 14px; }
 	}
 	@media (max-width: 600px) {
 		.toolbar { --tab-inline-padding: 10px; }
+	}
+	@media (max-width: 480px) {
+		.agenda-body { padding-inline: 14px; }
 	}
 	@media (max-width: 389px) {
 		.calendar-page h1 { font-size: clamp(17px, 5.4vw, 21px); }
