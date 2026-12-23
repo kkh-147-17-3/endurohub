@@ -136,3 +136,18 @@ class OfficialPageTests(TestCase):
         self.assertEqual(issues, [dict(source_url=self.root, message='공식 사이트 점검 중')])
         fetch.return_value = BeautifulSoup('<title>대회 안내</title>시스템 점검 중입니다', 'html.parser')
         self.assertTrue(list(sources.collect(self.root, [])))
+
+    def test_permit_refund_clause_does_not_name_a_venue(self):
+        from crawler.verification import labelled
+        text = '장소 사용 불허로 대회를 개최할 수 없는 경우 참가비는 환불되지 않습니다.'
+        self.assertFalse(list(labelled(text)))
+
+    def test_venue_stops_before_navigation_assembly_clock_and_directions(self):
+        from crawler.verification import labelled
+        for venue, suffix in (
+                ('서천종합운동장 일원', '집결 08:00까지'),
+                ('여의도 한강공원 물빛광장', '참가신청 참가 신청하기 사진'),
+                ('안양천 해마루축구장', '오목교 아래 해마루축구장에서 출발합니다. 대회종목 하프')):
+            with self.subTest(venue=venue):
+                text = '장소 ' + venue + ' ' + suffix
+                self.assertEqual(list(labelled(text)), [('location', venue, '장소 ' + venue)])

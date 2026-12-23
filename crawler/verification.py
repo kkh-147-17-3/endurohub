@@ -62,10 +62,11 @@ COURSE = re.compile(r'(하프(?:코스)?|풀(?:코스)?|[0-9]+(?:\.[0-9]+)?\s*(?
 # Only split the venue, so unrelated fields retain their original boundaries.
 VENUE_END = re.compile(
     r'\s+(?:대회\s*종목|주최\s*[/·]|탈의\s*및|접수\s*일정|모집\s+총|행사장\s*안내|'
+    r'참가\s*신청|집결\s+\d{1,2}:\d{2}|'
     r'카카오톡\s*문의|대회일정/|※|■|주차\s+|[0-9]+\.\s+탈의|[\u200b]+|[*]\s*교통)'
 )
 NOT_VENUE = re.compile(
-    r'^(?:시\s*간|출발\s*[:：]|및\s|셔틀버스\s*운행|대회\s*홈페이지에서\s*확인)|'
+    r'^(?:시\s*간|출발\s*[:：]|및\s|사용\s*불허|셔틀버스\s*운행|대회\s*홈페이지에서\s*확인)|'
     r'[*]\s*(?:풀|하프|[0-9]+\s*km)\s*코스', re.I,
 )
 
@@ -88,6 +89,8 @@ def labelled(body):
             continue
         if field == 'location':
             raw = VENUE_END.split(raw, maxsplit=1)[0].strip(' ·•★\t\r\n')
+            # A repeated venue in a following sentence describes how to get there.
+            raw = re.sub(r'(\S{3,30})\s+.{0,50}\1에서\s+출발합니다\.?$', r'\1', raw)
             if NOT_VENUE.search(raw) or len(raw) > 100:
                 continue
             evidence = body[match.start():body.index(raw, match.end()) + len(raw)]
