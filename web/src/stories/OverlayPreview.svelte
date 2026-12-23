@@ -67,7 +67,7 @@
 		<PostDetail data={{ ...layout, post, hasLiked: false, prevPost: null, nextPost: posts[1],
 			sidebar: { popularPosts: posts, upcomingRaces: [], sameRacePosts: [] } }} />
 	{:else if path === '/timeline'}
-		<Timeline data={{ ...layout, races, isAuthed: true, seasonYear: layout.currentYear, latestYear: layout.currentYear + 1, seasonToday: referenceDate, publicRaces: [] }} />
+		<Timeline data={{ ...layout, races, isAuthed: true, seasonYear: layout.currentYear, latestYear: layout.currentYear + 1, seasonUnavailable: false, seasonToday: referenceDate, publicRaces: [] }} />
 	{:else if path === '/races/winter-han-river-half'}
 		<RaceDetail data={{ ...layout, ...detail, race }} form={null} />
 	{:else}

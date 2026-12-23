@@ -70,7 +70,7 @@
     </div>
 
     <div class="table-wrap">
-        <table>
+        <table aria-label="코스별 참가 정보">
             <thead>
                 <tr>
                     <th>이름</th>
@@ -78,14 +78,16 @@
                     <th class="num">참가비</th>
                     <th>컷오프</th>
                     <th class="time">출발 시간</th>
-                    <th></th>
+                    <th><span class="sr-only">삭제</span></th>
                 </tr>
             </thead>
             <tbody>
                 {#each rows as row, i (i)}
                     <tr>
                         <td>
+                            <span class="mobile-label" aria-hidden="true">이름</span>
                             <input
+                                aria-label={i + 1 + '번째 코스 이름'}
                                 disabled={saving}
                                 value={row.name}
                                 placeholder="예: 10km"
@@ -93,7 +95,9 @@
                             />
                         </td>
                         <td class="num">
+                            <span class="mobile-label" aria-hidden="true">거리(m)</span>
                             <input
+                                aria-label={i + 1 + '번째 코스 거리(m)'}
                                 disabled={saving}
                                 type="number"
                                 value={row.distance_meter ?? ''}
@@ -102,7 +106,9 @@
                             />
                         </td>
                         <td class="num">
+                            <span class="mobile-label" aria-hidden="true">참가비(원)</span>
                             <input
+                                aria-label={i + 1 + '번째 코스 참가비(원)'}
                                 disabled={saving}
                                 type="number"
                                 value={row.fee ?? ''}
@@ -111,7 +117,9 @@
                             />
                         </td>
                         <td>
+                            <span class="mobile-label" aria-hidden="true">컷오프</span>
                             <input
+                                aria-label={i + 1 + '번째 코스 컷오프'}
                                 disabled={saving}
                                 value={row.cutoff ?? ''}
                                 placeholder="예: 1시간 20분"
@@ -119,7 +127,9 @@
                             />
                         </td>
                         <td class="time">
+                            <span class="mobile-label" aria-hidden="true">출발 시간</span>
                             <input
+                                aria-label={i + 1 + '번째 코스 출발 시간'}
                                 disabled={saving}
                                 value={row.start_time ?? ''}
                                 placeholder="HH:MM"
@@ -132,7 +142,7 @@
                                 class="del"
                                 disabled={saving}
                                 onclick={() => removeRow(i)}
-                                aria-label="행 삭제"
+                                aria-label={i + 1 + '번째 코스 삭제'}
                             >×</button>
                         </td>
                     </tr>
@@ -151,7 +161,7 @@
             <span class="dirty-tag">미저장 변경</span>
             <button type="button" class="reset" onclick={reset} disabled={saving}>되돌리기</button>
             <button type="button" class="commit" onclick={commit} disabled={saving}>
-                {saving ? '저장중…' : '저장'}
+                {saving ? '저장 중…' : '저장'}
             </button>
         {/if}
     </div>
@@ -161,12 +171,15 @@
 
 <style>
     .editor {
-        background: #fff;
+        container-type: inline-size;
+        min-width: 0;
+        background: var(--arena-paper, #fff);
         border: 1px solid var(--arena-line, #ddd);
         padding: 12px;
     }
     .header {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         gap: 8px;
         margin-bottom: 8px;
@@ -182,6 +195,7 @@
         font-size: 11px;
         color: var(--arena-ink-mute, #aaa);
     }
+    .mobile-label { display: none; }
     .table-wrap {
         overflow-x: auto;
         border: 1px solid var(--arena-line-soft, #eee);
@@ -219,7 +233,7 @@
         font-family: inherit;
     }
     input:hover { border-color: var(--arena-line-soft, #eee); }
-    input:focus { outline: none; border-color: var(--arena-ink, #111); background: #fff; }
+    input:focus { outline: none; border-color: var(--arena-ink, #111); background: var(--arena-paper, #fff); }
     .num input { text-align: right; }
     .del {
         width: 22px; height: 22px;
@@ -235,6 +249,7 @@
     .empty { text-align: center; color: var(--arena-ink-mute, #888); padding: 16px; }
     .actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
         margin-top: 8px;
@@ -253,7 +268,7 @@
     .dirty-tag {
         font-size: 11px;
         font-family: var(--arena-f-mono, ui-monospace);
-        color: #d97706;
+        color: var(--caution);
     }
     .reset, .commit {
         padding: 6px 12px;
@@ -263,10 +278,10 @@
         letter-spacing: 0.5px;
         border: 1px solid var(--arena-line, #ddd);
     }
-    .reset { background: #fff; }
+    .reset { background: var(--arena-paper, #fff); }
     .commit {
         background: var(--arena-ink, #111);
-        color: #fff;
+        color: var(--arena-paper, #fff);
         border-color: var(--arena-ink, #111);
     }
     .reset:disabled, .commit:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -277,5 +292,24 @@
         border: 1px solid #fecaca;
         color: #b91c1c;
         font-size: 12px;
+    }
+    @container (max-width: 579px) {
+        .table-wrap { border: none; }
+        table, tbody { display: block; min-width: 0; }
+        thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+        tbody tr {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            padding-block: 12px;
+            border-top: 1px solid var(--arena-line);
+        }
+        .mobile-label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+        tbody td, tbody .num, tbody .time, tbody .del-col { padding: 0; width: auto; border: none; text-align: left; }
+        .del-col { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; }
+        .del { width: 40px; height: 40px; font-size: 20px; }
+        .empty { grid-column: 1 / -1; }
+        input { min-width: 0; min-height: 40px; border-color: var(--arena-line); font-size: 14px; }
+        .num input { text-align: left; }
     }
 </style>

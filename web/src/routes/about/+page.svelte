@@ -80,7 +80,7 @@
         </header>
 
         <section class="page-section">
-            <div class="arena-kicker">우리가 하는 일</div>
+            <h2 class="arena-kicker">우리가 하는 일</h2>
             <p class="section-body">
                 엔듀로허브는 마라톤 · 수영 · 자전거 · 철인3종 · 트레일러닝 대회 정보를 큐레이션하는 플랫폼입니다.
                 흩어져 있는 공식 페이지의 일정과 모집 정보를 한 곳에 모아, 지구력 종목을 즐기는 분들이 다음 시즌을 더
@@ -89,7 +89,7 @@
         </section>
 
         <section class="page-section">
-            <div class="arena-kicker">기능 · {features.length}개</div>
+            <h2 class="arena-kicker">기능 · {features.length}개</h2>
             <div class="feature-grid">
                 {#each features as f}
                     <div class="feature-card">
@@ -101,7 +101,7 @@
         </section>
 
         <section class="page-section">
-            <div class="arena-kicker">종목 · {sports.length}개</div>
+            <h2 class="arena-kicker">종목 · {sports.length}개</h2>
             <div class="sport-grid">
                 {#each sports as s}
                     <div class="sport-tile">
@@ -113,7 +113,7 @@
         </section>
 
         <section class="page-section">
-            <div class="arena-kicker">이용 방법</div>
+            <h2 class="arena-kicker">이용 방법</h2>
             <p class="section-body">
                 모바일에서는 화면 하단 탭바(대회 · 검색 · 시즌 · 커뮤니티 · 메뉴)만으로 핵심 기능을 모두 오갈 수 있습니다.
             </p>
@@ -134,7 +134,7 @@
         </section>
 
         <section class="page-section">
-            <div class="arena-kicker">문의</div>
+            <h2 class="arena-kicker">문의</h2>
             <div class="contact-row">
                 <div class="contact-meta">서비스 이용 중 문의사항이 있으시면 메일로 연락 주세요.</div>
                 <a class="contact-link" href="mailto:contact@endurohub.kr">

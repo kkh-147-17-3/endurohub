@@ -22,6 +22,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	let latestYear = currentYear + 1;
 	let races: Race[] = [];
+	let seasonUnavailable = false;
 	let publicRaces: Race[] = [];
 
 	// Personal season data is requested only for signed-in users.
@@ -35,7 +36,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			races = data.races ?? [];
 			latestYear = Math.max(latestYear, data.latestYear ?? currentYear);
 		} catch {
-			races = [];
+			seasonUnavailable = true;
 		}
 	} else {
 		try {
@@ -54,6 +55,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		races,
+		seasonUnavailable,
 		publicRaces,
 		isAuthed,
 		seasonYear: year,

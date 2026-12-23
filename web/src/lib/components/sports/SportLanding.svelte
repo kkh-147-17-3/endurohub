@@ -77,12 +77,12 @@
 
 <ShareMeta title={title} {description} image={content.ogImage} imageAlt={content.h1} />
 
-<main class="sl v-container">
+<div class="sl v-container">
 	<!-- ── 헤더 ────────────────────────────────────────────────────────────── -->
 	<header class="sl-head">
-		<nav class="sl-crumb eh-micro" aria-label="breadcrumb">
-			<a href="/">홈</a><span class="sl-crumb__sep">/</span>
-			<a href="/races">대회</a><span class="sl-crumb__sep">/</span>
+		<nav class="sl-crumb eh-micro" aria-label="현재 위치">
+			<a href="/">홈</a><span class="sl-crumb__sep" aria-hidden="true">/</span>
+			<a href="/races">대회</a><span class="sl-crumb__sep" aria-hidden="true">/</span>
 			<span class="sl-crumb__cur">{content.label}</span>
 		</nav>
 
@@ -191,7 +191,7 @@
 			{/each}
 		</div>
 	</section>
-</main>
+</div>
 
 <style>
 	.sl {

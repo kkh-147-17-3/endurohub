@@ -93,9 +93,14 @@
     });
 
     // ── Pagination (DS) ───────────────────────────────────────────────────────
-    let info = $derived(getPaginationInfo(data, currentPageFromUrl($page.url)));
+    // The loader drops both an invalid range and its page number.
+    let info = $derived(getPaginationInfo(data, data.invalidMonth ? 1 : currentPageFromUrl($page.url)));
     function pageHref(n: number): string {
         const sp = new URLSearchParams($page.url.search);
+        if (data.invalidMonth) {
+            sp.delete('month_from');
+            sp.delete('month_to');
+        }
         if (n <= 1) sp.delete('page');
         else sp.set('page', String(n));
         const qs = sp.toString();
@@ -164,12 +169,12 @@
         <div class="eh-panel empty">
             <p>{period === 'upcoming' ? '오늘 이후' : period === 'range' ? '선택한 기간에' : '전체 기간에'} 검색 조건에 맞는 대회가 없습니다.</p>
             {#if period !== 'all'}
-                <a class="eh-btn eh-btn--secondary" href={periodHref($page.url, 'all')} data-sveltekit-noscroll>전체 기간에서 다시 찾기</a>
+                <a class="eh-btn eh-btn--md eh-btn--secondary" href={periodHref($page.url, 'all')} data-sveltekit-noscroll>전체 기간에서 다시 찾기</a>
             {/if}
             {#if data.applied.name && (data.applied.sport.length || data.applied.region.length || data.applied.status.length)}
-                <a class="eh-btn eh-btn--secondary" href={nameOnlyLink} data-sveltekit-noscroll>대회명만으로 다시 찾기</a>
+                <a class="eh-btn eh-btn--md eh-btn--secondary" href={nameOnlyLink} data-sveltekit-noscroll>대회명만으로 다시 찾기</a>
             {:else if period === 'all'}
-                <a class="eh-btn eh-btn--secondary" href={comparing ? '/races?compare=1' : '/races'} data-sveltekit-noscroll>다가오는 대회 모두 보기</a>
+                <a class="eh-btn eh-btn--md eh-btn--secondary" href={comparing ? '/races?compare=1' : '/races'} data-sveltekit-noscroll>다가오는 대회 모두 보기</a>
             {/if}
         </div>
     {:else}

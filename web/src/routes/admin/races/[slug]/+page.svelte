@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { listReturnHref } from '$lib/list-return.svelte';
     import { goto } from '$app/navigation';
     import { onDestroy } from 'svelte';
     import EditableField from '$lib/components/admin/EditableField.svelte';
@@ -7,6 +8,7 @@
     import ImageGalleryAdmin from '$lib/components/admin/ImageGalleryAdmin.svelte';
 
     let { data } = $props();
+    const listHref = listReturnHref('/admin/races');
     let race = $derived<any>(data.race);
     let raceId = $derived(data.race.id);
     type SaveTarget = { slug: string; locked_fields?: string[]; lockedFields?: string[] };
@@ -99,10 +101,10 @@
 
 <div class="page">
     <div class="page-head">
-        <a href="/admin/races" class="back">← 목록</a>
+        <a href={listHref()} class="back">← 목록</a>
         <h1>{race.title}</h1>
         {#if lastSavedId === raceId}
-            <span class="saved">✓ 저장됨</span>
+            <span class="saved" role="status">✓ 저장됨</span>
         {/if}
         {#if lockedFields.length > 0}
             <span class="lock-summary" title={`크롤러 보호 중: ${lockedFields.join(', ')}`}>
@@ -134,7 +136,7 @@
                 <EditableField label="접수 종료" field="registration_end" value={race.registrationEnd} type="date" save={saveField} locked={isLocked('registration_end')} onUnlock={unlockField} />
             </div>
 
-            <h2>거리 / 참가비 {#if isLocked('distances')}<span class="lock-inline" title="크롤러 자동 갱신에서 보호 중">🔒</span>{/if}</h2>
+            <h2>거리 / 참가비 {#if isLocked('distances')}<span class="lock-inline" title="크롤러 자동 갱신에서 보호 중"><span aria-hidden="true">🔒</span><span class="sr-only">보호 중</span></span>{/if}</h2>
             <DistancesEditor value={race.distances} save={saveField} />
 
             <h2>기념품</h2>
@@ -153,7 +155,7 @@
             <div class="grid-2">
                 <EditableField label="주최" field="organizer" value={race.organizer} save={saveField} locked={isLocked('organizer')} onUnlock={unlockField} />
                 <EditableField label="연락처" field="organizer_contact" value={race.organizerContact} save={saveField} locked={isLocked('organizer_contact')} onUnlock={unlockField} />
-                <EditableField label="이메일" field="organizer_email" value={race.organizerEmail} type="url" save={saveField} locked={isLocked('organizer_email')} onUnlock={unlockField} />
+                <EditableField label="이메일" field="organizer_email" value={race.organizerEmail} type="email" save={saveField} locked={isLocked('organizer_email')} onUnlock={unlockField} />
                 <EditableField label="공식 URL" field="official_url" value={race.officialUrl} type="url" save={saveField} locked={isLocked('official_url')} onUnlock={unlockField} />
                 <EditableField label="후기 URL" field="recap_url" value={race.recapUrl} type="url" save={saveField} />
             </div>
@@ -196,6 +198,7 @@
 <style>
     .page-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 16px;
         margin-bottom: 24px;
@@ -214,7 +217,8 @@
         font-size: 22px;
         font-weight: 700;
         margin: 0;
-        flex-shrink: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     .saved {
         padding: 2px 8px;
@@ -254,11 +258,11 @@
 
     .layout {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 24px;
     }
     @media (min-width: 1024px) {
-        .layout { grid-template-columns: 1fr 460px; }
+        .layout { grid-template-columns: minmax(0, 1fr) 460px; }
     }
     h2 {
         font-family: var(--arena-f-mono, ui-monospace);
@@ -272,11 +276,11 @@
     .col-main h2:first-child { margin-top: 0; }
     .grid-2 {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 8px;
     }
     @media (min-width: 640px) {
-        .grid-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .col-side {
         display: flex;

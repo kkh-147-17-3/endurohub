@@ -63,7 +63,7 @@
 		{:else if path === '/races'}
 			<Search data={{ ...layout, ...searchData(page.url, toolDate), invalidMonth: false }} />
 		{:else if path === '/timeline'}
-			<Season data={{ ...layout, isAuthed: !!layout.user, seasonYear: layout.currentYear, latestYear: layout.currentYear + 1,
+			<Season data={{ ...layout, isAuthed: !!layout.user, seasonYear: layout.currentYear, latestYear: layout.currentYear + 1, seasonUnavailable: false,
 				seasonToday: toolDate, races: [], publicRaces: searchData(page.url, toolDate).results.slice(0, 3) }} />
 		{:else if path === '/community'}
 			<Community data={{ ...layout, ...communityData(page.url) }} />

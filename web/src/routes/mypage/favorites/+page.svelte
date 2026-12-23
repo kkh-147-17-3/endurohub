@@ -97,7 +97,7 @@
 
 {#snippet localList()}
     {#if localRows.length}
-        <CalendarRaceList rows={localRows} groupByDate={false}>
+        <CalendarRaceList showYear rows={localRows} groupByDate={false}>
             {#snippet action(race)}
                 <button class="remove" disabled={importing} aria-label={race.title + ' 브라우저에서 삭제'}
                     onclick={() => remove(ids.filter(id => (preview?.aliases[id] ?? id) === race.id))}>
@@ -170,7 +170,7 @@
                 {/each}
             </nav>
         {/if}
-        <CalendarRaceList {rows} groupByDate={false} />
+        <CalendarRaceList showYear {rows} groupByDate={false} />
     {:else if !user && rows.length}
         {@render localList()}
     {:else if user || (!loading && !ids.length && !$guestFavorites.unavailable)}

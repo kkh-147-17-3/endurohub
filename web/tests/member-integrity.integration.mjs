@@ -15,9 +15,13 @@ const events = [race, future, { ...race, slug: 'cancelled', status: 'cancelled' 
 let server;
 
 before(async () => {
-    server = await startToolsServer({ respond(req, res, { path }) {
+    server = await startToolsServer({ respond(req, res, { path, token }) {
         const current = events.find((event) => path === '/api/v1/races/' + event.slug + '/');
         let payload;
+        if (path === '/api/v1/auth/me/' && token === 'expired-login') {
+            res.writeHead(401).end('{}');
+            return true;
+        }
         if (current) {
             payload = {
                 race: current, relatedRaces: [], relatedPosts: [], reviews: [], reviewStats: { count: 0, average: 0 },
@@ -26,6 +30,10 @@ before(async () => {
                 ] : []
             };
         } else if (path === '/api/v1/me/season/') {
+            if (token === 'season-unavailable') {
+                res.writeHead(503).end('{}');
+                return true;
+            }
             payload = { races: [future], latestYear: year + 2 };
         } else if (path === '/api/v1/me/favorites/races/') {
             payload = { count: 1, results: [future] };
@@ -41,8 +49,8 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
-async function memberPage(url) {
-    const r = await fetch(server.baseUrl + url, { headers: { cookie: 'auth_token=member' } });
+async function memberPage(url, token = 'member') {
+    const r = await fetch(server.baseUrl + url, { headers: { cookie: 'auth_token=' + token } });
     assert.equal(r.status, 200, url);
     return (await r.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -65,9 +73,22 @@ test('the next season opens directly with future races and no premature finish p
     assert.ok((await memberPage('/mypage/favorites')).includes('href="' + path + '"'));
     const html = await memberPage(path);
     assert.match(html, /새해 대회/);
+    assert.match(html, /href="\/races\/future"/);
     assert.match(html, /참가 예정으로/);
     assert.ok(html.includes((year + 2) + '년 시즌 보기'));
     assert.doesNotMatch(html, /기록 입력/);
+});
+
+test('a failed season request offers a retry for the requested year instead of an empty list', async () => {
+    const path = '/timeline?year=' + (year + 1);
+    const html = await memberPage(path, 'season-unavailable');
+    assert.match(html, /시즌 일정을 불러오지 못했습니다/);
+    assert.match(html, /다시 불러오기/);
+    assert.ok(html.includes('href="' + path + '"'));
+    assert.doesNotMatch(html, /저장한 대회가 없습니다/);
+    const empty = await memberPage('/timeline');
+    assert.match(empty, /저장한 대회가 없습니다/);
+    assert.doesNotMatch(empty, /시즌 일정을 불러오지 못했습니다/);
 });
 
 test('only eligible races allow finishes, and swimming metrics keep the per-100m unit', async () => {
@@ -78,4 +99,17 @@ test('only eligible races allow finishes, and swimming metrics keep the per-100m
     assert.match(html, /리뷰 작성하기/);
     assert.match(html, /2′00″\/100m/);
     assert.doesNotMatch(html, /100m\/km/);
+});
+
+test('onboarding retains the sign-in cookie on a temporary outage and clears it on expiry', async () => {
+    const onboarding = (token) => fetch(server.baseUrl + '/auth/onboarding', {
+        redirect: 'manual', headers: { cookie: 'auth_token=' + token }
+    });
+    const outage = await onboarding('failed');
+    assert.equal(outage.status, 503);
+    assert.doesNotMatch(outage.headers.get('set-cookie') ?? '', /auth_token=/);
+    const expired = await onboarding('expired-login');
+    assert.equal(expired.status, 303);
+    assert.match(expired.headers.get('set-cookie') ?? '', /auth_token=;/);
+    assert.match(expired.headers.get('location'), /\/auth\/login/);
 });

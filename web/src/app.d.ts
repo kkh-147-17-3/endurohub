@@ -43,6 +43,7 @@ declare global {
 		}
 		interface PageState {
 			calendarReturn?: string;
+			fromMonthList?: boolean;
 			fromRecommendations?: boolean;
 			recommendationsExpanded?: boolean;
 			raceListReturn?: string;

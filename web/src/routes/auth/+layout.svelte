@@ -5,7 +5,7 @@
 <div class="auth-flow">
 	<header class="auth-header">
 		<div class="v-container auth-header__inner">
-			<a class="eh-nav__wordmark" href="/" aria-label="엔듀로허브 홈">ENDURO<span class="slash">/</span>HUB</a>
+			<a class="eh-nav__wordmark" href="/" aria-label="ENDURO/HUB 엔듀로허브 홈">ENDURO<span class="slash">/</span>HUB</a>
 			<a class="auth-home" href="/">대회 일정</a>
 		</div>
 	</header>

@@ -327,10 +327,10 @@
 
             <!-- Headings -->
             <div class="toolbar-group">
-                <button type="button" class="toolbar-btn text-xs font-bold" class:active={isH2} onclick={toggleH2} aria-pressed={isH2} aria-label="제목 2" title="제목 2">
+                <button type="button" class="toolbar-btn text-xs font-bold" class:active={isH2} onclick={toggleH2} aria-pressed={isH2} aria-label="H2 제목 2" title="제목 2">
                     H2
                 </button>
-                <button type="button" class="toolbar-btn text-xs font-bold" class:active={isH3} onclick={toggleH3} aria-pressed={isH3} aria-label="제목 3" title="제목 3">
+                <button type="button" class="toolbar-btn text-xs font-bold" class:active={isH3} onclick={toggleH3} aria-pressed={isH3} aria-label="H3 제목 3" title="제목 3">
                     H3
                 </button>
             </div>
@@ -343,7 +343,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
                 </button>
                 <button type="button" class="toolbar-btn" class:active={isOrderedListActive} onclick={toggleOrderedList} aria-pressed={isOrderedListActive} aria-label="번호 목록" title="번호 목록">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><text x="1" y="7" font-size="6" font-weight="bold">1.</text><line x1="8" y1="5" x2="19" y2="5" stroke="currentColor" stroke-width="1.5"/><text x="1" y="13" font-size="6" font-weight="bold">2.</text><line x1="8" y1="11" x2="19" y2="11" stroke="currentColor" stroke-width="1.5"/><text x="1" y="19" font-size="6" font-weight="bold">3.</text><line x1="8" y1="17" x2="19" y2="17" stroke="currentColor" stroke-width="1.5"/></svg>
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><text x="1" y="7" font-size="6" font-weight="bold">1.</text><line x1="8" y1="5" x2="19" y2="5" stroke="currentColor" stroke-width="1.5"/><text x="1" y="13" font-size="6" font-weight="bold">2.</text><line x1="8" y1="11" x2="19" y2="11" stroke="currentColor" stroke-width="1.5"/><text x="1" y="19" font-size="6" font-weight="bold">3.</text><line x1="8" y1="17" x2="19" y2="17" stroke="currentColor" stroke-width="1.5"/></svg>
                 </button>
                 <button type="button" class="toolbar-btn" class:active={isBlockquoteActive} onclick={toggleBlockquote} aria-pressed={isBlockquoteActive} aria-label="인용" title="인용">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 13V5a2 2 0 00-2-2H4a2 2 0 00-2 2v8a2 2 0 002 2h3l3 3 3-3h3a2 2 0 002-2zM5 7a1 1 0 011-1h8a1 1 0 110 2H6a1 1 0 01-1-1zm1 3a1 1 0 100 2h3a1 1 0 100-2H6z" clip-rule="evenodd" /></svg>

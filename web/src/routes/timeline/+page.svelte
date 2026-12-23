@@ -9,6 +9,7 @@
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
     import RaceRecordFields, { finishTimeError } from '$lib/components/RaceRecordFields.svelte';
     import { clientApiFetch, isApiError } from '$lib/api.client';
+    import { notify } from '$lib/notify';
     import { invalidateAll } from '$app/navigation';
     import { tick } from 'svelte';
 
@@ -215,6 +216,21 @@
     const past = $derived(scheduled.filter(isPast));
     const pending = $derived(past.filter((r) => r.recentlyPassed && r.userStatus === 'unknown'));
 
+    // Leave room for each 86px label and an 8px gap before reusing a lane.
+    let stripWidth = $state(0);
+    const stripLayout = $derived.by(() => {
+        const ends: number[] = [];
+        const pins = scheduled.map((race) => {
+            const left = pct(race.month, race.day);
+            const x = left * (stripWidth || 640) / 100;
+            let lane = ends.findIndex((end) => end <= x);
+            if (lane < 0) lane = ends.length;
+            ends[lane] = x + 94;
+            return { race, left, lane };
+        });
+        return { pins, height: Math.max(3, ends.length) * 38 + 18 };
+    });
+
     // ── Mobile vertical timeline rail ───────────────────────────────────────
     // Chronological sequence interleaving month dividers + a single TODAY marker
     // (inserted before the first race on/after today) with the race nodes.
@@ -291,14 +307,16 @@
     async function setParticipation(r: SeasonRace, status: 'maybe' | 'confirmed_going') {
         if (partBusy || r.scheduleIssue) return;
         partBusy = r.slug;
+        const fallback = '참가 상태를 저장하지 못했습니다. 다시 시도해 주세요.';
         try {
             const res = await clientApiFetch<{ success?: boolean }>(
                 `/me/races/${r.slug}/participation/`,
                 { method: 'PUT', body: { status } },
             );
             if (res?.success) await invalidateAll();
+            else notify(firstError(res) ?? fallback, 'error');
         } catch {
-            // 실패 시 상태 유지 — 다음 클릭에서 재시도.
+            notify(fallback, 'error');
         } finally {
             partBusy = null;
         }
@@ -535,12 +553,16 @@
             <h1>시즌 타임라인</h1>
             <nav class="year-nav" aria-label="시즌 연도 선택">
                 {#if year > 2000}
-                    <a href={`/timeline?year=${year - 1}`} aria-label={`${year - 1}년 시즌 보기`}>← {year - 1}</a>
+                    <a href={`/timeline?year=${year - 1}`} title={`${year - 1}년 시즌 보기`}>
+                        <span aria-hidden="true">←&nbsp;</span>
+                        {year - 1}<span class="sr-only">년 시즌 보기</span>
+                    </a>
                 {/if}
                 <strong>{year}</strong>
                 {#if year < data.latestYear}
-                    <a href={year + 1 === currentYear ? '/timeline' : `/timeline?year=${year + 1}`} aria-label={`${year + 1}년 시즌 보기`}>
-                        {year + 1} →
+                    <a href={year + 1 === currentYear ? '/timeline' : `/timeline?year=${year + 1}`} title={`${year + 1}년 시즌 보기`}>
+                        {year + 1}<span class="sr-only">년 시즌 보기</span>
+                        <span aria-hidden="true">&nbsp;→</span>
                     </a>
                 {/if}
             </nav>
@@ -555,10 +577,16 @@
         {/if}
     </div>
 
-    {#if seasonRaces.length === 0}
-        <!-- ── Empty state → 로그인 유도 ──────────────────────────────────── -->
+    {#if data.seasonUnavailable}
+        <div class="empty-state" role="alert">
+            <h2>{year}년 시즌 일정을 불러오지 못했습니다</h2>
+            <div class="empty-actions">
+                <Button variant="secondary" href={timelinePath} data-sveltekit-reload>다시 불러오기</Button>
+            </div>
+        </div>
+    {:else if seasonRaces.length === 0}
         <div class="empty-state">
-                <h2>아직 {year} 시즌에 담은 대회가 없어요</h2>
+                <h2>{year}년에 저장한 대회가 없습니다</h2>
                 <p>
                     관심 있는 대회에 ♥ 를 누르거나 참가 예정을 표시하면 이곳 타임라인에
                     한눈에 모입니다. 완주 후엔 기록도 남길 수 있어요.
@@ -593,22 +621,22 @@
                     <span style="left: {monthLeft(m.m)}%; width: {monthWidth(m.m)}%">{m.label}</span>
                 {/each}
             </div>
-            <div class="strip-body">
+            <div class="strip-body" bind:clientWidth={stripWidth} style:height={stripLayout.height + 'px'}>
                 {#each months.slice(1) as m (m.m)}
                     <div class="strip-gridline" style="left: {monthLeft(m.m)}%"></div>
                 {/each}
                 {#if isCurrentSeason}
-                    <div class="strip-today" style="left: {todayPct}%">
+                    <div class="strip-today" class:near-end={todayPct > 94} style="left: {todayPct}%">
                         <span class="lbl">TODAY</span>
                     </div>
                 {/if}
-                {#each scheduled as r, i (r.id)}
-                    {@const lane = i % 3}
+                {#each stripLayout.pins as { race: r, left, lane } (r.id)}
                     <button
                         class="race-pin {ST[r.userStatus]}"
                         class:goal={r.mainGoal}
                         class:sel={sel === r.id}
-                        style="left: {pct(r.month, r.day)}%; top: {14 + lane * 38}px"
+                        aria-pressed={sel === r.id}
+                        style="left: {left}%; top: {14 + lane * 38}px"
                         onclick={() => toggle(r.id)}
                         title={`${r.name} · ${STATUS_LABELS[r.userStatus]}${r.mainGoal ? ' · 메인 목표' : ''}`}
                         aria-label={`${r.month}월 ${r.day}일 ${r.name} · ${STATUS_LABELS[r.userStatus]}${r.mainGoal ? ' · 메인 목표' : ''}`}
@@ -724,7 +752,10 @@
                 <button class="nm" type="button" aria-pressed={sel === r.id} onclick={() => toggle(r.id)}>
                     {r.name}
                 </button>
-                {#if r.region}<p class="race-region">{r.region}</p>{/if}
+                <p class="race-region">
+                    {#if r.region}<span>{r.region}</span>{/if}
+                    <a href={raceCanonicalPath(r.slug)} aria-label={r.name + ' 상세 보기'}>상세 보기</a>
+                </p>
             {/if}
             <div class="sub">
                 <span class="codes">
@@ -772,12 +803,16 @@
             {/if}
             {#if !r.scheduleIssue && !isPast(r) && r.userStatus !== 'logged'}
                 {#if r.userStatus === 'confirmed_going'}
-                    <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심으로</Button>
+                    <Button variant="ghost" size="sm" disabled={!!partBusy} onclick={() => setParticipation(r, 'maybe')}>
+                        {partBusy === r.slug ? '저장 중…' : '관심으로'}
+                    </Button>
                 {:else}
                     {#if r.unsavedInterest}
-                        <Button variant="ghost" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'maybe')}>관심 대회로 저장</Button>
+                        <Button variant="ghost" size="sm" disabled={!!partBusy} onclick={() => setParticipation(r, 'maybe')}>관심 대회로 저장</Button>
                     {/if}
-                    <Button variant="secondary" size="sm" disabled={partBusy === r.slug} onclick={() => setParticipation(r, 'confirmed_going')}>참가 예정으로</Button>
+                    <Button variant="secondary" size="sm" disabled={!!partBusy} onclick={() => setParticipation(r, 'confirmed_going')}>
+                        {partBusy === r.slug ? '저장 중…' : '참가 예정으로'}
+                    </Button>
                 {/if}
             {/if}
             {#if r.userStatus === 'logged'}
@@ -796,9 +831,9 @@
         class="mnode {ST[r.userStatus]}"
         class:goal={r.mainGoal}
         class:sel={sel === r.id}
+        aria-pressed={sel === r.id}
         onclick={() => toggle(r.id)}
         title={`${r.name} · ${STATUS_LABELS[r.userStatus]}${r.mainGoal ? ' · 메인 목표' : ''}`}
-        aria-label={`${r.month}월 ${r.day}일 ${r.name} · ${STATUS_LABELS[r.userStatus]}${r.mainGoal ? ' · 메인 목표' : ''}`}
     >
         <span class="mdate eh-data">{r.month}.{String(r.day).padStart(2, '0')}</span>
         <span class="mrail"><span class="mk"></span></span>
@@ -815,6 +850,7 @@
                 </span>
             {/if}
             {#if r.result}<span class="mresult eh-data">{r.result.time}</span>{/if}
+            <span class="sr-only">{STATUS_LABELS[r.userStatus]}</span>
         </span>
     </button>
 {/snippet}
@@ -888,9 +924,6 @@
 
     .tl {
         padding-bottom: var(--sp-16);
-    }
-    .acc {
-        color: var(--text-accent);
     }
 
     /* ── Empty state (로그인 유도 / 빈 시즌) ──────────────────────────────── */
@@ -1011,6 +1044,8 @@
         padding-top: 14px;
     }
     .strip {
+        /* Keep the first and last pin labels inside the chart. */
+        padding-inline: 43px;
         position: relative;
         border: 1px solid var(--line);
         background: var(--paper-0);
@@ -1040,7 +1075,6 @@
     }
     .strip-body {
         position: relative;
-        height: 132px;
     }
     .strip-gridline {
         position: absolute;
@@ -1056,6 +1090,7 @@
         width: 2px;
         background: var(--accent);
         z-index: 3;
+        pointer-events: none;
     }
     .strip-today .lbl {
         position: absolute;
@@ -1069,6 +1104,7 @@
         padding: 2px 6px;
         white-space: nowrap;
     }
+    .strip-today.near-end .lbl { left: auto; right: 6px; }
     .race-pin {
         position: absolute;
         transform: translateX(-50%);
@@ -1209,7 +1245,7 @@
         position: relative;
         isolation: isolate;
         display: grid;
-        grid-template-columns: 86px 1fr auto;
+        grid-template-columns: 86px minmax(0, 1fr) auto;
         gap: 18px;
         align-items: center;
         padding: 16px 4px;
@@ -1252,6 +1288,18 @@
         color: var(--text-strong);
     }
     .race-region, .race-note { margin-top: 5px; font-size: 12.5px; color: var(--text-muted); }
+    .race-region { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-2); }
+    .race-region a {
+        position: relative;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        min-height: 32px;
+        font-weight: var(--w-strong);
+        color: var(--text-accent);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
     .rrow .sub {
         display: flex;
         gap: 10px;
@@ -1263,6 +1311,7 @@
     }
     .rrow .sub .codes {
         display: inline-flex;
+        flex-wrap: wrap;
         gap: 4px;
     }
     .rrow .sub .code {
@@ -1511,8 +1560,10 @@
             margin-top: 14px;
         }
         .rrow {
-            grid-template-columns: 64px 1fr;
+            grid-template-columns: 64px minmax(0, 1fr);
         }
+        .rrow.issue { grid-template-columns: minmax(0, 1fr); }
+        .rrow.issue .right { grid-column: 1; }
         .rrow .right {
             grid-column: 2;
             flex-direction: row;
