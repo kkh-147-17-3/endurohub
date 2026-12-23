@@ -120,6 +120,29 @@ class EnrichmentTests(TestCase):
             {'name': '5km', 'fee': 40000, 'distance_meter': 5000},
         ])
 
+    def test_rechecked_fee_supersedes_only_an_exact_duplicate_alias_proposal(self) -> None:
+        self.race.schedule_under_review = False
+        self.race.distances = [{'name': '42.195km', 'fee': 40000}, {'name': '5km', 'fee': 40000}]
+        self.race.save()
+        extra = {'name': '풀코스', 'fee': 80000}
+        original = self.race.distances
+        old = self.race.pending_changes.create(
+            field_name='distances', source='official_verification',
+            old_value=json.dumps(original), new_value=json.dumps([*original, extra]),
+        )
+        self.submit(distances=[{**extra, 'fee': 90000}])
+        self.assertEqual(self.race.pending_changes.get(status='pending'), old)
+        self.submit(distances=[extra, {'name': '5km', 'fee': 40000}])
+        old.refresh_from_db()
+        self.assertEqual(old.status, 'superseded')
+        self.assertFalse(old.approve('editor'))
+        current = self.race.pending_changes.get(status='pending')
+        self.assertEqual(json.loads(current.new_value or 'null'), [{**original[0], 'fee': 80000}, original[1]])
+        race = self.client.get('/api/v1/races/island/').json()['race']
+        self.assertIsNone(race['distances'][0].get('fee'))
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, original)
+
     def test_only_disputed_fee_is_hidden_until_the_editor_decides(self) -> None:
         self.race.schedule_under_review = False
         self.race.distances = [{'name': '42.195km', 'fee': 40000}, {'name': '5km', 'fee': 40000}]

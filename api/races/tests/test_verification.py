@@ -25,6 +25,17 @@ class VerificationTests(TestCase):
         ), {**dict(pages=1, issues=[], events=[], fields=list(fields)), **extra})
         self.race.refresh_from_db()
 
+    def test_full_alias_reviews_the_existing_fee_not_a_fourth_course(self) -> None:
+        import json
+        self.race.distances = [{'name': '42.195km', 'fee': 40000, 'start_time': '08:00'},
+                               {'name': '10km', 'fee': 60000}, {'name': '5km', 'fee': 40000}]
+        self.race.save()
+        self.receive(self.row('distances', [{'name': '풀코스', 'fee': 80000}, {'name': '10K', 'fee': 60000}]))
+        change = self.race.pending_changes.get()
+        self.assertEqual(json.loads(change.new_value or 'null'),
+                         [{**self.race.distances[0], 'fee': 80000}, *self.race.distances[1:]])
+        self.assertEqual(self.race.distances[0]['fee'], 40000)
+
     def test_matching_field_tracks_each_check_without_marking_the_whole_race(self) -> None:
         before = self.race.updated_at
         row = self.row('registration_start', '2036-12-03')

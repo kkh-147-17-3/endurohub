@@ -11,6 +11,7 @@ from django.utils import timezone
 from races.listing_cache import invalidate_listings
 from races.models import Race, RaceObservation, RacePendingChange, RaceVerification, missing_race_text
 from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration
+from races.services.enrichment import course_key
 from races.services.timeline import GENERAL, propose, validate_source
 
 
@@ -69,17 +70,18 @@ def course_proposal(current: list[Any] | None, observed: list[dict[str, Any]]) -
     seen: set[str] = set()
     for item in observed:
         name = item['name']
+        key = course_key(name)
         matches = [i for i, old in enumerate(courses)
-                   if (old.get('name') if isinstance(old, dict) else old) == name]
-        if len(matches) > 1 or name in seen:
+                   if course_key((old.get('name') if isinstance(old, dict) else old) or '') == key]
+        if len(matches) > 1 or key in seen:
             raise ValueError('동일 이름 출발 그룹 확인 필요')
-        seen.add(name)
+        seen.add(key)
         if not matches:
             courses.append(item)
         elif item['fee'] is not None:
             index = matches[0]
             old = courses[index]
-            courses[index] = {**old, **item} if isinstance(old, dict) else item
+            courses[index] = {**(old if isinstance(old, dict) else {'name': old}), 'fee': item['fee']}
     return courses
 
 
