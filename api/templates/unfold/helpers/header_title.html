@@ -1,0 +1,12 @@
+{% load admin_navigation %}
+{% for part in parts %}
+    {% breadcrumb request part.title forloop.counter as label %}
+    {% if part.link %}
+        <a href="{{ part.link }}" class="truncate hover:underline">{{ label|capfirst }}</a>
+    {% else %}
+        <span class="truncate">{{ label|capfirst }}</span>
+    {% endif %}
+    {% if not forloop.last %}
+        <span class="material-symbols-outlined mx-2 text-base-400" aria-hidden="true">chevron_right</span>
+    {% endif %}
+{% endfor %}

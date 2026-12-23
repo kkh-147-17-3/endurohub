@@ -1,0 +1,18 @@
+{% extends "admin/change_form.html" %}
+
+{% block field_sets %}
+    <div class="race-editor">
+        <nav aria-label="대회 편집 항목">
+            {% for fieldset in adminform %}
+                <a href="#section-{{ forloop.counter }}">{{ fieldset.name }}</a>
+            {% endfor %}
+        </nav>
+        <div class="flex flex-col gap-5 min-w-0">
+            {% for fieldset in adminform %}
+                <section id="section-{{ forloop.counter }}" tabindex="-1">
+                    {% include "admin/includes/fieldset.html" %}
+                </section>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}

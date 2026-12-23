@@ -1,0 +1,2 @@
+{% load admin_navigation %}
+{% include "admin/filter.html" with has_label=True label=title choices=choices|filter_labels:spec %}
