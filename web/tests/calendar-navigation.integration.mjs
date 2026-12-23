@@ -188,7 +188,8 @@ test('empty monthly results offer races across all dates with the same search co
 
 test('a deliberately selected empty day still points to results in the same month', async () => {
     const html = await calendarHtml('/?day=6&name=테스트달리기');
-    assert.ok(html.includes(month + '월 6일 대회'));
+    const weekday = new Date(year, month - 1, 6).toLocaleDateString('ko-KR', { weekday: 'long' });
+    assert.ok(html.replace(/<[^>]*>/g, '').includes(`${month}월 6일 ${weekday}`));
     assert.ok(html.includes(month + '월 4일 대회 보기'));
     assert.ok(!html.includes('전체 기간에서 찾기'));
 });
@@ -284,6 +285,35 @@ async function mobileCalendar(t) {
     await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
         ? route.continue() : route.abort());
     return page;
+}
+
+for (const [view, path, selector] of [
+    ['selected day', '/?day=4', '#calendar-day'],
+    ['full month', '/?day=4', '#calendar-list .day-group'],
+    ['list view', '/?day=4&view=list', '#calendar-list .day-group'],
+]) {
+    test(`calendar date and count sit above the race card in ${view}`, {
+        skip: !process.env.PLAYWRIGHT_MODULE,
+    }, async t => {
+        const page = await mobileCalendar(t);
+        await page.goto(server.baseUrl + path);
+        const group = page.locator(selector);
+        const heading = group.getByRole('heading');
+        const panel = group.locator('.eh-panel');
+        assert.equal(await heading.evaluate(el => el.closest('.eh-panel') === null), true);
+        if (view === 'selected day') {
+            const weekday = new Date(year, month - 1, 4).toLocaleDateString('ko-KR', { weekday: 'long' });
+            assert.equal(await heading.innerText(), `${month}월 4일 ${weekday}`);
+        }
+        assert.equal(await panel.getByRole('link', { name: /서울 테스트달리기/ }).count(), 1);
+        const top = (await panel.boundingBox()).y;
+        const count = group.getByText('1개 대회', { exact: true });
+        assert.equal(await count.count(), 1);
+        for (const label of [heading, count]) {
+            const box = await label.boundingBox();
+            assert.ok(box.y + box.height < top);
+        }
+    });
 }
 
 test('both tabs use the same ordered filter rows, choices and defaults', {
