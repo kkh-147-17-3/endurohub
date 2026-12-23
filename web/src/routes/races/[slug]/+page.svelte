@@ -530,6 +530,8 @@
         if (race.raceDate) raw.push({ date: race.raceDate, label: multiDay ? '대회 시작' : '대회일', bold: true });
         if (multiDay && race.raceEndDate) raw.push({ date: race.raceEndDate, label: '대회 종료', bold: true });
 
+        // Keep same-day entries in their original order and highlight the first unfinished day.
+        raw.sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
         let currentAssigned = isCancelled || archived;
         return raw.map(({ date, phase, label, bold }) => {
             const day = date.slice(0, 10);

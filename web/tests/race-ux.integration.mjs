@@ -27,6 +27,12 @@ const fixtures = [
         registrationPhases: [{ ...earlyBird, start: '2026-12-29', end: '2027-01-02' }] },
     { ...sample, id: 20, slug: 'ongoing-phase', registrationEnd: '2099-01-15', raceDate: '2099-02-01',
         registrationPhases: [{ ...earlyBird, label: '얼리버드 접수', end: kstTodayStr() }] },
+    { ...sample, id: 21, slug: 'priority-first', registrationStart: '2099-05-21', registrationEnd: '2099-05-31',
+        raceDate: '2099-09-20', registrationPhases: [
+            { type: 'additional', label: '추가 접수', start: null, end: '2099-06-03' },
+            { type: 'general', label: '본접수', start: '2099-05-21', end: null },
+            { type: 'early', label: '우선접수', start: '2099-05-11', end: '2099-05-15' },
+        ] },
     { ...sample, id: 12, slug: 'timeline', registrationStart: '2000-11-01', registrationEnd: '2099-01-01',
         registrationPhases: [earlyBird], raceDate: '2099-01-20', raceEndDate: '2099-01-21' },
     { ...sample, id: 13, slug: 'today', registrationEnd: kstTodayStr(), raceDate: '2099-10-10',
@@ -591,6 +597,19 @@ test('the detail timeline is hidden unless a separate registration phase has a d
     }
     const additional = (await render('/races/additional')).body.split('id="timeline"')[1].split('</section>')[0];
     assert.match(additional, /datetime="2026-12-12".*추가 접수/s);
+});
+
+test('the timeline orders milestones by published day before highlighting the next registration phase', async () => {
+    const { body } = await render('/races/priority-first');
+    const schedule = body.split('id="timeline"')[1].split('</section>')[0];
+    const entries = schedule.match(/<li\b[^>]*>[\s\S]*?<\/li>/g);
+    assert.deepEqual(entries.map(row => row.match(/datetime="([^"]+)"/)[1]), [
+        '2099-05-11', '2099-05-21', '2099-05-21', '2099-05-31', '2099-06-03', '2099-09-20',
+    ]);
+    assert.match(entries[0], /aria-current="step".*2099-05-15.*우선접수.*다음 일정/s);
+    assert.match(entries[1], /접수 시작/);
+    assert.match(entries[2], /본접수/);
+    assert.match(entries[4], /마감.*추가 접수/s);
 });
 
 test('each registration phase shows its own start and deadline together within one timeline item', async () => {
