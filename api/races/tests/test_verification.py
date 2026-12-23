@@ -76,6 +76,7 @@ class VerificationTests(TestCase):
         migration.correct_organizer(apps, connection.schema_editor())
         self.assertEqual(target.get().organizer, original)
         run = race.verifications.create(completed=True, pages=1, scheduled_on=date(2026, 12, 24))
+        assert race.official_url is not None
         run.observations.create(field='organizer', source=race.official_url, value=original,
                                 evidence='주최 ' + original, verified_at=run.checked_at)
         target.update(locked_fields=['organizer'])
