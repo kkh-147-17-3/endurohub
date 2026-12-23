@@ -1,4 +1,4 @@
-"""Read public organizer schedules from a reviewed list of hosts, without credentials."""
+"""Use the registered race host for DB snapshots and a fixed list for CLI imports."""
 import ipaddress
 import re
 import socket
@@ -16,29 +16,65 @@ PATH = re.compile(r'/(?:[\w.-]+/)*[\w.-]*$')
 QUERY = re.compile(r'(?:(?:game_code|menu_id|tourcd|wr_id|idx|no|id|page|seq)=\d{1,16}|mode=(?:overview|view|info)|bo_table=\w{1,24})', re.I)
 
 
+class PublicAdapter(requests.adapters.HTTPAdapter):
+    """Pin each request to its checked IP, preserving the original TLS and HTTP identity."""
+
+    def get_connection_with_tls_context(self, request, verify, proxies=None, cert=None):
+        params, options = self.build_connection_pool_key_attributes(request, verify, cert)
+        host = params['host']
+        secure = params['scheme'] == 'https'
+        answers = socket.getaddrinfo(host, 443 if secure else 80, type=socket.SOCK_STREAM)
+        addresses = [ipaddress.ip_address(addr[4][0]) for addr in answers]
+        if not addresses or any(not ip.is_global or ip.is_multicast or ip.is_reserved
+                                or ip.is_loopback or ip.is_link_local for ip in addresses):
+            raise ValueError('공개 IP 주소 확인 필요')
+        params['host'] = str(min(addresses, key=lambda ip: ip.version))
+        request.headers['Host'] = host
+        if secure:
+            options.update(server_hostname=host, assert_hostname=host)
+        return self.poolmanager.connection_from_host(**params, pool_kwargs=options)
+
+
 def public_link(url, hosts):
     if not allowed_url(url, hosts) or len(url) > 1000:
         return None
     parts = urlsplit(url)
     if not PATH.fullmatch(parts.path or '/') or '..' in parts.path:
         return None
-    if parts.query and not all(QUERY.fullmatch(q) for q in parts.query.split('&')):
+    asp_guide = (re.fullmatch(r'/run/(?:9\d{3}|daeheread)\.asp', parts.path, re.I)
+                 and re.fullmatch(r'T=[12]', parts.query, re.I))
+    if parts.query and not asp_guide and not all(QUERY.fullmatch(q) for q in parts.query.split('&')):
         return None
     if re.search(r'logout|login|delete|write|action|modify|admin|payment|checkout|callback', parts.path, re.I):
         return None
     return urlunsplit(('https', parts.hostname, parts.path or '/', parts.query, ''))
 
 
-def official_root(url):
+def official_root(url, *, registered=False):
+    if len(url) > 1000 or '\\' in url or any(c.isspace() for c in url):
+        return None
     parts = urlsplit(url)
-    if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.port:
+    if (parts.scheme not in ('http', 'https') or not parts.hostname
+            or parts.username is not None or parts.port is not None):
         return None
     host = parts.hostname.encode('idna').decode()
-    return public_link(urlunsplit(('https', host, parts.path, parts.query, '')), HOSTS)
+    if not re.fullmatch(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z][a-z0-9-]{1,62}', host):
+        return None
+    return public_link(urlunsplit(('https', host, parts.path, parts.query, '')), {host} if registered else HOSTS)
 
 
-def collect(url, issues, *, media=False):
-    root = official_root(url)
+def collect_registered(url, issues, *, media=False):
+    start = len(issues)
+    yield from collect(url, issues, media=media, registered=True)
+    if (urlsplit(url).scheme == 'http' and len(issues) == start + 1
+            and issues[start]['message'] in ('ConnectTimeout', 'ConnectionError')
+            and issues[start]['source_url'] == official_root(url, registered=True)):
+        issues.append(dict(source_url=url, message='등록 HTTP 주소 재시도 · 검토 전용'))
+        yield from collect(url, issues, registered=True, plain=True)
+
+
+def collect(url, issues, *, media=False, registered=False, plain=False):
+    root = official_root(url, registered=registered)
     if not root:
         raise ValueError('공식 주소 확인 필요')
     # The Bucheon landing page embeds >7 MB of images. Its linked HTML
@@ -46,22 +82,30 @@ def collect(url, issues, *, media=False):
     if root == 'https://bskrun.co.kr/':
         root = 'https://bskrun.co.kr/outline.php'
     host = urlsplit(root).hostname
-    hosts = {host, host.removeprefix('www.'), 'www.' + host.removeprefix('www.')} & HOSTS
+    hosts = {host}
+    if host in HOSTS:
+        hosts |= {host.removeprefix('www.'), 'www.' + host.removeprefix('www.')} & HOSTS
 
-    proxies = requests.utils.get_environ_proxies(root)
+    if plain:
+        if not registered or urlsplit(url).scheme != 'http':
+            raise ValueError('등록된 HTTP 주소가 아님')
+        root = root.replace('https://', 'http://', 1)
+        hosts = {host}
 
     def policy(target):
-        safe = public_link(target, hosts)
-        if safe and (requests.utils.select_proxy(safe, proxies) or all(ipaddress.ip_address(a[4][0]).is_global for a in
-                        socket.getaddrinfo(urlsplit(safe).hostname, 443))):
-            return safe
-        return None
+        if not plain:
+            return public_link(target, hosts)
+        if not target.startswith('http://'):
+            return None
+        safe = public_link('https://' + target[7:], hosts)
+        return safe.replace('https://', 'http://', 1) if safe else None
 
     with requests.Session() as session:
         session.trust_env = False
-        session.proxies.update(proxies)
+        session.mount('https://', PublicAdapter())
+        session.mount('http://', PublicAdapter())
         session.headers['User-Agent'] = 'EnduroHub/1.0 (+https://www.endurohub.kr)'
-        fetch = OfficialFetcher(session, hosts, issues, link_policy=policy)
+        fetch = OfficialFetcher(session, hosts, issues, link_policy=policy, http_host=host if plain else None)
         pages = [root]
         assets = {}
         for page in pages:
@@ -78,11 +122,11 @@ def collect(url, issues, *, media=False):
                 refresh = soup.find('meta', attrs={'http-equiv': re.compile('^refresh$', re.I)})
                 target = re.fullmatch(r'\s*0\s*;\s*url\s*=\s*(\S+)\s*', refresh.get('content', ''), re.I) if refresh else None
                 if target:
-                    link = public_link(urljoin(page, target[1].strip("'\"")), {urlsplit(page).hostname})
+                    link = policy(urljoin(page, target[1].strip("'\"")))
                     if link and link not in pages:
                         pages.append(link)
             for a in soup.select('a[href],img[src]'):
-                link = public_link(urljoin(page, a.get('href') or a.get('src') or ''), hosts)
+                link = policy(urljoin(page, a.get('href') or a.get('src') or ''))
                 if not link:
                     continue
                 label = a.get_text(strip=True) + (a.get('alt') or '') + urlsplit(link).path

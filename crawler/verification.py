@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from . import extraction_api
 from .timeline import DATE, Milestone, PROMPT, STAMP, parse_stamp, proposals, valid_date
-from .timeline_sources import collect
+from .timeline_sources import collect_registered as collect
 
 
 class Course(BaseModel):
@@ -72,6 +72,7 @@ NOT_VENUE = re.compile(
 
 
 def labelled(body):
+    body = re.split(r'\bcopyright\s*(?:\(c\)|©)', body, maxsplit=1, flags=re.I)[0]
     labels = list(LABEL.finditer(body))
     for index, match in enumerate(labels):
         field = LABELS.get(''.join(match[1].split()))
@@ -80,8 +81,10 @@ def labelled(body):
         stop = labels[index + 1].start() if index + 1 < len(labels) else len(body)
         if field == 'location' and re.match(r'코스\s+일원\b', body[stop:]):
             stop = labels[index + 2].start() if index + 2 < len(labels) else len(body)
-        evidence = body[match.start():stop].strip()
-        raw = body[match.end():stop].strip()
+        evidence = body[match.start():stop].rstrip().removesuffix('○').rstrip()
+        raw = body[match.end():stop].strip().removesuffix('○').rstrip()
+        if field == 'address' and raw in {'검색', '검색하기', '찾기'}:
+            continue
         if field == 'address' and raw.endswith(' ✕'):
             raw = raw[:-2].rstrip()
             evidence = evidence[:-2].rstrip()
@@ -114,6 +117,31 @@ def labelled(body):
             yield field, raw, evidence
 
 
+def schedule_table_day(race, body):
+    """Only use a unique row in the organizer's title/distance/race-day/deadline table."""
+    _, header, table = body.partition('대회명 참가종목 대회일 마감일')
+    if not header:
+        return None
+    year, _, name = race['title'].partition(' ')
+    if not re.fullmatch(r'20\d\d', year):
+        year, name = '', race['title']
+    pattern = (r'(?:^|\d{8})\s+(' + re.escape(name)
+               + r'(?:\s+\d+(?:\.\d+)?km)+\s+(\d{8})\s+\d{8})(?=\s|$)')
+    matches = list(re.finditer(pattern, table, re.I))
+    if len(matches) != 1:
+        return None
+    evidence, stamp = matches[0].groups()
+    if year and not stamp.startswith(year):
+        return None
+    try:
+        day = date(int(stamp[:4]), int(stamp[4:6]), int(stamp[6:]))
+    except ValueError:
+        return None
+    if day.year in race.get('years', [int(race['raceDate'][:4])]):
+        return dict(field='race_date', value=day.isoformat(), evidence=evidence, review_only=True)
+    return None
+
+
 def verify(race):
     issues, docs, fields = [], [], []
     root = race.get('officialUrl') or ''
@@ -133,6 +161,10 @@ def verify(race):
             issues.append(dict(source_url=url, message='대회 개최 취소 공지 확인 필요'))
             return dict(pages=len(docs), fields=[], events=[], issues=issues)
     for url, body, images in docs:
+        if race.get('scheduleUnderReview') and (row := schedule_table_day(race, body)):
+            fields.append(dict(source=url, **row))
+            issues.append(dict(source_url=url, message='개최일 확인 필요'))
+            continue
         facts = list(labelled(body))
         days = {v for k, v, _ in facts if k == 'race_date'}
         names = [''.join(v.split()).casefold() for k, v, _ in facts if k == 'title']
@@ -160,7 +192,7 @@ def verify(race):
             issues.append(dict(source_url=url, message='대회 또는 종목별 장소 확인 필요'))
             facts = [fact for fact in facts if fact[0] != 'location']
         matched.append((url, body, images))
-        if days == {race['raceDate']}:
+        if url.startswith('https://') and days == {race['raceDate']}:
             confirmed.add(url)
         for field, value, evidence in facts:
             fields.append(dict(source=url, field=field, value=value, evidence=evidence, review_only=url not in confirmed))
@@ -169,6 +201,8 @@ def verify(race):
     if race.get('llm') and not race.get('scheduleUnderReview'):
         notices = {}
         for url, body, images in docs:
+            if not url.startswith('https://'):
+                continue
             try:
                 notice = read_notice(race, body, images)
                 notices[url] = notice

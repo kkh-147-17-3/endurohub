@@ -60,6 +60,27 @@ class ScheduleTests(TestCase):
         self.assertEqual(snapshot['title'], 'next-year')
         self.assertTrue(snapshot['llm'])
 
+    def test_retry_only_the_named_days_failed_runs_once_without_replacing_history(self) -> None:
+        from races.services.verification_schedule import dispatch
+        day = self.now.date()
+        failed = self.race('failed', 3)
+        original = failed.verifications.create(pages=0, completed=True, scheduled_on=day)
+        self.race('success', 3).verifications.create(pages=2, completed=True, scheduled_on=day)
+        self.race('waiting', 3).verifications.create(pages=0, completed=False, scheduled_on=day)
+        self.race('cancelled', 3, status='cancelled').verifications.create(pages=0, completed=True, scheduled_on=day)
+        self.race('expired', -1).verifications.create(pages=0, completed=True, scheduled_on=day)
+        self.race('unrelated', 3)
+        self.assertEqual(dispatch(retry_on=day, preview=True), 1)
+        self.send.assert_not_called()
+        self.assertEqual(dispatch(retry_on=day), 1)
+        self.assertEqual(dispatch(retry_on=day), 0)
+        self.send.assert_called_once()
+        snapshot = self.send.call_args.kwargs['args'][0]
+        self.assertEqual(snapshot['id'], failed.pk)
+        self.assertNotEqual(snapshot['run'], original.pk)
+        self.assertIsNone(failed.verifications.get(pk=snapshot['run']).scheduled_on)
+        self.assertEqual(failed.verifications.get(scheduled_on=day).pk, original.pk)
+
     def test_failure_is_recorded_then_retried_once_next_day(self) -> None:
         race = self.race('target', 4)
         tasks.schedule_verifications()

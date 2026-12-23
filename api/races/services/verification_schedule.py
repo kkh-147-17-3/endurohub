@@ -1,5 +1,5 @@
 from calendar import monthrange
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from celery import current_app
 from django.db import transaction
@@ -24,7 +24,8 @@ def deadline(race: Race) -> datetime:
     return first.replace(year=year, month=month + 1, day=min(first.day, monthrange(year, month + 1)[1]))
 
 
-def dispatch(year: int | None = None, *, preview: bool = False, llm: bool = False) -> int:
+def dispatch(year: int | None = None, *, preview: bool = False, llm: bool = False,
+             retry_on: date | None = None) -> int:
     today = timezone.localdate()
     tonight = timezone.make_aware(datetime.combine(today, time.max))
     years = MarathonCrawlerService.target_years(year)
@@ -34,15 +35,25 @@ def dispatch(year: int | None = None, *, preview: bool = False, llm: bool = Fals
     count = 0
     if year is not None:
         candidates = candidates.filter(race_date__year=year)
+    if retry_on is not None:
+        candidates = candidates.filter(verifications__scheduled_on=retry_on, verifications__pages=0,
+                                       verifications__completed=True)
     for pk in candidates.order_by('pk').values_list('pk', flat=True):
         with transaction.atomic():
             race = candidates.select_for_update().filter(pk=pk).first()
-            if not race or timezone.now() > deadline(race) or race.verifications.filter(scheduled_on=today).exists():
+            if not race or timezone.now() > deadline(race):
+                continue
+            if retry_on is not None:
+                latest = race.verifications.order_by('-pk').first()
+                if not latest or latest.scheduled_on != retry_on or latest.pages or not latest.completed:
+                    continue
+            elif race.verifications.filter(scheduled_on=today).exists():
                 continue
             count += 1
             if preview:
                 continue
-            run = race.verifications.create(pages=0, scheduled_on=today, checked_at=timezone.now())
+            run = race.verifications.create(pages=0, scheduled_on=None if retry_on else today,
+                                            checked_at=timezone.now())
             snapshot = dict(id=pk, title=race.title, raceDate=race.race_date.isoformat(),
                             scheduleUnderReview=race.schedule_under_review, years=list(years),
                             deadline=min(deadline(race), tonight).isoformat(), llm=llm,

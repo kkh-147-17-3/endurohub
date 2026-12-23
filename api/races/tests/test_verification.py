@@ -40,6 +40,33 @@ class VerificationTests(TestCase):
         self.assertEqual(self.race.updated_at, before)
         self.assertFalse(RacePendingChange.objects.exists())
 
+    def test_http_can_only_supply_unverified_review_on_the_registered_http_host(self) -> None:
+        def entry(value: str, source: str) -> dict[str, Any]:
+            return dict(self.row('organizer', value), source=source, review_only=False)
+
+        url = 'http://rocknrun.kr/info'
+        self.receive(entry('한강시', url), entry('타지역', 'http://other.org/info'),
+                     entry('임의포트', 'http://rocknrun.kr:8888/info'))
+        self.assertIsNone(self.race.organizer)
+        proposal = RacePendingChange.objects.get()
+        self.assertEqual((proposal.status, proposal.new_value), ('pending', '한강시'))
+        self.assertIsNone(proposal.observations.get().verified_at)
+        Race.objects.filter(pk=self.race.pk).update(organizer='한강시')
+        self.receive(entry('한강시', url))
+        self.assertIsNone(self.race.verifications.latest('pk').observations.get().verified_at)
+        self.race.official_url = 'https://rocknrun.kr/'
+        self.race.save()
+        self.receive(entry('다른시', url))
+        self.assertFalse(self.race.verifications.latest('pk').observations.exists())
+
+    def test_registered_http_event_requires_manual_review(self) -> None:
+        event = dict(kind='refund', day='2037-03-05', source='http://rocknrun.kr/notice',
+                     evidence='환불 마감 2037년 3월 5일')
+        self.receive(events=[event, dict(event, source='http://other.org/notice', day='2037-03-01')])
+        pending = self.race.timeline_events.get()
+        self.assertEqual((pending.state, pending.source), ('pending', event['source']))
+        self.assertIsNone(self.race.registration_end)
+
     def test_merge_preserves_verification_history(self) -> None:
         from races.services.merge_races import merge_races
         self.receive(self.row('location', '서울'))

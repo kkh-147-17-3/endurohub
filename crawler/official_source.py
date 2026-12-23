@@ -63,7 +63,9 @@ class OfficialFetcher:
 
     def __init__(self, session: requests.Session, hosts: set[str], issues: list[dict], *,
                  allowed_urls: set[str] | None = None,
-                 link_policy: Callable[[str], str | None] | None = None):
+                 link_policy: Callable[[str], str | None] | None = None,
+                 http_host: str | None = None):
+        self.http_host = http_host
         self.link_policy = link_policy
         self.allowed_urls = frozenset(allowed_urls) if allowed_urls is not None else None
         self.session = session
@@ -93,7 +95,10 @@ class OfficialFetcher:
                 if not safe_url:
                     raise ValueError("공식 링크 경로 또는 리다이렉트 거부")
                 target = safe_url
-            if (not allowed_url(target, self.hosts)
+            plain_html = (self.http_host and self.link_policy and not image and not attachment
+                          and target.startswith("http://") and urlsplit(target).netloc == self.http_host
+                          and self.http_host in self.hosts)
+            if (not (plain_html or allowed_url(target, self.hosts))
                     or (self.allowed_urls is not None and target not in self.allowed_urls)):
                 raise ValueError("공식 출처 범위를 벗어난 주소")
             request_headers = {"headers": headers} if headers else {}

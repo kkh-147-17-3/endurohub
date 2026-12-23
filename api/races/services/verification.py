@@ -1,6 +1,7 @@
 import json
 from datetime import date, time
 from typing import Any
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -15,7 +16,8 @@ from races.services.timeline import GENERAL, propose, validate_source
 
 def propose_event(race: Race, event: dict[str, Any], run: RaceVerification) -> None:
     try:
-        propose(dict(event, race_id=race.pk, race_date=race.race_date.isoformat(), title=race.title))
+        propose(dict(event, race_id=race.pk, race_date=race.race_date.isoformat(), title=race.title),
+                review_http=True)
     except (ValidationError, KeyError, ValueError, TypeError) as exc:
         run.issues.append({'message': str(exc)[:200], 'source_url': event.get('source')})
         run.save(update_fields=['issues'])
@@ -35,7 +37,7 @@ def confirm(race: Race, change: RacePendingChange) -> None:
 
 def validate_row(race: Race, row: dict[str, Any]) -> None:
     field, value = row['field'], row['value']
-    validate_source(race, row['source'])
+    validate_source(race, row['source'], review_http=True)
     if len(row['source']) > 1000 or not 3 <= len(row['evidence'].strip()) <= 800:
         raise ValueError
     if field == 'distances':
@@ -153,6 +155,8 @@ def record(snapshot: dict[str, Any], report: dict[str, Any]) -> None:
             continue
         try:
             validate_row(race, row)
+            if urlsplit(row['source']).scheme == 'http':
+                row = dict(row, review_only=True)
             if row['field'] == 'distances':
                 row = dict(row, value=course_proposal(race.distances, row['value']))
             rows.append(row)
@@ -173,7 +177,7 @@ def record(snapshot: dict[str, Any], report: dict[str, Any]) -> None:
             change=None if matched else review(race, row['field'], previous, row['value']),
             run=run, field=row['field'], previous=previous, value=row['value'],
             source=row['source'], evidence=row['evidence'],
-            verified_at=run.checked_at if matched else None,
+            verified_at=run.checked_at if matched and urlsplit(row['source']).scheme == 'https' else None,
         )
     for event in ([] if race.schedule_under_review else report['events']):
         field = GENERAL.get(event['kind'])

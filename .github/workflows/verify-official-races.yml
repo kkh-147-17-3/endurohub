@@ -2,8 +2,12 @@ name: Verify official races
 on:
   workflow_dispatch:
     inputs:
+      retry_on:
+        description: Optional original collection day (YYYY-MM-DD). Only retry completed failures once.
+        required: false
+        type: string
       apply:
-        description: Queue today's eligible races after a verified backup
+        description: Queue the selected eligible races after a verified backup
         type: boolean
         default: false
 
@@ -25,12 +29,13 @@ jobs:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
           REVISION: ${{ github.sha }}
           APPLY: ${{ inputs.apply }}
+          RETRY_ON: ${{ inputs.retry_on }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          envs: DEPLOY_PATH,REVISION,APPLY
+          envs: DEPLOY_PATH,REVISION,APPLY,RETRY_ON
           command_timeout: 50m
           script: |
             set -euo pipefail
@@ -43,7 +48,8 @@ jobs:
             if [ "$APPLY" = true ]; then
               bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
             fi
-            docker compose exec -T -e APPLY="$APPLY" api python -u - <<'PY'
+            docker compose exec -T -e APPLY="$APPLY" -e RETRY_ON="${RETRY_ON:-}" api python -u - <<'PY'
+            from datetime import date
             import os, time
             from collections import Counter
             import django
@@ -54,10 +60,21 @@ jobs:
 
             today = timezone.localdate()
             apply = os.environ['APPLY'] == 'true'
-            print('Verification date', today, 'eligible', dispatch(preview=True))
+            retry = date.fromisoformat(os.environ['RETRY_ON']) if os.environ.get('RETRY_ON') else None
+            originals = {}
+            if retry:
+                originals = dict(RaceVerification.objects.filter(
+                    scheduled_on=retry, pages=0, completed=True).values_list('race_id', 'pk'))
+                print('Original failures', len(originals), retry)
+            print('Verification date', today, 'eligible', dispatch(preview=True, retry_on=retry))
             if apply:
-                print('Requested', dispatch())
+                print('Requested', dispatch(retry_on=retry))
             runs = RaceVerification.objects.filter(scheduled_on=today)
+            if retry:
+                ids = [RaceVerification.objects.filter(race_id=pk, scheduled_on=None, pk__gt=old)
+                       .order_by('pk').values_list('pk', flat=True).first() for pk, old in originals.items()]
+                runs = RaceVerification.objects.filter(pk__in=[i for i in ids if i])
+                print('Not retried', ids.count(None))
             if apply:
                 for _ in range(240):
                     pending = runs.filter(completed=False).count()
@@ -82,10 +99,20 @@ jobs:
             print('REPORT timeline_pending', events.count(), Counter(events.values_list('kind', flat=True)))
             failures = Counter()
             for run in done.filter(pages=0):
-                reason = (run.issues or [{}])[0].get('message', '')
+                reason = (run.issues or [{}])[-1 if retry else 0].get('message', '')
                 failures[reason.split(':')[0][:50]] += 1
             print('REPORT no_documents', sum(failures.values()), failures)
-            for run in done.select_related('race'):
+            if retry:
+                methods = Counter()
+                for run in done.filter(pages__gt=0):
+                    http = any(i.get('message', '').startswith('등록 HTTP') for i in run.issues)
+                    methods['http_review' if http else 'https'] += 1
+                print('REPORT recovered', methods)
+                print('REPORT http_observations', results.filter(source__startswith='http://').count(),
+                      'http_verified', results.filter(source__startswith='http://', verified_at__isnull=False).count())
+                print('REPORT needs_cancellation_review', sum(any('개최 취소' in i.get('message', '')
+                      for i in run.issues) for run in done))
+            for run in done.select_related('race') if not retry else []:
                 sample = next((n for n in ('태화강','춘천소양강','서대문독립민주') if n in run.race.title.replace(' ', '')), None)
                 if sample:
                     print('REPORT date_check', sample, run.race_id, run.pages, run.race.registration_start,
