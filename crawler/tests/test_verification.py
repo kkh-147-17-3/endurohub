@@ -106,3 +106,13 @@ class VerificationTests(unittest.TestCase):
         collect.return_value = [(self.url, '한강 마라톤 목록 ' + self.body.replace('한강', '금강'), ())]
         report = verification.verify(self.race)
         self.assertFalse(report['events'] or report['fields'])
+
+    @patch('crawler.verification.collect')
+    def test_organizer_ends_before_separate_sanctioning_body(self, collect):
+        race = dict(self.race, title='2027 고성 아이언맨 70.3 대회', raceDate='2027-06-11')
+        body = ('대회명 2027 고성 아이언맨 70.3 대회 대회기간 2027-06-11 ~ 2027-06-13 '
+                '대회장소 고성군 당항포 엑스포 공원 주최 대한철인3종협회 승인 WTC 주관 대한철인3종협회')
+        collect.return_value = [(self.url, body, ())]
+        facts = verification.verify(race)['fields']
+        self.assertEqual([(r['value'], r['evidence']) for r in facts if r['field'] == 'organizer'],
+                         [('대한철인3종협회', '주최 대한철인3종협회')])

@@ -60,6 +60,32 @@ class VerificationTests(TestCase):
         self.receive(row)
         self.assertFalse(RacePendingChange.objects.filter(status='pending').exists())
 
+    def test_correct_only_the_auto_filled_goseong_organizer(self) -> None:
+        from django.apps import apps
+        from django.db import connection
+        from importlib import import_module
+
+        migration = import_module('races.migrations.0022_correct_goseong_organizer')
+        original = '대한철인3종협회 승인 WTC'
+        race = Race.objects.create(
+            title='2027 고성 아이언맨 70.3 대회', slug='2027-고성-아이언맨-703-대회', race_date=date(2027, 6, 11),
+            region='경남', location='고성', sport='triathlon', source='crawl', organizer=original,
+            official_url='https://triathlon.or.kr/events/tour/overview/?mode=overview&tourcd=2134',
+        )
+        target = Race.objects.filter(pk=race.pk)
+        migration.correct_organizer(apps, connection.schema_editor())
+        self.assertEqual(target.get().organizer, original)
+        run = race.verifications.create(completed=True, pages=1, scheduled_on=date(2026, 12, 24))
+        run.observations.create(field='organizer', source=race.official_url, value=original,
+                                evidence='주최 ' + original, verified_at=run.checked_at)
+        target.update(locked_fields=['organizer'])
+        migration.correct_organizer(apps, connection.schema_editor())
+        self.assertEqual(target.get().organizer, original)
+        target.update(locked_fields=[])
+        migration.correct_organizer(apps, connection.schema_editor())
+        self.assertEqual(target.get().organizer, '대한철인3종협회')
+        self.assertEqual(run.observations.get(verified_at__isnull=False).value, '대한철인3종협회')
+
     def test_disputed_opening_blocks_partial_auto_fill_of_closing_date(self) -> None:
         self.receive(self.row('registration_start', '2036-12-02'), self.row('registration_end', '2037-02-12'))
         self.assertIsNone(self.race.registration_end)
