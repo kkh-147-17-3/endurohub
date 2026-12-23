@@ -7,6 +7,27 @@ from crawler.models import DistanceFee, EnrichExtraction
 
 
 class EventLinkTests(unittest.TestCase):
+    def test_large_webp_is_sent_for_review_as_a_bounded_rgb_preview(self):
+        from io import BytesIO
+        from PIL import Image
+        from crawler import extraction_api
+        original = BytesIO()
+        Image.new("RGBA", (3200, 1600), (0, 0, 0, 0)).save(original, "WEBP")
+        with patch.object(extraction_api, "_extract") as extract:
+            extraction_api.classify_image(original.getvalue(), "코스")
+        with Image.open(BytesIO(extract.call_args.args[2])) as preview:
+            self.assertEqual(preview.size, (1600, 800))
+            self.assertEqual(preview.mode, "RGB")
+            self.assertEqual(preview.format, "JPEG")
+            self.assertEqual(preview.getpixel((0, 0)), (255, 255, 255))
+
+    def test_korean_organizer_referrer_is_a_valid_http_header(self):
+        with patch.object(enrich.requests, "get") as get:
+            enrich._download_image("https://example.org/map.jpg", "https://경포마라톤.kr/대회")
+        ref = get.call_args.kwargs["headers"]["Referer"]
+        self.assertTrue(ref.isascii())
+        self.assertIn(".kr/%EB%8C%80%ED%9A%8C", ref)
+
     def test_on_site_surcharge_is_not_another_course_entry_fee(self):
         guide = "참가부문 : 18km 10km - 참가인원 50명 - 참가비 : 29,800원 - 현장접수 시 참가비+5,000원"
         self.assertEqual(enrich._guide_courses(guide, []), [
@@ -71,7 +92,8 @@ class EventLinkTests(unittest.TestCase):
             (dict(kind="course", has_map=True, has_route=True), "course"),
             (dict(kind="giveaway", has_map=False, has_route=False), "giveaway"),
         ]:
-            with patch.object(extraction_api, "_extract", side_effect=lambda prompt, schema, img: schema(**observed)):
+            with (patch.object(extraction_api, "_review_preview", return_value=b"test"),
+                  patch.object(extraction_api, "_extract", side_effect=lambda prompt, schema, img: schema(**observed))):
                 self.assertEqual(extraction_api.classify_image(b"test", "course.jpg"), expected)
 
     def test_spaced_labels_distinguish_registration_from_race_date(self):

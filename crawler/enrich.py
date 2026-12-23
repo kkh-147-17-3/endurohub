@@ -211,7 +211,7 @@ def _download_image(url: str, referer: str) -> tuple[str, bytes, str] | None:
     try:
         resp = requests.get(url, timeout=15, headers={
             "User-Agent": "Mozilla/5.0 (compatible; EnduroHubBot/1.0)",
-            "Referer": referer,                       # 핫링크 차단 사이트 대응
+            "Referer": requests.Request("GET", referer).prepare().url,
         })
         resp.raise_for_status()
     except requests.RequestException as exc:

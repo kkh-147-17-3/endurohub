@@ -2,12 +2,14 @@
 
 import base64
 import json
+from io import BytesIO
 from typing import Literal, TypeVar
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import OpenAIError
+from PIL import Image
 from pydantic import BaseModel, ValidationError
 
 from . import config
@@ -31,6 +33,20 @@ class _RaceImage(BaseModel):
     has_route: bool
 
 
+def _review_preview(data: bytes) -> bytes:
+    # Keep stored assets intact. Very tall organizer maps can exceed vision input limits.
+    with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
+        if image.width * image.height > 64_000_000 or getattr(image, "is_animated", False):
+            raise ValueError("이미지 검사 크기 초과 또는 애니메이션")
+        image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+        rgb = Image.new("RGB", image.size, "white")
+        layer = image.convert("RGBA")
+        rgb.paste(layer, mask=layer.getchannel("A"))
+        out = BytesIO()
+        rgb.save(out, "JPEG", quality=90)
+        return out.getvalue()
+
+
 def classify_image(image: bytes, context: str) -> str:
     prompt = (
         "이미지에 지리적 배경 지도나 코스 약도가 있으면 has_map, 그 위에 경기를 따라갈 수 있는 "
@@ -39,7 +55,7 @@ def classify_image(image: bytes, context: str) -> str:
         "참가자 또는 완주자에게 주는 기념품 사진·시안은 giveaway. 불명확하면 unknown. "
         "파일명과 주변 문구로 지도 존재를 추측하지 말 것. 참고 자료 " + json.dumps(context, ensure_ascii=False)
     )
-    result = _extract(prompt, _RaceImage, image)
+    result = _extract(prompt, _RaceImage, _review_preview(image))
     if result.kind == "course" and not (result.has_map and result.has_route):
         return "other"
     return result.kind
