@@ -123,16 +123,15 @@ test('the annual navigation promotes 2027 while the calendar keeps its own year'
     assert.match(text, /필터/);
 });
 
-test('calendar offers populated annual schedules outside the collapsed menu without dropping active filters', async () => {
-    for (const path of ['/', archive]) {
-        const y = path === '/' ? year : previous.year;
+test('calendar and list keep annual navigation in the month menu only', async () => {
+    for (const path of ['/', '/?view=list', '/?sport=running', archive, archive + '&view=list']) {
+        const y = path.startsWith('/calendar') ? previous.year : year;
         const main = (await calendarHtml(path)).split('<main')[1].split('</main>')[0];
-        const nav = main.split('aria-label="연도별 대회 일정"')[1].split('</nav>')[0];
-        assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(m => m[1]),
-            ['/races/year/' + y, '/races/year/' + (y + 1)]);
+        assert.ok(!main.includes('aria-label="연도별 대회 일정"'), path);
+        const annual = [...main.matchAll(/<a\b[^>]*href="\/races\/year\/(\d+)"[^>]*>/g)];
+        assert.deepEqual(annual.map(match => Number(match[1])), [y], path);
+        assert.match(annual[0][0], /role="menuitem"/, path);
     }
-    const filtered = await calendarHtml('/?sport=running');
-    assert.ok(!filtered.includes('aria-label="연도별 대회 일정"'));
 });
 
 test('day, expanded month, and list links always expose the same clean race path', async () => {

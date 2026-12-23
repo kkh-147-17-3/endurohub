@@ -15,7 +15,6 @@
 	import type { Race, SportOption, RecommendationsResponse } from '$lib/types';
 	import type { FilterOptions } from '$lib/race-filter-options';
 	import CalendarConditions from './CalendarConditions.svelte';
-	import ScheduleYears from './ScheduleYears.svelte';
 	import Tabs from '$lib/components/eh/Tabs.svelte';
 	import IconButton from '$lib/components/eh/IconButton.svelte';
 	import CalendarRaceList from './CalendarRaceList.svelte';
@@ -146,9 +145,6 @@
 {/snippet}
 
 {#snippet updates()}
-	{#if !hasFilters && publicMonths}
-		<ScheduleYears months={publicMonths} />
-	{/if}
 	{#if basePath === '/' && !hasFilters}
 		<div class="updates">
 			<SavedRaceUpdate />
