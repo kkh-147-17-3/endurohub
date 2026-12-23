@@ -197,7 +197,8 @@ GEMINI_IMAGE_MODEL = os.environ.get('GEMINI_IMAGE_MODEL', 'gemini-2.0-flash-exp-
 # provider: 'anthropic'(공식 SDK, Claude) | 'openai'(OpenAI 호환 HTTP, 로컬 LM Studio 등)
 LLM_PROVIDER = os.environ.get('LLM_PROVIDER', 'openai').strip().lower()
 LLM_API_KEY = os.environ.get('LLM_API_KEY', '')
-# 모델 미지정 시 provider별 기본값을 코드에서 채운다 (anthropic→claude-opus-4-8, openai→gpt-4o-mini).
+# 모델 미지정 시 각 공급자의 기본값을 사용한다.
+DEFAULT_OPENAI_MODEL = 'gpt-6.1-terra'
 LLM_MODEL = os.environ.get('LLM_MODEL', '').strip()
 LLM_TIMEOUT = float(os.environ.get('LLM_TIMEOUT', '8'))
 # --- openai(호환) provider 전용 ---
@@ -205,10 +206,8 @@ LLM_BASE_URL = os.environ.get('LLM_BASE_URL', 'https://api.openai.com/v1').rstri
 # JSON 강제 모드: '' (프롬프트만, 모든 서버 호환·기본) | 'json_schema' (LM Studio·최신 OpenAI) | 'json_object' (OpenAI)
 LLM_JSON_MODE = os.environ.get('LLM_JSON_MODE', '').strip()
 
-# 끝난 대회 후기 요약 잡 전용 모델. 이 잡만 Responses API 의 web_search 툴을 쓰기 때문에
-# 검색 품질이 다른 경로보다 결과를 크게 좌우한다 — nano 로 부실하면 여기만 올릴 수 있게
-# 분리해 둔다(nl_search/reg_status 는 LLM_MODEL 을 그대로 쓴다).
-AI_RECAP_MODEL = os.environ.get('AI_RECAP_MODEL', '').strip() or LLM_MODEL or 'gpt-5.4-nano'
+# 대회 후기 요약은 Responses API의 web_search를 쓰므로 전용 모델을 지정할 수 있다.
+AI_RECAP_MODEL = os.environ.get('AI_RECAP_MODEL', '').strip() or LLM_MODEL or DEFAULT_OPENAI_MODEL
 
 # Storage URL for generating absolute image URLs
 STORAGE_URL = os.environ.get('STORAGE_URL', '/storage/')

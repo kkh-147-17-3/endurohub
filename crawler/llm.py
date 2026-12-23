@@ -18,7 +18,11 @@ logger = logging.getLogger("marathon_crawler")
 
 
 def _get_llm(effort: str, max_tokens: int) -> ChatOpenAI:
-    return ChatOpenAI(model=config.MODEL, reasoning_effort=effort, max_tokens=max_tokens, timeout=60)
+    return ChatOpenAI(
+        api_key=config.require_llm_key(),
+        base_url=config.llm_base_url(),
+        model=config.MODEL, reasoning_effort=effort, max_tokens=max_tokens, timeout=60,
+    )
 
 
 def _text_of(msg: BaseMessage) -> str:

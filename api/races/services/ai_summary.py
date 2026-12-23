@@ -181,7 +181,7 @@ def _call_openai(system_prompt: str, user_message: str) -> str | None:
     # reg_status 와 같은 이유로 max_completion_tokens 를 쓴다 — gpt-5 계열은 max_tokens 를
     # 거부하고, reasoning 토큰이 완성 한도를 잠식하므로 여유 있게 잡는다.
     payload = {
-        'model': settings.LLM_MODEL or 'gpt-4o-mini',
+        'model': settings.LLM_MODEL or settings.DEFAULT_OPENAI_MODEL,
         'max_completion_tokens': 2048,
         'messages': [
             {'role': 'system', 'content': system_prompt},

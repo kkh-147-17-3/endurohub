@@ -7,6 +7,17 @@ from crawler.models import DistanceFee, EnrichExtraction
 
 
 class EnrichDryRunTests(unittest.TestCase):
+    @patch.dict("os.environ", OPENAI_API_KEY="old", clear=True)
+    @patch.object(enrich.config, "ADMIN_SECRET", "test-secret")
+    @patch.object(enrich, "fetch_targets", return_value=[])
+    @patch.object(enrich, "sync_playwright")
+    def test_missing_shared_key_stops_before_fetching_targets(self, browser, fetch):
+        with self.assertRaisesRegex(RuntimeError, "LLM_API_KEY"):
+            enrich.run()
+        fetch.assert_not_called()
+        browser.assert_not_called()
+
+    @patch.dict("os.environ", LLM_API_KEY="shared", LLM_PROVIDER="openai")
     def test_dry_run_uses_both_extractors_without_saving_fields_or_images(self) -> None:
         race = {
             "slug": "example-race",

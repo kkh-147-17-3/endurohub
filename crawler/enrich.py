@@ -489,6 +489,7 @@ def run(limit: int | None = None, dry_run: bool = False) -> dict:
     """잡 1회 실행. 요약 카운트를 반환한다."""
     if not config.ADMIN_SECRET:
         raise RuntimeError("ADMIN_SECRET 미설정 — 환경변수로 지정 필요")
+    config.require_llm_key()
 
     summary = {"total": 0, "filled": 0, "unfilled": 0, "errors": 0}
     targets = fetch_targets(limit)

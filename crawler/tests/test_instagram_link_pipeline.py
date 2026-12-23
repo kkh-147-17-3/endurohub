@@ -35,7 +35,7 @@ def _decision(title=TITLE, sport="marathon"):
 
 class LinkPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict("os.environ", OPENAI_API_KEY="fixture", INSTAGRAM_ACCESS_TOKEN="fixture",
+        self.enterContext(patch.dict("os.environ", LLM_API_KEY="fixture", INSTAGRAM_ACCESS_TOKEN="fixture",
                                      INSTAGRAM_IG_USER_ID="111", clear=True))
         self.accounts = []
         self.feeds = []

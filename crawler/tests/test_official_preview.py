@@ -189,7 +189,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(session.get.call_count, 1)
         self.assertEqual(len(issues), 1)
 
-    @patch.dict(os.environ, OPENAI_API_KEY="dummy", INSTAGRAM_ACCESS_TOKEN="")
+    @patch.dict(os.environ, LLM_API_KEY="dummy", LLM_PROVIDER="openai", OPENAI_API_KEY="", INSTAGRAM_ACCESS_TOKEN="")
     @patch("crawler.official_preview.read_race_rows")
     @patch("crawler.official_preview.assess", return_value=proposal())
     @patch("crawler.official_trail.discover", return_value=[PAGE, replace(PAGE, url="https://ktra.kr/83", event_date=None)])
@@ -208,7 +208,7 @@ class PipelineTests(unittest.TestCase):
             extract.assert_called_once()
             self.assertEqual(read.call_count, 2)
 
-    @patch.dict(os.environ, OPENAI_API_KEY="dummy", INSTAGRAM_ACCESS_TOKEN="token", INSTAGRAM_IG_USER_ID="123")
+    @patch.dict(os.environ, LLM_API_KEY="dummy", LLM_PROVIDER="openai", OPENAI_API_KEY="", INSTAGRAM_ACCESS_TOKEN="token", INSTAGRAM_IG_USER_ID="123")
     @patch("crawler.official_preview.read_race_rows", return_value=[])
     @patch("crawler.official_preview.extract_leads", return_value=InstagramExtraction(events=[race()]))
     @patch("crawler.official_preview.InstagramClient")
@@ -313,7 +313,7 @@ class SocialReviewTests(unittest.TestCase):
         self.assertEqual(item["matches"][0]["id"], 3)
         self.assertFalse(compare([(official, ())], [], [existing], TODAY, [])["duplicates"])
 
-    @patch.dict(os.environ, OPENAI_API_KEY="dummy")
+    @patch.dict(os.environ, LLM_API_KEY="dummy", LLM_PROVIDER="openai", OPENAI_API_KEY="")
     @patch("crawler.official_preview.instagram_official.verify_lead")
     @patch("crawler.official_preview.assess")
     @patch("crawler.official_preview.read_race_rows", return_value=[])

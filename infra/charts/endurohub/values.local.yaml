@@ -53,7 +53,6 @@ secrets:
     EMAIL_HOST_USER: ""
     EMAIL_HOST_PASSWORD: ""
     LLM_API_KEY: ""
-    OPENAI_API_KEY: ""
 
 # 로컬 노트북 RAM 보호 — 리허설엔 낮은 상한으로 충분
 api:
