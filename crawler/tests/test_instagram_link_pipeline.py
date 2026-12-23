@@ -331,3 +331,23 @@ class LinkPipelineTests(unittest.TestCase):
         entry, = result["new"]
         self.assertEqual(entry["sources"], [HUG, _post("one")])
         self.assertNotIn("approval_id", entry)
+
+    @patch("crawler.official_preview.extract_leads")
+    def test_filtered_posts_never_use_official_or_profile_links(self, extract):
+        extract.side_effect = [InstagramExtraction(events=[], category=kind)
+                               for kind in ("overseas", "unrelated", "unrelated")]
+        self._feed("china", "2027 중국 웨이하이 100 대회 신청 " + HUG)
+        self._feed("staff", "앰버서더 2기 모집! 대회 지원은 프로필 링크에서", website=HUG)
+        self._feed("photo", "지난 대회 사진은 프로필 링크에서", website="https://litt.ly/photo")
+        result = self._preview()
+        self.assertEqual(extract.call_count, 3)
+        self.assertFalse(result["new"] or result["review"])
+        self.http.assert_not_called()
+
+    def test_redacted_hosts_do_not_join_unrelated_posts(self):
+        self._feed("one", "https://litt.ly/alpha")
+        self._feed("two", "https://litt.ly/beta")
+        result = self._preview()
+        self.assertEqual(len(result["review"]), 2)
+        self.assertTrue(all(len(item["reporters"]) == 1 for item in result["review"]))
+        self.http.assert_not_called()

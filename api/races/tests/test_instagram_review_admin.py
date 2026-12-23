@@ -249,3 +249,14 @@ class InstagramReviewAdminTests(TestCase):
         self.assertRedirects(self.client.post(self.url, data), self.url)
         race.refresh_from_db()
         self.assertEqual(race.distances, ['10K', '5K'])
+
+    def test_updated_review_requires_refresh_before_decision(self) -> None:
+        self.review.payload['revision'] = 'updated'
+        self.review.save()
+        self.assertContains(self.client.get(self.url), 'name="review_revision" value="updated"')
+        for action in ('exclude', 'approve'):
+            response = self.client.post(self.url, {**self.data, 'action': action, 'review_revision': 'old'})
+            self.assertEqual(response.status_code, 409)
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, self.review.STATUS_PENDING)
+        self.assertFalse(Race.objects.exists())

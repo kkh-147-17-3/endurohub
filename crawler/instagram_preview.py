@@ -129,23 +129,31 @@ def _load_accounts(path: Path) -> list[Account]:
 
 def _extract_from_post(
     client: InstagramClient, post: InstagramPost, image_limit: int, extractor: PostExtractor,
-) -> tuple[list[RaceAnnouncement], list[str]]:
+) -> tuple[list[RaceAnnouncement], list[str], bool]:
     events: list[RaceAnnouncement] = []
     errors: list[str] = []
+    categories = []
+
+    def read(image: bytes | None) -> None:
+        result = extractor(post.caption, image)
+        categories.append(result.category)
+        events.extend(result.events)
+
     images_read = 0
     for url in post.image_urls[:image_limit]:
         try:
             image = client.fetch_image(url)
-            events.extend(extractor(post.caption, image).events)
+            read(image)
             images_read += 1
         except (InstagramError, RuntimeError, ValueError) as exc:
             errors.append(str(exc))
     if not images_read and post.caption.strip():
         try:
-            events.extend(extractor(post.caption, None).events)
+            read(None)
         except (RuntimeError, ValueError) as exc:
             errors.append(str(exc))
-    return events, errors
+    rejected = any(c in {"unrelated", "overseas"} for c in categories)
+    return events, errors, bool(events) or "domestic" in categories or not rejected
 
 
 def collect_posts(
@@ -181,15 +189,16 @@ def collect_posts(
             if check_key in seen_posts:
                 continue
             seen_posts.add(check_key)
-            if post_links is not None:
-                references = _post_links(post, account)
+            references = _post_links(post, account) if post_links is not None else []
+            if post_links is not None and references and not post.image_urls[:image_limit]:
+                # A bare URL or a short signup pointer has no substantive text to classify.
+                body = re.sub(r"(?:https?://|www\.)\S+", "", post.caption, flags=re.I)
+                if not re.sub(r"공식|홈페이지|프로필|링크|대회|신청|추가|접수|취소분|에서|또는|은|는|[\s:·]", "", body):
+                    post_links.extend(references)
+                    continue
+            events, errors, allow_links = _extract_from_post(client, post, image_limit, extract)
+            if post_links is not None and allow_links:
                 post_links.extend(references)
-                if references and not post.image_urls[:image_limit]:
-                    # No dated announcement to extract from a URL by itself.
-                    body = re.sub(r"(?:https?://|www\.)\S+", "", post.caption, flags=re.I)
-                    if not re.search(r"\d", body):
-                        continue
-            events, errors = _extract_from_post(client, post, image_limit, extract)
             issues.extend({"username": account.username, "source_url": post.permalink, "message": error}
                           for error in errors)
             for event in events:

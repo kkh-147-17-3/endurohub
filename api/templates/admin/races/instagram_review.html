@@ -85,6 +85,7 @@
   {% elif can_decide %}
     <form method="post">
       {% csrf_token %}
+      <input type="hidden" name="review_revision" value="{{ review.payload.revision }}">
       <h3>검토 결과</h3>
       {% if errors %}<div class="notice" role="alert">{{ errors|join:" " }}</div>{% endif %}
       {% if can_create or targets %}

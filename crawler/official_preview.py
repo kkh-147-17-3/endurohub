@@ -76,7 +76,7 @@ def _instagram_leads(sports: set[str], now: datetime, lower: date, posts: int,
     client = InstagramClient(token, user_id)
 
     def extract(caption: str, image: bytes | None) -> InstagramExtraction:
-        inputs = ["instagram-v2", caption, hashlib.sha256(image).hexdigest() if image else None]
+        inputs = ["instagram-v3", caption, hashlib.sha256(image).hexdigest() if image else None]
         return _cached(cache, inputs, InstagramExtraction, lambda: extract_leads(caption, image))
 
     candidates, accounts_checked, issues = collect_posts(

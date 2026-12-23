@@ -1,17 +1,17 @@
 """Keep Instagram findings separate from races until an administrator acts."""
 
 from datetime import date
-from hashlib import sha256
-import json
 import re
 from typing import Any
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.db import connection, transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
+from races.services.instagram_proposal import Payload, digest, event_key, fingerprint, merge, unchanged
 from races.models import InstagramRaceReview, Race
 from races.review_mail import _historical, _public_link, _text
 
@@ -115,34 +115,113 @@ def _card(review: InstagramRaceReview) -> dict[str, Any]:
     return {**review.payload, 'admin_url': settings.APP_URL.rstrip('/') + path}
 
 
-def link_instagram_reviews(report: dict[str, Any]) -> dict[str, Any]:
-    """Save review records before delivery. Retrying a report preserves prior decisions."""
-    if report.get('source') not in _CRAWLER_REPORTS:
-        return report
-    remaining = {**report, 'instagram_review': []}
-    sent = set()
-    seen = timezone.now()
-    for bucket in _BUCKETS:
-        remaining[bucket] = []
+def _group(report: Payload, remaining: Payload) -> dict[str, tuple[str, Payload]]:
+    groups: dict[str, tuple[str, Payload]] = {}
+    links = []
+    covered = set()
+    for bucket in (*_BUCKETS, 'unchanged'):
+        if bucket != 'unchanged':
+            remaining[bucket] = []
         for entry in report.get(bucket, []):
             posts = instagram_posts(entry)
+            if bucket == 'unchanged':
+                covered.update(posts)
+                continue
             if not posts:
                 remaining[bucket].append(entry)
                 continue
             if _historical(entry, timezone.localdate()):
                 continue
             payload = _payload(entry, posts)
-            # Human decisions apply to immutable evidence and values, regardless of changing prose.
-            identity = {key: value for key, value in payload.items() if key != 'reason'}
-            fingerprint = sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-            review, created = InstagramRaceReview.objects.get_or_create(
-                fingerprint=fingerprint, defaults={'bucket': bucket, 'payload': payload},
+            if not payload['event'].get('event_date') and not payload['matches']:
+                links.append((bucket, payload))
+                continue
+            key = event_key(payload)
+            if key in groups:
+                prior_bucket, prior = groups[key]
+                payload = merge(prior, payload)
+                bucket_name = prior_bucket
+            else:
+                bucket_name = bucket
+            groups[key] = (bucket_name, payload)
+
+    # Attach failed lookups after processing all buckets, regardless of report order.
+    for bucket, link in links:
+        posts_for_link = set(link['instagram_posts'])
+        targets = [key for key, (_, item) in groups.items() if posts_for_link.intersection(item['instagram_posts'])]
+        if targets:
+            for key in targets:
+                category, item = groups[key]
+                groups[key] = (category, merge(item, link, evidence_only=True))
+        elif not posts_for_link.issubset(covered):
+            key = event_key(link)
+            if key in groups:
+                link = merge(groups[key][1], link, evidence_only=True)
+            groups[key] = (bucket, link)
+    return groups
+
+
+@transaction.atomic
+def link_instagram_reviews(report: dict[str, Any]) -> dict[str, Any]:
+    """Serialize intake only. The admin decision remains the sole race writer."""
+    if report.get('source') not in _CRAWLER_REPORTS:
+        return report
+    remaining = {**report, 'instagram_review': []}
+    groups = _group(report, remaining)
+    if not groups:
+        return remaining
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('instagram_review_intake'))")
+    # Older rows have no key. Derive it in memory without rewriting decisions.
+    history: dict[str, list[InstagramRaceReview]] = {}
+    lookup = Q(payload__review_key__in=list(groups)) | ~Q(payload__has_key='review_key')
+    known_posts: set[str] = set()
+    for _, item in groups.values():
+        if not item['event'].get('event_date'):
+            for post in item['instagram_posts']:
+                lookup |= Q(payload__instagram_posts__contains=[post]) if connection.vendor == 'postgresql' else Q(payload__icontains=post)
+    required = {'event', 'matches', 'instagram_posts', 'registration_updates', 'changes', 'reason'}
+    for row in InstagramRaceReview.objects.select_for_update().filter(lookup).order_by('-pk'):
+        data = row.payload
+        if not isinstance(data, dict) or not required.issubset(data):
+            continue
+        history.setdefault(data.get('review_key') or event_key(data), []).append(row)
+        if data['event'].get('event_date'):
+            known_posts.update(data['instagram_posts'])
+    seen = timezone.now()
+    for key, (bucket, payload) in groups.items():
+        if not payload['event'].get('event_date') and set(payload['instagram_posts']).issubset(known_posts):
+            continue
+        if len(payload['matches']) == 1:
+            race = Race.objects.filter(pk=payload['matches'][0]['id']).first()
+            if race and unchanged(payload, race):
+                continue
+        rows = history.get(key, [])
+        signature = fingerprint(payload)
+        decided = next((r for r in rows if r.status != r.STATUS_PENDING), None)
+        if decided and (fingerprint(decided.payload) == signature or signature in decided.payload.get('observations', [])):
+            continue
+        pending = next((r for r in rows if r.status == r.STATUS_PENDING), None)
+        if pending:
+            payload = merge(pending.payload, payload)
+        # A merged decision also covers replays of its individual observations.
+        payload['observations'] = sorted(set(payload.get('observations', [])) | {signature})
+        payload['review_key'] = key
+        payload.pop('revision', None)
+        payload['revision'] = digest(payload)
+        if pending:
+            if pending.payload != payload:
+                pending.payload = payload
+                pending.save(update_fields=['payload', 'last_seen'])
+            else:
+                InstagramRaceReview.objects.filter(pk=pending.pk).update(last_seen=seen)
+            review = pending
+        else:
+            review = InstagramRaceReview.objects.create(
+                fingerprint=digest([signature, decided.pk if decided else None]), bucket=bucket, payload=payload,
             )
-            if not created:
-                InstagramRaceReview.objects.filter(pk=review.pk).update(last_seen=seen)
-            if review.status == InstagramRaceReview.STATUS_PENDING and review.pk not in sent:
-                remaining['instagram_review'].append(_card(review))
-                sent.add(review.pk)
+        remaining['instagram_review'].append(_card(review))
     return remaining
 
 
