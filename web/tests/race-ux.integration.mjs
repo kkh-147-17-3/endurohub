@@ -78,7 +78,9 @@ before(async () => {
         if (path === '/api/v1/races/') {
             const q = new URL(req.url, 'http://fixture.local').searchParams;
             calls.push(q);
-            const results = q.get('period') === 'all' ? fixtures.filter(race => race.slug === 'cancelled') : [];
+            const results = q.get('name') === sample.title
+                ? ['phases', 'winter', 'multiday', 'review'].map(slug => fixtures.find(race => race.slug === slug))
+                : q.get('period') === 'all' ? fixtures.filter(race => race.slug === 'cancelled') : [];
             res.end(JSON.stringify({
                 count: results.length, results, filters: { regions: ['서울', '지역'], sports: [{ value: 'trail_running', label: '트레일러닝' }],
                     distanceCategories: { trailRunning: [{ value: 'short', label: '20km 이하' }] } },
@@ -112,6 +114,21 @@ test('search opens on all dates with only a search field and one filter button',
     assert.ok(!main.includes('검색 기간') && !main.includes('선택한 조건'));
     await render('/races?name=한강런');
     assert.equal(calls.at(-1).get('period'), 'all');
+});
+
+test('search keeps the latest race dates first in the list and comparison mode', async () => {
+    for (const path of ['/races?name=겨울 마라톤', '/races?name=겨울 마라톤&compare=1']) {
+        const { body } = await render(path);
+        const main = body.split('<main')[1].split('</main>')[0];
+        const slugs = [...main.matchAll(/href="\/races\/([^"/?]+)"/g)].map(match => match[1]);
+        assert.deepEqual({ ordering: calls.at(-1).get('ordering'), slugs }, {
+            ordering: '-race_date', slugs: ['phases', 'winter', 'multiday', 'review'],
+        }, path);
+    }
+    for (const path of ['/races', '/races?region=서울&period=upcoming&page=2', '/races?month_from=2026-12']) {
+        await render(path);
+        assert.equal(calls.at(-1).get('ordering'), '-race_date', path);
+    }
 });
 
 test('closing search filters with X discards the draft and reopening starts at the applied conditions', {
@@ -455,6 +472,26 @@ async function mobileSearch(t) {
     });
     return page;
 }
+
+test('focusing the race name shows one focus ring around the search bar', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races', { waitUntil: 'networkidle' });
+    const input = page.getByRole('searchbox', { name: '대회명' });
+    await input.click();
+    const rings = await input.evaluate(field => ({
+        input: getComputedStyle(field).boxShadow,
+        bar: getComputedStyle(field.parentElement).boxShadow,
+    }));
+    assert.notEqual(rings.bar, 'none');
+    assert.equal(rings.input, 'none');
+
+    await page.keyboard.press('Shift+Tab');
+    const submit = page.getByRole('search').getByRole('button', { name: '검색', exact: true });
+    assert.notEqual(await submit.evaluate(button => getComputedStyle(button).boxShadow), 'none');
+    assert.equal(await input.evaluate(field => getComputedStyle(field.parentElement).boxShadow), 'none');
+});
 
 test('search broadens the same query to the archive without creating duplicate race URL variants', async () => {
     const result = await render('/races?name=한강런&region=서울&region=경기&compare=1&period=upcoming');
@@ -910,7 +947,7 @@ test('mixed registration filters, invalid months and multi-day schedules have ac
     assert.match((await render('/races?status=closing_soon')).head, /마감 임박 대회/);
     const invalid = await render('/races?name=겨울&month_from=2026-13&page=3');
     assert.match(invalid.body, /잘못된 개최월 지우기/);
-    assert.deepEqual([...calls.at(-1)], [['name', '겨울'], ['period', 'all']]);
+    assert.deepEqual([...calls.at(-1)], [['ordering', '-race_date'], ['name', '겨울'], ['period', 'all']]);
     const multi = await render('/races/multiday');
     assert.match(multi.body, /datetime="2026-12-26"[\s\S]*datetime="2026-12-28"/);
     assert.match(multi.body.split('id="race-top"')[1].split('</section>')[0], /2026\.12\.26 \(토\).*2026\.12\.28 \(월\)/s);

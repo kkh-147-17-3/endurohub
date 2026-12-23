@@ -13,6 +13,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import (
     Avg,
+    Case,
     Count,
     F,
     IntegerField,
@@ -22,6 +23,7 @@ from django.db.models import (
     Q,
     Subquery,
     Value,
+    When,
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -452,6 +454,19 @@ class RaceListView(APIView):
         # Equal-date races need a stable tie-breaker across numbered pages.
         if closing_soon_only:
             qs = qs.order_by('registration_end', 'race_date', 'id')
+        elif request.query_params.get('ordering') == '-race_date':
+            # Match PublicRaceSerializer's undated group before slicing into pages.
+            last_day = Coalesce('race_end_date', 'race_date')
+            needs_review = (
+                Q(schedule_under_review=True) | Q(race_end_date__lt=F('race_date'))
+                | Q(registration_start__gt=F('registration_end'))
+                | Q(registration_start__gt=last_day) | Q(registration_end__gt=last_day)
+            )
+            displayed_date = Case(
+                When(needs_review & ~cancellation_query(), then=None),
+                default=F('race_date'),
+            )
+            qs = qs.order_by(displayed_date.desc(nulls_last=True), 'id')
         else:
             qs = qs.order_by('race_date', 'id')
 

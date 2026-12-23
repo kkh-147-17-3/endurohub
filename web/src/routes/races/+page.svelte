@@ -173,7 +173,7 @@
             {/if}
         </div>
     {:else}
-        {#if !comparing}<CalendarRaceList showYear separateDays rows={results} showSport={!sportTitle()} />{/if}
+        {#if !comparing}<CalendarRaceList showYear latestFirst separateDays rows={results} showSport={!sportTitle()} />{/if}
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
