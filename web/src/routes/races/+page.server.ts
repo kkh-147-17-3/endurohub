@@ -5,7 +5,7 @@ import { validMonthRange } from '$lib/race-search';
 import type { RaceListResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
-	const params: Record<string, string | string[]> = {};
+	const params: Record<string, string | string[]> = { ordering: '-race_date' };
 
 	const sport = url.searchParams.getAll('sport');
 	if (sport.length > 0) params.sport = sport;

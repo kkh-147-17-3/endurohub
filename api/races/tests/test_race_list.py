@@ -60,6 +60,26 @@ class RaceListTests(APITestCase):
         for extra in ({'month_from': '2026-01'}, {'upcoming': 'true'}, {'period': 'invalid'}):
             self.assertEqual(self.ids(self.client.get(self.url, {**params, **extra})), [future.id])
 
+    def test_descending_search_uses_start_date_and_stable_ids_before_pagination(self) -> None:
+        earlier = self.race('earlier', race_date=date(2026, 11, 30), race_end_date=date(2026, 12, 3))
+        first = self.race('first', race_date=date(2026, 12, 1))
+        second = self.race('second', race_date=date(2026, 12, 1))
+        params: dict[str, str | int] = {'period': 'all', 'name': '가을', 'ordering': '-race_date', 'per_page': 1}
+
+        for page, race in enumerate((first, second, earlier), start=1):
+            with self.subTest(page=page):
+                self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': page})), [race.id])
+
+    def test_descending_search_puts_unconfirmed_schedules_after_all_displayed_dates(self) -> None:
+        review = self.race('review', schedule_under_review=True)
+        invalid = self.race('invalid', registration_end=self.today + timedelta(days=11))
+        cancelled = self.race('cancelled', status='cancelled', schedule_under_review=True)
+        past = self.race('past', race_date=date(2024, 1, 9), registration_start=None, registration_end=None)
+        params: dict[str, str | int] = {'period': 'all', 'ordering': '-race_date', 'per_page': 2}
+
+        self.assertEqual(self.ids(self.client.get(self.url, params)), [cancelled.id, past.id])
+        self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': 2})), [review.id, invalid.id])
+
     def test_explicit_current_month_includes_earlier_finished_races(self) -> None:
         self.race('october', race_date=date(2026, 10, 31))
         earlier = self.race('earlier', race_date=date(2026, 11, 1))

@@ -13,6 +13,7 @@
 		rows,
 		noHead = false,
 		groupByDate = true,
+		latestFirst = false,
 		showYear = false,
 		hideSingleCount = false,
 		panel = true,
@@ -25,6 +26,7 @@
 		rows: Race[];
 		noHead?: boolean;
 		groupByDate?: boolean;
+		latestFirst?: boolean;
 		showYear?: boolean;
 		hideSingleCount?: boolean;
 		panel?: boolean;
@@ -49,7 +51,7 @@
 		return [...groups].sort(([left], [right]) => {
 			if (!left) return right ? 1 : 0;
 			if (!right) return -1;
-			return left.localeCompare(right);
+			return latestFirst ? right.localeCompare(left) : left.localeCompare(right);
 		});
 	});
 
