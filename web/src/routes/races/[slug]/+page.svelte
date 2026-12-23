@@ -846,7 +846,7 @@
                             {@const end = race.registrationEnd.slice(0, 10)}
                             <div><dt>접수 마감일</dt><dd><time datetime={race.registrationEnd}>{formatDate(end)} ({formatDateDay(end)})</time>{#if guide?.cutoff} {timeLabel(guide.cutoff)}{/if}</dd></div>
                         {/if}
-                        {#if guide || !courseFees || race.entryFee?.length}
+                        {#if guide || !courseFees || (race.entryFee?.length && distanceList.every(course => course.fee != null))}
                             <div>
                                 <dt>{archived ? '당시 참가비' : '참가비'}</dt>
                                 <dd>{feeLabel}</dd>

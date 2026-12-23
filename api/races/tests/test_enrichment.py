@@ -143,6 +143,17 @@ class EnrichmentTests(TestCase):
         self.race.refresh_from_db()
         self.assertEqual(self.race.distances, original)
 
+    def test_yearly_listing_hides_the_same_disputed_fee_as_detail(self) -> None:
+        self.race.schedule_under_review = False
+        self.race.distances = [{'name': '42.195km', 'fee': 40000}, {'name': '5km', 'fee': 40000}]
+        self.race.save()
+        self.submit(distances=[{'name': '풀코스', 'fee': 80000}, {'name': '5km', 'fee': 40000}])
+        day = self.race.race_date
+        rows = self.client.get(f'/api/v1/races/year/{day.year}/').json()['races'][str(day.month)]
+        data = next(r for r in rows if r['slug'] == self.race.slug)
+        self.assertIsNone(data['distances'][0].get('fee'))
+        self.assertEqual(data['entryFee'], [{'distance': '5km', 'fee': '40000'}])
+
     def test_only_disputed_fee_is_hidden_until_the_editor_decides(self) -> None:
         self.race.schedule_under_review = False
         self.race.distances = [{'name': '42.195km', 'fee': 40000}, {'name': '5km', 'fee': 40000}]

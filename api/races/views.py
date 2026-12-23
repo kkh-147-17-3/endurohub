@@ -780,7 +780,7 @@ class RaceYearlyView(APIView):
 
     @staticmethod
     def _cache_key(year: int) -> str:
-        return listing_key(f'races_yearly_status_v5_{year}')
+        return listing_key(f'races_yearly_status_v6_{year}')
 
     def get(self, request: Request, year: int) -> Response:
         year = int(year)

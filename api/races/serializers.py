@@ -105,7 +105,7 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
                 if CANCELLATION_ONLY.fullmatch(data.get(field) or ''):
                     data[field] = '' if field == 'location' else None
         apply_edition_guide(instance, data)
-        if 'course_image_srcs' in data:
+        if 'distances' in data:
             hide_disputed_fees(instance, data)
         if PLACEHOLDER_PHONE.fullmatch((data.get('organizer_contact') or '').strip()):
             data['organizer_contact'] = None

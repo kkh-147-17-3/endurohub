@@ -56,6 +56,11 @@ const fixtures = [
         { name: '10km', distanceMeter: 10000, startTime: '08:00' },
         { name: '5km', distanceMeter: 5000, startTime: '08:00:00' },
     ] },
+    { ...sample, id: 764, slug: 'partial-fees', distances: [
+        { name: '42.195km', distanceMeter: 42195 },
+        { name: '10km', distanceMeter: 10000, fee: 60000 },
+        { name: '5km', distanceMeter: 5000, fee: 40000 },
+    ], entryFee: [{ distance: '10km', fee: '60000' }, { distance: '5km', fee: '40000' }] },
     { ...sample, id: 14, slug: 'same-time-fees', distances: [
         { name: '하프', distanceMeter: 21098, startTime: '08:00', fee: 50000 },
         { name: '10km', distanceMeter: 10000, startTime: '08:00:00', fee: 30000 },
@@ -881,6 +886,12 @@ test('cancelled events keep identity, explain missing refund notices and disting
     assert.match(body, /확인된 환불 공지가 없습니다/);
     assert.match(body, /대회 정보 출처 보기/);
     assert.doesNotMatch(body, /마감 D-|접수하기|주최 측 홈페이지/);
+});
+test('partial course fees do not advertise an incomplete price range', async () => {
+    const { body } = await render('/races/partial-fees');
+    const main = body.split('<main')[1].split('</main>')[0];
+    for (const label of ['42.195km', '미확인', '60,000원', '40,000원']) assert.ok(main.includes(label), label);
+    assert.equal(main.includes('40,000 ~ 60,000원'), false);
 });
 test('official confirmation shows only verified facts while registration is under review', async () => {
     for (const i of [0, 1]) {
