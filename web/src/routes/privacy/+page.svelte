@@ -110,7 +110,7 @@
         </header>
 
         <div class="toc">
-            <div class="arena-kicker">목차 · {sections.length}</div>
+            <h2 class="arena-kicker">목차 · {sections.length}</h2>
             <ol class="toc-list">
                 {#each sections as s}
                     <li>

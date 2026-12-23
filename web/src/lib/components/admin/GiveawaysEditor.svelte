@@ -164,12 +164,13 @@
 
 <style>
     .editor {
-        background: #fff;
+        background: var(--arena-paper, #fff);
         border: 1px solid var(--arena-line, #ddd);
         padding: 12px;
     }
     .header {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         gap: 8px;
         margin-bottom: 8px;
@@ -191,7 +192,7 @@
         padding: 6px 8px;
         min-height: 36px;
         border: 1px solid var(--arena-line, #ddd);
-        background: #fff;
+        background: var(--arena-paper, #fff);
         cursor: text;
         width: 100%;
         box-sizing: border-box;
@@ -240,6 +241,7 @@
     }
     .actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
         margin-top: 8px;
@@ -253,7 +255,7 @@
     .dirty-tag {
         font-size: 11px;
         font-family: var(--arena-f-mono, ui-monospace);
-        color: #d97706;
+        color: var(--caution);
     }
     .reset, .commit {
         padding: 6px 12px;
@@ -263,10 +265,10 @@
         letter-spacing: 0.5px;
         border: 1px solid var(--arena-line, #ddd);
     }
-    .reset { background: #fff; }
+    .reset { background: var(--arena-paper, #fff); }
     .commit {
         background: var(--arena-ink, #111);
-        color: #fff;
+        color: var(--arena-paper, #fff);
         border-color: var(--arena-ink, #111);
     }
     .chip-x:disabled, .reset:disabled, .commit:disabled { opacity: 0.5; cursor: not-allowed; }

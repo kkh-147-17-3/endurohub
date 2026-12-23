@@ -42,7 +42,7 @@
 
 	<fieldset class="tool-stack">
 		<legend class="eh-field__label">거리</legend>
-		<div class="tool-options">
+		<div class="tool-options distances">
 			{#each STD_DISTANCES as distance (distance.code)}
 				<FilterChip selected={Math.abs(km - distance.km) < 0.01} onclick={() => { km = distance.km; edited = true; }}>{distance.label}</FilterChip>
 			{/each}

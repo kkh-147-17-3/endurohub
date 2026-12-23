@@ -13,16 +13,16 @@
         <a href="/admin/races" class="admin-brand">
             EnduroHub <span class="brand-mute">/ admin</span>
         </a>
-        <nav class="admin-nav">
+        <nav class="admin-nav" aria-label="관리자 메뉴">
             <a href="/admin/races" class:active={path.startsWith('/admin/races')}>대회</a>
             <a href="/dj-admin/" target="_blank" rel="noopener" class="ext">Django Admin ↗</a>
             <a href="/" class="ext">사이트로 ↗</a>
         </nav>
     </header>
     {/if}
-    <main class="admin-main" class:login-main={!showShell}>
+    <div class="admin-main" class:login-main={!showShell}>
         {@render children()}
-    </main>
+    </div>
 </div>
 
 <style>
@@ -32,12 +32,10 @@
         font-family: var(--arena-f-body, system-ui);
     }
     .admin-header {
-        position: sticky;
-        top: 0;
-        z-index: 50;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 24px;
+        gap: 8px 24px;
         padding: 12px 24px;
         background: var(--arena-paper, #fff);
         border-bottom: 1px solid var(--arena-line, #ddd);
@@ -59,6 +57,7 @@
     }
     .admin-nav {
         display: flex;
+        flex-wrap: wrap;
         gap: 4px;
     }
     .admin-nav a {
@@ -85,6 +84,10 @@
         max-width: 1280px;
         margin: 0 auto;
         padding: 24px;
+    }
+    @media (max-width: 640px) {
+        .admin-header, .admin-main { padding: var(--sp-4); }
+        .admin-nav a { padding-inline: 8px; }
     }
     .admin-main.login-main {
         max-width: none;

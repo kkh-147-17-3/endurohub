@@ -142,8 +142,7 @@
         || (race.latitude && race.longitude) || race.parking));
     const feeLabel = $derived.by(() => {
         const { min, max } = arenaFeeRange(race);
-        const free = distanceList.some((distance) => distance.fee === 0);
-        if (free) return max == null ? '무료' : '무료 ~ ' + max.toLocaleString('ko-KR') + '원';
+        if (min === 0) return max ? '무료 ~ ' + max.toLocaleString('ko-KR') + '원' : '무료';
         if (min == null) return '확인 필요';
         const low = min.toLocaleString('ko-KR');
         return max != null && max !== min ? low + ' ~ ' + max.toLocaleString('ko-KR') + '원' : low + '원';
@@ -153,10 +152,11 @@
     // the switch may still include a calendar query parameter.
     const calendarReturn = $derived(readCalendarReturn(page.state.calendarReturn ?? page.url.searchParams.get('calendar')));
     const listReturn = $derived(raceListReturn(page.state.raceListReturn));
-    const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
+    const fromMonthList = $derived(page.state.fromMonthList || underReview || !race.raceDate
+        || new URLSearchParams(calendarReturn?.split('?')[1]).get('view') === 'list');
     const returnLabel = $derived.by(() => {
         if (page.state.fromRecommendations) return '추천 대회로';
-        if (calendarView === 'list' || underReview || !race.raceDate) return '월간 대회 목록으로';
+        if (fromMonthList || !race.raceDate) return '월간 대회 목록으로';
         const params = new URLSearchParams(calendarReturn?.split('?')[1]);
         const [, dateMonth, dateDay] = race.raceDate.split('-');
         const month = Number(params.get('month') ?? dateMonth);
@@ -349,13 +349,16 @@
 
     async function toggleReviewLike(review: Review) {
         if (likingId !== null) return;
+        const raceId = race.id;
         const prev = likeOverrides[review.id];
         const current = reviewLike(review);
         const restore = () => {
+            if (race.id !== raceId) return;
             const next = { ...likeOverrides };
             if (prev === undefined) delete next[review.id];
             else next[review.id] = prev;
             likeOverrides = next;
+            notify('리뷰 공감을 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
         };
 
         likeOverrides = {
@@ -371,6 +374,7 @@
                 `/races/${race.slug}/reviews/${review.id}/like/`,
                 { method: 'POST' },
             );
+            if (race.id !== raceId) return;
             if (res.success) {
                 likeOverrides = {
                     ...likeOverrides,
@@ -687,7 +691,7 @@
             {#if listReturn}
                 <a class="rd-back" href={listReturn} onclick={returnToList}>‹ {raceListLabel(listReturn)}</a>
             {:else if calendarReturn}
-                <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : calendarView === 'list' || underReview ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
+                <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : fromMonthList ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
             {:else}
                 <a class="rd-back" href="/races">‹ 대회 검색</a>
             {/if}
@@ -1121,7 +1125,7 @@
                     <h2 id="race-records-title" class="eh-h2">회원 완주 기록</h2>
                     {#if seasonRecords.length > 0}<span class="rd-sh__aux" aria-live="polite">{recDisplay.length}건</span>{/if}
                 </div>
-                {#if canLog && !hasMyRecord && page.data.user && isFavorited}
+                {#if canLog && !hasMyRecord && page.data.user && isFavorited && !isTogglingFavorite}
                     <Button variant="secondary" href={seasonHref}>시즌에서 기록 남기기</Button>
                 {/if}
             </header>

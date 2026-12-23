@@ -33,17 +33,20 @@
     }
 
     $effect(() => {
-        if (typeof localStorage === 'undefined') return;
-        const savedNickname = localStorage.getItem('nickname');
-        const savedPassword = localStorage.getItem('postPassword');
-        if (savedNickname) nickname = savedNickname;
-        if (savedPassword) password = savedPassword;
+        try {
+            const savedNickname = localStorage.getItem('nickname');
+            const savedPassword = localStorage.getItem('postPassword');
+            if (savedNickname) nickname = savedNickname;
+            if (savedPassword) password = savedPassword;
+        } catch { /* Storage is optional. */ }
     });
 
     function handleEnhance() {
         isSubmitting = true;
-        if (nickname) localStorage.setItem('nickname', nickname);
-        if (password) localStorage.setItem('postPassword', password);
+        try {
+            if (nickname) localStorage.setItem('nickname', nickname);
+            if (password) localStorage.setItem('postPassword', password);
+        } catch { /* Storage is optional. */ }
 
         return async ({ result, update }: { result: { type: string; location?: string }; update: () => Promise<void> }) => {
             isSubmitting = false;
@@ -134,7 +137,7 @@
                         <option value="gear">장비</option>
                         <option value="training">훈련</option>
                     </select>
-                    <svg class="select-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    <svg class="select-chev" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                 </div>
             </div>
 

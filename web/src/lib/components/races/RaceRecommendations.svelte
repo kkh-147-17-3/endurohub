@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { track } from '$lib/analytics';
 	import { observeRecommendation } from './observe-recommendation';
-	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
+	import { raceListFee } from '$lib/arena';
 	import { isCalendarNavigation } from '$lib/calendar-filters';
 	import { formatDate, formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
 	import { notify } from '$lib/notify';
@@ -32,12 +32,6 @@
 		if (regions) return '관심 지역을 반영했어요.';
 		return '';
 	});
-
-	function feeLabel(race: Race): string {
-		const { min, max } = arenaFeeRange(race);
-		if (race.distances?.some(d => d.fee === 0)) return max ? '무료~' + arenaFeeShort(max) : '무료';
-		return min ? arenaFeeShort(min) + (max && max > min ? '~' : '') : '';
-	}
 
 	function registration(race: Race): string {
 		if (race.status === 'registration_open') {
@@ -102,7 +96,7 @@
 				{@const open = race.status === 'registration_open'}
 				{@const urgent = open && race.daysUntilRegistrationEnd != null && race.daysUntilRegistrationEnd <= 7}
 				{@const distances = Array.isArray(race.distances) ? race.distances.map(d => typeof d === 'string' ? d : d?.name).filter(Boolean) : []}
-				{@const fee = related ? feeLabel(race) : ''}
+				{@const fee = related ? raceListFee(race) : ''}
 				<li>
 					<a href={raceCanonicalPath(race.slug)} onclick={openRace}
 						use:observeRecommendation={{ id: race.id, position: index + 1, strategy }}>
@@ -164,6 +158,10 @@
 		ul { grid-template-columns: minmax(0, 1fr); }
 		a { padding: 12px 0; font-size: 12px; row-gap: 4px; }
 		strong { font-size: 15px; }
+	}
+	@container (max-width: 252px) {
+		a { grid-template-columns: minmax(0, 1fr); }
+		.signup-date { grid-area: auto; white-space: normal; }
 	}
 	@media (max-width: 600px) {
 		.picks { padding-inline: 14px; }
