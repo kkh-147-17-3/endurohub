@@ -1,0 +1,100 @@
+name: Verify official races
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Queue today's eligible races after a verified backup
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Check rollout and run the daily HTML verification
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+          APPLY: ${{ inputs.apply }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION,APPLY
+          command_timeout: 50m
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            export COMPOSE_REMOVE_ORPHANS=0
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- api crawler scripts/deploy-db-backup.sh
+            docker compose exec -T api python manage.py migrate --check
+            if [ "$APPLY" = true ]; then
+              bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
+            fi
+            docker compose exec -T -e APPLY="$APPLY" api python -u - <<'PY'
+            import os, time
+            from collections import Counter
+            import django
+            django.setup()
+            from django.utils import timezone
+            from races.models import RaceObservation, RaceTimelineEvent, RaceVerification
+            from races.services.verification_schedule import dispatch
+
+            today = timezone.localdate()
+            apply = os.environ['APPLY'] == 'true'
+            print('Verification date', today, 'eligible', dispatch(preview=True))
+            if apply:
+                print('Requested', dispatch())
+            runs = RaceVerification.objects.filter(scheduled_on=today)
+            if apply:
+                for _ in range(240):
+                    pending = runs.filter(completed=False).count()
+                    print('Remaining', pending, 'of', runs.count())
+                    if not pending:
+                        break
+                    time.sleep(10)
+
+            done = runs.filter(completed=True)
+            results = RaceObservation.objects.filter(run__in=done)
+            changes = results.filter(change__status='pending')
+            filled = results.filter(change=None, verified_at__isnull=False)
+            filled = [(o.run_id, o.field) for o in filled if o.previous != o.value]
+            print('REPORT completed', done.count(), 'fetched', done.filter(pages__gt=0).count(),
+                  'documents', sum(done.values_list('pages', flat=True)),
+                  'with_fields', results.values('run_id').distinct().count(),
+                  'observations', results.count(), 'verified', results.filter(verified_at__isnull=False).count())
+            print('REPORT auto_filled', len(set(filled)), Counter(k for _, k in set(filled)))
+            print('REPORT pending_changes', Counter(k for k, _ in changes.values_list('field','change_id').distinct()))
+            print('REPORT pending_unique', changes.values('change_id').distinct().count())
+            events = RaceTimelineEvent.objects.filter(race__in=done.values('race_id'), state='pending', checked_at__date=today)
+            print('REPORT timeline_pending', events.count(), Counter(events.values_list('kind', flat=True)))
+            failures = Counter()
+            for run in done.filter(pages=0):
+                reason = (run.issues or [{}])[0].get('message', '')
+                failures[reason.split(':')[0][:50]] += 1
+            print('REPORT no_documents', sum(failures.values()), failures)
+            for run in done.select_related('race'):
+                sample = next((n for n in ('태화강','춘천소양강','서대문독립민주') if n in run.race.title.replace(' ', '')), None)
+                if sample:
+                    print('REPORT date_check', sample, run.race_id, run.pages, run.race.registration_start,
+                          run.race.registration_end, list(run.observations.filter(
+                              field__in=['registration_start','registration_end']).values_list('field','value')))
+            if apply and (runs.filter(completed=False).exists() or not done.filter(pages__gt=0).exists()):
+                raise SystemExit('Verification incomplete or no documents fetched')
+            PY
+            UA="Mozilla/5.0 (deploy-healthcheck)"
+            curl -fsS --max-time 15 -A "$UA" http://localhost/api/v1/races/ > /dev/null
+            curl -fsS --max-time 15 -A "$UA" http://localhost/ > /dev/null
+            echo "API and Web OK"
