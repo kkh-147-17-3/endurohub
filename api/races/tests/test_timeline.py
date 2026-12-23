@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Any
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -30,7 +31,8 @@ class TimelineTests(TestCase):
         self.assertEqual(propose(self.row), 'unchanged')
         self.race.refresh_from_db()
         self.assertEqual(self.race.registration_start, date(2027, 1, 1))
-        response = self.client.get('/api/v1/races/river/')
+        with patch('races.views.track'):
+            response = self.client.get('/api/v1/races/river/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['timelineEvents'][0]['at'], '10:00')
         self.assertNotIn('evidence', response.json()['timelineEvents'][0])
