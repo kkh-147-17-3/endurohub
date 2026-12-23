@@ -6,7 +6,9 @@
 bash scripts/preview-race-timeline.sh 2027
 ```
 
-기본 모드는 공식 HTML의 명시적 날짜와 일부 코스별 개시 시각을 추출한다. 마지막 인자로 `--llm`을 지정하면 유료 모델을 사용한다. 수집기 컨테이너에 OPENAI_API_KEY가 필요하다. 대회별 HTML 최대 5개와 같은 호스트의 PDF·이미지 최대 4개를 처리한다. 허용 출처는 crawler/timeline_hosts.txt에서 관리한다. HTTP로 저장된 주소도 HTTPS로만 조회한다.
+기본 모드는 API 키 없이 공식 HTML에서 명시적 날짜와 일부 코스별 개시 시각을 추출한다. 마지막 인자로 `--llm`을 지정하면 유료 모델을 사용한다. 이때 `crawler-worker` 컨테이너에 `LLM_PROVIDER=openai`와 `LLM_API_KEY`를 설정한다. 타임라인 판독 모델은 `CRAWLER_MODEL`로 지정하며 기본값은 `gpt-6.1-terra`다.
+
+대회별 HTML을 최대 5개까지 읽는다. `--llm`을 사용하면 같은 호스트의 PDF·이미지도 최대 4개까지 읽는다. 허용 출처는 `crawler/timeline_hosts.txt`에서 관리한다. HTTP로 저장된 주소도 HTTPS로만 조회한다.
 
 출력 디렉터리의 audit.jsonl에서 페이지 수와 오류를 확인한다. 페이지 0건은 조회 실패 또는 보류를 뜻한다. 후보 0건만으로 주최 측이 일정을 공개하지 않았다고 판단할 수 없다. events.jsonl의 대회명, 코스, 차수, 출처와 근거를 비교한다. 특히 이미지 근거는 원본을 열어 확인한다.
 

@@ -1,8 +1,48 @@
+import json
 import unittest
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from crawler.timeline import Milestone, Schedule, proposals
+from crawler.timeline import Milestone, Schedule, main, proposals
 from crawler.timeline_sources import official_root, public_link
+
+
+class TimelineCliTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.races = root / 'races.json'
+        self.races.write_text('[]', encoding='utf8')
+        self.out = root / 'out'
+        self.argv = ['timeline', str(self.races), str(self.out), '--year', '2027']
+
+    @patch.dict('os.environ', {'LLM_API_KEY': 'fixture'}, clear=True)
+    def test_llm_accepts_shared_key_only(self):
+        with patch('sys.argv', [*self.argv, '--llm']):
+            main()
+        self.assertTrue((self.out / 'audit.jsonl').is_file())
+
+    @patch.dict('os.environ', {'OPENAI_API_KEY': 'legacy'}, clear=True)
+    def test_llm_rejects_legacy_key_before_creating_output(self):
+        with patch('sys.argv', [*self.argv, '--llm']), patch('sys.stderr', new_callable=StringIO) as err:
+            with self.assertRaises(SystemExit) as exit_error:
+                main()
+        self.assertEqual(exit_error.exception.code, 2)
+        self.assertIn('LLM_API_KEY', err.getvalue())
+        self.assertFalse(self.out.exists())
+
+    @patch.dict('os.environ', {}, clear=True)
+    @patch('crawler.timeline.collect')
+    def test_html_parsing_needs_no_key(self, collect):
+        url = 'https://rocknrun.kr/JTR'
+        race = dict(id=10, title='한강 마라톤', raceDate='2027-03-07', officialUrl=url)
+        self.races.write_text(json.dumps([race]), encoding='utf8')
+        collect.return_value = [(url, '2027.03.07 환불 기한 2027.02.01', ())]
+        with patch('sys.argv', self.argv):
+            main()
+        event = json.loads((self.out / 'events.jsonl').read_text(encoding='utf8'))
+        self.assertEqual((event['kind'], event['day']), ('refund', '2027-02-01'))
 
 
 class TimelineTests(unittest.TestCase):

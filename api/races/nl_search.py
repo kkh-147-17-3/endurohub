@@ -196,7 +196,7 @@ def _call_llm(system_prompt: str, user_message: str) -> str | None:
     # gpt-5 계열은 max_tokens/temperature 를 거부한다 — max_completion_tokens 사용,
     # temperature 미전송. reasoning 토큰이 완성 한도를 잠식하므로 여유 있게 잡는다.
     payload = {
-        'model': settings.LLM_MODEL or 'gpt-4o-mini',
+        'model': settings.LLM_MODEL or settings.DEFAULT_OPENAI_MODEL,
         'max_completion_tokens': 2048,
         'messages': [
             {'role': 'system', 'content': system_prompt},

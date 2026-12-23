@@ -66,8 +66,15 @@ docker-compose up -d
 ### 로컬 미리보기
 
 저장소 루트에서 Python 3.12 환경에 `python -m pip install -r crawler/requirements.txt`로 설치합니다.
-루트 `.env`에 `OPENAI_API_KEY`가 필요합니다. 판독 모델과 추론 강도는 오전 8시 상세 보강과 같은
-`CRAWLER_EXTRACTION_MODEL`과 `CRAWLER_EXTRACTION_REASONING_EFFORT`를 사용합니다. 기본값은 `gpt-6.1-terra`와 `high`입니다.
+루트 `.env`에 API와 크롤러가 공유하는 `LLM_API_KEY`를 설정합니다. 크롤러는 기존 `OPENAI_API_KEY`를 읽지 않습니다.
+공식 요강·인스타그램 판독과 오전 8시 상세 보강에는 `LLM_PROVIDER=openai`와 OpenAI Responses API를 지원하는
+`LLM_BASE_URL`(기본값 `https://api.openai.com/v1`)이 필요합니다. API의 검색과 접수 마감 판정은 `anthropic`도 지원합니다.
+Helm 배포 시 `app-secrets` Secret에 `LLM_API_KEY`를 넣고 `appEnv`에서 `LLM_PROVIDER`와 `LLM_BASE_URL`을 설정합니다.
+
+OpenAI 기본 모델은 `gpt-6.1-terra`입니다. 일반 크롤러는 `CRAWLER_MODEL`, 공식 요강·인스타그램 판독과
+오전 8시 상세 보강은 `CRAWLER_EXTRACTION_MODEL`로 모델을 변경할 수 있습니다.
+판독 시 추론 강도는 `CRAWLER_EXTRACTION_REASONING_EFFORT`로 설정하며 기본값은 `high`입니다.
+API의 검색과 접수 마감 판정은 `LLM_MODEL`을 사용합니다. 후기 요약은 `AI_RECAP_MODEL`이 비어 있으면 `LLM_MODEL`을 따릅니다.
 
 ```bash
 CRAWLER_API_BASE=https://www.endurohub.kr python -m crawler.official_preview \
@@ -195,7 +202,7 @@ docker compose exec api python manage.py shell -c 'from races.tasks import notif
 [Meta Business Discovery](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/business-discovery)
 권한을 갖춘 `INSTAGRAM_ACCESS_TOKEN`과 조회에 사용할 전문 계정의 `INSTAGRAM_IG_USER_ID`를 설정합니다.
 캡션과 포스터는 오전 8시 상세 보강과 같은 OpenAI API 설정을 사용합니다.
-`OPENAI_API_KEY`가 필요하며, 기본값은 `CRAWLER_EXTRACTION_MODEL=gpt-6.1-terra`,
+`LLM_API_KEY`가 필요하며, 기본값은 `CRAWLER_EXTRACTION_MODEL=gpt-6.1-terra`,
 `CRAWLER_EXTRACTION_REASONING_EFFORT=high`입니다.
 
 ```bash

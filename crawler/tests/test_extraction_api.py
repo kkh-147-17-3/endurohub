@@ -7,6 +7,8 @@ from crawler import extraction_api
 from crawler.models import EnrichExtraction
 
 
+@patch.dict("os.environ", LLM_API_KEY=" shared ", LLM_PROVIDER="openai", OPENAI_API_KEY="ignored",
+            LLM_BASE_URL="https://llm.example/v1")
 class ExtractionApiTests(unittest.TestCase):
     def test_text_uses_openai_responses_with_configured_model_and_schema(self) -> None:
         source = '10km 종목 "신청 안내"'
@@ -17,6 +19,8 @@ class ExtractionApiTests(unittest.TestCase):
             self.assertEqual(extraction_api.extract_text("대회 정보 추출", source), expected)
 
         kwargs = chat_openai.call_args.kwargs
+        self.assertEqual(kwargs.get("api_key"), "shared")
+        self.assertEqual(kwargs.get("base_url"), "https://llm.example/v1")
         self.assertEqual(kwargs["model"], extraction_api.config.EXTRACTION_MODEL)
         self.assertEqual(kwargs["reasoning_effort"], extraction_api.config.EXTRACTION_EFFORT)
         self.assertTrue(kwargs["use_responses_api"])

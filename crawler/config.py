@@ -16,9 +16,24 @@ def _load_env() -> None:
 
 _load_env()
 
-MODEL: str = os.environ.get("CRAWLER_MODEL", "gpt-5.4-nano")
+
+def require_llm_key() -> str:
+    key = os.environ.get("LLM_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("LLM_API_KEY가 필요합니다")
+    if os.environ.get("LLM_PROVIDER", "openai").strip().lower() != "openai":
+        raise RuntimeError("크롤러 판독에는 LLM_PROVIDER=openai가 필요합니다")
+    return key
+
+
+def llm_base_url() -> str:
+    return os.environ.get("LLM_BASE_URL", "").strip().rstrip("/") or "https://api.openai.com/v1"
+
+
+DEFAULT_MODEL = "gpt-6.1-terra"
+MODEL: str = os.environ.get("CRAWLER_MODEL", "").strip() or DEFAULT_MODEL
 EFFORT_FAST: str = "low"               # vision(비도구 호출)용 reasoning_effort
-EXTRACTION_MODEL: str = os.environ.get("CRAWLER_EXTRACTION_MODEL", "").strip() or "gpt-6.1-terra"
+EXTRACTION_MODEL: str = os.environ.get("CRAWLER_EXTRACTION_MODEL", "").strip() or DEFAULT_MODEL
 EXTRACTION_EFFORT: str = os.environ.get("CRAWLER_EXTRACTION_REASONING_EFFORT", "").strip() or "high"
 TARGET_FIELDS: list[str] = ["name", "date", "location", "reg_open", "reg_close", "register_url", "fee"]
 STORE_DIR: Path = Path(os.environ.get("CRAWLER_STORE", Path(__file__).resolve().parent / "store"))

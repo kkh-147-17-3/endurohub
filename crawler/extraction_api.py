@@ -45,6 +45,8 @@ def _extract(prompt: str, model: type[_Result], image: bytes | tuple[bytes, ...]
         content.append({"type": "image_url", "image_url": {"url": _image_url(data)}})
     try:
         llm = ChatOpenAI(
+            api_key=config.require_llm_key(),
+            base_url=config.llm_base_url(),
             model=config.EXTRACTION_MODEL,
             reasoning_effort=config.EXTRACTION_EFFORT,
             use_responses_api=True,

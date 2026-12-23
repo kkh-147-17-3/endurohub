@@ -164,9 +164,10 @@ def main():
     parser.add_argument('--llm', action='store_true', help='Enable paid structured and vision extraction')
     args = parser.parse_args()
     if args.llm:
-        import os
-        if not os.environ.get('OPENAI_API_KEY'):
-            parser.error('--llm requires OPENAI_API_KEY')
+        try:
+            config.require_llm_key()
+        except RuntimeError as exc:
+            parser.error(str(exc))
     args.out.mkdir(exist_ok=False, parents=True)
     with (args.out / 'events.jsonl').open('w', encoding='utf8') as output, (
             args.out / 'audit.jsonl').open('w', encoding='utf8') as audit:
