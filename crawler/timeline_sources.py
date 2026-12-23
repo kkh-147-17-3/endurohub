@@ -41,6 +41,10 @@ def collect(url, issues, *, media=False):
     root = official_root(url)
     if not root:
         raise ValueError('공식 주소 확인 필요')
+    # The Bucheon landing page embeds >7 MB of images. Its linked HTML
+    # overview carries the race facts within the normal page budget.
+    if root == 'https://bskrun.co.kr/':
+        root = 'https://bskrun.co.kr/outline.php'
     host = urlsplit(root).hostname
     hosts = {host, host.removeprefix('www.'), 'www.' + host.removeprefix('www.')} & HOSTS
 
@@ -64,9 +68,19 @@ def collect(url, issues, *, media=False):
             soup = fetch(page)
             for tag in soup.select('script,style,noscript,form,footer'):
                 tag.decompose()
+            if soup.title and soup.title.get_text(strip=True) == '시스템 점검 중입니다':
+                issues.append(dict(source_url=page, message='공식 사이트 점검 중'))
+                continue
             body = ' '.join(soup.stripped_strings)
             if body:
                 yield page, body[:36000], ()
+            elif len(pages) < 5:
+                refresh = soup.find('meta', attrs={'http-equiv': re.compile('^refresh$', re.I)})
+                target = re.fullmatch(r'\s*0\s*;\s*url\s*=\s*(\S+)\s*', refresh.get('content', ''), re.I) if refresh else None
+                if target:
+                    link = public_link(urljoin(page, target[1].strip("'\"")), {urlsplit(page).hostname})
+                    if link and link not in pages:
+                        pages.append(link)
             for a in soup.select('a[href],img[src]'):
                 link = public_link(urljoin(page, a.get('href') or a.get('src') or ''), hosts)
                 if not link:

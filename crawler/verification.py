@@ -59,6 +59,17 @@ LABEL = re.compile(r'(?<!\S)(' + '|'.join(r'\s*'.join(word) for word in BOUNDARI
 COURSE = re.compile(r'(하프(?:코스)?|풀(?:코스)?|[0-9]+(?:\.[0-9]+)?\s*(?:km?|m))\s*[:(]?\s*([\d,]+)\s*원', re.I)
 
 
+# Only split the venue, so unrelated fields retain their original boundaries.
+VENUE_END = re.compile(
+    r'\s+(?:대회\s*종목|주최\s*[/·]|탈의\s*및|접수\s*일정|모집\s+총|행사장\s*안내|'
+    r'카카오톡\s*문의|대회일정/|※|■|주차\s+|[0-9]+\.\s+탈의|[\u200b]+|[*]\s*교통)'
+)
+NOT_VENUE = re.compile(
+    r'^(?:시\s*간|출발\s*[:：]|및\s|셔틀버스\s*운행|대회\s*홈페이지에서\s*확인)|'
+    r'[*]\s*(?:풀|하프|[0-9]+\s*km)\s*코스', re.I,
+)
+
+
 def labelled(body):
     labels = list(LABEL.finditer(body))
     for index, match in enumerate(labels):
@@ -66,8 +77,20 @@ def labelled(body):
         if not field:
             continue
         stop = labels[index + 1].start() if index + 1 < len(labels) else len(body)
+        if field == 'location' and re.match(r'코스\s+일원\b', body[stop:]):
+            stop = labels[index + 2].start() if index + 2 < len(labels) else len(body)
         evidence = body[match.start():stop].strip()
         raw = body[match.end():stop].strip()
+        if field == 'address' and raw.endswith(' ✕'):
+            raw = raw[:-2].rstrip()
+            evidence = evidence[:-2].rstrip()
+        if field == 'organizer' and re.match(r'측(?:은|이|의|에서|으로|과|에|\s)', raw):
+            continue
+        if field == 'location':
+            raw = VENUE_END.split(raw, maxsplit=1)[0].strip(' ·•★\t\r\n')
+            if NOT_VENUE.search(raw) or len(raw) > 100:
+                continue
+            evidence = body[match.start():body.index(raw, match.end()) + len(raw)]
         if not raw or len(evidence) > 800:
             continue
         if field == 'race_date':
@@ -101,22 +124,38 @@ def verify(race):
     matched = []
     confirmed = set()
     title = ''.join(race['title'].split()).casefold()
+    for url, body, _ in docs:
+        compact = ''.join(body.split()).casefold()
+        if title and title in compact and '대회개최취소안내' in compact:
+            issues.append(dict(source_url=url, message='대회 개최 취소 공지 확인 필요'))
+            return dict(pages=len(docs), fields=[], events=[], issues=issues)
     for url, body, images in docs:
         facts = list(labelled(body))
         days = {v for k, v, _ in facts if k == 'race_date'}
         names = [''.join(v.split()).casefold() for k, v, _ in facts if k == 'title']
         named = title and all(title in name for name in names or [''.join(body.split()).casefold()])
         if named and (race.get('scheduleUnderReview') or (days and days != {race['raceDate']})):
+            if race.get('scheduleUnderReview') and not days and names == [title]:
+                name_evidence = next(e for k, _, e in facts if k == 'title')
+                after_title = body.partition(name_evidence)[2].lstrip()
+                when = re.match(r'일\s*시(?:\s*[:：]\s*|\s+)(' + DATE + ')', after_title)
+                if when and valid_date(when[1]):
+                    facts.append(('race_date', parse_stamp(when[1])[0].isoformat(), when[0]))
             for field, value, evidence in facts:
                 if field == 'race_date' and int(value[:4]) in race.get('years', [int(race['raceDate'][:4])]):
                     fields.append(dict(source=url, field=field, value=value, evidence=evidence, review_only=True))
             issues.append(dict(source_url=url, message='개최일 확인 필요'))
             continue
-        if (not named
-                or not any(parse_stamp(m[0])[0].isoformat() == race['raceDate']
-                           for m in re.finditer(DATE, body) if valid_date(m[0]))):
+        dates = {parse_stamp(m[0])[0].isoformat() for m in re.finditer(DATE, body) if valid_date(m[0])}
+        if not named or race['raceDate'] not in dates:
             issues.append(dict(source_url=url, message='대회명 또는 회차 확인 필요'))
             continue
+        # A calendar can mention our race and date alongside unrelated events.
+        locations = {value for field, value, _ in facts if field == 'location'}
+        course_gathering = re.search(r'(?:풀|하프|\d+\s*km)\s*코스\s*[-:：]\s*집결', body, re.I)
+        if (len(locations) > 1 and len(dates) > 1) or (locations and course_gathering):
+            issues.append(dict(source_url=url, message='대회 또는 종목별 장소 확인 필요'))
+            facts = [fact for fact in facts if fact[0] != 'location']
         matched.append((url, body, images))
         if days == {race['raceDate']}:
             confirmed.add(url)

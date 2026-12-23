@@ -129,6 +129,14 @@ class OfficialFetcher:
             return self._read(url, image=image)
         except (ValueError, requests.RequestException) as exc:
             detail = type(exc).__name__ if isinstance(exc, requests.RequestException) else str(exc)
+            if isinstance(exc, requests.exceptions.SSLError):
+                # Keep diagnostics actionable without logging the raw request/exception.
+                for marker, reason in (("hostname mismatch", "인증서 호스트 불일치"),
+                                       ("self-signed certificate", "자체 서명 인증서"),
+                                       ("dh_key_too_small", "서버 TLS 설정 오류")):
+                    if marker in str(exc).lower():
+                        detail += ": " + reason
+                        break
             self.issues.append({"source_url": url, "message": detail})
             return b""
 
