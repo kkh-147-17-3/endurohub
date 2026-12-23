@@ -60,6 +60,31 @@ test('compare is discoverable from tools and search without changing the default
     assert.ok(!server.requests.some(({ path }) => /^\/api\/v1\/races\/.+/.test(path)));
 });
 
+test('search and comparison keep the date heading and count outside the panel of races', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    for (const path of ['/races', '/races?compare=1']) {
+        await page.goto(server.baseUrl + path);
+        const day = page.getByRole('region', { name: '2027.04.04 일요일' });
+        const date = day.getByRole('heading');
+        assert.equal(await date.count(), 1, path);
+        assert.equal(await date.evaluate(el => el.closest('.eh-panel') === null), true, path);
+        const panel = day.locator('.eh-panel');
+        assert.equal(await panel.getByRole('link').count(), 3, path);
+        const top = (await panel.boundingBox()).y;
+        for (const label of [date, day.getByText('3개 대회', { exact: true })]) {
+            const box = await label.boundingBox();
+            assert.ok(box.y + box.height < top, path);
+        }
+    }
+});
+
 test('guest favorites can open without login or a request for private account data', async () => {
     const before = server.requests.length;
     const favorites = await html('/mypage/favorites');
