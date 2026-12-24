@@ -201,7 +201,7 @@ class HomeTodayView(APIView):
             registration_end__gte=today,
         ).exclude(pk__in=pending).only(
             'slug', 'title', 'sport', 'region', 'description', 'status', 'schedule_under_review',
-            'race_date', 'race_end_date', 'registration_start', 'registration_end',
+            'race_date', 'race_end_date', 'registration_start', 'registration_end', 'registration_end_time', 'organizer_review',
         ).order_by('race_date', 'pk')
 
         groups: dict[str, list[tuple[date, Race]]] = {
@@ -760,7 +760,7 @@ def _public_months(year: int) -> list[str]:
             race_date__range=(date(max(1000, year - 1), 1, 1), date(min(9999, year + 1), 12, 31)),
             schedule_under_review=False,
         ).order_by().only(
-            'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end',
+            'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end', 'registration_end_time', 'organizer_review',
             'schedule_under_review',
         )
         months: set[str] = set()
@@ -1232,7 +1232,7 @@ class SitemapView(APIView):
 
         candidates = public_races().order_by('-updated_at').only(
             'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
-            'registration_start', 'registration_end', 'schedule_under_review',
+            'registration_start', 'registration_end', 'registration_end_time', 'organizer_review', 'schedule_under_review',
         )
         races = []
         populated = set()

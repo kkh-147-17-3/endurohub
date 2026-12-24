@@ -50,12 +50,31 @@
 						<td class="fee eh-data" class:missing={fee === '미확인'}>{fee}</td>
 					{/if}
 				</tr>
+				{#if course.feeOptions?.length}
+					<tr>
+						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
+							<dl aria-label={label + ' 참가 조건별 요금'}>
+								{#each course.feeOptions as option}
+									<div>
+										<dt>{option.name}</dt>
+										<dd class="eh-data">{feeText(option.price)}</dd>
+										{#if option.giveaways?.length}<dd>{option.giveaways.join(', ')}</dd>{/if}
+									</div>
+								{/each}
+							</dl>
+						</td>
+					</tr>
+				{/if}
 			{/each}
 		</tbody>
 	</table>
 </div>
 
 <style>
+	dl, dd { margin: 0; }
+	dl > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 6px 0; }
+	dl dd + dd { grid-column: 1 / -1; color: var(--text-muted); }
+	dl .eh-data { font-weight: var(--w-heading); }
 	.guide { container-type: inline-size; }
 	table {
 		width: 100%; border-spacing: 0; border-collapse: separate;

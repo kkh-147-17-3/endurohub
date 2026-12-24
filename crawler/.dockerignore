@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
 store/
+tests/fixtures/
 Dockerfile
 .dockerignore

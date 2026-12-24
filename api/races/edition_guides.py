@@ -171,7 +171,7 @@ def guide_last_modified(race: 'Race') -> date | None:
 
 
 PUBLIC_COURSE_FIELDS = ('distances', 'slug', 'sport', 'race_date', 'race_end_date', 'location', 'official_url',
-                        'schedule_under_review', 'status', 'registration_start', 'registration_end')
+                        'schedule_under_review', 'status', 'registration_start', 'registration_end', 'registration_end_time', 'organizer_review')
 
 
 def _original_course(row: Any, name: str, meters: int) -> bool:

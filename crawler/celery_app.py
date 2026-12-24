@@ -76,10 +76,10 @@ def verify_race(snapshot):
 
 
 @app.task(name="crawler.enrich")
-def enrich_task(limit=None, dry_run=False):
+def enrich_task(limit=None, dry_run=False, race_ids=None):
     from .enrich import run
 
-    return run(limit=limit, dry_run=dry_run)
+    return run(limit=limit, dry_run=dry_run, race_ids=race_ids)
 
 
 @app.task(name="crawler.official_preview")

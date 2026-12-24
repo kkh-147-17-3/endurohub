@@ -43,10 +43,19 @@ function parseFee(raw: string | null | undefined): number | null {
 
 export function arenaMinFee(race: Race): number | null {
     const fees: number[] = [];
+    const withOptions = new Set<string>();
     for (const d of race.distances ?? []) {
-        if (typeof d.fee === 'number' && d.fee > 0) fees.push(d.fee);
+        if (d.feeOptions?.length) {
+            withOptions.add(d.name);
+            for (const option of d.feeOptions) {
+                if (option.general && option.price > 0) fees.push(option.price);
+            }
+            continue;
+        }
+        if (typeof d.fee === 'number' && d.fee >= 0) fees.push(d.fee);
     }
     for (const ef of race.entryFee ?? []) {
+        if (withOptions.has(ef.distance)) continue;
         const v = parseFee(ef.fee);
         if (v && v > 0) fees.push(v);
     }
@@ -56,10 +65,19 @@ export function arenaMinFee(race: Race): number | null {
 
 export function arenaFeeRange(race: Race): { min: number | null; max: number | null } {
     const fees: number[] = [];
+    const withOptions = new Set<string>();
     for (const d of race.distances ?? []) {
+        if (d.feeOptions?.length) {
+            withOptions.add(d.name);
+            for (const option of d.feeOptions) {
+                if (option.general && option.price > 0) fees.push(option.price);
+            }
+            continue;
+        }
         if (typeof d.fee === 'number' && d.fee >= 0) fees.push(d.fee);
     }
     for (const ef of race.entryFee ?? []) {
+        if (withOptions.has(ef.distance)) continue;
         const v = parseFee(ef.fee);
         if (v && v > 0) fees.push(v);
     }

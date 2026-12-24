@@ -23,6 +23,8 @@ from . import instagram_review_admin  # noqa: F401
 from . import timeline_admin  # noqa: F401
 from . import verification_admin  # noqa: F401
 from .forms import RaceAdminForm
+from .listing_cache import batch_listing_changes
+from .services.field_sources import remember
 from .models import (
     DeviceToken,
     Race,
@@ -289,17 +291,18 @@ class RaceAdmin(ModelAdmin):
     readonly_fields = [
         'view_count', 'verified_at', 'verified_by', 'created_at', 'updated_at',
         'image_preview', 'course_images_preview', 'giveaway_images_preview',
-        'pending_changes_link',
+        'pending_changes_link', 'collection_details', 'source_details', 'registration_status_checked_at',
     ]
 
     fieldsets = (
+        ('공식 자료 수집', {'fields': ('collection_details', 'source_details', 'registration_status_checked_at')}),
         ('기본 정보', {
             'fields': ('title', 'edition', 'slug', 'sport', 'description'),
         }),
         ('일정', {
             'fields': (
-                'race_date', 'race_end_date', 'start_time',
-                'registration_start', 'registration_end', 'registration_phases',
+                'race_date', 'race_end_date', 'gathering_time', 'start_time',
+                'registration_start', 'registration_end', 'registration_end_time', 'registration_phases',
             ),
         }),
         ('장소', {
@@ -528,6 +531,7 @@ class RaceAdmin(ModelAdmin):
         with reviewed_race_edit(obj, form.changed_data if change else ()):
             # Unfold annotates the hook as Form even for Django ModelForm instances.
             super().save_model(request, obj, cast(Form, form), change)
+        remember(obj, form.changed_data, 'admin')
 
     def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: BaseForm, change: bool) -> None:
         """편집된 크롤러 추적 필드를 locked_fields 에 자동 추가.
@@ -640,7 +644,60 @@ class RaceAdmin(ModelAdmin):
     def cancel_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         set_reviewed_status(queryset, 'cancelled')
 
-    actions = ['review_schedules', 'verify_races', 'close_registration', 'cancel_races']
+    @admin.display(description='항목별 출처와 충돌 이력')
+    def source_details(self, obj: Race) -> str:
+        if not obj.pk:
+            return '수집 기록 없음'
+        labels = {'roadrun': 'Roadrun', 'official': '공식 요강', 'official_notice': '공식 공지', 'admin': '관리자'}
+        fields = RacePendingChange.FIELD_LABELS
+
+        def link(url: str | None) -> str:
+            if not url or not url.startswith(('https://', 'http://')):
+                return ''
+            return format_html('<a href="{}" target="_blank" rel="noopener noreferrer">근거 보기</a>', url)
+
+        sources = format_html_join(
+            '', '<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
+            ((fields.get(name, name), labels.get(data['source'], data['source']), data.get('verified_at') or '기록 없음',
+              data.get('last_matched_at') or '—', link(data.get('url')))
+             for name, data in sorted((obj.field_sources or {}).items())),
+        )
+        rows = format_html_join(
+            '', '<tr><th>{}</th><td>{} ({})</td><td>{} ({}) {}</td><td>{}회</td><td>{}</td></tr>',
+            ((fields.get(row.field_name, row.field_name), row.kept_value, labels.get(row.kept_source, '미확인'),
+              row.incoming_value, labels.get(row.source, row.source), link(row.source_url), row.count,
+              timezone.localtime(row.last_seen).strftime('%Y-%m-%d %H:%M'))
+             for row in obj.source_conflicts.order_by('-last_seen')[:30]),
+        )
+        return format_html(
+            '<table><tr><th>항목</th><th>출처</th><th>확인 시각</th><th>다른 출처 일치</th><th>근거</th></tr>{}</table>'
+            '<h4>최근 충돌 30건</h4><table><tr><th>항목</th><th>유지한 값</th><th>수집한 값</th>'
+            '<th>누적</th><th>마지막 확인</th></tr>{}</table>', sources, rows,
+        )
+
+    @admin.display(description='마지막 수집 결과')
+    def collection_details(self, obj: Race) -> str:
+        report = obj.collection_report or {}
+        if not report:
+            return '수집 기록 없음'
+        fields = format_html_join('', '<tr><th>{}</th><td>{}</td></tr>',
+                                  sorted(report.get('fields', {}).items()))
+        links = format_html_join('', '<div><a target="_blank" rel="noopener noreferrer" href="{}">{}</a></div>',
+                                 ((u, u) for u in report.get('sources') or [report['url']]
+                                  if u.startswith(('https://', 'http://'))))
+        return format_html('<p>{}</p><table>{}</table><p>{}</p><p>{}</p>{}',
+                           report['checked'], fields, report.get('notice') or '',
+                           ' / '.join(report.get('review', [])), links)
+
+    @admin.action(description='선택한 대회 공식 정보 재수집', permissions=['change'])
+    def retry_enrichment(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
+        from celery import current_app
+        ids = list(queryset.filter(auto_update_enabled=True).values_list('pk',flat=True))
+        for start in range(0, len(ids), 100):
+            current_app.send_task('crawler.enrich', kwargs={'race_ids':ids[start:start+100]}, queue='crawler')
+        self.message_user(request, f'{len(ids)}건 재수집을 요청했습니다.')
+
+    actions = ['retry_enrichment', 'review_schedules', 'verify_races', 'close_registration', 'cancel_races']
 
 
 # ---------------------------------------------------------------------------
@@ -659,7 +716,7 @@ class RacePendingChangeAdmin(ModelAdmin):
     readonly_fields = [
         'race', 'field_name', 'old_value', 'new_value',
         'source', 'status', 'reviewed_by', 'reviewed_at',
-        'value_comparison_detail', 'official_evidence',
+        'value_comparison_detail', 'official_evidence', 'organizer_data',
     ]
 
     fieldsets = (
@@ -667,7 +724,7 @@ class RacePendingChangeAdmin(ModelAdmin):
             'fields': ('race', 'field_name', 'source', 'status'),
         }),
         ('값 비교', {
-            'fields': ('value_comparison_detail', 'official_evidence'),
+            'fields': ('value_comparison_detail', 'official_evidence', 'organizer_data'),
         }),
         ('검토 정보', {
             'fields': ('reviewed_by', 'reviewed_at'),
@@ -747,6 +804,7 @@ class RacePendingChangeAdmin(ModelAdmin):
         )
 
     @admin.action(description='선택된 변경사항 일괄 승인')
+    @batch_listing_changes()
     def bulk_approve(self, request: HttpRequest, queryset: QuerySet[RacePendingChange]) -> None:
         if request.user.is_authenticated:
             user = request.user.get_username() or 'admin'

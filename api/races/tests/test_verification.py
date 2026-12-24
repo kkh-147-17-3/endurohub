@@ -179,7 +179,17 @@ class VerificationTests(TestCase):
         ))
         self.race.refresh_from_db()
         self.assertEqual(self.race.organizer, '서울시')
-        self.assertEqual(RacePendingChange.objects.get().field_name, 'organizer')
+        self.assertFalse(RacePendingChange.objects.filter(status='pending').exists())
+        self.assertEqual(self.race.source_conflicts.get(field_name='organizer').incoming_value, '다른 단체')
+
+    def test_verified_deadline_replaces_roadrun_request(self) -> None:
+        Race.objects.filter(pk=self.race.pk).update(registration_end=date(2037, 2, 1))
+        old = self.race.pending_changes.create(source='roadrun', field_name='registration_end',
+                                                old_value='2037-02-01', new_value='2037-02-02')
+        self.receive(self.row('registration_end', '2037-02-03'))
+        self.assertFalse(old.approve())
+        self.assertEqual(self.race.pending_changes.get(status='pending').source, 'official_verification')
+
 
     def test_only_allowed_empty_values_are_filled(self) -> None:
         Race.objects.filter(pk=self.race.pk).update(registration_start=None)

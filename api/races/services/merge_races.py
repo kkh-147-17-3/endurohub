@@ -13,7 +13,7 @@ from posts.models import PostRace
 from races.listing_cache import invalidate_listings
 from races.models import (
     Race, RaceAlias, RaceFavorite, RaceMergeLog, RaceParticipation,
-    RacePendingChange, Review, RaceTimelineEvent, RaceVerification,
+    RacePendingChange, RaceSourceConflict, Review, RaceTimelineEvent, RaceVerification,
 )
 
 
@@ -23,7 +23,7 @@ class MergeConflict(ValueError):
 
 RELATION_MODELS: tuple[type[Model], ...] = (
     Review, RaceRecord, RaceFavorite, RaceParticipation, RacePendingChange,
-    PostRace, RaceAlias, RaceEmailChange, RaceTimelineEvent, RaceVerification,
+    PostRace, RaceAlias, RaceEmailChange, RaceTimelineEvent, RaceVerification, RaceSourceConflict,
 )
 
 
@@ -239,6 +239,17 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
             else:
                 PostRace.objects.filter(pk=link.pk).update(race=target)
         RacePendingChange.objects.filter(race=source).update(race=target)
+        # The pre-merge snapshot keeps both original rows. Combine only identical observations.
+        retained = {row.signature: row for row in target.source_conflicts.all()}
+        for row in source.source_conflicts.filter(signature__in=retained):
+            existing_conflict = retained[row.signature]
+            RaceSourceConflict.objects.filter(pk=existing_conflict.pk).update(
+                first_seen=min(row.first_seen, existing_conflict.first_seen),
+                last_seen=max(row.last_seen, existing_conflict.last_seen),
+                count=F('count') + row.count,
+            )
+            row.delete()
+        RaceSourceConflict.objects.filter(race=source).update(race=target)
         # The target's metadata wins. Retain audit history but never distribute
         # a pending notice about the duplicate's superseded details.
         RaceEmailChange.objects.filter(race=source, processed_at__isnull=True).update(processed_at=timezone.now())

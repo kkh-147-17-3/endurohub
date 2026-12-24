@@ -11,6 +11,7 @@ from races.listing_cache import invalidate_listings
 from races.models import Race, RaceObservation, RacePendingChange, RaceVerification, missing_race_text
 from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration
 from races.services.enrichment import course_key
+from races.services.field_sources import is_roadrun, remember, supersede_roadrun
 from races.services.timeline import GENERAL, propose, validate_source
 
 
@@ -37,6 +38,8 @@ def confirm(race: Race, change: RacePendingChange) -> None:
 
 def validate_row(race: Race, row: dict[str, Any]) -> None:
     field, value = row['field'], row['value']
+    if is_roadrun(row['source']):
+        raise ValueError
     validate_source(race, row['source'], allow_registered_http=True)
     if len(row['source']) > 1000 or not 3 <= len(row['evidence'].strip()) <= 800:
         raise ValueError
@@ -127,7 +130,10 @@ def review(race: Race, field: str, previous: Any, value: Any) -> RacePendingChan
     history = RacePendingChange.objects.filter(
         race=race, field_name=field, old_value=as_text(previous), new_value=as_text(value),
     )
-    return history.filter(status__in=['pending', 'rejected']).first() or history.create(
+    if existing := history.filter(status__in=['pending', 'rejected']).exclude(source='roadrun').first():
+        return existing
+    supersede_roadrun(race, field)
+    return history.create(
         race=race, field_name=field, old_value=as_text(previous), new_value=as_text(value),
         source='official_verification',
     )
@@ -172,6 +178,8 @@ def record(snapshot: dict[str, Any], report: dict[str, Any]) -> None:
         if isinstance(current, time) and not current.second and not current.microsecond:
             previous = current.strftime('%H:%M')
         matched = previous == row['value'] or row['field'] in filled
+        if matched:
+            remember(race, [row['field']], 'official', row['source'])
         RaceObservation.objects.create(
             change=None if matched else review(race, row['field'], previous, row['value']),
             run=run, field=row['field'], previous=previous, value=row['value'],

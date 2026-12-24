@@ -17,8 +17,10 @@ from django.db.models import Q
 from django.utils import timezone
 
 from races.constants import REGIONS
+from races.listing_cache import batch_listing_changes
 from races.models import Race, RaceAlias
 from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration, lock_official_imports, title_year_mismatch
+from races.services.field_sources import TRACKED, remember
 from races.services.instagram_review_intake import is_instagram_entry
 
 logger = logging.getLogger(__name__)
@@ -286,9 +288,12 @@ def process_entry(report: dict[str, Any], approval: str, *, apply: bool,
     race, fields = prepare(bucket, item, checked, apply, automatic=automatic)
     if apply and fields != []:
         race.save(update_fields=[*fields, 'updated_at'] if fields else None)
+        observed = fields or [name for name in TRACKED if getattr(race, name, None) not in (None, '', [])]
+        remember(race, observed, 'official', item['source_url'])
     return bucket, race, fields
 
 
+@batch_listing_changes()
 def import_scheduled(report: dict[str, Any]) -> dict[str, Any]:
     """Keep the saved report intact. Only successful imports leave the mail queue."""
     remaining = {**report, 'new': [], 'changes': []}

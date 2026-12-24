@@ -19,6 +19,7 @@ from .constants import (
 )
 from .edition_guides import PUBLIC_COURSE_FIELDS, elapsed_cutoff, public_distances
 from .image_utils import get_thumb_path, get_webp_path
+from .listing_cache import listings_changed
 from .status import cancellation_query, has_cancellation_notice
 
 
@@ -62,6 +63,19 @@ class DistanceCategory(TypedDict, total=False):
     keyword: str
 
 class RaceQuerySet(models.QuerySet["Race"]):
+
+    # QuerySet writes bypass post_save. Django's bulk_update delegates to update.
+    def update(self, **kwargs: Any) -> int:
+        count = super().update(**kwargs)
+        if count:
+            listings_changed(self.db, kwargs.keys())
+        return count
+
+    def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list[Any]:
+        rows = super().bulk_create(objs, *args, **kwargs)
+        if rows:
+            listings_changed(self.db)
+        return rows
 
     def upcoming(self) -> "RaceQuerySet":
         today = timezone.localdate()
@@ -175,12 +189,18 @@ class RaceQuerySet(models.QuerySet["Race"]):
                     auto_q &= ~closing
                 elif s == 'registration_closed':
                     auto_q |= closing & (Q(status__isnull=True) | Q(status=''))
+            elapsed = Q(registration_end=today, registration_end_time__lte=timezone.localtime().time()) & ~ended_q
+            if s in ('registration_open', 'upcoming'):
+                auto_q &= ~elapsed
+            elif s == 'registration_closed':
+                auto_q |= elapsed & (Q(status__isnull=True) | Q(status=''))
             matches = status_q | auto_q
+            review = Q(organizer_review__has_any_keys=['registration_end','registration_end_time','status'])
             if s in ('registration_open', 'registration_closed'):
-                matches &= Q(schedule_under_review=False)
+                matches &= Q(schedule_under_review=False) & ~review
             elif s == 'upcoming':
                 reviewable = Q(status__isnull=True) | Q(status='') | Q(status__in=_EXPIRING_REGISTRATION_STATUSES)
-                matches |= Q(schedule_under_review=True) & reviewable & ~ended_q
+                matches |= (Q(schedule_under_review=True) | review) & reviewable & ~ended_q
             q |= matches & ~cancellation_query()
         return self.filter(q)
 
@@ -270,6 +290,12 @@ class Race(models.Model):
     race_date = models.DateField()
     race_end_date = models.DateField(null=True, blank=True)
     start_time = models.TimeField(null=True, blank=True)
+    gathering_time = models.TimeField(null=True, blank=True)
+    registration_status_checked_at = models.DateTimeField(null=True, blank=True, editable=False)
+    organizer_notices = models.JSONField(null=True, blank=True)
+    collection_report = models.JSONField(null=True, blank=True, editable=False)
+    organizer_review = models.JSONField(null=True, blank=True, editable=False)
+    registration_end_time = models.TimeField(null=True, blank=True)
     location = models.CharField(max_length=100)
     address = models.CharField(max_length=200, null=True, blank=True)
     latitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
@@ -297,6 +323,7 @@ class Race(models.Model):
     giveaway_images = models.JSONField(null=True, blank=True)
     course_image_uploads = models.JSONField(null=True, blank=True)
     giveaway_image_uploads = models.JSONField(null=True, blank=True)
+    field_sources = models.JSONField(null=True, editable=False)
     official_evidence = models.JSONField(null=True, editable=False)
     course_audit_token = models.CharField(max_length=64, null=True, editable=False)
     view_count = models.PositiveIntegerField(default=0)
@@ -322,7 +349,7 @@ class Race(models.Model):
     # 크롤러가 갱신 대상으로 삼는 필드들 (marathon_crawler._get_changes 와 동기화).
     # 어드민에서 이 중 하나를 직접 편집하면 자동으로 locked_fields 에 추가된다.
     CRAWLER_TRACKED_FIELDS = (
-        'title', 'race_date', 'race_end_date', 'start_time',
+        'title', 'race_date', 'race_end_date', 'start_time', 'gathering_time', 'registration_end_time',
         'location', 'address', 'latitude', 'longitude', 'region',
         'distances', 'registration_start', 'registration_end',
         'official_url', 'description', 'organizer',
@@ -450,6 +477,10 @@ class Race(models.Model):
         return self.title
 
     @property
+    def registration_review(self) -> bool:
+        return bool({'registration_end', 'registration_end_time', 'status'}.intersection(self.organizer_review or {}))
+
+    @property
     def computed_status(self) -> str:
         """Cancellation notices take precedence over registration dates/overrides."""
         if self.status == 'cancelled' or has_cancellation_notice(self.title, self.description):
@@ -460,11 +491,14 @@ class Race(models.Model):
         end_date = self.race_end_date or self.race_date
         if end_date and end_date < today:
             return 'finished'
-        if self.schedule_under_review:
+        if self.schedule_under_review or self.registration_review:
             return 'upcoming'
         if self.status:
             return self.status
-        if self.registration_end == today and any(e.matches(self) for e in elapsed_cutoff(today)):
+        if self.registration_end == today and (
+            (self.registration_end_time is not None and timezone.localtime().time() >= self.registration_end_time)
+            or any(e.matches(self) for e in elapsed_cutoff(today))
+        ):
             return 'registration_closed'
         if self.registration_start and self.registration_end:
             if self.registration_start <= today <= self.registration_end:
@@ -894,8 +928,30 @@ class Review(models.Model):
         return self.likes.count()
 
 
+class RaceSourceConflict(models.Model):
+    """One row per distinct disagreement, with repeat observations counted."""
+
+    race = models.ForeignKey(Race, on_delete=models.CASCADE, related_name='source_conflicts')
+    field_name = models.CharField(max_length=64)
+    source = models.CharField(max_length=32)
+    source_url = models.TextField(blank=True)
+    kept_source = models.CharField(max_length=32, blank=True)
+    kept_value = models.JSONField(encoder=DjangoJSONEncoder, null=True)
+    incoming_value = models.JSONField(encoder=DjangoJSONEncoder, null=True)
+    review_id = models.BigIntegerField(null=True)
+    signature = models.CharField(max_length=64)
+    first_seen = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField(auto_now=True)
+    count = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['race', 'signature'], name='unique_race_source_conflict'),
+        ]
+
+
 class RacePendingChange(models.Model):
-    CRAWLER_SCHEDULE_FIELDS = ('race_date', 'race_end_date', 'start_time', 'registration_start', 'registration_end')
+    CRAWLER_SCHEDULE_FIELDS = ('race_date', 'race_end_date', 'start_time', 'registration_start', 'registration_end', 'registration_end_time', 'gathering_time')
 
     FIELD_LABELS = {
         'title': '대회명',
@@ -903,6 +959,9 @@ class RacePendingChange(models.Model):
         'race_date': '대회일',
         'race_end_date': '대회종료일',
         'start_time': '출발시간',
+        'organizer_notices': '주최 측 공지 검토',
+        'gathering_time': '집결 시간',
+        'registration_end_time': '접수 마감 시각',
         'location': '장소',
         'address': '주소',
         'region': '지역',
@@ -927,12 +986,13 @@ class RacePendingChange(models.Model):
     }
 
     JSON_FIELDS = [
-        'distances', 'giveaways', 'course_images', 'giveaway_images',
+        'organizer_notices', 'distances', 'giveaways', 'course_images', 'giveaway_images',
         'course_image_uploads', 'giveaway_image_uploads', 'registration_phases',
     ]
 
     race = models.ForeignKey(Race, on_delete=models.CASCADE, related_name='pending_changes')
     field_name = models.CharField(max_length=255)
+    organizer_data = models.JSONField(null=True, blank=True)
     old_value = models.TextField(null=True, blank=True)
     new_value = models.TextField(null=True, blank=True)
     source = models.CharField(max_length=255, default='crawler')
@@ -1006,7 +1066,7 @@ class RacePendingChange(models.Model):
         # Old approval links can outlive a cancellation or an incomplete
         # scrape. Removing a course (including one of several starts sharing
         # the same name) requires a manual edit, never a crawler approval.
-        unsafe = self.source in {'crawler', 'official_verification'} and (
+        unsafe = self.source in {'crawler', 'roadrun', 'official_verification'} and (
             (self.field_name in self.CRAWLER_SCHEDULE_FIELDS and race.computed_status == 'cancelled')
             or (self.field_name == 'distances' and (
                 not isinstance(new_value, list)
@@ -1020,13 +1080,21 @@ class RacePendingChange(models.Model):
         )
         if self.field_name in {'course_images', 'course_image_uploads'}:
             locked = locked or race.is_field_locked('course_images') or race.is_field_locked('course_image_uploads')
-        disabled = self.source in {'crawler', 'reg_status', 'official_verification'} and not race.auto_update_enabled
+        disabled = self.source in {'crawler', 'roadrun', 'reg_status', 'organizer', 'official_verification'} and not race.auto_update_enabled
+        extra = self.organizer_data or {}
+        if self.source == 'organizer':
+            from .services.enrichment import identity
+            unsafe |= (race.computed_status in ('finished', 'cancelled') or extra.get('identity') != identity(race)
+                       or self.field_name == 'registration_end' and (
+                           race.is_field_locked('registration_end_time')
+                           or extra.get('previous_time') != str(race.registration_end_time)))
         placeholder = self.field_name in {'title', 'description'} and missing_race_text(new_value)
         if current != old_value or unsafe or locked or disabled or placeholder:
             now = timezone.now()
             RacePendingChange.objects.filter(pk=self.pk).update(
                 status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now,
             )
+            self._clear_review(race)
             return False
         if self.field_name in {'race_date', 'race_end_date', 'registration_start', 'registration_end'}:
             if not isinstance(new_value, date):
@@ -1038,8 +1106,14 @@ class RacePendingChange(models.Model):
             if schedule_errors(day, last, start, end):
                 return False
         setattr(race, self.field_name, new_value)
-        with reviewed_race_edit(race, [self.field_name]):
-            race.save(update_fields=[self.field_name, 'updated_at'])
+        fields = [self.field_name]
+        if self.field_name == 'registration_end':
+            race.registration_end_time = Race._meta.get_field('registration_end_time').to_python(extra.get('time'))
+            fields.append('registration_end_time')
+        with reviewed_race_edit(race, fields):
+            race.save(update_fields=[*fields, 'updated_at'])
+        from .services.field_sources import remember
+        remember(race, fields, 'admin', extra.get('url') or race.source_url)
         self.status = 'approved'
         self.reviewed_by = reviewed_by
         self.reviewed_at = timezone.now()
@@ -1047,9 +1121,19 @@ class RacePendingChange(models.Model):
         if self.observations.exists():
             from races.services.verification import confirm
             confirm(race, self)
+        self._clear_review(race)
         return True
 
+    def _clear_review(self, race: Race) -> None:
+        review = dict(race.organizer_review or {})
+        if review.get(self.field_name) == self.pk:
+            review.pop(self.field_name)
+            race.organizer_review = review or None
+            race.save(update_fields=['organizer_review', 'updated_at'])
+
+    @transaction.atomic
     def reject(self, reviewed_by: str | None = None) -> bool:
+        race = Race.objects.select_for_update().get(pk=self.race_id)
         now = timezone.now()
         if not RacePendingChange.objects.filter(
             pk=self.pk, race_id=self.race_id, status='pending', field_name=self.field_name,
@@ -1059,6 +1143,7 @@ class RacePendingChange(models.Model):
         self.status = 'rejected'
         self.reviewed_by = reviewed_by
         self.reviewed_at = self.updated_at = now
+        self._clear_review(race)
         return True
 
 

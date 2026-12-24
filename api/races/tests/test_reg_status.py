@@ -55,6 +55,23 @@ class RegistrationStatusTests(TestCase):
         self.assertIsNone(self.race.status)
         self.notify.assert_not_called()
 
+    def test_status_task_does_not_treat_roadrun_as_an_official_closure(self) -> None:
+        Race.objects.update(official_url=None, source_url='http://www.roadrun.co.kr/schedule/view.php?no=1')
+        self.assertEqual(self.check_page(None)['closed'], 0)
+        self.assertIsNone(self.race.status)
+        self.fetch.assert_not_called()
+
+    def test_official_deadline_replaces_pending_roadrun_deadline_after_validation(self) -> None:
+        road = self.race.pending_changes.create(
+            field_name='registration_end', source='roadrun', old_value='2027-01-05', new_value='2026-12-10',
+        )
+        self.assertEqual(self.check_page('2026-12-11', dry_run=True)['pending'], 1)
+        self.assertEqual(self.race.pending_changes.get().status, 'pending')
+        self.assertEqual(self.check_page('2026-12-11')['pending'], 1)
+        self.assertFalse(road.approve())
+        self.assertEqual(self.race.pending_changes.get(status='pending').new_value, '2026-12-11')
+        self.assertEqual(self.race.registration_end, self.previous)
+
     def test_other_sources_requests_and_rejections_are_not_duplicated(self) -> None:
         change = RacePendingChange.objects.create(
             race=self.race, field_name='registration_end', source='crawler',
@@ -130,6 +147,9 @@ class RegistrationStatusTests(TestCase):
         self.assertEqual(self.check_page('2026-12-12')['closed'], 1)
         self.assertEqual(self.race.registration_end, date(2026, 12, 12))
         self.assertEqual(self.race.status, 'registration_closed')
+        assert self.race.field_sources is not None
+        self.assertEqual(self.race.field_sources['registration_end']['source'], 'official')
+        self.assertEqual(self.race.field_sources['status']['source'], 'official')
 
     def test_confirmed_early_closure_preserves_the_planned_date(self) -> None:
         self.check_page('2026-12-11')

@@ -22,7 +22,7 @@ class EventLinkTests(unittest.TestCase):
             self.assertEqual(preview.getpixel((0, 0)), (255, 255, 255))
 
     def test_korean_organizer_referrer_is_a_valid_http_header(self):
-        with patch.object(enrich.requests, "get") as get:
+        with patch.object(enrich, "read_public") as get:
             enrich._download_image("https://example.org/map.jpg", "https://경포마라톤.kr/대회")
         ref = get.call_args.kwargs["headers"]["Referer"]
         self.assertTrue(ref.isascii())

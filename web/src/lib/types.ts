@@ -19,6 +19,7 @@ export interface EntryFee {
 }
 
 export interface Distance {
+	feeOptions?: { name: string; price: number; general: boolean; giveaways?: string[] }[];
 	name: string;
 	// The API renders the `distances` JSON via CamelCaseJSONRenderer, so these
 	// arrive camelCased (like every other field) — match that here.
@@ -49,6 +50,12 @@ export interface RaceGuide {
 }
 
 export interface Race {
+	organizerNotices?: string[] | null;
+	gatheringTime?: string | null;
+	registrationEndTime?: string | null;
+	registrationReview?: boolean;
+	startTimeReview?: boolean;
+	gatheringTimeReview?: boolean;
 	id: number;
 	titleFromSlug?: boolean;
 	scheduleUnderReview?: boolean;

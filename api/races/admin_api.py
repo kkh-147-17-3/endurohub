@@ -26,6 +26,7 @@ from .image_utils import delete_upload, get_webp_path, process_image, save_uploa
 from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
+from .services.field_sources import is_roadrun, owner, remember
 from .services.enrichment import course_audit, generic_gift, identity, matches_target, merge_official, queue_image_review
 
 
@@ -181,12 +182,23 @@ class RaceAdminEnrichTargetsView(APIView):
             .filter(auto_update_enabled=True)
             .order_by('race_date')
         )
+        if ids := request.query_params.get('ids'):
+            tokens = ids.split(',')
+            if len(tokens) > 100 or not all(t.isdecimal() and len(t) <= 18 for t in tokens):
+                return Response(status=status.HTTP_400_BAD_REQUEST)
+            qs = qs.filter(pk__in=[int(t) for t in tokens])
         targets: list[dict[str, Any]] = []
         for race in qs.iterator():
-            official = request.query_params.get('version') == '2' and bool(race.official_url)
+            official = (request.query_params.get('version') == '2' and bool(race.official_url)
+                        and not is_roadrun(race.official_url))
             if race.computed_status == 'cancelled' or (race.schedule_under_review and not official):
                 continue
             missing = _missing_enrich_fields(race, official=official)
+            if (official and request.query_params.get('schedule') == '1' and not race.verified_at
+                    and not race.schedule_under_review and race.source != 'manual' and not race.registration_phases
+                    and not {'registration_end','registration_end_time','start_time','gathering_time','status'}.issubset(
+                        race.locked_fields or [])):
+                missing.append('schedule')
             audit = course_audit(race) if request.query_params.get('version') == '2' else None
             if not missing and not audit:
                 continue
@@ -233,12 +245,31 @@ class CourseAuditView(APIView):
         return Response({'review': bool(values['exclude'])})
 
 
+class FeeOption(drf_serializers.Serializer):
+    name = drf_serializers.CharField(max_length=100)
+    price = drf_serializers.IntegerField(min_value=1000, max_value=2000000)
+    general = drf_serializers.BooleanField()
+    giveaways = drf_serializers.ListField(child=drf_serializers.CharField(max_length=60), max_length=12, required=False)
+
+
 class ObservedCourse(drf_serializers.Serializer):
+    fee_options = drf_serializers.ListField(child=FeeOption(), max_length=40, allow_empty=False, required=False)
+    cutoff = drf_serializers.CharField(max_length=40, required=False)
     name = drf_serializers.CharField(max_length=30)
     fee = drf_serializers.IntegerField(min_value=1000, max_value=2000000, required=False)
 
 
 class OfficialObservation(drf_serializers.Serializer):
+    report = drf_serializers.DictField(child=drf_serializers.CharField(max_length=80), required=False)
+    review_notices = drf_serializers.ListField(child=drf_serializers.CharField(max_length=300), required=False, max_length=10)
+    sources = drf_serializers.ListField(child=drf_serializers.URLField(max_length=1000), required=False, max_length=20)
+    registration_state = drf_serializers.ChoiceField(choices=['open','closed'], required=False)
+    notice = drf_serializers.CharField(max_length=500, required=False)
+    notice_url = drf_serializers.URLField(max_length=500, required=False)
+    gathering_time = drf_serializers.TimeField(required=False)
+    start_time = drf_serializers.TimeField(required=False)
+    registration_end = drf_serializers.DateField(required=False)
+    registration_end_time = drf_serializers.TimeField(required=False)
     identity = drf_serializers.CharField(max_length=64)
     detail_url = drf_serializers.URLField(max_length=500)
     distances = drf_serializers.ListField(child=ObservedCourse(), required=False, max_length=20)
@@ -257,10 +288,21 @@ class RaceEnrichmentView(APIView):
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
         race = Race.objects.select_for_update().filter(slug=slug).first()
-        if not race or not matches_target(race, values['identity'], values['detail_url']):
+        if (not race or not matches_target(race, values['identity'], values['detail_url'])
+                or ('notice_url' in values and not matches_target(race, values['identity'], values['notice_url']))):
             return Response(status=status.HTTP_409_CONFLICT)
         allowed = set(_missing_enrich_fields(race, official=True))
-        return Response({'changed': merge_official(race, values, allowed)})
+        changed = [] if 'report' in values else merge_official(race, values, allowed)
+        saved = [f for f in changed if f not in ('official_evidence','organizer_review','registration_status_checked_at')]
+        pending = list(race.pending_changes.filter(status='pending').values_list('field_name',flat=True))
+        if 'report' in values:
+            Race.objects.filter(pk=race.pk).update(collection_report={
+                'checked': timezone.now().isoformat(), 'fields': values['report'],
+                'url': values['detail_url'], 'sources': values.get('sources', []),
+                'notice': values.get('notice'), 'review': values.get('review_notices', []),
+                'pending': pending,
+            })
+        return Response({'changed': saved, 'pending': pending, 'confirmed': 'official_evidence' in changed})
 
 
 def _admin_payload(race: Race) -> dict[str, Any]:
@@ -313,12 +355,18 @@ class RaceAdminDetailView(APIView):
             # Older enrichment workers echo the locks seen before fetching
             # external pages. Only the editor may change the current lock set.
             serializer.validated_data.pop('locked_fields', None)
-            protected = set(race.locked_fields or []).intersection(serializer.validated_data)
+            protected = (any(owner(race, name) in {'admin', 'official', 'official_notice'}
+                             for name in serializer.validated_data)
+                         or race.pending_changes.filter(
+                             status='pending', field_name__in=serializer.validated_data.keys(),
+                         ).exists())
             if protected or not race.auto_update_enabled:
                 return Response(
                     {'detail': '자동 편집이 잠긴 항목입니다. 대회 편집 화면에서 직접 수정해 주세요.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+        edited_fields = [name for name, value in serializer.validated_data.items()
+                         if reviewed and getattr(race, name, None) != value]
         try:
             with reviewed_race_edit(race, serializer.validated_data.keys() if reviewed else ()):
                 serializer.save()
@@ -340,6 +388,8 @@ class RaceAdminDetailView(APIView):
             if newly_locked:
                 race.save(update_fields=['locked_fields', 'updated_at'])
 
+        if edited_fields:
+            remember(race, edited_fields, 'admin')
         race.refresh_from_db()
         return Response(_admin_payload(race))
 
@@ -404,6 +454,10 @@ class RaceAdminImageView(APIView):
 
         setattr(race, cfg['field'], existing + new_paths)
         race.save(update_fields=[cfg['field'], 'updated_at'])
+        if request.headers.get('X-EnduroHub-Enrich') == '2':
+            remember(race, [cfg['field']], 'official', data.get('detail_url'))
+        elif request.headers.get('X-EnduroHub-Editor') == 'admin':
+            remember(race, [cfg['field']], 'admin')
         race.refresh_from_db()
         return Response(
             {'images': self._serialize_images(race, cfg)},

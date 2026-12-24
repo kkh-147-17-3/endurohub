@@ -713,7 +713,7 @@
                 <div class="rd-hero__meta">
                     <a href={sportLandingPath(race.sport)}>{race.sportLabel}</a>
                     {#if race.region && !underReview}<span>{race.region}</span>{/if}
-                    <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{underReview ? reviewLabel : inProgress ? '대회 진행 중' : race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
+                    <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{underReview ? reviewLabel : race.registrationReview ? '접수 확인 필요' : inProgress ? '대회 진행 중' : race.status === 'finished' ? '종료' : BADGE_LABELS[badgeStatus]}</Badge>
                     {#if registrationHint}<strong class="rd-deadline">{registrationHint}</strong>{/if}
                 </div>
             </div>
@@ -787,7 +787,7 @@
             <div class="rd-actions">
                 <Button variant="signal" fullWidth href={actionUrl} target="_blank" rel="noopener"
                     onclick={handleOfficialClick}>
-                    {underReview ? '주최 측 안내 확인 ↗' : race.status === 'registration_open'
+                    {underReview || race.registrationReview ? '주최 측 안내 확인 ↗' : race.status === 'registration_open'
                         ? feeLabel === '확인 필요' ? '참가비 확인 및 접수 ↗' : '접수하기 ↗'
                         : '대회 홈페이지 ↗'}
                 </Button>
@@ -824,6 +824,9 @@
                     <div><dt>접수 상태</dt><dd>확인 필요</dd></div>
                 </dl>
             {:else}
+                {#each race.organizerNotices ?? [] as notice}
+                    <p class="rd-prose">{notice}</p>
+                {/each}
                 {#if guide}<p class="rd-prose rd-guide-summary">{guide.summary}</p>{/if}
                 {#if showCourseTable}
                     <section id={guide ? undefined : 'courses'} class="rd-starts" aria-label="종목별 정보">
@@ -833,6 +836,11 @@
                     </section>
                 {/if}
                 <dl class="rd-facts">
+                    {#if race.startTimeReview}<div><dt>출발 시간</dt><dd>확인 필요</dd></div>{/if}
+                    {#if race.gatheringTime || race.gatheringTimeReview}
+                        <div><dt>집결 시간</dt><dd>{race.gatheringTime ? timeLabel(race.gatheringTime) : '확인 필요'}</dd></div>
+                    {/if}
+                    {#if race.registrationReview}<div><dt>접수 마감</dt><dd>확인 필요</dd></div>{/if}
                     {#if !showCourseTable && basicCourses.length}
                         <div id={guide ? undefined : 'courses'}><dt>종목</dt><dd>{basicCourses.join(' · ')}</dd></div>
                     {/if}
@@ -848,7 +856,7 @@
                         {/if}
                         {#if race.registrationEnd}
                             {@const end = race.registrationEnd.slice(0, 10)}
-                            <div><dt>접수 마감일</dt><dd><time datetime={race.registrationEnd}>{formatDate(end)} ({formatDateDay(end)})</time>{#if guide?.cutoff} {timeLabel(guide.cutoff)}{/if}</dd></div>
+                            <div><dt>접수 마감일</dt><dd><time datetime={race.registrationEnd}>{formatDate(end)} ({formatDateDay(end)})</time>{#if guide?.cutoff} {timeLabel(guide.cutoff)}{:else if race.registrationEndTime} {timeLabel(race.registrationEndTime)}{/if}</dd></div>
                         {/if}
                         {#if guide || !courseFees || (race.entryFee?.length && distanceList.every(course => course.fee != null))}
                             <div>
