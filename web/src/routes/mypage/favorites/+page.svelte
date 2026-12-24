@@ -1,7 +1,8 @@
 <script lang="ts">
     import { page } from '$app/state';
     import { invalidateAll } from '$app/navigation';
-    import { comparisonHref, MAX_COMPARISONS } from '$lib/race-compare';
+    import { MAX_COMPARISONS } from '$lib/race-compare';
+    import ComparisonActions from '$lib/components/races/ComparisonActions.svelte';
     import { getComparison } from '$lib/components/races/comparison-context';
     import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
     import { clientApiFetch } from '$lib/api.client';
@@ -129,17 +130,7 @@
             <h1 class="eh-h1">관심 대회</h1>
             {#if user || count}<span class="total eh-data">{count}개</span>{/if}
             {#if comparing || count}
-                <div class="actions">
-                    {#if comparing}
-                        <button class="eh-btn eh-btn--sm eh-btn--signal" disabled={selected < 2}
-                            onclick={() => comparison?.openTable()}>비교표 보기</button>
-                    {/if}
-                    <a class="eh-btn eh-btn--sm eh-btn--secondary" href={comparisonHref(page.url, !comparing)}
-                        data-sveltekit-noscroll data-sveltekit-keepfocus
-                        onclick={() => { if (comparing) selection.items = []; }}>
-                        {comparing ? '비교 종료' : '대회 비교'}
-                    </a>
-                </div>
+                <ComparisonActions {comparing} onopen={() => comparison?.openTable()} />
             {/if}
         </div>
         {#if !user && !localRows.length}
@@ -221,9 +212,8 @@
         background: var(--bg-page); padding-block: var(--sp-2); margin-top: calc(-1 * var(--sp-2));
         margin-bottom: var(--sp-4);
     }
-    .navigation, .actions { display: flex; align-items: center; gap: var(--sp-2); }
-    .navigation { font-size: var(--text-caption); color: var(--text-muted); }
-    .navigation span, .actions { margin-left: auto; }
+    .navigation { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-caption); color: var(--text-muted); }
+    .navigation span { margin-left: auto; }
     .navigation a:not(.back) { color: var(--text-accent); font-weight: 600; }
     .back {
         display: flex; align-items: center; gap: var(--sp-1);
@@ -241,8 +231,6 @@
     .back:hover { color: var(--text-accent); text-decoration: underline; }
     .seasons { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
     .heading, .notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
-    .actions a { min-width: 88px; }
-    .comparing .actions a { color: var(--text-accent); border-color: var(--accent-border); background: var(--accent-tint); }
     .heading h1 { font-weight: 800; letter-spacing: var(--track-display); }
     .total, p { color: var(--text-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
     .storage {
@@ -258,20 +246,13 @@
     }
     @media (min-width: 701px) {
         .total { font-size: var(--font-size-body); font-weight: 500; }
-        .actions .eh-btn { height: 38px; font-size: var(--text-body-sm); }
-        .actions a { border-color: var(--line-control); }
     }
     @media (max-width: 800px) {
         .comparing { margin-bottom: var(--sp-2); }
     }
     @media (max-width: 440px) {
         .comparing .total { display: none; }
-        .comparing .heading, .actions { gap: var(--sp-1); }
-        .actions button { padding-inline: var(--sp-2); }
-    }
-    @media (max-width: 359px) {
-        .actions .eh-btn { padding-inline: 6px; font-size: 12px; }
-        .actions a { min-width: 76px; }
+        .comparing .heading { gap: var(--sp-1); }
     }
     .notice, .transfer { background: var(--bg-section); border-radius: var(--r-panel); padding: var(--sp-4); margin-bottom: var(--sp-4); }
     .notice { justify-content: space-between; }

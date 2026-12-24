@@ -278,6 +278,12 @@
 		.full-date .row-copy { grid-column: 1 / -1; }
 		.full-date .row-name { font-size: 18px; }
 		.with-trailing { align-items: flex-start; }
+		/* Share the status column with the comparison checkbox on narrow search results. */
+		.separate-days .with-trailing { display: grid; grid-template-columns: minmax(0, 1fr); }
+		.separate-days .with-trailing .race-row {
+			grid-area: 1 / 1; align-items: flex-start; margin-inline-end: calc(-1 * var(--sp-2));
+		}
+		.separate-days .with-trailing .row-status { margin-top: 34px; }
 	}
 	@media (max-width: 480px) {
 		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }

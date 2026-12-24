@@ -3,7 +3,10 @@
     import { afterNavigate, replaceState } from '$app/navigation';
     import { page } from '$app/stores';
     import RaceComparison from '$lib/components/races/RaceComparison.svelte';
-    import { comparisonHref } from '$lib/race-compare';
+    import ComparisonActions from '$lib/components/races/ComparisonActions.svelte';
+    import { getComparison } from '$lib/components/races/comparison-context';
+    import { MAX_COMPARISONS } from '$lib/race-compare';
+    import { guestFavorites } from '$lib/guest-favorites-store';
     import RaceFilterBar from '$lib/components/races/RaceFilterBar.svelte';
     import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
     import { periodHref, searchPeriod } from '$lib/race-search';
@@ -14,6 +17,9 @@
 
     let { data } = $props();
     const comparing = $derived($page.url.searchParams.get('compare') === '1');
+    const selection = getComparison();
+    const selected = $derived(selection.items.length);
+    let comparison = $state<RaceComparison>();
     // Keep saves visible when exiting and re-entering comparison on the same search.
     let results = $derived(data.results);
     let calendarSource = $state<string | null>(null);
@@ -155,15 +161,24 @@
     {/if}
     <RaceFilterBar filters={data.filters} applied={data.applied} count={data.count} bind:nameDraft />
 
-    <div class="results-head" id="race-results" tabindex="-1">
+    <div class="results-head" class:comparing id="race-results" tabindex="-1">
         <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'}</h2>
-        <span role="status">{data.count.toLocaleString()}개 대회</span>
-        {#if !comparing && results.length}
-            <a class="eh-btn eh-btn--sm eh-btn--secondary compare-link" href={comparisonHref($page.url, true)} data-sveltekit-noscroll>대회 비교</a>
+        <span role="status">
+            {#if comparing}
+                {selected ? selected + '개 선택' : '2~' + MAX_COMPARISONS + '개 선택'}
+            {:else}
+                {data.count.toLocaleString()}개 대회
+            {/if}
+        </span>
+        {#if comparing && ($page.data.user || $guestFavorites.ids.length)}
+            <a class="add-favorites" aria-label="관심 대회에서 추가" href="/mypage/favorites?compare=1">관심 대회<span>에서 추가</span></a>
+        {/if}
+        {#if comparing || results.length}
+            <ComparisonActions {comparing} onopen={() => comparison?.openTable()} />
         {/if}
     </div>
     {#if comparing}
-        <RaceComparison bind:rows={results} showSport={!sportTitle()} />
+        <RaceComparison bind:this={comparison} bind:rows={results} showSport={!sportTitle()} />
     {/if}
     {#if results.length === 0}
         <div class="eh-panel empty">
@@ -208,11 +223,28 @@
         color: var(--text-muted); font-size: 14px; font-weight: 600;
     }
     .back-link:hover { color: var(--text-accent); text-decoration: underline; }
-    .compare-link { margin-left: auto; }
     .results-head { display: flex; align-items: center; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-5) var(--sp-3); }
     .results-head { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); }
     .empty a { margin-top: var(--sp-4); }
-    .results-head span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+    .results-head > span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+    .comparing {
+        position: sticky; top: var(--header-height); z-index: 10; background: var(--bg-section);
+        padding-block: var(--sp-2);
+        margin-block: calc(var(--sp-5) - var(--sp-2)) calc(var(--sp-3) - var(--sp-2));
+    }
+    .add-favorites { color: var(--text-accent); font-size: 13px; font-weight: 600; padding-block: 6px; }
+    .add-favorites:hover { text-decoration: underline; }
+    @media (max-width: 600px) {
+        .comparing h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    }
+    @media (max-width: 440px) {
+        .add-favorites span { display: none; }
+        .comparing { gap: var(--sp-2); }
+    }
+    @media (max-width: 359px) {
+        .comparing > span, .add-favorites { font-size: 12px; }
+        .comparing { gap: var(--sp-1); }
+    }
 
     /* ── Empty ────────────────────────────────────────────────────────────── */
     .empty {

@@ -86,6 +86,57 @@ test('search and comparison keep the date heading and count outside the panel of
     }
 });
 
+test('search toggle keeps the comparison actions and first race in place across selection', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.addInitScript(key => localStorage.setItem(key, '[1]'), GUEST_FAVORITES_KEY);
+    await page.goto(server.baseUrl + '/races?period=all');
+    await page.evaluate(() => document.fonts.ready);
+    const main = page.getByRole('main');
+    const enter = main.getByRole('link', { name: '대회 비교', exact: true });
+    const exit = main.getByRole('link', { name: '비교 종료' });
+    const show = main.getByRole('button', { name: '비교표 보기' });
+    const title = main.getByRole('region', { name: '2027.04.04 일요일' }).getByText(spring.title, { exact: true });
+    for (const width of [1172, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        const toggle = await enter.boundingBox();
+        const first = await title.boundingBox();
+        const stays = async (locator, box, name) => {
+            const next = await locator.boundingBox();
+            assert.ok(Math.abs(next.x - box.x) < 1 && Math.abs(next.y - box.y) < 1,
+                name + ' moved at ' + width + ' from ' + JSON.stringify(box) + ' to ' + JSON.stringify(next));
+        };
+        await enter.click();
+        await exit.waitFor();
+        await stays(exit, toggle, 'toggle');
+        await stays(title, first, 'first race');
+        assert.equal(await main.getByRole('link', { name: '관심 대회에서 추가' }).count(), 1);
+        const check = main.getByLabel(spring.title + ' 비교 선택');
+        assert.ok((await check.boundingBox()).x > first.x + first.width);
+        if (width <= 390) {
+            assert.equal((await title.boundingBox()).width, first.width, 'preserve room for long mobile race names');
+        }
+        await check.check();
+        assert.equal(await show.isEnabled(), false);
+        await main.getByLabel(sea.title + ' 비교 선택').check();
+        await stays(title, first, 'selected race');
+        await stays(exit, toggle, 'exit');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        await show.click();
+        await page.getByRole('dialog').getByRole('button', { name: '닫기' }).click();
+        await exit.click();
+        await enter.waitFor();
+        assert.equal(new URL(page.url()).search, '?period=all');
+        assert.equal(await main.getByRole('checkbox', { name: /비교 선택/ }).count(), 0);
+    }
+});
+
 test('guest favorites can open without login or a request for private account data', async () => {
     const before = server.requests.length;
     const favorites = await html('/mypage/favorites');
