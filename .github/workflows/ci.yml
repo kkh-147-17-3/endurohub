@@ -91,6 +91,9 @@ jobs:
       - name: Run Django system checks against PostgreSQL
         run: python manage.py check --fail-level WARNING
 
+      - name: Collect versioned assets for admin tests with production settings
+        run: python manage.py collectstatic --noinput
+
       - name: Verify timeline decisions and date synchronization
         run: python manage.py test races.tests.test_timeline --noinput
 
