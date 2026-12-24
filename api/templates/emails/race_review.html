@@ -8,27 +8,36 @@
     {% if notice %}<div class="eh-tint eh-ink" style="margin-top:16px;padding:12px 16px;background:#eef8f2;border-radius:8px;">{{ notice }}</div>{% endif %}
 {% endblock %}
 {% block content %}
+{% if cards %}
+<table aria-label="대회 검토 목록" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;table-layout:fixed;border-collapse:collapse;font-size:14px;line-height:1.55;text-align:left;">
+    <thead>
+        <tr class="eh-soft eh-muted" style="background-color:#f1f5f3;color:#52615b;font-size:13px;">
+            <th scope="col" width="37%" style="padding:9px 8px;">대회</th>
+            <th scope="col" style="padding:9px 8px;">검토 내용</th>
+        </tr>
+    </thead>
+    <tbody>
     {% for item in cards %}
-    <div class="eh-rule" style="margin-top:24px;padding-top:22px;border-top:1px solid #dfe7e3;">
-        <div style="font-size:13px;font-weight:600;">
-            <span class="eh-muted" style="color:#52615b;">{{ forloop.counter|stringformat:"02d" }} &nbsp;</span>
-            <span class="eh-accent" style="color:#087856;">{{ item.category }}</span>
-            {% if item.request_id %}<span class="eh-muted" style="color:#52615b;font-weight:400;"> &nbsp; #{{ item.request_id }}</span>{% endif %}
-        </div>
-        <h2 class="eh-ink" style="margin:5px 0 4px;color:#202824;font-size:21px;line-height:1.4;letter-spacing:-0.02em;">{{ item.title }}</h2>
-        <div class="eh-muted" style="font-size:14px;line-height:1.6;color:#52615b;">
-            {% for detail in item.details %}<div>{{ detail }}</div>{% endfor %}
-        </div>
-        {% for change in item.comparisons %}
-        <table aria-label="{{ change.label }} 변경" width="100%" cellpadding="0" cellspacing="0" class="eh-rule" style="table-layout:fixed;margin-top:12px;border:1px solid #dfe7e3;border-radius:8px;font-size:14px;line-height:1.6;">
-            <tbody>
-            {% for title, distance, values in change.rows %}
-                <tr>
-                    <th class="eh-soft eh-rule eh-ink" scope="row" align="left" width="27%" style="padding:10px;background-color:#f5f7f6;color:#303c37;font-weight:600;{% if not forloop.first %}border-top:1px solid #dfe7e3;{% endif %}">
-                        {{ title }}
-                        {% if distance %}<div class="eh-muted" style="font-size:12px;font-weight:400;color:#52615b;">{{ distance }}</div>{% endif %}
-                    </th>
-                    <td class="eh-rule" style="padding:11px 12px;{% if not forloop.first %}border-top:1px solid #dfe7e3;{% endif %}">
+        <tr valign="top">
+            <th class="eh-rule" scope="row" style="padding:14px 8px;border-top:1px solid #dfe7e3;font-weight:400;">
+                <strong class="eh-ink" style="color:#202824;">{{ item.title }}</strong>
+                {% if item.comparisons %}
+                    {% for detail in item.details %}<div class="eh-muted" style="font-size:12px;color:#52615b;">{{ detail }}</div>{% endfor %}
+                {% endif %}
+                {% if item.admin_url or item.links %}
+                <div style="margin-top:5px;font-size:13px;">
+                    {% if item.admin_url %}<a class="eh-accent" href="{{ item.admin_url }}" aria-label="관리자 화면에서 검토" style="display:inline-block;margin-right:8px;color:#087856;font-weight:700;text-decoration:underline;">검토{% if item.request_id %} #{{ item.request_id }}{% endif %}</a>{% endif %}
+                    {% for url in item.links %}<a class="eh-muted" href="{{ url }}" style="display:inline-block;margin-right:4px;color:#52615b;text-decoration:underline;">원문{% if item.links|length > 1 %} {{ forloop.counter }}{% endif %}</a>{% endfor %}
+                </div>
+                {% endif %}
+            </th>
+            <td class="eh-rule" style="padding:14px 8px;border-top:1px solid #dfe7e3;">
+                {% if multiple_categories or not item.comparisons %}<div class="eh-accent" style="font-size:12px;color:#087856;font-weight:600;">{{ item.category }}</div>{% endif %}
+                {% if item.request_id and not item.admin_url %}<div>변경 요청 #{{ item.request_id }}</div>{% endif %}
+                {% for change in item.comparisons %}
+                    {% for title, distance, values in change.rows %}
+                    <div{% if not forloop.first or not forloop.parentloop.first %} style="margin-top:8px;"{% endif %}>
+                        {% if forloop.first or distance or title != change.label %}<strong>{{ title }}</strong>{% if distance %} <span class="eh-muted" style="font-size:12px;color:#52615b;">{{ distance }}</span>{% endif %}{% endif %}
                         {% for label, old, new in values %}
                         <div>
                             {% if label %}<span class="eh-muted" style="color:#52615b;font-size:13px;">{{ label }}</span>{% endif %}
@@ -41,19 +50,16 @@
                             {% endif %}
                         </div>
                         {% endfor %}
-                    </td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        {% endfor %}
-        {% if item.admin_url or item.links %}
-        <div style="margin-top:14px;font-size:14px;">
-            {% if item.admin_url %}<a href="{{ item.admin_url }}" style="display:inline-block;margin-right:14px;padding:9px 16px;border-radius:7px;background:#087856;color:#fff;font-weight:600;text-decoration:none;">관리자 화면에서 검토</a>{% endif %}
-            {% for url in item.links %}<a class="eh-muted" href="{{ url }}" style="display:inline-block;margin:5px 12px 5px 0;color:#52615b;text-decoration:underline;">원문 보기{% if item.links|length > 1 %} {{ forloop.counter }}{% endif %}</a>{% endfor %}
-        </div>
-        {% endif %}
-    </div>
+                    </div>
+                    {% endfor %}
+                {% empty %}
+                    {% for detail in item.details %}<div>{{ detail }}</div>{% endfor %}
+                {% endfor %}
+            </td>
+        </tr>
     {% endfor %}
+    </tbody>
+</table>
+{% endif %}
 {% endblock %}
 {% block footer %}{% include "emails/_footer.html" with kind="report" %}{% endblock %}

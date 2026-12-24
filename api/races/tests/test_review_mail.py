@@ -27,6 +27,26 @@ class ReviewMailTests(SimpleTestCase):
             'changes': {'registration_end': {'old': '2027-02-01', 'new': '2027-02-03'}},
         }
 
+    def test_digest_keeps_each_request_and_its_links_in_one_table_row(self) -> None:
+        second = {
+            **self.pending, 'pending_id': 18, 'admin_url': 'https://example.org/review/18/',
+            'source_url': 'https://example.org/notice',
+            'changes': {'location': {'old': '서울', 'new': '부산'}, 'title': {'old': '봄', 'new': '가을'}},
+        }
+        send_review_report({'pending': [self.pending, second], 'issues': [{'message': '조회 실패'}]})
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        page = BeautifulSoup(str(message.alternatives[0][0]), 'html.parser')
+        tables = page.select('table:not([role="presentation"])')
+        self.assertEqual(len(tables), 1)
+        self.assertEqual([th.get_text(strip=True) for th in tables[0].select('thead th')], ['대회', '검토 내용'])
+        rows = tables[0].select('tbody > tr')
+        self.assertEqual(len(rows), 3)
+        self.assertEqual([a['href'] for a in rows[0].select('a')], [self.pending['admin_url']])
+        self.assertEqual([a['href'] for a in rows[1].select('a')], [second['admin_url'], second['source_url']])
+        self.assertEqual([el.get_text(strip=True) for el in rows[1].select('ins')], ['부산', '가을'])
+        self.assertIn('조회 실패', rows[2].get_text())
+
     def test_review_dates_highlight_both_values_and_link_to_the_request(self) -> None:
         self.assertTrue(send_review_report({'pending': [self.pending]}))
         message = mail.outbox[0]
@@ -73,7 +93,8 @@ class ReviewMailTests(SimpleTestCase):
         page = BeautifulSoup(str(message.alternatives[0][0]), 'html.parser')
         self.assertIn('#17', page.get_text())
         self.assertNotIn(reason, page.get_text())
-        self.assertIn('관리자 화면에서 검토', page.get_text())
+        review_links = page.select('a[aria-label="관리자 화면에서 검토"]')
+        self.assertEqual([a['href'] for a in review_links], [self.pending['admin_url']])
         self.assertIn('https://example.org/notice', [link['href'] for link in page.select('a[href]')])
         self.assertNotIn('PRIVATE', str(page))
 
@@ -110,7 +131,7 @@ class ReviewMailTests(SimpleTestCase):
             self.assertIn('60,000원', content)
             self.assertNotIn('10km', content)
             self.assertNotIn('distance_meter', content)
-        rows = page.select('table[aria-label="종목 변경"] tbody tr')
+        rows = page.select('table[aria-label="대회 검토 목록"] tbody tr')
         self.assertEqual(len(rows), 1)
         self.assertEqual([el.get_text(strip=True) for el in rows[0].select('del, ins')], ['40,000원', '60,000원'])
         self.assertIn('40,000원 → 60,000원', message.body)
