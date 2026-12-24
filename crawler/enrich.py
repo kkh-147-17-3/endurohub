@@ -402,7 +402,7 @@ def _goto(page: Page, url: str, slug: str) -> None:
     """
     if isinstance(page, Page) and hasattr(page, "_race_budget"):
         budget = page._race_budget
-        if time.monotonic() >= budget["until"] or budget["visits"] >= 15:
+        if time.monotonic() >= budget["until"] or budget["visits"] >= 1 + MAX_SUBPAGES:
             raise TimeoutError("대회 탐색 한도 초과")
         budget["visits"] += 1
     try:
@@ -781,10 +781,10 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
         matched = _matches_event(page_text, race)
         if not matched and (not isinstance(page, Page) or len(page_text) > 1500
                             or not _matched_guide(page, race, remaining, state, cache)):
-            if (isinstance(page, Page) and depth in (1, 2) and len(scheduled) < MAX_SUBPAGES
+            if (isinstance(page, Page) and depth in (1, 2) and len(scheduled) < 1 + MAX_SUBPAGES
                     and not re.search(r"대회명|대회일시|20\d\d[.년/-]", page_text)):
                 for link in _candidate_links(page, remaining, page.url, race):
-                    if link not in scheduled and len(scheduled) < MAX_SUBPAGES:
+                    if link not in scheduled and len(scheduled) < 1 + MAX_SUBPAGES:
                         queue.append((link, depth+1))
                         scheduled.add(link)
             continue

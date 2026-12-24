@@ -27,7 +27,7 @@ from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
 from .services.field_sources import is_roadrun, owner, remember
-from .services.enrichment import course_audit, generic_gift, identity, matches_target, merge_official, queue_image_review
+from .services.enrichment import course_audit, enrichment_url, generic_gift, identity, matches_target, merge_official, queue_image_review
 
 
 class IsAdminBearer(BasePermission):
@@ -214,7 +214,7 @@ class RaceAdminEnrichTargetsView(APIView):
                 'location': race.location,
                 'schedule_under_review': race.schedule_under_review,
                 'giveaways': race.giveaways,
-                'official_url': race.official_url,
+                'official_url': enrichment_url(race) if official else race.official_url,
                 'source_url': race.source_url,
                 'distances': race.distances,
                 'locked_fields': list(race.locked_fields or []),

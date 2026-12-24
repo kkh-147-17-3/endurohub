@@ -204,6 +204,25 @@ class EventLinkTests(unittest.TestCase):
         self.assertEqual(extract.call_count, 1)
         self.assertIn("완주자", extract.call_args.args[0])
 
+    def test_last_ranked_subpage_is_reachable_after_the_landing_page(self):
+        root = "https://club.example/"
+        race = {"title": "강변마라톤", "raceDate": "2027-03-13", "location": "강변광장",
+                "slug": "river", "officialUrl": root, "identity": "token", "missing": ["giveaways"]}
+        page = MagicMock(spec=enrich.Page)
+        page.goto.side_effect = lambda url, **kwargs: setattr(page, "url", url)
+        links = [root + str(i) for i in range(1, 16)]
+        page.inner_text.side_effect = lambda *_: (
+            "대회명 강변마라톤 일시 2027년 3월 13일 장소 강변광장" if page.url == links[-1] else "목록")
+        with (patch.object(enrich, "_candidate_links", return_value=links),
+              patch.object(enrich, "_matched_guide", return_value=False),
+              patch.object(enrich, "_harvest")):
+            payload, _ = enrich.enrich_race(page, race, {})
+        self.assertEqual(payload["detailUrl"], links[-1])
+        self.assertEqual(page.goto.call_count, 16)
+        with self.assertRaises(TimeoutError):
+            enrich._goto(page, root + "16", "river")
+        self.assertEqual(page.goto.call_count, 16)
+
     def test_event_link_before_generic_menus_and_no_other_hosts(self):
         page = MagicMock(url="https://club.co.kr/")
         page.eval_on_selector_all.return_value = [

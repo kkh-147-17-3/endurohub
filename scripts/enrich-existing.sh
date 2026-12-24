@@ -21,8 +21,8 @@ if [ -f "$marker-$scope" ]; then
 fi
 retry=""
 if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[recheck-enrichment-sample]"* ]]; then
-    # Interrupted write and unlabelled image warning in batch 7, plus two failed audits.
-    retry="794 748 750 749 751 753 752 788 805 784"
+    # Only the eight navigation failures and one malformed event URL from run 51560708808.
+    retry="724 741 755 757 811 779 780 782 799"
 fi
 start=$(date -u +%FT%TZ)
 docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" crawler-worker python -u - <<'PY'
@@ -37,14 +37,14 @@ targets = enrich.fetch_targets(1000)
 if len(targets) >= 1000:
     raise SystemExit("Target list may be incomplete")
 probe = os.environ['SCOPE'] == 'sample'
-selected = [r for r in targets if (r['id'] in sample) == probe]
-print("REPORT eligible", len(targets), "selected", len(selected), "sample", probe)
+selected = [] if os.environ['RETRY'] else [r for r in targets if (r['id'] in sample) == probe]
 for item in os.environ['RETRY'].split():
     race = next((r for r in targets if r['id'] == int(item)), None)
     if race:
         selected.append(race)
     else:
         print("REPORT no longer eligible", item)
+print("REPORT eligible", len(targets), "selected", len(selected), "sample", probe)
 summary = Counter()
 size = 1 if os.environ['RETRY'] else 8
 for start in range(0, len(selected), size):
@@ -64,7 +64,7 @@ since = datetime.fromisoformat(os.environ['SINCE'].replace('Z', '+00:00'))
 proposals = RacePendingChange.objects.filter(status='pending', created_at__gte=since, source__in=['organizer','crawler'])
 print("REPORT queued", dict(Counter(proposals.values_list('field_name', flat=True))))
 for r in Race.objects.filter(pk__in=os.environ['RETRY'].split()):
-    print("REPORT retry", r.pk, "audit", bool(r.course_audit_token), "updated", r.updated_at >= since)
+    print("REPORT retry", r.pk, "outcomes", (r.collection_report or {}).get('fields'), "updated", r.updated_at >= since)
 for r in Race.objects.filter(pk__in=[597, 714, 725, 764]):
     rows = r.pending_changes.filter(status="pending", field_name__in=['distances','course_images','course_image_uploads'])
     print("REPORT sample", r.pk, "courses", r.distances, "gifts", r.giveaways,
@@ -75,6 +75,6 @@ for r in Race.objects.filter(pk__in=[597, 714, 725, 764]):
 PY
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/api/v1/races/ > /dev/null
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/ > /dev/null
-docker compose exec -T -e SCOPE="$scope" -e SINCE="$start" api python -u - < scripts/check-roadrun-refresh.py
+docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" api python -u - < scripts/check-roadrun-refresh.py
 date -u +%FT%TZ > "$marker-$scope"
 echo "REPORT $scope complete"

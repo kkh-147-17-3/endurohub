@@ -174,6 +174,18 @@ class EnrichmentTests(TestCase):
     def target(self) -> Any:
         return self.client.get('/api/v1/admin/races/enrich-targets/?version=2').json()['targets'][0]
 
+    def test_duplicate_protocol_on_kma_event_keeps_the_original_identity(self) -> None:
+        event = 'https://mara1080.com/event/8f263431-f721-425d-b16a-e20727c3e11e'
+        self.race.official_url = 'http://' + event
+        self.race.save()
+        self.assertEqual(self.target()['officialUrl'], event)
+        self.assertEqual(self.submit(detailUrl=event, report={'distances': 'UNCHANGED'}).status_code, 200)
+        different = event.replace('/8f26', '/9f26')
+        self.assertEqual(self.submit(detailUrl=different, report={'distances': 'SAVED'}).status_code, 409)
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.official_url, 'http://' + event)
+        self.assertEqual((self.race.collection_report or {})['url'], event)
+
     def test_recheck_partial_official_data_and_respect_locks(self) -> None:
         target = self.target()
         self.assertEqual(target['location'], '등대 광장')

@@ -17,10 +17,20 @@ def identity(race: Race) -> str:
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 
+def enrichment_url(race: Race) -> str | None:
+    """Recover only the double prefix on a known event route. Keep the DB value for identity checks."""
+    url = race.official_url
+    if url and re.fullmatch(
+        r'http://https://mara1080\.com/event/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/?', url
+    ):
+        return url.removeprefix('http://')
+    return url
+
+
 def matches_target(race: Race, token: str, url: str) -> bool:
     try:
         detail = urlsplit(url)
-        root = urlsplit(race.official_url or '')
+        root = urlsplit(enrichment_url(race) or '')
         host = root.hostname
         if is_roadrun(race.official_url):
             return False
@@ -312,7 +322,9 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
         changed.append('official_evidence')
     if changed:
         race.save(update_fields=[*changed, 'updated_at'])
-    guide = {'title', 'race_date', 'location', 'official_url'}
+    guide = {'title', 'race_date', 'location'}
+    if enrichment_url(race) == race.official_url:
+        guide.add('official_url')
     for field in ('start_time', 'gathering_time'):
         if values.get(field) is not None and values[field] == getattr(race, field):
             guide.add(field)
