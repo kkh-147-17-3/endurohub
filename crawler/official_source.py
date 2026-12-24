@@ -36,10 +36,13 @@ class OfficialPage:
     attachments: tuple[OfficialAttachment, ...] = ()
 
 
-def allowed_url(url: str, hosts: Iterable[str]) -> bool:
+def allowed_url(url: str, hosts: Iterable[str], *, http_host: str | None = None) -> bool:
     try:
         parts = urlsplit(url)
-        return (parts.scheme == "https" and parts.hostname in hosts and parts.port in (None, 443)
+        secure = parts.scheme == "https" and parts.port in (None, 443)
+        registered_http = (http_host is not None and parts.scheme == "http"
+                           and parts.hostname == http_host and parts.port in (None, 80))
+        return ((secure or registered_http) and parts.hostname in hosts
                 and parts.username is None and "\\" not in url and not any(c.isspace() for c in url))
     except ValueError:
         return False
@@ -72,6 +75,10 @@ class OfficialFetcher:
         self.hosts = hosts
         self.issues = issues
         self._cache: dict[str, bytes] = {}
+        self._destinations: dict[str, str] = {}
+
+    def destination(self, url: str) -> str:
+        return self._destinations.get(url, url)
 
     def _read(self, url: str, *, image: bool,
               attachment: OfficialAttachment | None = None,
@@ -95,17 +102,18 @@ class OfficialFetcher:
                 if not safe_url:
                     raise ValueError("공식 링크 경로 또는 리다이렉트 거부")
                 target = safe_url
-            plain_html = (self.http_host and self.link_policy and not image and not attachment
-                          and target.startswith("http://") and urlsplit(target).netloc == self.http_host
-                          and self.http_host in self.hosts)
-            if (not (plain_html or allowed_url(target, self.hosts))
+            http_host = self.http_host if self.link_policy and not image else None
+            if (not allowed_url(target, self.hosts, http_host=http_host)
                     or (self.allowed_urls is not None and target not in self.allowed_urls)):
                 raise ValueError("공식 출처 범위를 벗어난 주소")
             request_headers = {"headers": headers} if headers else {}
             with self.session.get(target, stream=True, timeout=(5, 15), allow_redirects=False,
                                   **request_headers) as response:
                 if response.is_redirect:
-                    target = urljoin(target, response.headers["Location"])
+                    destination = urljoin(target, response.headers["Location"])
+                    if urlsplit(target).scheme == "https" and urlsplit(destination).scheme != "https":
+                        raise ValueError("공식 링크 경로 또는 리다이렉트 거부")
+                    target = destination
                     continue
                 if response.status_code != 200:
                     raise ValueError(f"HTTP {response.status_code}")
@@ -126,6 +134,7 @@ class OfficialFetcher:
                     buffer.extend(chunk)
                 if not buffer:
                     raise ValueError("빈 응답")
+                self._destinations[url] = target
                 return bytes(buffer)
         raise ValueError("공식 페이지 리다이렉트 한도 초과")
 

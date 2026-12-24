@@ -192,7 +192,7 @@ def verify(race):
             issues.append(dict(source_url=url, message='대회 또는 종목별 장소 확인 필요'))
             facts = [fact for fact in facts if fact[0] != 'location']
         matched.append((url, body, images))
-        if url.startswith('https://') and days == {race['raceDate']}:
+        if days == {race['raceDate']}:
             confirmed.add(url)
         for field, value, evidence in facts:
             fields.append(dict(source=url, field=field, value=value, evidence=evidence, review_only=url not in confirmed))
@@ -201,8 +201,6 @@ def verify(race):
     if race.get('llm') and not race.get('scheduleUnderReview'):
         notices = {}
         for url, body, images in docs:
-            if not url.startswith('https://'):
-                continue
             try:
                 notice = read_notice(race, body, images)
                 notices[url] = notice

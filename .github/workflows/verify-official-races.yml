@@ -106,7 +106,7 @@ jobs:
                 methods = Counter()
                 for run in done.filter(pages__gt=0):
                     http = any(i.get('message', '').startswith('등록 HTTP') for i in run.issues)
-                    methods['http_review' if http else 'https'] += 1
+                    methods['http' if http else 'https'] += 1
                 print('REPORT recovered', methods)
                 print('REPORT http_observations', results.filter(source__startswith='http://').count(),
                       'http_verified', results.filter(source__startswith='http://', verified_at__isnull=False).count())

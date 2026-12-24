@@ -35,8 +35,8 @@ class PublicAdapter(requests.adapters.HTTPAdapter):
         return self.poolmanager.connection_from_host(**params, pool_kwargs=options)
 
 
-def public_link(url, hosts):
-    if not allowed_url(url, hosts) or len(url) > 1000:
+def public_link(url, hosts, *, http_host=None):
+    if not allowed_url(url, hosts, http_host=http_host) or len(url) > 1000:
         return None
     parts = urlsplit(url)
     if not PATH.fullmatch(parts.path or '/') or '..' in parts.path:
@@ -47,69 +47,68 @@ def public_link(url, hosts):
         return None
     if re.search(r'logout|login|delete|write|action|modify|admin|payment|checkout|callback', parts.path, re.I):
         return None
-    return urlunsplit(('https', parts.hostname, parts.path or '/', parts.query, ''))
+    return urlunsplit((parts.scheme, parts.hostname, parts.path or '/', parts.query, ''))
 
 
 def official_root(url, *, registered=False):
     if len(url) > 1000 or '\\' in url or any(c.isspace() for c in url):
         return None
     parts = urlsplit(url)
-    if (parts.scheme not in ('http', 'https') or not parts.hostname
-            or parts.username is not None or parts.port is not None):
+    default_port = 80 if parts.scheme == 'http' else 443
+    if (parts.scheme not in ('http', 'https') or not parts.hostname or parts.username is not None
+            or (parts.port is not None and (not registered or parts.port != default_port))):
         return None
     host = parts.hostname.encode('idna').decode()
     if not re.fullmatch(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z][a-z0-9-]{1,62}', host):
         return None
-    return public_link(urlunsplit(('https', host, parts.path, parts.query, '')), {host} if registered else HOSTS)
+    scheme = parts.scheme if registered else 'https'
+    return public_link(urlunsplit((scheme, host, parts.path, parts.query, '')),
+                       {host} if registered else HOSTS, http_host=host if scheme == 'http' else None)
 
 
 def collect_registered(url, issues, *, media=False):
-    start = len(issues)
     yield from collect(url, issues, media=media, registered=True)
-    if (urlsplit(url).scheme == 'http' and len(issues) == start + 1
-            and issues[start]['message'] in ('ConnectTimeout', 'ConnectionError')
-            and issues[start]['source_url'] == official_root(url, registered=True)):
-        issues.append(dict(source_url=url, message='등록 HTTP 주소 재시도 · 검토 전용'))
-        yield from collect(url, issues, registered=True, plain=True)
 
 
-def collect(url, issues, *, media=False, registered=False, plain=False):
+def collect(url, issues, *, media=False, registered=False):
     root = official_root(url, registered=registered)
     if not root:
         raise ValueError('공식 주소 확인 필요')
     # The Bucheon landing page embeds >7 MB of images. Its linked HTML
     # overview carries the race facts within the normal page budget.
-    if root == 'https://bskrun.co.kr/':
-        root = 'https://bskrun.co.kr/outline.php'
+    if root in ('https://bskrun.co.kr/', 'http://bskrun.co.kr/'):
+        root = urljoin(root, 'outline.php')
     host = urlsplit(root).hostname
     hosts = {host}
-    if host in HOSTS:
+    http_host = host if root.startswith('http://') else None
+    if not http_host and host in HOSTS:
         hosts |= {host.removeprefix('www.'), 'www.' + host.removeprefix('www.')} & HOSTS
 
-    if plain:
-        if not registered or urlsplit(url).scheme != 'http':
-            raise ValueError('등록된 HTTP 주소가 아님')
-        root = root.replace('https://', 'http://', 1)
-        hosts = {host}
-
     def policy(target):
-        if not plain:
-            return public_link(target, hosts)
-        if not target.startswith('http://'):
-            return None
-        safe = public_link('https://' + target[7:], hosts)
-        return safe.replace('https://', 'http://', 1) if safe else None
+        return public_link(target, hosts, http_host=http_host)
 
     with requests.Session() as session:
         session.trust_env = False
         session.mount('https://', PublicAdapter())
         session.mount('http://', PublicAdapter())
         session.headers['User-Agent'] = 'EnduroHub/1.0 (+https://www.endurohub.kr)'
-        fetch = OfficialFetcher(session, hosts, issues, link_policy=policy, http_host=host if plain else None)
+        fetch = OfficialFetcher(session, hosts, issues, link_policy=policy, http_host=http_host)
         pages = [root]
         assets = {}
-        for page in pages:
-            soup = fetch(page)
+        seen = set()
+        for requested in pages:
+            if requested in seen:
+                continue
+            soup = fetch(requested)
+            page = fetch.destination(requested)
+            if page in seen:
+                continue
+            seen.add(page)
+
+            def page_link(href):
+                target = urljoin(page, href)
+                return public_link(target, hosts) if page.startswith('https://') else policy(target)
+
             for tag in soup.select('script,style,noscript,form,footer'):
                 tag.decompose()
             if soup.title and soup.title.get_text(strip=True) == '시스템 점검 중입니다':
@@ -117,16 +116,18 @@ def collect(url, issues, *, media=False, registered=False, plain=False):
                 continue
             body = ' '.join(soup.stripped_strings)
             if body:
+                if page.startswith('http://') and not any(i['message'].startswith('등록 HTTP') for i in issues):
+                    issues.append(dict(source_url=page, message='등록 HTTP 주소에서 수집'))
                 yield page, body[:36000], ()
             elif len(pages) < 5:
                 refresh = soup.find('meta', attrs={'http-equiv': re.compile('^refresh$', re.I)})
                 target = re.fullmatch(r'\s*0\s*;\s*url\s*=\s*(\S+)\s*', refresh.get('content', ''), re.I) if refresh else None
                 if target:
-                    link = policy(urljoin(page, target[1].strip("'\"")))
+                    link = page_link(target[1].strip("'\""))
                     if link and link not in pages:
                         pages.append(link)
             for a in soup.select('a[href],img[src]'):
-                link = policy(urljoin(page, a.get('href') or a.get('src') or ''))
+                link = page_link(a.get('href') or a.get('src') or '')
                 if not link:
                     continue
                 label = a.get_text(strip=True) + (a.get('alt') or '') + urlsplit(link).path
@@ -139,6 +140,6 @@ def collect(url, issues, *, media=False, registered=False, plain=False):
         for link, item in assets.items():
             try:
                 body, images = read_document(item.kind, fetch.attachment(item, policy))
-                yield link, body[:36000], images
+                yield fetch.destination(link), body[:36000], images
             except (ValueError, requests.RequestException, OSError) as exc:
                 issues.append({'source_url': link, 'message': type(exc).__name__})

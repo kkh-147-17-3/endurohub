@@ -35,26 +35,29 @@ def current(race: Race, event: Event) -> dict[str, Any]:
                 detail=match.detail if match else '')
 
 
-def validate_source(race: Race, url: str, *, review_http: bool = False) -> None:
+def validate_source(race: Race, url: str, *, allow_registered_http: bool = False) -> None:
     source = urlsplit(url)
     official = urlsplit(race.official_url or '')
-    if (review_http and source.scheme == official.scheme == 'http' and source.hostname
-            and source.hostname == official.hostname and source.port in (None, 80)
+    # Compare with the same ASCII host representation used by the crawler.
+    official_host = (official.hostname or '').encode('idna').decode()
+    source_host = (source.hostname or '').encode('idna').decode()
+    if (allow_registered_http and source.scheme == official.scheme == 'http' and source.hostname
+            and source_host == official_host and source.port in (None, 80)
             and official.port in (None, 80) and source.username is None and official.username is None
             and '\\' not in url and not any(c.isspace() for c in url)):
         return
     if (not source.hostname or source.scheme != 'https' or source.username is not None
             or source.port not in (None, 443) or '\\' in url
-            or source.hostname.removeprefix('www.') != (official.hostname or '').removeprefix('www.')):
+            or source_host.removeprefix('www.') != official_host.removeprefix('www.')):
         raise ValidationError('등록된 공식 홈페이지와 출처가 일치하지 않습니다.')
 
 
-def validate(race: Race, e: Event, *, review_http: bool = False) -> None:
+def validate(race: Race, e: Event, *, allow_registered_http: bool = False) -> None:
     if race.schedule_under_review or race.status == 'cancelled':
         raise ValidationError('대회 일정 또는 취소 여부를 확인하세요.')
     if e.kind not in LABELS or not e.evidence.strip() or len(e.evidence) > 800:
         raise ValidationError('일정 유형 또는 근거 오류')
-    validate_source(race, e.source, review_http=review_http)
+    validate_source(race, e.source, allow_registered_http=allow_registered_http)
     end = race.race_end_date or race.race_date
     if (e.day - race.race_date).days < -366 or (e.day - end).days > 90:
         raise ValidationError('대회 연도 확인 필요')
@@ -78,7 +81,7 @@ def validate(race: Race, e: Event, *, review_http: bool = False) -> None:
 
 
 @transaction.atomic
-def propose(row: dict[str, Any], *, review_http: bool = False) -> str:
+def propose(row: dict[str, Any], *, allow_registered_http: bool = False) -> str:
     race = Race.objects.select_for_update().get(pk=row['race_id'])
     if race.race_date.isoformat() != row['race_date'] or race.title != row['title']:
         raise ValidationError('수집 후 대회 정보가 변경됐습니다.')
@@ -89,7 +92,7 @@ def propose(row: dict[str, Any], *, review_http: bool = False) -> str:
                   source=row['source'], evidence=row['evidence'], course=row.get('course', '').strip(),
                   phase=row.get('phase', '').strip(), detail=row.get('detail', '').strip())
     event.full_clean(exclude=['baseline', 'reviewed_at'])
-    validate(race, event, review_http=review_http)
+    validate(race, event, allow_registered_http=allow_registered_http)
     event.baseline = current(race, event)
     # A partial announcement must not erase a previously verified time or condition.
     if event.baseline['day'] == event.day.isoformat():
@@ -99,8 +102,7 @@ def propose(row: dict[str, Any], *, review_http: bool = False) -> str:
     slot = Event.objects.filter(race=race, kind=event.kind, course=event.course, phase=event.phase)
     if (event.baseline['day'] == row['day'] and (not at or event.baseline['at'] == row['at'])
             and (not event.detail or event.detail == event.baseline['detail'])):
-        if urlsplit(event.source).scheme == 'https':
-            slot.filter(state='approved', day=event.day).update(checked_at=timezone.now())
+        slot.filter(state='approved', day=event.day).update(checked_at=timezone.now())
         return 'unchanged'
     seen = slot.filter(day=event.day, at=event.at, detail=event.detail, baseline=event.baseline,
                        state__in=['pending', 'rejected'])
@@ -121,7 +123,7 @@ def decide(pk: int, reviewer: str, approve: bool) -> None:
     race = Race.objects.select_for_update().get(pk=Event.objects.values_list('race_id', flat=True).get(pk=pk))
     event = Event.objects.select_for_update().get(pk=pk, race=race, state='pending')
     if approve:
-        validate(race, event, review_http=True)
+        validate(race, event, allow_registered_http=True)
         if current(race, event) != event.baseline:
             raise ValidationError('기존 일정이 변경됐습니다. 다시 수집해 주세요.')
         field = general_field(event)
