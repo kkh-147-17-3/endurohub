@@ -2,7 +2,7 @@
     import { tick } from 'svelte';
     import { numericField } from './race-edit';
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
-    type FieldType = 'text' | 'textarea' | 'date' | 'time' | 'number' | 'url';
+    type FieldType = 'text' | 'textarea' | 'date' | 'time' | 'number' | 'url' | 'email';
 
     let {
         label,
@@ -88,16 +88,20 @@
         }
     }
 
-    function onKey(e: KeyboardEvent) {
+    async function onKey(e: KeyboardEvent) {
+        if (e.isComposing || e.keyCode === 229 || saving) return;
         if (e.key === 'Escape') {
             e.preventDefault();
             cancel();
-        } else if (e.key === 'Enter' && type !== 'textarea' && !e.shiftKey) {
+        } else if (e.key === 'Enter' && (type === 'textarea' ? e.metaKey || e.ctrlKey : !e.shiftKey)) {
             e.preventDefault();
-            commit();
-        } else if (e.key === 'Enter' && type === 'textarea' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            commit();
+            await commit();
+        } else {
+            return;
+        }
+        await tick();
+        if (document.activeElement === document.body) {
+            (editing ? inputEl : displayButton)?.focus({ preventScroll: true });
         }
     }
 
@@ -115,7 +119,7 @@
                 disabled={!onUnlock || unlocking}
                 onclick={() => { unlockError = ''; showUnlock = true; }}
                 aria-haspopup="dialog"
-                aria-label={label + ' 크롤러 보호 해제'}
+                aria-label={label + ' 보호 중' + (onUnlock ? ', 크롤러 보호 해제' : '')}
             >
                 {unlocking ? '…' : '🔒 보호'}
             </button>
@@ -129,6 +133,7 @@
                 onkeydown={onKey}
                 onblur={commit}
                 {placeholder}
+                aria-label={label}
                 rows="4"
                 disabled={saving}
             ></textarea>
@@ -147,10 +152,11 @@
                 disabled={saving}
             />
         {/if}
-        {#if saving}<div class="hint">저장중…</div>{/if}
+        {#if saving}<div class="hint">저장 중…</div>{/if}
         {#if error}<div class="error" role="alert">{error}</div>{/if}
     {:else}
         <button bind:this={displayButton} class="display" type="button" onclick={startEdit}>
+            <span class="sr-only">{label}</span>
             <span class:empty={value == null || value === ''}>{displayValue}</span>
             <span class="edit-hint">편집</span>
         </button>
@@ -169,11 +175,12 @@
 
 <style>
     .field {
+        min-width: 0;
         display: flex;
         flex-direction: column;
         gap: 4px;
         padding: 10px 12px;
-        background: #fff;
+        background: var(--arena-paper, #fff);
         border: 1px solid var(--arena-line, #ddd);
     }
     .field.editing {
@@ -183,6 +190,7 @@
         background: #fffaf0;
         border-color: #fbbf24;
     }
+    :global([data-theme="dark"]) .field.locked { background: var(--caution-bg); }
     .label {
         display: flex;
         align-items: center;
@@ -241,7 +249,7 @@
         width: 100%;
         padding: 4px 6px;
         border: 1px solid var(--arena-line, #ddd);
-        background: #fff;
+        background: var(--arena-paper, #fff);
         font-size: 14px;
         font-family: inherit;
         line-height: 1.4;
@@ -252,5 +260,5 @@
         border-color: var(--arena-ink, #111);
     }
     .hint { font-size: 10px; color: var(--arena-ink-mute, #888); }
-    .error { font-size: 11px; color: #dc2626; }
+    .error { font-size: 11px; color: var(--danger); }
 </style>

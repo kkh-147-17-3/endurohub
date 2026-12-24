@@ -64,5 +64,15 @@
 	.back-link { width: fit-content; color: var(--text-accent); font-size: 13px; font-weight: 700; }
 	.back-link:hover { text-decoration: underline; }
 	.intro { max-width: 68ch; }
+	@media (max-width: 520px) {
+		.tool-head :global(.eh-tabs) { --tab-inline-padding: var(--sp-2); }
+		.tool-head :global(.eh-tab) { font-size: var(--text-caption); }
+	}
+	@media (max-width: 368px) {
+		.tool-head :global(.eh-tabs) { --tab-inline-padding: var(--sp-1); gap: 0; }
+	}
+	@media (max-width: 340px) {
+		.tool-head :global(.eh-tabs) { margin-inline: calc(-1 * var(--sp-2)); max-width: calc(100% + var(--sp-4)); }
+	}
 	@media (max-width: 800px) { .tool-head { padding-top: var(--sp-5); } }
 </style>

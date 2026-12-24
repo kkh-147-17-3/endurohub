@@ -4,7 +4,7 @@
 	import { formatDate, formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
 	import { canRegister, isRegion } from '$lib/calendar-filters';
 	import { sportLabels } from '$lib/race';
-	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
+	import { raceListFee } from '$lib/arena';
 	import { dsBadgeStatus, type DsBadgeStatus } from '$lib/components/eh/meta';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import Badge from '$lib/components/eh/Badge.svelte';
@@ -68,15 +68,6 @@
 		return [...new Set(labels)].join(' · ');
 	}
 
-	function feeLabel(race: Race): string {
-		const { min, max } = arenaFeeRange(race);
-		if (race.distances?.some((distance) => distance.fee === 0)) {
-			return max != null ? '무료~' + arenaFeeShort(max) : '무료';
-		}
-		if (min == null) return '';
-		return arenaFeeShort(min) + (max != null && max > min ? '~' : '');
-	}
-
 	function badge(race: Race): { status: DsBadgeStatus; label: string } {
 		if (race.status === 'cancelled') return { status: 'cancelled', label: '대회 취소' };
 		if (race.scheduleUnderReview) return { status: 'closing', label: '정보 확인 필요' };
@@ -107,7 +98,7 @@
 				showSport ? sportLabels[race.sport] ?? race.sportLabel : '',
 				race.scheduleUnderReview ? '' : distanceLabel(race)
 			].filter(Boolean)}
-			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : feeLabel(race)}
+			{@const fee = raceListFee(race)}
 			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
 			<li class:selectable={!!action}>
 				{@render action?.(race)}
@@ -115,7 +106,10 @@
 					<span class="row-copy" class:row-copy--dated={showDate}>
 						{#if showDate}
 							{#if race.raceDate && !race.scheduleUnderReview}
-								<time class="row-date eh-data" datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>
+								<time class="row-date eh-data" datetime={race.raceDate}>
+									{#if showYear}<span class="row-year">{race.raceDate.slice(0, 4)}년</span>{/if}
+									{formatDateShort(race.raceDate)}
+								</time>
 							{:else}
 								<span class="row-date row-date--unknown">미정</span>
 							{/if}
@@ -215,6 +209,7 @@
 	.row-copy--dated > :is(.row-name, .row-details) { grid-column: 2; }
 	.row-date, .row-name { grid-row: 1; color: var(--text-strong); font-size: 15px; font-weight: 700; line-height: 1.35; }
 	.row-date, .row-weekday { grid-column: 1; white-space: nowrap; }
+	.row-year { margin-right: var(--sp-1); font-size: 12px; font-weight: 500; color: var(--text-muted); }
 	.row-date--unknown, .row-weekday, .row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 	.row-weekday { grid-row: 2; }
 	.row-fee { font-variant-numeric: tabular-nums; }
@@ -222,6 +217,7 @@
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
 	.row-deadline { color: var(--text-accent); font-size: 11px; }
 	@media (max-width: 480px) {
+		.row-year { display: block; margin-right: 0; }
 		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }
 		.row-copy { column-gap: 6px; }
 		.row-copy--dated { grid-template-columns: minmax(36px, max-content) minmax(0, 1fr); }

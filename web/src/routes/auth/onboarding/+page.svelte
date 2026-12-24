@@ -255,7 +255,7 @@
                 {#each records as record (record.id)}
                     <li>
                         <div><strong>{record.name || record.distance}</strong><span class="hint">{durationLabel(record.hours * 3600 + record.minutes * 60 + record.seconds)}</span></div>
-                        <Button variant="ghost" size="sm" onclick={() => (records = records.filter((item) => item.id !== record.id))}
+                        <Button variant="ghost" size="sm" disabled={!!pending} onclick={() => (records = records.filter((item) => item.id !== record.id))}
                             aria-label={(record.name || record.distance) + ' 기록 삭제'}>삭제</Button>
                     </li>
                 {/each}
@@ -264,7 +264,7 @@
         {#if showRecordForm}
             <FreeRecordForm onsave={addRecord} oncancel={() => showRecordForm = false} />
         {:else}
-            <div class="actions"><Button variant="secondary" onclick={() => (showRecordForm = true)}>기록 추가</Button></div>
+            <div class="actions"><Button variant="secondary" disabled={!!pending} onclick={() => (showRecordForm = true)}>기록 추가</Button></div>
         {/if}
 
         <form method="POST" action="?/complete" use:enhance={complete}>

@@ -137,7 +137,7 @@
                 <button type="button" class="btn ghost" onclick={() => { saveDraft(draftKey, ''); onCancel?.(); }}>취소</button>
             {/if}
             <button type="submit" class="btn primary" disabled={isSubmitting || !content.trim()}>
-                {isSubmitting ? '...' : parentId ? '답글 등록' : '댓글 등록'}
+                {isSubmitting ? '등록 중…' : parentId ? '답글 등록' : '댓글 등록'}
             </button>
         </div>
     </div>
@@ -212,6 +212,7 @@
     }
 
     .action-row {
+        flex-wrap: wrap;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -224,6 +225,7 @@
         letter-spacing: 1px;
     }
     .action-buttons {
+        flex-wrap: wrap;
         display: flex;
         gap: 8px;
     }

@@ -66,6 +66,10 @@
 	a:hover strong, button:hover { text-decoration: underline; text-underline-offset: 3px; }
 	@media (max-width: 720px) {
 		.schedule { padding-inline: var(--sp-3); }
+		.schedule:has(li:only-child) {
+			display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); padding-bottom: 0;
+		}
+		.schedule:has(li:only-child) .heading { border: none; }
 		ul { grid-template-columns: minmax(0, 1fr); }
 		a { gap: var(--sp-2); }
 	}

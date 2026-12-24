@@ -42,7 +42,7 @@
 					<thead><tr><th scope="col">거리</th><th scope="col">동등 기록</th><th scope="col">평균 페이스</th></tr></thead>
 					<tbody>
 						{#each equivalents as result (result.code)}
-							<tr>
+							<tr class:basis={Math.abs(result.km - km) < 0.01}>
 								<th scope="row">{result.label}</th>
 								<td class="eh-data">{fmtTime(result.sec)}</td>
 								<td class="eh-data">{fmtPace(result.sec / result.km)}/km</td>

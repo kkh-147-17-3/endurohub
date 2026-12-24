@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SPORT_LANDINGS } from '../src/lib/seo/sport-landing.ts';
 import { raceListLabel, raceListReturn } from '../src/lib/race-return.ts';
 
 test('race details retain a search or favorites history entry, preserving repeated filters and comparison', () => {
@@ -19,4 +20,15 @@ test('annual schedule restores the same year, month and conditions', () => {
 	assert.equal(raceListLabel('/races?compare=1'), '검색 결과로');
 	assert.equal(raceListReturn('/races/year/2026a'), null);
 	assert.equal(raceListReturn('/races/year/2026/other'), null);
+});
+
+test('only known sport landing routes restore race navigation, including query parameters', () => {
+	for (const { path, label } of SPORT_LANDINGS) {
+		const source = path + '?ref=calendar';
+		assert.equal(raceListReturn(source), source);
+		assert.equal(raceListLabel(source), label + ' 대회로');
+	}
+	for (const path of ['/unknown', '/running/', '/running/other', '//running', '/running#foo', '/running%2F..']) {
+		assert.equal(raceListReturn(path), null);
+	}
 });

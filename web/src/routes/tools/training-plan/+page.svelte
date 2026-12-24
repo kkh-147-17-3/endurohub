@@ -64,7 +64,7 @@
 
 <ToolsShell currentPath={page.url.pathname}>
 	<div class="v-container tool-page training">
-		<section class="eh-panel tool-panel" class:with-tabs={hasGoals} aria-labelledby="plan-context-title">
+		<section class="eh-panel tool-panel plan-context" class:with-tabs={hasGoals} aria-labelledby="plan-context-title">
 			<div class="tool-stack">
 				<h2 class="eh-h2" id="plan-context-title">{isExample ? '가상 풀코스 ' + weeks + '주 공개 예시' : '내 관심 대회로 훈련 플랜 보기'}</h2>
 				<p class="tool-note">{isExample ? '가상의 목표 대회와 예시 완주 기록으로 주차별 구성을 확인할 수 있습니다.' : '선택한 풀코스 도로 마라톤의 날짜에 맞춰 주차를 배치합니다.'}</p>
@@ -86,7 +86,7 @@
 			{#if !hasGoals}
 				<div class="tool-options">
 					{#if data.signedIn}
-						<Button variant="secondary" href="/races">풀코스 마라톤 찾아보기</Button>
+						<Button variant="secondary" href="/races">대회 검색</Button>
 					{:else}
 						<SignInForm returnTo="/tools/training-plan">
 							<Button variant="secondary" type="submit">로그인 후 내 대회로 보기</Button>
@@ -145,10 +145,9 @@
 						<div class="loadchart" role="group" aria-label="주간 부하 지수">
 							{#each plan as week, index (week.wk)}
 								<button type="button" class="week-bar" aria-pressed={index === focusIndex}
-									aria-label={week.wk + '주차, ' + PHASE_LABELS[week.phase] + ', 부하 지수 ' + loadIndex(week.weekKm)}
 									onclick={() => (focus = index)}>
 									<span class="bar-fill" style:height={Math.max(6, loadIndex(week.weekKm)) + 'px'}></span>
-									<span class="bar-label eh-data">{week.wk}</span>
+									<span class="bar-label eh-data">{week.wk}<span class="sr-only">주차, {PHASE_LABELS[week.phase]}, 부하 지수 {loadIndex(week.weekKm)}</span></span>
 								</button>
 							{/each}
 						</div>
@@ -189,7 +188,7 @@
 </ToolsShell>
 
 <style>
-	.training { display: grid; gap: var(--sp-4); }
+	.training { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
 	.with-tabs :global(.eh-tabs) { margin-block: calc(var(--tab-section-gap) - var(--sp-4)); }
 	fieldset { min-width: 0; }
 	legend { margin-bottom: var(--field-gap); }
@@ -204,7 +203,7 @@
 	.phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
 	.phases span { min-width: 0; padding: var(--sp-2); background: var(--bg-section); border-radius: var(--r-2); text-align: center; font-size: var(--text-caption); }
 	.loadchart {
-		display: flex; align-items: stretch; gap: 2px; padding: var(--sp-2); overflow-x: auto;
+		display: flex; align-items: stretch; min-width: 0; gap: 2px; padding: var(--sp-2); overflow-x: auto;
 		background: var(--bg-section); border-radius: var(--r-2);
 	}
 	.week-bar {
@@ -212,6 +211,7 @@
 		gap: 4px; padding: 0 0 3px; background: transparent; color: var(--text-muted); text-align: center;
 	}
 	.week-bar[aria-pressed=true] { background: var(--accent-tint); color: var(--text-accent); font-weight: var(--w-heading); }
+	.week-bar:focus-visible { outline: 2px solid var(--text-accent); outline-offset: -2px; box-shadow: none; }
 	.week-bar:hover { background: var(--accent-tint); }
 	.bar-fill { width: 80%; justify-self: center; background: var(--accent-border); border-radius: var(--r-1) var(--r-1) 0 0; }
 	.week-bar[aria-pressed=true] .bar-fill { background: var(--accent-indicator); }

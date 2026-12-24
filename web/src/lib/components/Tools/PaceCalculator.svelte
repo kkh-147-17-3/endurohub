@@ -50,7 +50,7 @@
 		{/if}
 		<fieldset>
 			<legend class="eh-field__label">거리</legend>
-			<div class="tool-options">
+			<div class="tool-options distances">
 				{#each STD_DISTANCES as distance (distance.code)}
 					<FilterChip selected={Math.abs(km - distance.km) < 0.01} onclick={() => { km = distance.km; submitted = false; }}>{distance.label}</FilterChip>
 				{/each}
@@ -78,7 +78,7 @@
 						<thead><tr><th scope="col">거리</th><th scope="col">누적 통과 시간</th></tr></thead>
 						<tbody>
 							{#each splits as split (split.at)}
-								<tr>
+								<tr class:finish={Math.abs(split.at - km) < 0.01}>
 									<th scope="row">{split.at === 21.0975 ? '하프' : split.at === 42.195 ? '풀코스' : split.at + ' km'}</th>
 									<td class="eh-data">{fmtTime(split.clock)}</td>
 								</tr>

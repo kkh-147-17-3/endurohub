@@ -99,7 +99,7 @@
         <!-- ── 01 · 계정 정보 ── -->
         <section class="mp-section">
             <div class="v-sechead">
-                <span class="eh-h3">계정 정보</span>
+                <h2 class="eh-h3">계정 정보</h2>
             </div>
 
             <div class="v-table" style="margin-top: var(--sp-4)">
@@ -156,31 +156,31 @@
         <!-- ── 02 · 바로가기 ── -->
         <section class="mp-section">
             <div class="v-sechead">
-                <span class="eh-h3">바로가기</span>
+                <h2 class="eh-h3">바로가기</h2>
             </div>
 
             <div class="shortcuts">
                 <a href="/mypage/favorites" class="v-card shortcut">
-                    <span class="sh-num eh-data">01</span>
-                    <span class="sh-arrow">↗</span>
+                    <span class="sh-num eh-data" aria-hidden="true">01</span>
+                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">관심 대회</span>
                     <span class="sh-meta">저장한 대회 보기</span>
                 </a>
                 <a href="/" class="v-card shortcut">
-                    <span class="sh-num eh-data">02</span>
-                    <span class="sh-arrow">↗</span>
+                    <span class="sh-num eh-data" aria-hidden="true">02</span>
+                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">캘린더</span>
                     <span class="sh-meta">내 종목 일정 보기</span>
                 </a>
                 <a href="/tools/pace-calculator" class="v-card shortcut">
-                    <span class="sh-num eh-data">03</span>
-                    <span class="sh-arrow">↗</span>
+                    <span class="sh-num eh-data" aria-hidden="true">03</span>
+                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">페이스 도구</span>
                     <span class="sh-meta">목표 페이스 계산</span>
                 </a>
                 <a href="/posts" class="v-card shortcut">
-                    <span class="sh-num eh-data">04</span>
-                    <span class="sh-arrow">↗</span>
+                    <span class="sh-num eh-data" aria-hidden="true">04</span>
+                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">커뮤니티</span>
                     <span class="sh-meta">훈련 일지 · 자유 게시판</span>
                 </a>
@@ -190,7 +190,7 @@
         <!-- ── 03 · 알림 설정 ── -->
         <section class="mp-section" id="email-settings">
             <div class="v-sechead">
-                <span class="eh-h3">알림 설정</span>
+                <h2 class="eh-h3">알림 설정</h2>
             </div>
 
             <form
@@ -276,7 +276,7 @@
         <!-- ── 04 · 계정 관리 ── -->
         <section class="mp-section">
             <div class="v-sechead">
-                <span class="eh-h3">계정 관리</span>
+                <h2 class="eh-h3">계정 관리</h2>
             </div>
 
             <div class="danger-box" style="margin-top: var(--sp-4)">
@@ -340,6 +340,7 @@
     }
 
     .id-row {
+        overflow-wrap: anywhere;
         display: flex;
         align-items: center;
         gap: 14px;
@@ -434,7 +435,7 @@
     /* ── Account info table ── */
     .info-row {
         display: grid;
-        grid-template-columns: 110px 1fr auto;
+        grid-template-columns: 110px minmax(0, 1fr) auto;
         align-items: center;
         gap: var(--sp-5);
         padding: 16px 22px;
@@ -443,6 +444,7 @@
     .info-row--last { border-bottom: 0; }
     .info-key { color: var(--text-faint); }
     .info-val {
+        overflow-wrap: anywhere;
         font-size: var(--text-body-sm);
         font-weight: 500;
         display: flex;

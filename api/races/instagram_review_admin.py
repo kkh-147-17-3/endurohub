@@ -49,13 +49,13 @@ def _event(payload: dict[str, Any]) -> dict[str, Any]:
 def _initial(payload: dict[str, Any]) -> dict[str, Any]:
     event = _event(payload)
     sport = str(event.get('discipline') or event.get('sport') or '')
-    url = _public_link(event.get('official_url') or payload.get('source_url'))
+    url = _public_link(event.get('official_url') or payload.get('source_url') or event.get('source_url'))
     if re.match(r'https?://(?:[\w-]+\.)*instagram\.com(?:/|$)', url):
         url = _public_link(payload.get('verification_url'))
     title = event.get('title', '')
     additional = event.get('registration_phase') == 'additional'
     return {
-        'title': '' if str(title).startswith('공식 대회 링크 확인') else title,
+        'title': '' if str(title).startswith(('공식 대회 링크 확인', '공식 링크 대회명 확인')) else title,
         'sport': {'marathon': 'running', 'duathlon': 'triathlon', 'aquathlon': 'triathlon'}.get(sport, sport),
         'race_date': event.get('event_date') or event.get('race_date'),
         'race_end_date': event.get('event_end_date') or event.get('race_end_date'),
@@ -210,9 +210,10 @@ def _comparison(payload: dict[str, Any], races: list[Race], initial: dict[str, A
         ('amateur_evidence', '일반 참가 자격'), ('event_evidence', '개최 근거'),
         ('registration_status_evidence', '접수 상태 근거'),
     ) if event.get(key)]
+    reason = payload.get('reason') or payload.get('message')
     return {
         'rows': rows, 'changes': changes, 'updates': updates, 'evidence': evidence,
-        'reason': _text(payload.get('reason') or payload.get('message')) if payload.get('reason') or payload.get('message') else '',
+        'reason': _text(reason) if reason else '',
         'links': list(dict.fromkeys(safe for url in urls if (safe := _public_link(url)))),
         'reporters': [_text(name).lstrip('@') for name in payload.get('reporters', [])],
     }

@@ -1,7 +1,7 @@
 import type { PageServerLoad, Actions } from './$types';
 import { apiFetch, isApiError } from '$lib/api';
 import { AUTH_RETURN_COOKIE, authReturnPath, loginHref } from '$lib/auth-return';
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, isHttpError, redirect } from '@sveltejs/kit';
 import type {
 	AuthUser,
 	MeResponse,
@@ -31,8 +31,11 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		try {
 			const me = await apiFetch<MeResponse>('/auth/me/', { authToken: locals.authToken });
 			user = me.user;
-		} catch {
-			user = null;
+		} catch (cause) {
+			// Let users retry after a temporary outage without losing the sign-in cookie.
+			if (!isHttpError(cause, 401) && !isHttpError(cause, 403)) {
+				error(503, '회원 정보를 불러오지 못했습니다.');
+			}
 		}
 		if (!user) {
 			cookies.delete('auth_token', { path: '/' });

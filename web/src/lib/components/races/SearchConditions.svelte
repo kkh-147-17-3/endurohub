@@ -84,9 +84,13 @@
 		return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
 	}
 	const currentMonth = monthAt(0);
-	const months = Array.from({ length: 24 }, (_, i) => {
-		const value = monthAt(i + 1 - month);
-		return { value, label: value.replace('-', '.') };
+	const defaultMonths = Array.from({ length: 24 }, (_, i) => monthAt(i + 1 - month));
+	// Year links can select a month outside the default two years.
+	const months = $derived.by(() => {
+		const values = new Set(defaultMonths);
+		if (draft.monthFrom) values.add(draft.monthFrom);
+		if (draft.monthTo) values.add(draft.monthTo);
+		return [...values].sort().map(value => ({ value, label: value.replace('-', '.') }));
 	});
 	const presets = $derived([
 		{ label: '이번 달', from: currentMonth, to: currentMonth },

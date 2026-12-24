@@ -105,6 +105,23 @@ class InstagramReviewAdminTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.data).status_code, 403)
         self.assertEqual(Race.objects.count(), 1)
 
+    def test_additional_dates_not_prefilled_and_closure_requires_explicit_selection(self) -> None:
+        self.review.payload['event'] = {
+            'title': '서울 듀애슬론', 'discipline': 'duathlon', 'registration_phase': 'additional',
+            'registration_start': '2027-04-07', 'registration_end': '2027-04-09', 'registration_status': 'closed',
+        }
+        self.review.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, '추가 접수')
+        self.assertContains(response, '2027-04-07 ~ 2027-04-09')
+        self.assertNotContains(response, 'value="2027-04-07"')
+        self.assertNotContains(response, 'value="2027-04-09"')
+        self.assertContains(response, 'value="triathlon" selected')
+        self.assertNotContains(response, 'value="registration_closed" selected')
+        data = {**self.data, 'title': '서울 듀애슬론', 'sport': 'triathlon', 'status': 'registration_closed'}
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        self.assertEqual(Race.objects.get().status, 'registration_closed')
+
     def test_existing_race_uses_live_values_and_rejects_stale_or_unrelated_targets(self) -> None:
         race = self._match()
         response = self.client.get(self.url)

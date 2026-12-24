@@ -200,7 +200,39 @@ docker compose exec api python manage.py shell -c 'from races.tasks import notif
 
 추적 계정과 확인 출처는 `crawler/instagram_accounts.json`에 있습니다. 프로젝트 루트의 `.env`에
 [Meta Business Discovery](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/business-discovery)
-권한을 갖춘 `INSTAGRAM_ACCESS_TOKEN`과 조회에 사용할 전문 계정의 `INSTAGRAM_IG_USER_ID`를 설정합니다.
+조회가 가능한 Facebook 페이지 토큰을 `INSTAGRAM_ACCESS_TOKEN`에 사용합니다.
+`INSTAGRAM_IG_USER_ID`에는 페이지에 연결된 Instagram 프로페셔널 계정의 숫자 ID를 지정합니다.
+매일 실행되는 크롤러에는 페이지 토큰과 Instagram ID만 전달합니다.
+
+### 페이지 토큰 발급 및 교체
+
+1. [Graph API 탐색기](https://developers.facebook.com/tools/explorer/)에서 해당 앱의 Facebook 사용자 토큰을 만듭니다.
+   연결한 페이지를 선택하고 `pages_show_list`, `pages_read_engagement`, `instagram_basic`,
+   `instagram_manage_insights` 권한을 확인합니다.
+2. [액세스 토큰 디버거](https://developers.facebook.com/tools/debug/accesstoken/)에서 사용자 토큰을 연장합니다.
+   페이지의 Graph ID는 상세 범위의 `pages_read_engagement`에서 확인할 수 있습니다.
+3. `FACEBOOK_PAGE_ID`에 이 숫자 ID를 지정하고 저장소 루트에서 아래 명령을 실행합니다.
+   숨김 입력란에 장기 사용자 토큰을 입력합니다.
+   사용자 토큰을 명령행 인자, 프로젝트 파일, 공유 로그에 남기지 마세요.
+
+```bash
+python -m crawler.instagram_page_token --page-id "$FACEBOOK_PAGE_ID"
+```
+
+이 명령은 기존 `.env`의 Instagram 숫자 ID와 연결된 페이지만 대상으로 합니다.
+Meta의 `debug_token`에서 `type=PAGE`, `is_valid=true`, `expires_at=0`을 확인하고
+`runkorea` 게시물 조회가 성공하면 로컬 `.env`의 `INSTAGRAM_ACCESS_TOKEN`만 교체합니다.
+실패하면 기존 파일을 유지합니다. [장기 페이지 토큰](https://developers.facebook.com/documentation/facebook-login/guides/access-tokens/get-long-lived)은
+만료일이 없어도 앱 접근 권한이나 페이지 연결이 바뀌면 무효화될 수 있습니다.
+[데이터 접근 기한](https://developers.facebook.com/docs/graph-api/reference/debug_token/)이 있으면 별도로 표시합니다.
+권한 문제가 생기면 Facebook에서 다시 인증한 뒤 발급 절차를 반복합니다.
+
+로컬 변경은 운영 서버에 자동 전송되지 않습니다. 토큰만 교체할 때는 운영 `.env`를 갱신하고
+`docker compose up -d --no-deps --force-recreate crawler-worker`로 새 값을 적용합니다.
+크롤러 코드도 바뀌었다면 새 이미지가 필요합니다. 기본 배포 워크플로가 `crawler/` 변경을 감지합니다.
+
+### 인스타그램 미리보기 실행
+
 캡션과 포스터는 오전 8시 상세 보강과 같은 OpenAI API 설정을 사용합니다.
 `LLM_API_KEY`가 필요하며, 기본값은 `CRAWLER_EXTRACTION_MODEL=gpt-6.1-terra`,
 `CRAWLER_EXTRACTION_REASONING_EFFORT=high`입니다.
