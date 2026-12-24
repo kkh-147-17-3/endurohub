@@ -194,6 +194,7 @@ services:
       # 사이에 푸터 연도(+layout.server.ts)·타임라인 기본 연도가 작년으로 나온다.
       TZ: Asia/Seoul
       API_URL_INTERNAL: http://api:8000
+      FIRST_CARD_MODE: ${FIRST_CARD_MODE-ab}
       PUBLIC_API_URL: /api
       PUBLIC_KAKAO_JAVASCRIPT_KEY: ${KAKAO_JAVASCRIPT_KEY:-}
       PUBLIC_NAVER_MAP_CLIENT_ID: ${NAVER_MAP_CLIENT_ID:-}

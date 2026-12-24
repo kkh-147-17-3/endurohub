@@ -3,6 +3,7 @@
  */
 
 import { capturePostHogEvent } from '$lib/posthog';
+import type { FirstCardContext } from '$lib/first-card';
 
 type EventProperties = Record<string, string | number | boolean | null | undefined>;
 
@@ -122,10 +123,12 @@ if (typeof window !== 'undefined') {
 
 /** Keep placement analytics first-party and separate from search/profile data. */
 export function trackRecommendation(
-	kind: 'impression' | 'click', id: number, position: number,
-	strategy: 'personalized' | 'popular' | 'related' | 'next_edition' | 'nearby'
+	kind: 'impression' | 'click' | 'arrival', id: number, position: number,
+	strategy: 'personalized' | 'popular' | 'related' | 'next_edition' | 'nearby',
+	context?: FirstCardContext
 ) {
 	sendToAPI('recommendation_' + kind, {
+		...context,
 		item_type: 'race', item_id: String(id), position, strategy,
 		surface: strategy === 'popular' || strategy === 'personalized' ? 'home' : 'detail'
 	});

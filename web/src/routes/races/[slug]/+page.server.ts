@@ -1,7 +1,9 @@
 import type { PageServerLoad, Actions } from './$types';
+import { env } from '$env/dynamic/private';
 import { apiFetch, isApiError } from '$lib/api';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { raceCanonicalPath } from '$lib/seo/race-url';
+import { firstCardVariant } from '$lib/server/first-card';
 import type {
 	ApiErrors,
 	RaceDetailResponse,
@@ -9,7 +11,7 @@ import type {
 	ReviewRaceRecordPayload,
 } from '$lib/types';
 
-export const load: PageServerLoad = async ({ params, locals, url, request }) => {
+export const load: PageServerLoad = async ({ params, locals, url, request, setHeaders }) => {
 	const data = await apiFetch<RaceDetailResponse>(`/races/${params.slug}/`, {
 		headers: request.method === 'HEAD' ? { 'X-Forwarded-Method': 'HEAD' } : undefined,
 		clientIp: locals.clientIp,
@@ -31,9 +33,14 @@ export const load: PageServerLoad = async ({ params, locals, url, request }) => 
 		redirect(301, canonicalRacePath);
 	}
 
-	// Keep the original record accessible to its participants. Only its search
-	// and sharing URL follows a reviewed duplicate, never the write actions.
-	return { ...data, canonicalRacePath: data.canonicalSlug ? raceCanonicalPath(data.canonicalSlug) : canonicalRacePath };
+	setHeaders({ 'cache-control': 'private, no-store' });
+	return {
+		...data,
+		firstCardVariant: firstCardVariant(locals.sessionId, env.FIRST_CARD_MODE),
+		// Keep the original record accessible to its participants. Only its search
+		// and sharing URL follows a reviewed duplicate, never the write actions.
+		canonicalRacePath: data.canonicalSlug ? raceCanonicalPath(data.canonicalSlug) : canonicalRacePath
+	};
 };
 
 export const actions: Actions = {

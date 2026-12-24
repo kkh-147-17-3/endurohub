@@ -51,6 +51,11 @@ export function courseLabel(course: Distance, index: number, courses: Distance[]
 	return name || km || '코스 ' + (index + 1);
 }
 
+export function displayCourseName(sport: Race['sport'], name: string) {
+	return sport === 'running' && /^21\.0975\s*(km|k|㎞)$/i.test(name?.trim() ?? '')
+		? '하프 (' + name + ')' : name;
+}
+
 export function courseDistanceDetail(label: string, meters: Distance['distanceMeter']) {
 	// Preserve published precision, e.g. 21.0975km can be stored as 21098 m.
 	if (!meters || meters <= 0 || /\d\s*(?:km?|m|㎞|킬로|미터)/i.test(label)) return '';

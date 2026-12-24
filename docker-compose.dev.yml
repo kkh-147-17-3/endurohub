@@ -111,6 +111,7 @@ services:
     environment:
       DOCKER: "true"
       API_URL_INTERNAL: http://api:8000
+      FIRST_CARD_MODE: ${FIRST_CARD_MODE-ab}
       PUBLIC_API_URL: /api
       VITE_PORT: 3000
       HMR_PORT: 5173

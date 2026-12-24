@@ -50,6 +50,8 @@ declare global {
 			fromMonthList?: boolean;
 			fromRecommendations?: boolean;
 			recommendationsExpanded?: boolean;
+			allRaceRegions?: boolean;
+			raceRecommendationOrder?: string;
 			raceListReturn?: string;
 			paceTarget?: import('$lib/tools').PaceTarget;
 		}

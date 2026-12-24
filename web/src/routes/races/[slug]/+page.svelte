@@ -771,13 +771,13 @@
         {#if archived && !options.edition && !data.canonicalSlug}
             <p class="rd-no-edition">다음 회차 일정은 아직 확인되지 않았습니다.</p>
         {/if}
-        {#if options.edition || options.nearby.length}
+        {#if options.edition}
             {#key race.id}
-                <RaceOptions edition={options.edition} nearby={options.nearby} sportLabel={race.sportLabel} />
+                <RaceOptions edition={options.edition} />
             {/key}
-        {:else if relatedFlat.length && ['finished', 'cancelled', 'registration_closed'].includes(race.status)}
+        {:else if (options.nearby.length || relatedFlat.length) && ['finished', 'cancelled', 'registration_closed'].includes(race.status)}
             <a class="rd-next-races" href="#related">
-                {relatedFlat.some(r => r.status === 'registration_open') ? '접수 중인 ' : '다음 '}{race.sportLabel} 대회 보기
+                {options.nearby.length || relatedFlat.some(r => r.status === 'registration_open') ? '접수 중인 ' : '다음 '}{race.sportLabel} 대회 보기
             </a>
         {:else if archived && !data.canonicalSlug}
             <a class="rd-next-races" href={sportLandingPath(race.sport)}>{race.sportLabel} 대회 일정 보기</a>
@@ -1061,9 +1061,6 @@
                 </section>
             {/if}
 
-            {#key race.id}
-                <RaceRecommendations races={relatedFlat} strategy="related" />
-            {/key}
         </div>
     </div>
 
@@ -1195,6 +1192,12 @@
                 <p class="rd-record-note">회원이 등록한 기록입니다. 다른 회원의 기록은 공개 설정을 한 경우에 표시됩니다.</p>
             {/if}
         </section>
+        {#if options.nearby.length || relatedFlat.length}
+            {#key race.id}
+                <RaceRecommendations races={relatedFlat} strategy="related" nearby={options.nearby}
+                    region={race.region} sportLabel={race.sportLabel} variant={data.firstCardVariant} sourceId={race.id} />
+            {/key}
+        {/if}
     </div>
 </div>
 

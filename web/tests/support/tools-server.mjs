@@ -7,7 +7,7 @@ const webRoot = fileURLToPath(new URL('../../', import.meta.url));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Isolated API fixtures: no real account, cookies or production services. */
-export async function startToolsServer({ respond } = {}) {
+export async function startToolsServer({ respond, firstCardMode = 'ab' } = {}) {
     const requests = [];
     const targetDate = new Date(Date.now() + 112 * 86400000).toISOString().slice(0, 10);
     const api = createServer((req, res) => {
@@ -59,7 +59,7 @@ export async function startToolsServer({ respond } = {}) {
         env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ORIGIN: baseUrl,
             API_URL_INTERNAL: `http://127.0.0.1:${api.address().port}`,
             PUBLIC_APP_URL: 'https://www.endurohub.kr', PUBLIC_GOOGLE_ANALYTICS_ID: '',
-            PUBLIC_POSTHOG_KEY: '', SENTRY_DSN: '', ADMIN_SECRET: '',
+            PUBLIC_POSTHOG_KEY: '', SENTRY_DSN: '', ADMIN_SECRET: '', FIRST_CARD_MODE: firstCardMode,
         },
         stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
