@@ -81,6 +81,31 @@ class ScheduleTests(TestCase):
         self.assertIsNone(failed.verifications.get(pk=snapshot['run']).scheduled_on)
         self.assertEqual(failed.verifications.get(scheduled_on=day).pk, original.pk)
 
+    def test_recheck_original_failures_once_after_a_completed_retry(self) -> None:
+        from races.services.verification_schedule import dispatch
+        day = self.now.date()
+        for name in ('recovered', 'failed', 'unfinished', 'no_retry', 'original_success', 'later_daily', 'cancelled'):
+            race = self.race(name, 5, status='cancelled' if name == 'cancelled' else 'upcoming')
+            race.verifications.create(pages=int(name == 'original_success'), completed=True, scheduled_on=day)
+            if name != 'no_retry':
+                race.verifications.create(pages=int(name == 'recovered'), completed=name != 'unfinished')
+            if name == 'later_daily':
+                race.verifications.create(pages=0, completed=True, scheduled_on=day + timedelta(days=1))
+        self.assertEqual(dispatch(retry_on=day, recheck_retry=True, preview=True), 2)
+        self.send.assert_not_called()
+        self.assertEqual(dispatch(retry_on=day, recheck_retry=True), 2)
+        self.assertEqual(dispatch(retry_on=day, recheck_retry=True), 0)
+        self.assertEqual([c.kwargs['args'][0]['title'] for c in self.send.call_args_list], ['recovered', 'failed'])
+        for call in self.send.call_args_list:
+            snapshot = call.kwargs['args'][0]
+            runs = Race.objects.get(pk=snapshot['id']).verifications.order_by('pk')
+            self.assertEqual(list(runs.values_list('scheduled_on', flat=True)), [day, None, None])
+            self.assertEqual(runs.latest('pk').pk, snapshot['run'])
+            runs.filter(pk=snapshot['run']).update(completed=True)
+        self.assertEqual(dispatch(retry_on=day, recheck_retry=True), 0)
+        with self.assertRaises(ValueError):
+            dispatch(recheck_retry=True)
+
     def test_failure_is_recorded_then_retried_once_next_day(self) -> None:
         race = self.race('target', 4)
         tasks.schedule_verifications()

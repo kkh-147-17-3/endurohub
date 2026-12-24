@@ -25,7 +25,9 @@ def deadline(race: Race) -> datetime:
 
 
 def dispatch(year: int | None = None, *, preview: bool = False, llm: bool = False,
-             retry_on: date | None = None) -> int:
+             retry_on: date | None = None, recheck_retry: bool = False) -> int:
+    if recheck_retry and retry_on is None:
+        raise ValueError('재검증할 최초 실패일이 필요합니다.')
     today = timezone.localdate()
     tonight = timezone.make_aware(datetime.combine(today, time.max))
     years = MarathonCrawlerService.target_years(year)
@@ -44,7 +46,13 @@ def dispatch(year: int | None = None, *, preview: bool = False, llm: bool = Fals
             if not race or timezone.now() > deadline(race):
                 continue
             if retry_on is not None:
-                latest = race.verifications.order_by('-pk').first()
+                history = race.verifications.order_by('-pk')
+                latest = history.first()
+                if recheck_retry:
+                    # One explicit follow-up after the original retry, even if it recovered.
+                    if not latest or latest.scheduled_on is not None or not latest.completed:
+                        continue
+                    latest = history[1:2].first()
                 if not latest or latest.scheduled_on != retry_on or latest.pages or not latest.completed:
                     continue
             elif race.verifications.filter(scheduled_on=today).exists():

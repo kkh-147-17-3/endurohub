@@ -6,6 +6,10 @@ on:
         description: Optional original collection day (YYYY-MM-DD). Only retry completed failures once.
         required: false
         type: string
+      recheck_retry:
+        description: Recheck the 31 original failures of 2026-12-24 once after their first retry
+        type: boolean
+        default: false
       apply:
         description: Queue the selected eligible races after a verified backup
         type: boolean
@@ -30,12 +34,13 @@ jobs:
           REVISION: ${{ github.sha }}
           APPLY: ${{ inputs.apply }}
           RETRY_ON: ${{ inputs.retry_on }}
+          RECHECK: ${{ inputs.recheck_retry }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
-          envs: DEPLOY_PATH,REVISION,APPLY,RETRY_ON
+          envs: DEPLOY_PATH,REVISION,APPLY,RETRY_ON,RECHECK
           command_timeout: 50m
           script: |
             set -euo pipefail
@@ -48,7 +53,7 @@ jobs:
             if [ "$APPLY" = true ]; then
               bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
             fi
-            docker compose exec -T -e APPLY="$APPLY" -e RETRY_ON="${RETRY_ON:-}" api python -u - <<'PY'
+            docker compose exec -T -e APPLY="$APPLY" -e RECHECK="$RECHECK" -e RETRY_ON="${RETRY_ON:-}" api python -u - <<'PY'
             from datetime import date
             import os, time
             from collections import Counter
@@ -61,20 +66,28 @@ jobs:
             today = timezone.localdate()
             apply = os.environ['APPLY'] == 'true'
             retry = date.fromisoformat(os.environ['RETRY_ON']) if os.environ.get('RETRY_ON') else None
+            recheck = os.environ['RECHECK'] == 'true'
+            if recheck and retry != date(2026, 12, 24):
+                raise SystemExit('Recheck requires the original verification day')
             originals = {}
             if retry:
                 originals = dict(RaceVerification.objects.filter(
                     scheduled_on=retry, pages=0, completed=True).values_list('race_id', 'pk'))
                 print('Original failures', len(originals), retry)
-            print('Verification date', today, 'eligible', dispatch(preview=True, retry_on=retry))
+            if recheck and len(originals) != 31:
+                raise SystemExit('Unexpected original failure cohort')
+            eligible = dispatch(preview=True, retry_on=retry, recheck_retry=recheck)
+            print('Verification date', today, 'eligible', eligible)
             if apply:
-                print('Requested', dispatch(retry_on=retry))
+                print('Requested', dispatch(retry_on=retry, recheck_retry=recheck))
             runs = RaceVerification.objects.filter(scheduled_on=today)
             if retry:
-                ids = [RaceVerification.objects.filter(race_id=pk, scheduled_on=None, pk__gt=old)
-                       .order_by('pk').values_list('pk', flat=True).first() for pk, old in originals.items()]
-                runs = RaceVerification.objects.filter(pk__in=[i for i in ids if i])
-                print('Not retried', ids.count(None))
+                attempts = [list(RaceVerification.objects.filter(race_id=pk, scheduled_on=None, pk__gt=old)
+                                 .order_by('pk').values_list('pk', flat=True)[:2]) for pk, old in originals.items()]
+                index = int(recheck)
+                ids = [row[index] for row in attempts if len(row) > index]
+                runs = RaceVerification.objects.filter(pk__in=ids)
+                print('Not retried', len(originals) - len(ids))
             if apply:
                 for _ in range(240):
                     pending = runs.filter(completed=False).count()
@@ -85,6 +98,16 @@ jobs:
 
             done = runs.filter(completed=True)
             results = RaceObservation.objects.filter(run__in=done)
+            if recheck:
+                previous = RaceVerification.objects.filter(pk__in=[row[0] for row in attempts if row])
+                tls = [r.race_id for r in previous.filter(pages=0)
+                       if any(i.get('message', '').startswith('SSLError') for i in r.issues)]
+                fetched = done.filter(pages__gt=0)
+                print('REPORT previous_success', previous.filter(pages__gt=0).count(),
+                      'recovered', fetched.filter(race_id__in=previous.filter(pages=0).values('race_id')).count(),
+                      'lost', done.filter(pages=0, race_id__in=previous.filter(pages__gt=0).values('race_id')).count())
+                print('REPORT previous_tls', len(tls), 'fetched', fetched.filter(race_id__in=tls).count(),
+                      'with_fields', results.filter(run__race_id__in=tls).values('run_id').distinct().count())
             changes = results.filter(change__status='pending')
             filled = results.filter(change=None, verified_at__isnull=False)
             filled = [(o.run_id, o.field) for o in filled if o.previous != o.value]
