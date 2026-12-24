@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import ChangeList
 from django.core.files.uploadedfile import UploadedFile
+from django.db import DEFAULT_DB_ALIAS, connections
 from django.forms import BaseForm, Form
 from django.db.models import Model, IntegerField, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
@@ -750,7 +751,11 @@ class RacePendingChangeAdmin(ModelAdmin):
 
     @admin.display(description='등록일시', ordering='created_at')
     def registered_at(self, obj: RacePendingChange) -> str:
-        return timezone.localtime(obj.created_at).strftime('%Y-%m-%d %H:%M')
+        created = obj.created_at
+        if timezone.is_naive(created):
+            # Legacy PostgreSQL timestamps use the database connection's wall time.
+            created = timezone.make_aware(created, connections[obj._state.db or DEFAULT_DB_ALIAS].timezone)
+        return timezone.localtime(created).strftime('%Y-%m-%d %H:%M')
 
     @admin.display(description='필드')
     def field_label_display(self, obj: RacePendingChange) -> str:

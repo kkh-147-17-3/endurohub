@@ -1,11 +1,14 @@
 import json
-from datetime import date
+from datetime import date, datetime
 
 from bs4 import BeautifulSoup, Tag
+from django.contrib import admin
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
+from races.admin import RacePendingChangeAdmin
 from races.models import Race, RacePendingChange
 
 
@@ -16,6 +19,12 @@ class PendingChangeAdminTests(TestCase):
             title='봄 달리기', slug='spring', sport='running', race_date=date(2027, 3, 1),
             location='서울', region='서울', organizer='주최사', source='manual',
         )
+
+    def test_registered_at_converts_legacy_database_time_to_seoul(self) -> None:
+        change = RacePendingChange.from_db('default', ['created_at'], [datetime(2026, 12, 24, 15, 5)])
+        model_admin = RacePendingChangeAdmin(RacePendingChange, admin.site)
+        with timezone.override('Asia/Seoul'):
+            self.assertEqual(model_admin.registered_at(change), '2026-12-25 00:05')
 
     def comparisons(self, change: RacePendingChange) -> list[Tag]:
         cells = []
