@@ -3,6 +3,7 @@
  */
 
 import { capturePostHogEvent } from '$lib/posthog';
+import { eventBatches } from '$lib/analytics-batches';
 import type { FirstCardContext } from '$lib/first-card';
 
 type EventProperties = Record<string, string | number | boolean | null | undefined>;
@@ -58,10 +59,7 @@ function flushQueue() {
 	flushTimer = null;
 	// Django accepts at most ten events. Drain every pending batch, including
 	// the tail when the tab is hidden, without consuming retries in this loop.
-	const pending = queue.splice(0);
-	for (let offset = 0; offset < pending.length; offset += 10) {
-		sendBatch(pending.slice(offset, offset + 10));
-	}
+	for (const batch of eventBatches(queue.splice(0))) sendBatch(batch);
 }
 
 function sendBatch(batch: QueueItem[]) {
