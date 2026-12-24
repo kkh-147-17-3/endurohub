@@ -12,6 +12,54 @@ def event_id(url):
         return match[1] if match else None
 
 
+def search_calendar(page: Page, race: dict) -> None:
+    """The public calendar is an SPA. Never type into application or account forms."""
+    parts = urlsplit(page.url)
+    if parts.hostname not in ("runable.me", "www.runable.me") or parts.path.rstrip("/") != "/race":
+        return
+    query = re.sub(r"^(?:20\d\d년?\s*|제\s*\d+\s*회\s*)+|(?:마라톤|트레일런)(?:대회)?$", "", race["title"]).strip()
+    if not 2 <= len(query) <= 50:
+        return
+    field = page.locator('form#search input[placeholder*="대회명"]')
+    try:
+        field.wait_for(state="visible", timeout=2500)
+        if not field.evaluate("e=>e.form.method==='get' && new URL(e.form.action).origin===location.origin"):
+            return
+        field.fill(query, timeout=1800)
+        field.press("Enter", timeout=1800)
+        page.locator('a[href*="/comp/"]').filter(has_text=query).first.wait_for(state="attached", timeout=5000)
+    except Error:
+        return
+
+
+def series_links(links, title):
+    """Keep the matching nested menu on multi-event sites, never sibling races.
+
+    Translations here only select which menu to follow. They cannot authenticate
+    a race. The guide still has to establish the name, date and location.
+    """
+    def words(s):
+        s = re.sub(r"[\W_]", "", s.casefold())
+        for key, value in (("장수", "jangsu"), ("쿨밸리", "coolvalley"), ("나이트", "night"),
+                           ("트레일", "trail"), ("레이스", "race")):
+            s = s.replace(key, value)
+        return s
+
+    wanted = words(title)
+    matches = set()
+    for item in links:
+        for section in item.get("sections", []):
+            if words(section) in {"race", "races", "trail", "marathon", "마라톤"}:
+                continue
+            if not re.search(r"trail|race|트레일|마라톤|\|\s*[A-Z]{2,}", section, re.I):
+                continue
+            if any(len(words(part)) >= 3 and words(part) in wanted for part in section.split("|")):
+                matches.add(section)
+    if not matches:
+        return links
+    return [item for item in links if matches.intersection(item.get("sections", []))]
+
+
 def expanded_links(page: Page):
     if not isinstance(page, Page):
         return []

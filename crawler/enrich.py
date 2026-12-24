@@ -8,15 +8,15 @@ import json
 import logging
 import time
 import re
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urldefrag, urljoin, urlparse
 
 import requests
 from playwright.sync_api import (
     sync_playwright, Page, Error as PlaywrightError, TimeoutError as PlaywrightTimeout,
 )
 
-from . import config, kma, guides, notices as registration_notices
-from .navigation import event_id, expanded_links
+from . import config, kma, guides, identity, notices as registration_notices
+from .navigation import event_id, expanded_links, search_calendar, series_links
 from .public_assets import read_public, protect_browser
 from urllib3.exceptions import HTTPError
 from .extraction_api import classify_image, extract_poster, extract_text
@@ -105,9 +105,9 @@ _DIST_KEYWORDS = ("하프", "풀", "울트라", "릴레이", "올림픽", "스�
 
 def _looks_like_distance(name: str) -> bool:
     """'10km', '5K', '1,800m', '하프', '올림픽코스' 같은 종목 표기인지 형식 검증."""
-    if re.search(r"\d+(?:[.,]\d+)?\s*(?:km|k|m)\b", name, re.IGNORECASE):
+    if re.search(r"\d+(?:[.,]\d+)?\s*(?:km|k|m)(?:\b|코스)", name, re.IGNORECASE):
         return True
-    return any(k in name for k in _DIST_KEYWORDS)
+    return name.casefold() in {"full", "half"} or any(k in name for k in _DIST_KEYWORDS)
 
 
 def _validate_distances(items: list | None, page_text: str | None) -> list[dict]:
@@ -146,7 +146,7 @@ def _validate_giveaways(items: list[str] | None, page_text: str | None) -> list[
     out, seen = [], set()
     for it in items[:MAX_GIVEAWAYS]:
         v = str(it).strip()
-        if not (2 <= len(v) <= 30) or v in seen:
+        if not guides.participant_gift(v) or v in seen:
             continue
         if page_text is not None and not _in_page(v, page_text):
             continue
@@ -156,9 +156,49 @@ def _validate_giveaways(items: list[str] | None, page_text: str | None) -> list[
 
 
 # ── 페이지 읽기 (Playwright) ──
+def _documents(page):
+    yield page
+    if isinstance(page, Page):
+        for frame in page.frames[:10]:
+            if frame != page.main_frame and (frame.url == "about:srcdoc" or _related_page(page.url, frame.url)):
+                yield frame
+
+
+def _document_text(page):
+    # On old framesets there is no <body>. Do not wait 30s for a missing selector.
+    for doc in _documents(page):
+        try:
+            value = doc.inner_text("body, frameset")
+            if isinstance(page, Page):
+                # innerText on body omits open shadow trees. Read only their
+                # rendered content, keeping separate schedule and venue blocks.
+                parts = doc.evaluate("""() => Array.from(document.querySelectorAll('*'))
+                    .filter(e => e.shadowRoot).slice(0, 40)
+                    .flatMap(e => Array.from(e.shadowRoot.children))
+                    .filter(c => c.getClientRects().length)
+                    .map(c => {
+                        const nodes = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+                        const lines = [];
+                        while (nodes.nextNode() && lines.length < 800) {
+                            const n = nodes.currentNode, parent = n.parentElement;
+                            if (!n.data.trim() || !parent?.getClientRects().length ||
+                                    getComputedStyle(parent).visibility === 'hidden') continue;
+                            lines.push(n.data.trim());
+                        }
+                        return lines.join(' ').slice(0, 6000);
+                    }).filter(Boolean)""")
+                if parts:
+                    value = "\n".join([*parts, value])
+            if isinstance(value, str) and value.strip():
+                return value
+        except PlaywrightError:
+            continue
+    return ""
+
+
 def _page_text(page: Page) -> str:
     try:
-        return _WS.sub(" ", page.inner_text("body")).strip()[:PAGE_TEXT_LIMIT]
+        return _WS.sub(" ", _document_text(page)).strip()[:PAGE_TEXT_LIMIT]
     except Exception:
         return ""
 
@@ -227,11 +267,53 @@ def _download_image(url: str, referer: str) -> tuple[str, bytes, str] | None:
     except (ValueError, OSError, HTTPError, requests.RequestException) as exc:
         logger.info("  이미지 다운로드 실패: %s (%s)", url, exc)
         return None
-    mime = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    return _image_file(resp.headers.get("Content-Type") or "", resp.content)
+
+
+def _image_file(content_type, content):
+    mime = content_type.split(";")[0].strip().lower()
     ext = _EXT_BY_MIME.get(mime)
-    if not ext or not (IMG_MIN_BYTES <= len(resp.content) <= IMG_MAX_BYTES):
+    if not ext or not (IMG_MIN_BYTES <= len(content) <= IMG_MAX_BYTES):
         return None
-    return f"course{ext}", resp.content, mime
+    return f"course{ext}", content, mime
+
+
+def _watch_images(page):
+    """Keep references only to this page's already loaded public image responses."""
+    if hasattr(page, "_race_images"):
+        page._race_images.clear()
+        return
+    images = page._race_images = {}
+
+    def seen(response):
+        if (len(images) < 150 and response.status == 200 and response.request.method == "GET"
+                and response.request.resource_type == "image" and response.url.startswith(("https://", "http://"))):
+            images[urldefrag(response.url).url] = response
+
+    page.on("response", seen)
+
+
+def _page_image(page, url):
+    downloaded = _download_image(url, page.url)
+    if downloaded:
+        return downloaded
+    # Reuse only bytes that Chromium actually received. Do not make a second
+    # request with cookies or relax the public downloader's port/address policy.
+    response = getattr(page, "_race_images", {}).get(urldefrag(url).url)
+    if not response:
+        return None
+    try:
+        headers = response.headers
+        content_type = headers.get("content-type", "")
+        size = int(headers.get("content-length", "0"))
+        if (content_type.split(";")[0].strip().lower() not in _EXT_BY_MIME
+                or headers.get("content-encoding", "identity") != "identity"
+                or not IMG_MIN_BYTES <= size <= IMG_MAX_BYTES):
+            return None
+        data = response.body()
+        return _image_file(content_type, data) if len(data) == size else None
+    except (ValueError, PlaywrightError):
+        return None
 
 
 def _upload_course_images(slug: str, downloads: list[tuple[str, bytes, str]],
@@ -263,6 +345,18 @@ def _vision_fallback(page: Page, field: str, cache: dict) -> str | None:
         el = _pick_image_el(page, "img")          # 이미지별 DOM 왕복 — 네비게이션 중이면 터진다
         if el is None:
             return None
+        src, label, width, height = el.evaluate(
+            "e => [e.currentSrc || e.src, e.alt || '', e.naturalWidth, e.naturalHeight]"
+        )
+        if min(width, height) < ICON_MIN_SIDE or max(width, height) < 320:
+            return None
+        if _SITE_ART.search(urlparse(src).path.rsplit("/", 1)[-1]):
+            return None
+        if not re.search(r"요강|대회\s*안내|참가비|포스터", label):
+            if re.search(r"코스\s*(?:도|이미지|지도)|오시는\s*길|주차장|시상|로고", label):
+                return None
+            if field != "giveaways" and re.search(r"기념품|기념티|사은품|완주\s*메달", label):
+                return None
         img = el.screenshot()
     except Exception:
         return None
@@ -287,7 +381,7 @@ def _course_key(name: str) -> str:
         return "21.0975km"
     if value in {"풀", "풀코스", "풀마라톤", "full", "fullcourse"}:
         return "42.195km"
-    return re.sub(r"^(\d+(?:\.\d+)?)km?$", r"\1km", value)
+    return re.sub(r"^(\d+(?:\.\d+)?)km?(?:코스|건강달리기|마라톤)?$", r"\1km", value)
 
 
 def _merge_fees(existing: list[dict], by_name: dict[str, int]) -> bool:
@@ -322,13 +416,17 @@ LINK_KEYWORDS_BY_FIELD = {
     "fee": ("참가비", "접수", "신청", "엔트리", "요금", "apply", "fees", "register"),
     "giveaways": ("기념품", "사은품", "시상"),
     "course_images": ("코스", "course", "지도", "맵", "map"),
-    "giveaway_images": ("기념품", "사은품", "완주품", "souvenir", "giveaway", "merchandise"),
+    "giveaway_images": ("기념품", "기념티", "사은품", "완주품", "souvenir", "giveaway", "merchandise"),
 }
 
 
 def _same_site(href: str, base_url: str) -> bool:
-    a, b = urlparse(href).hostname, urlparse(base_url).hostname
-    return bool(a and b and a.removeprefix("www.") == b.removeprefix("www."))
+    def host(url):
+        return (urlparse(url).hostname or "").removeprefix("www.").encode("idna")
+    try:
+        return bool(host(href) and host(href) == host(base_url))
+    except (UnicodeError, ValueError):
+        return False
 
 
 def _compact(text: str) -> str:
@@ -352,28 +450,45 @@ _COLLECT_LINKS_JS = r"""els => {
     return els.map(e => {
         const menu = /^javascript:link\(['"](\w+)['"]\);?$/.exec(e.getAttribute('href'));
         const path = menu && routes.get(menu[1]);
-        return {text: (e.innerText || '').trim().slice(0, 60),
-                href: path ? new URL(path, location.origin).href : e.href};
+        const action = e.getAttribute('onclick') || e.getAttribute('href') || '';
+        const route = /^(?:javascript:)?(?:window\.)?location\.href\s*=\s*['"]((?:\.\/)?(?:main\.php)?\?link=(?:document|csno|docview)&[\w=&.#-]+)['"];?$/.exec(action.trim());
+        const href = route ? new URL(route[1], document.baseURI).href :
+                     path ? new URL(path, location.origin).href : e.href;
+        const card = route && route[1].includes('link=csno&') ? e.parentElement?.innerText : '';
+        const sections = [];
+        for (let li=e.closest('li'); li && sections.length < 5; li=li.parentElement?.closest('li')) {
+            const heading = li.querySelector(':scope > a');
+            if (heading && li.querySelector('ul')) sections.push(heading.textContent.trim().slice(0, 65));
+        }
+        return {text: (e.innerText || e.alt || '').trim().slice(0, 150), sections,
+                href, card: (card || '').slice(0, 350)};
     });
 }"""
 
 
 def _candidate_links(page: Page, remaining: set[str], base_url: str, race: dict,
-                     *, specific: bool = False) -> list[str]:
+                     *, specific: bool = False, cards: dict | None = None) -> list[str]:
     """링크 텍스트/href를 키워드 스코어링해 방문할 하위 페이지 URL을 고른다."""
     try:
-        links = page.eval_on_selector_all("a[href]", _COLLECT_LINKS_JS)
+        links = []
+        for doc in _documents(page):
+            links.extend(doc.eval_on_selector_all("a[href], area[href], [onclick*='location.href']", _COLLECT_LINKS_JS))
         if isinstance(page, Page):
             links += expanded_links(page)
+        links = series_links(links, race["title"])
     except Exception:
         return []
     field_keywords = {k for f in remaining for k in LINK_KEYWORDS_BY_FIELD.get(f, ())}
+    if cards is not None and not specific:
+        # First establish the edition. Course, application and product links
+        # are scoped to that guide after a match.
+        field_keywords.clear()
     scored: dict[str, int] = {}
     key = _title_key(race)
     for link in links:
-        href = link.get("href") or ""
+        href = urldefrag(link.get("href") or "").url
         if (not href.startswith(("http://", "https://"))
-                or href.rstrip("/") == page.url.rstrip("/")
+                or href.rstrip("/") == urldefrag(page.url).url.rstrip("/")
                 or not _related_page(base_url, href)):
             continue
         label = link.get("text", "")
@@ -383,17 +498,70 @@ def _candidate_links(page: Page, remaining: set[str], base_url: str, race: dict,
         meta = f"{label.replace(' ', '')} {href}".lower()
         if specific and not any(k in meta for k in field_keywords):
             continue
+        if specific and remaining == {"fee"}:
+            label_key = _compact(label)
+            params = parse_qs(urlparse(href).query)
+            if "eapp" in params.get("einc", []) or "appb_group" in params.get("bo_table", []):
+                continue
+            if re.search(r"환불|확인|수정|조회|변경|취소|회원|차량|숙박|셔틀|자원봉사|신청하기|바로가기|"
+                         r"(?:단체(?:대항전)?|개인|커플|가족|패밀리)(?:참가)?(?:신청|접수)", label_key):
+                continue
+            if re.search(r"(?:refund|search|mypage|login|agree|check|modify|lookup|individual|personal|group|/my\b|/user\b)", urlparse(href).path, re.I):
+                continue
+            if not re.search(r"참가비|접수비|신청안내|접수안내|참가안내|참가신청$|참가접수$|entryfee|fees|applicationguide", label_key):
+                continue
         score = (3 * sum(1 for k in LINK_KEYWORDS_ANY if k in meta)
                  + 2 * sum(1 for k in field_keywords if k in meta))
-        if key and key in _compact(label):
-            score += 100 if key == _compact(label) else 80
+        if specific and remaining == {"fee"} and re.search("안내|비용|참가비|접수비", label):
+            score += 10
+        if not specific and link.get("card"):
+            dates = list(identity.DATE_LABEL.finditer(link["card"]))
+            if len(dates) != 1 or not re.match(_event_date_pattern(race), link["card"][dates[0].end():]):
+                continue
+            score += 90
+        if not specific and label.replace(" ", "") in {"대회일정", "런텐대회"}:
+            if urlparse(href).query and urlparse(href).path == "/race":
+                continue
+            score += 2
+        if not specific:
+            normalized = _compact(label)
+            if (cards is not None and parse_qs(urlparse(href).query).get("link") == ["event"]
+                    and label.startswith("[" + race["raceDate"] + "]") and "csno=" in href):
+                cards[href] = label
+                score += 32
+            if (cards is not None and re.fullmatch(r"/competitions/[\w-]+", urlparse(href).path)
+                    and identity.competition_match(label, race, listing=True)):
+                cards[href] = label
+                score += 100
+            if normalized == race["raceDate"][:4] + "race":
+                score += 74
+            elif (re.fullmatch(r"/\d+/?", urlparse(href).path) and re.fullmatch(r"\d+km?", normalized)
+                  and any(_compact(a) == race["raceDate"][:4] + "race" for a in link.get("sections", []))):
+                score += 70
+            elif re.search(r"대회(?:운영)?(?:개요|요강)|모집요강|행사개요|대회소개|종목안내raceinformation", normalized):
+                score += 65
+            elif label in link.get("sections", []) and re.search(r"\b(?:TRAIL|RACE)$", label, re.I):
+                score += 66
+            elif normalized in {"대회안내", "대회정보", "대회안내information"}:
+                score += 45
+            if key and key in normalized:
+                # Prefer a calendar entry. Articles mentioning the race name
+                # are not substitutes for the guide (e.g. a vendor selection).
+                if registration_notices.cancelled(label):
+                    score += 100
+                elif normalized == key:
+                    score += 60
+                elif not re.search(r"/(?:board|bbs|notice|community)/|[?&](?:wr_id|wno)=", href, re.I):
+                    score += 35
+            if not label and re.search(r"/run/\d+\.asp\?", href, re.I) and parse_qs(urlparse(href).query).get("wma"):
+                score += 3
         if score > 0:
             scored[href] = max(scored.get(href, 0), score)
     ranked = sorted(scored.items(), key=lambda t: t[1], reverse=True)
     return [href for href, _ in ranked[:MAX_SUBPAGES]]
 
 
-def _goto(page: Page, url: str, slug: str) -> None:
+def _goto(page: Page, url: str, slug: str) -> int:
     """robust 페이지 로드 — networkidle 은 분석 스크립트/롱폴링 사이트에서 무한 대기하므로
     domcontentloaded 후 짧게 정착 대기, 타임아웃돼도 로드된 만큼으로 진행.
 
@@ -406,25 +574,42 @@ def _goto(page: Page, url: str, slug: str) -> None:
         if time.monotonic() >= budget["until"] or budget["visits"] >= 1 + MAX_SUBPAGES:
             raise TimeoutError("대회 탐색 한도 초과")
         budget["visits"] += 1
+        _watch_images(page)
+    previous = page.url
+    response = None
     try:
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=4000 if event_id(url) else 20_000)
+            response = page.goto(url, wait_until="domcontentloaded", timeout=4000 if event_id(url) else 20_000)
         except PlaywrightError:
             if not (event_id(url) and url.startswith("http://")):
                 raise
-            page.goto("https://" + url[7:], wait_until="domcontentloaded", timeout=12_000)
+            target = "https://" + url[7:]
+            # Chromium may commit its HTTP error document after the HTTPS retry
+            # has started. Only accept completion of the exact requested event.
+            try:
+                response = page.goto(target, wait_until="domcontentloaded", timeout=12_000)
+            except PlaywrightError:
+                page.wait_for_url(target, wait_until="domcontentloaded", timeout=4000)
+        if isinstance(response and response.status, int) and response.status >= 400:
+            return response.status
         page.wait_for_load_state("load", timeout=10_000)
     except PlaywrightTimeout:
         logger.info("  [%s] 페이지 로드 타임아웃 — 부분 로드로 진행 (%s)", slug, url)
     except PlaywrightError as exc:
         logger.info("  [%s] 페이지 로드 중단 — 부분 로드로 진행 (%s: %s)", slug, url, exc)
+    if response is None and (previous == page.url or not page.url.startswith(("http://", "https://"))):
+        return 0
+    status = response.status if response and isinstance(response.status, int) else 200
     try:
         if event_id(url):
             page.locator('img[alt*="대회"], h1:not(:empty)').first.wait_for(state="attached", timeout=2000)
-            return
+            return status
         if isinstance(page, Page):
             page.wait_for_function("document.body && (document.body.innerText.trim().length>3 || document.images.length>0)",
                                    timeout=1800)
+            if page.locator(".js-custom-widget-container").count():
+                page.wait_for_function("""Array.from(document.querySelectorAll('.js-custom-widget-container'))
+                    .some(e=>e.shadowRoot?.textContent.trim())""", timeout=2500)
             page.evaluate("""() => {
               for (const i of Array.from(document.images).slice(0,40)) {
                 if (i.loading === 'lazy') i.loading = 'eager';
@@ -435,6 +620,45 @@ def _goto(page: Page, url: str, slug: str) -> None:
             page.wait_for_timeout(1500)
     except PlaywrightError:
         pass
+    return status
+
+
+def _visit(page, url, race, state):
+    if state.get("limited"):
+        return False
+    reason = "PAGE_LOAD_FAILED"
+    try:
+        status = _goto(page, url, race["slug"])
+    except TimeoutError:
+        status, reason = 0, "NAVIGATION_LIMIT"
+        state["limited"] = True
+        for field in race["missing"]:
+            if field not in state["payload"] and field.removesuffix("_images") not in state["downloads"]:
+                state["report"].setdefault(field, reason)
+    state["status"] = status
+    if status == 0 or isinstance(status, int) and status >= 400:
+        if status and isinstance(page, Page) and _related_page(url, page.url):
+            # Some organizers return a rendered SPA under a 404. Count text only
+            # for diagnostics. Never use a failed response as evidence.
+            _attempt(page, race, state, reason, _page_text(page))
+        elif len(race["_trace"]) < 32:
+            race["_trace"].append({"url": url, "status": status, "reason": reason, "length": 0})
+        return False
+    return True
+
+
+def _attempt(page, race, state, reason, text, *, evidence="", links=0):
+    """Bound traces and avoid copying full pages, contacts and volatile link data."""
+    trace = race["_trace"]
+    if len(trace) >= 32:
+        return
+    entry = {"url": urldefrag(page.url).url, "status": state.get("status") or 200,
+             "reason": reason, "length": len(text), "links": links, "frames": 0}
+    if isinstance(page, Page):
+        entry["frames"] = sum(1 for _ in _documents(page)) - 1
+    if evidence:
+        entry["evidence"] = evidence[:280]
+    trace.append(entry)
 
 
 def image_candidates(page):
@@ -488,6 +712,13 @@ def image_candidates(page):
     return found
 
 
+# Shared page artwork can be larger than the actual route map.
+_SITE_ART = re.compile(
+    r"\.svg$|^(?:logo|icon[_-]|app[_-]btn|sub[_-]hero|sub[_-]main\d*\.|main[_-]bg)|"
+    r"^(?:20\d\d[-_])?top\.|[-_](?:headline|slogan[-_]background)\.", re.I,
+)
+
+
 def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, cache: dict) -> None:
     fields = remaining.intersection({"course_images", "giveaway_images"})
     if not fields:
@@ -499,6 +730,8 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
         if not img["src"] or min(img["w"], img["h"]) < ICON_MIN_SIDE:
             continue
         url = urljoin(page.url, img["src"])
+        if not img.get("inline") and _SITE_ART.search(urlparse(url).path.rsplit("/", 1)[-1]):
+            continue
         if content := img.get("inline"):
             inline[url] = ("preview.png", content, "image/png")
         elif not url.startswith(("http://", "https://")):
@@ -515,18 +748,18 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
         if len(seen) >= 18 or url in seen:
             continue
         seen.add(url)
-        image = inline.get(url) or _download_image(url, page.url)
+        image = inline.get(url) or _page_image(page, url)
         if not image:
             state.setdefault("report", {}).update(dict.fromkeys(fields, "IMAGE_READ_FAILED"))
             continue
-        key = (race["identity"], config.EXTRACTION_MODEL, "map-v2", hashlib.sha256(image[1]).digest())
+        key = (race["identity"], config.EXTRACTION_MODEL, "map-v3", hashlib.sha256(image[1]).digest())
         hashes = state.setdefault("classified", set())
         if key in hashes:
             continue
         prompt = f"{race['title']} {race['raceDate']} {context}"
         try:
             if key not in cache:
-                cache[key] = classify_image(image[1], prompt)
+                cache[key] = classify_image(image[1], prompt, race["raceDate"])
             hashes.add(key)
         except Exception as exc:
             state.setdefault("report", {}).update(dict.fromkeys(fields, "IMAGE_READ_FAILED"))
@@ -541,18 +774,54 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
         remaining.discard(f"{kind}_images")
 
 
-def _fee_table(text: str) -> list[dict]:
+def _fee_pairs(text: str) -> list[tuple[str, str]]:
     """Only pair a price with the course directly beside it in the entry fee section."""
-    matches = re.search(r"(?:참가|접수)\s*(?:비용|비|요금)", text)
+    course = r"(?:\d+(?:\.\d+)?\s*km?|풀(?:코스|마라톤)?|하프(?:코스)?|full|half)"
+    separator = r"\s*(?:코스|건강달리기|마라톤)?\s*(?:->|[:：-])?\s*\(?\s*"
+    amount = r"(\d[\d,]*(?:\.\d+)?\s*만?)\s*원(?!\s*[~～])"
+    # Some trail series publish codes rather than measured distances. Only
+    # accept entries inside a labelled race table, preserving the official code.
+    if header := re.search(r"종목\s*참가비\s*(?:출발|제한\s*시간)", text):
+        section = re.split(r"※|시상|수상|할인|환불|유의\s*사항", text[header.end():][:1500])[0]
+        codes = re.findall(
+            r"(?<!\w)([A-Z]{2,10}\d{1,3}(?:\s+U\d{2})?)\s+KRW\s*([1-9]\d{0,2}(?:,\d{3}){1,2})(?![\d,])",
+            section,
+        )
+        if codes:
+            return codes
+    grouped = rf"{course}(?:\s*[,·]\s*{course})+"
+    # The same amount may explicitly cover several races. Do not zip an
+    # independent list of distances and an independent list of prices.
+    shared = re.findall(rf"참가비\s*[:：]?\s*{amount}\s*\(?\s*({grouped})\s*동일", text, re.I)
+    if shared:
+        return [(name, price) for price, labels in shared for name in re.findall(course, labels, re.I)]
+    if personal := re.search(r"개인\s*참가안내\s*\d+개\s*종목", text):
+        section = re.split(r"단체|할인|사은품|기념품|시상|환불", text[personal.end():][:200])[0]
+        combo = re.search(rf"({grouped})\s+(\d{{1,3}}(?:,?\d{{3}})+)\s*원\s*(?=/\s*{course})", section, re.I)
+        if combo:
+            pairs = [(name, combo[2]) for name in re.findall(course, combo[1], re.I)]
+            pairs.extend(re.findall(rf"/\s*({course}){separator}{amount}", section[combo.end():], re.I))
+            return pairs
+    matches = re.search(
+        r"(?:참가|접수)\s*(?:비용|비|요금)|"
+        rf"(?:참가\s*(?:부문|종목)|(?<!\S)종목)(?=\s*{course}{separator}(?:₩|{amount}))", text, re.I,
+    )
     if not matches:
         return []
-    section = re.split(r"환불|할인|시상|경품|참가자격|문의|입금계좌", text[matches.end():][:450])[0]
-    pairs = re.findall(
-        r"(?<![\d.])(\d+(?:\.\d+)?\s*km?|풀(?:코스|마라톤)?|하프(?:코스)?)"
-        r"\s*[:：-]?\s*(\d[\d,]*(?:\.\d+)?\s*만?)\s*원", section, re.I,
-    )
+    prefix = re.split(r"[.。!?]\s+", text[max(0, matches.start()-32):matches.start()])[-1]
+    if re.search("종목|부문", matches[0]) and re.search(
+        r"할인|군민|지역주민|마[니이]아|매니아|단체", prefix + text[matches.end():matches.end()+200],
+    ):
+        return []
+    section = re.split(r"환불|할인|시상|경품|참가자격|문의|입금계좌|지급물품|참가인원", text[matches.end():][:450])[0]
+    pairs = re.findall(rf"(?<![\d.])({course}){separator}{amount}", section, re.I)
+    pairs.extend(re.findall(r"(?<![\d.])(\d+(?:\.\d+)?\s*km?)\s*\(₩\s*(\d[\d,]+)\)", section, re.I))
+    return pairs
+
+
+def _fee_table(text: str) -> list[dict]:
     table: dict[str, dict] = {}
-    for name, amount in pairs:
+    for name, amount in _fee_pairs(text):
         fee, key = _parse_fee(amount), _course_key(name)
         if not _fee_ok(fee) or (key in table and table[key]["fee"] != fee):
             return []
@@ -571,6 +840,13 @@ def _guide_courses(text: str, rows: list[dict]) -> list[dict]:
         if len(names) >= 2:
             supplied = {row["name"]: row for row in rows}
             rows = [supplied.get(n, {"name": n}) for n in dict.fromkeys(names)]
+    course = r"(?:풀|하프|\d+(?:\.\d+)?\s*km?)\s*코스"
+    named = re.search(rf"부문\s*[:：]?\s*({course}(?:\s*[,/·]\s*{course})+)", text, re.I)
+    if named:
+        # Use the same labels as the per-course gathering places, even when the model drops one.
+        supplied = {_course_key(r["name"].removesuffix("코스")): r for r in rows}
+        rows = [{**supplied.get(_course_key(n.removesuffix("코스")), {}), "name": n}
+                for n in dict.fromkeys(re.findall(course, named[1], re.I))]
     cash = r"(\d[\d,]*(?:\.\d+)?\s*(?:만(?:\s*\d천)?)?)\s*원"
     base_prices = re.sub(r"[+＋]\s*" + cash, "", text)
     amounts = {_parse_fee(v) for v in re.findall(cash, base_prices)}
@@ -581,16 +857,53 @@ def _guide_courses(text: str, rows: list[dict]) -> list[dict]:
         if len(common) == 1 and len(amounts) == 1 and _fee_ok(fee := _parse_fee(common[0])):
             row["fee"] = fee
     by_name = {_course_key(row["name"]): row for row in rows}
-    by_name.update({_course_key(row["name"]): row for row in _fee_table(text)})
-    return list(by_name.values())[:20]
+    for rate in _fee_table(text):
+        key = _course_key(rate["name"])
+        if key not in by_name and "동일" in text:
+            named_rows = [
+                r for r in rows if _course_key(r["name"].split()[0]) == key
+                and r["name"] in text and not re.search("단체|할인|학생|커플|마니아|패밀리", r["name"])
+            ]
+            if len(named_rows) == 1:
+                named_rows[0]["fee"] = rate["fee"]
+                continue
+        if restriction := re.search(r"\s(U\d{2})$", rate["name"]):
+            rate["feeOptions"] = [{"name": restriction[1], "price": rate.pop("fee"), "general": False}]
+        by_name[key] = rate
+    for tier in guides.participant_prices(text):
+        # The model may have treated “5km(학생)” and “5km(일반)” as separate races.
+        for key in list(by_name):
+            base = re.sub(r"\(?(?:학생부?|일반인?|청소년)\)?$", "", key)
+            if _course_key(base) == tier["name"]:
+                del by_name[key]
+        by_name[tier["name"]] = tier
+    return list(by_name.values())[:20] or guides.team_prices(text)
 
 
 def _guide_gifts(text: str, items: list[str]) -> list[str]:
     item = re.search(r"기념품(?:은|는|[:：])\s*([가-힣A-Za-z0-9 ]{2,30}?)입니다", text)
     if item and not re.search("미정|예정|준비|추첨|시상|없음", item[1]):
         items = [item[1].strip(), *items]
+    # Recover explicitly enumerated gifts when the model returns no items.
+    # A menu, sponsor logo, medal photo or an award list alone is insufficient.
+    for label in re.finditer(r"지\s*급\s*(?:물품|품목|품)|(?:참가자\s*)?기념품(?:\s*안내)?|완주한\s*참가자에게", text):
+        prefix = text[max(0, label.start()-22):label.start()]
+        if re.search(r"추첨|시상|입상|경품|구매|단체|선착순|한정|종목별|공통\s*제외", prefix):
+            continue
+        section = re.split(r"시상|순위|참가비|후원|협찬|코스안내|참가자격|접수\s*일정", text[label.end():label.end()+85])[0]
+        if re.search(r"추첨|경품|공모전|유료|유상|구매|판매|별도|한정|선택|제공하지|미지급|미제공|제외|미정|없음", section):
+            continue
+        if re.match(r"\s*[:：]\s*(?:완주\s*)?서예\s*작품(?:에|을|[.,\s]|$)", section):
+            items = ["완주서예작품", *(v for v in items if _compact(v) != "서예작품")]
+        if re.search(r"완주\s*메달", section):
+            items = [*items, "완주메달"]
+        if group := re.match(r"\s*\(([^()]{2,65})\)", section):
+            items = [*items, *(part.strip() for part in re.split(r"[,·]", group[1])
+                               if re.search(r"(?:세트|티셔츠|모자|양말|장갑)$", part.strip()))]
+        if re.match(r"\s*기능성\s*티셔츠(?:\s|$)", section):
+            items = [*items, "기능성 티셔츠"]
     return list(dict.fromkeys(
-        v for v in items if _compact(v) not in {"기념품", "완주기념품", "사은품", "참가기념품"}
+        v for v in items if guides.participant_gift(v)
         and not re.search(r"(?:추첨|시상|경품|입상자)[^.\-]{0,16}" + re.escape(v), text)
     ))[:MAX_GIVEAWAYS]
 
@@ -658,8 +971,8 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
         _classify_images(page, race, remaining, state, cache)
     elif "course_images" in remaining:
         for u in _course_image_urls(page):
-            dl = _download_image(u, page.url)
-            if dl and classify_image(dl[1], race["title"]) == "course":
+            dl = _page_image(page, u)
+            if dl and classify_image(dl[1], race["title"], race.get("raceDate")) == "course":
                 state["downloads"].setdefault("course", []).append(dl)
         if state["downloads"]:
             remaining.discard("course_images")
@@ -673,27 +986,7 @@ def _event_date_pattern(race: dict) -> str:
 
 def _matches_event(text: str, race: dict) -> bool:
     """Require title, race day and venue on the same page, not just a menu match."""
-    date_pattern = _event_date_pattern(race)
-    venue = _compact(race.get("location") or "")
-    if len(venue) < 2:
-        return False
-    date_label = re.search(
-        r"(?:(?:대\s*회|행사|개최)\s*(?:일\s*[시자정]|일|날짜)|(?<!\S)일\s*[시정])\s*[:：]?\s*(?=\d{4})", text,
-    )
-    if date_label:
-        if not re.match(date_pattern, text[date_label.end():]):
-            return False
-    elif (not re.search(date_pattern, text)
-          or len(re.findall(r"(?<!\d)20\d\d\s*[년./-]\s*\d{1,2}\s*[월./-]\s*\d{1,2}", text)) != 1):
-        return False
-    place_label = re.search(r"(?:(?:대회|행사|집결|개최)\s*|(?<!\S))장\s*소\s*[:：]?\s*", text)
-    place = re.split(r"참가|주최|주관|접수|신청|코스|일시|문의", text[place_label.end():][:80])[0] if place_label else text
-    if venue not in _compact(place):
-        return False
-    title = re.search(r"대\s*회\s*명\s*[:：]?\s*(.{1,100}?)(?=\s*(?:대회일|일\s*[시정]|접수|장\s*소|주최|참가|$))", text)
-    label = title.group(1) if title else text
-    parts = re.findall(r"[가-힣a-z0-9]+", re.sub(r"\b20\d{2}년?", "", race["title"].lower()))
-    return bool(parts and re.search(".{0,3}".join(parts), _compact(label)))
+    return identity.check(text, race)[0] == "MATCHED"
 
 
 def _related_page(detail: str, child: str) -> bool:
@@ -701,31 +994,104 @@ def _related_page(detail: str, child: str) -> bool:
         return False
     if not _same_site(child, detail):
         return False
+    path = re.match(r"^/(?:comp|competitions)/[^/]+", urlparse(detail).path)
+    if path and not (urlparse(child).path + "/").startswith(path[0] + "/"):
+        return False
     first, second = (parse_qs(urlparse(u).query, keep_blank_values=True) for u in (detail, child))
     return all(first[k] == second[k] for k in first.keys() & second.keys()
-               if k.lower() in {"id", "wma", "race", "raceid", "race_id", "event", "event_id", "year"})
+               if k.lower() in {"id", "csno", "wma", "race", "raceid", "race_id", "event", "event_id", "year"})
 
 
-def _matched_guide(page, race, remaining, state, cache):
+def _poster_schedule(page, race, remaining, state, cache, images):
+    """Validate each distance against an actual start day, not merely the event interval."""
+    panels = []
+    trace = race["_trace"][-1]
+    for img in images[:3]:
+        photo = _page_image(page, img["src"])
+        if not photo:
+            return False
+        panels.append(photo[1])
+    trace["posters"] = len(panels)
+    try:
+        result = guides.timetable(panels, cache)
+    except (ValueError, RuntimeError, OSError):
+        trace["reason"] = "IMAGE_READ_FAILED"
+        return False
+    day = race["raceDate"]
+    if (not result.first_day or not result.last_day or not result.first_day <= day <= result.last_day
+            or not result.title or not result.venue or not identity.title_matches(result.title, race)):
+        trace["reason"] = "POSTER_UNCONFIRMED"
+        return False
+    starts = [(guides.distance(s.distance), s.time) for s in result.starts if s.date == day
+              and re.fullmatch(r"\d+(?:\.\d+)?km", guides.distance(s.distance))
+              and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", s.time)]
+    if not starts:
+        trace["reason"] = "RACE_DAY_UNCONFIRMED"
+        return False
+    title = f"대회명 {result.title} 대회일시 {day} 장소 {result.venue}"
+    reason, venue = identity.check(title, race, allow_update=bool(remaining & {"schedule", "location", "distances"}))
+    if reason != "MATCHED":
+        trace["reason"] = reason
+        return False
+    payload = state["payload"]
+    payload.update(identity=race["identity"], detailUrl=page.url)
+    if venue:
+        payload["location"] = venue
+    if "distances" in remaining:
+        payload["distances"] = [{"name": n} for n in dict.fromkeys(n for n, _ in starts)][:20]
+    trace["reason"] = "MATCHED"
+    trace["evidence"] = (title + " · " + ", ".join(f"{d} {t} 출발" for d, t in starts))[:280]
+    return True
+
+
+def _matched_guide(page, race, remaining, state, cache, *, portrait=False):
     if not isinstance(page, Page):
         return False
-    for image in image_candidates(page):
-        if not re.search(r"대회\s*(요강|안내|개요)|포스터|(?:guide|poster)\.", image["meta"], re.I):
+    trace = race["_trace"][-1]
+    candidates = {}
+    images = image_candidates(page)
+    if portrait and re.fullmatch(r"/\d+/?", urlparse(page.url).path) and trace["length"] < 600:
+        panels = [im for im in images if im["src"].startswith(("http://", "https://"))
+                  and im["w"] >= 420 and 1.02 < im["h"]/im["w"] < 1.65]
+        if len(panels) >= 3 and len({im["w"] for im in panels[:3]}) == 1:
+            if _poster_schedule(page, race, remaining, state, cache, panels):
+                _classify_images(page, race, remaining, state, cache)
+                return True
+            return False
+    for image in images:
+        if not image["src"] or min(image["w"], image["h"]) < 240:
             continue
-        if min(image["w"],image["h"]) < 240:
+        label = re.search(r"대회\s*(요강|안내|개요)|포스터|(?:guide|poster)\.", image["meta"], re.I)
+        if not label and not (portrait and image["w"] >= 360 and image["h"] >= image["w"] * 1.45):
             continue
+        candidates[image["src"]] = (bool(label), image["w"] * image["h"], image)
+    for _, _, image in sorted(candidates.values(), key=lambda c: c[:2], reverse=True)[:3]:
+        seen = state.setdefault("posters", set())
+        if image["src"] in seen or len(seen) >= 5:
+            continue
+        seen.add(image["src"])
+        trace["posters"] = trace.get("posters", 0) + 1
         data = image.get("inline")
         if not data:
-            asset = _download_image(image["src"], page.url)
+            asset = _page_image(page, image["src"])
             data = asset[1] if asset else None
         if not data:
+            trace["reason"] = "IMAGE_READ_FAILED"
             continue
         try:
             guide = guides.read(data, cache)
         except (ValueError, RuntimeError, OSError):
+            trace["reason"] = "IMAGE_READ_FAILED"
             continue
         if not _accept_guide(guide, race, page.url, remaining, state):
+            if (guide.title and guide.date == race["raceDate"] and identity.EDITION.search(race["title"])
+                    and not identity.EDITION.search(guide.title) and not identity.ORDINAL.search(guide.title)):
+                trace["reason"] = "EDITION_MISSING"
+            else:
+                trace["reason"] = "POSTER_UNCONFIRMED"
             continue
+        trace["reason"] = "MATCHED"
+        trace["evidence"] = f"{guide.title} · {guide.date} · {guide.venue}"[:280]
         _classify_images(page, race, remaining, state, cache)
         return True
     return False
@@ -734,9 +1100,13 @@ def _matched_guide(page, race, remaining, state, cache):
 def _accept_guide(guide, race, url, remaining, state):
     if not guide.title or not guide.venue or guide.date != race["raceDate"]:
         return False
-    if not _matches_event(f"대회명 {guide.title} 대회일시 {guide.date} 장소 {guide.venue}", race):
+    reason, place = identity.check(f"대회명 {guide.title} 대회일시 {guide.date} 장소 {guide.venue}", race,
+                                   allow_update=bool(remaining & {"schedule", "distances", "giveaways", "location"}))
+    if reason != "MATCHED":
         return False
     payload = state["payload"]
+    if place:
+        payload["location"] = place
     payload.update(identity=race["identity"], detailUrl=url)
     rows = guides.prices(guide)
     guides.add_details(payload, guide, rows, remaining)
@@ -760,36 +1130,229 @@ def _linked_guide(url, race, remaining, state, cache):
     return False
 
 
+def _cancellation(page, race):
+    """Read visible notices before dismissing popups. Do not apply a neighbouring race's alert."""
+    try:
+        text = _document_text(page)
+    except PlaywrightError:
+        return None
+    if not isinstance(text, str):
+        return None
+    lines = [s.strip() for s in text[:12000].splitlines() if s.strip()]
+    for index, title in enumerate(lines):
+        if not registration_notices.cancelled(title) or len(title) > 300:
+            continue
+        if re.fullmatch(r"대회\s*개최\s*취소\s*안내", title):
+            # A dialog often puts the organizer and edition on the greeting line.
+            lead = " ".join(lines[index + 1:index + 3])
+            if "사무국" not in lead or "개최를 취소" not in " ".join(lines[index + 1:index + 6]):
+                continue
+            title = f"{title} {lead}"[:300]
+        years = set(re.findall(r"(?<!\d)20\d\d(?!\d)", title))
+        if years == {race["raceDate"][:4]} and _title_key(race) in _compact(title):
+            return title
+    return None
+
+
+def _check_summary_date(page, race, state, links) -> bool:
+    """An edition homepage and its explicitly named rulebook must agree on race day."""
+    detail = state["payload"]["detailUrl"]
+    event = parse_qs(urlparse(detail).query)
+    if event.get("link") != ["csno"] or not event.get("csno") or not identity.EDITION.search(race["title"]):
+        return True
+    for url in links:
+        params = parse_qs(urlparse(url).query)
+        if (params.get("link") not in (["document"], ["docview"]) or params.get("csno") != event["csno"]
+                or not _related_page(detail, url)):
+            continue
+        if not _visit(page, url, race, state):
+            return False
+        if not _related_page(detail, page.url) or parse_qs(urlparse(page.url).query).get("csno") != event["csno"]:
+            continue
+        text = _page_text(page)
+        if not identity.TITLE.search(text) or not identity.title_matches(text, race):
+            continue
+        dates = {tuple(map(int, day.groups())) for label in identity.DATE_LABEL.finditer(text)
+                 if (day := identity.DATE.match(text, label.end())) and identity.relevant_date(text, day)}
+        observed = {f"{y:04}-{m:02}-{d:02}" for y, m, d in dates}
+        if observed and observed != {race["raceDate"]}:
+            _attempt(page, race, state, "DATE_CONFLICT", text,
+                     evidence=f"{race['raceDate']} / " + ", ".join(sorted(observed)))
+            state["payload"].clear()
+            state["downloads"].clear()
+            state["report"].update(dict.fromkeys(race["missing"], "DATE_CONFLICT"))
+            return False
+    # If we followed a rulebook, read prices and photos only on the same verified landing page.
+    if page.url == detail:
+        return True
+    if not _visit(page, detail, race, state) or page.url != detail:
+        return False
+    if identity.check(_page_text(page), race, allow_update=True, heading=page.title())[0] != "MATCHED":
+        _attempt(page, race, state, "RACE_DAY_UNCONFIRMED", _page_text(page))
+        return False
+    return True
+
+
+def _flag_fee(state, row, evidence):
+    payload = state["payload"]
+    row.pop("fee", None)
+    row.pop("feeOptions", None)
+    keys = payload.setdefault("feeConflicts", [])
+    if row["name"] not in keys:
+        keys.append(row["name"])
+        payload.setdefault("reviewNotices", []).append(f"{row['name']} 참가비 충돌 · {evidence}")
+    state["report"]["distances"] = "FEE_CONFLICT"
+
+
+def _check_unlabelled_prices(state, text):
+    amounts = {}
+    for name, raw in _fee_pairs(text):
+        price = _parse_fee(raw)
+        if _fee_ok(price):
+            amounts.setdefault(_course_key(name), set()).add(price)
+    payload = state["payload"]
+    for key, prices in amounts.items():
+        if len(prices) < 2 or len(payload.get("reviewNotices", [])) >= 10:
+            continue
+        courses = payload.setdefault("distances", [])
+        row = next((r for r in courses if _course_key(r["name"]) == key), None)
+        if not row:
+            if len(courses) >= 20:
+                continue
+            row = {"name": key}
+            courses.append(row)
+        if not row.get("feeOptions"):
+            _flag_fee(state, row, " / ".join(f"{p:,}원" for p in sorted(prices)))
+            payload["sources"] = [payload["detailUrl"]]
+
+
+def _check_entry_prices(page, race, state, cards):
+    """Compare an edition-specific price list to its linked operating guide."""
+    payload = state["payload"]
+    detail = payload["detailUrl"]
+    params = parse_qs(urlparse(detail).query)
+    if params.get("link") != ["docview"] or not params.get("csno") or not payload.get("distances"):
+        return
+    for url, label in cards.items():
+        target = parse_qs(urlparse(url).query)
+        if (target.get("link") != ["event"] or target.get("csno") != params["csno"]
+                or not label.startswith("[" + race["raceDate"] + "]")):
+            continue
+        if not _visit(page, url, race, state) or page.url != url:
+            return
+        body = _page_text(page)
+        days = [identity.DATE.match(body, d.end()) for d in identity.DATE_LABEL.finditer(body)]
+        if (len(days) != 1 or not days[0] or not re.fullmatch(_event_date_pattern(race), days[0][0])
+                or _compact(label.partition("]")[2]) not in _compact(body)):
+            return
+        prices = {_course_key(item["name"]): item["fee"] for item in _fee_table(body)}
+        for row in payload["distances"]:
+            price = prices.get(_course_key(row["name"]))
+            if price and row.get("fee") and row["fee"] != price:
+                _flag_fee(state, row, f"대회요강 {row['fee']:,}원 / 회차별 접수 안내 {price:,}원")
+                payload["sources"] = [detail, url]
+        return
+
+
 def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, cache: dict) -> None:
     base = race["officialUrl"]
-    if not _same_site(page.url, base):
+    if not _related_page(base, page.url):
         return
-    links = _candidate_links(page, remaining, page.url, race)
+    if title := _cancellation(page, race):
+        state["payload"].update(identity=race["identity"], detailUrl=page.url,
+                                cancellation=title, noticeUrl=page.url)
+        _attempt(page, race, state, "CANCELLATION_REVIEW", _page_text(page), evidence=title)
+        return
+    cards = {}
+    links = _candidate_links(page, remaining, page.url, race, cards=cards)
+    # In shared calendars the cancellation can be printed only on the link.
+    # Carry it only to that exact detail and require independent verification there.
+    cancellations = {}
+    if isinstance(page, Page):
+        for item in page.eval_on_selector_all("a[href]", _COLLECT_LINKS_JS):
+            title = item["text"]
+            if (item["href"] in links and registration_notices.cancelled(title)
+                    and _title_key(race) in _compact(title)
+                    and set(identity.YEAR.findall(title)) <= {race["raceDate"][:4]}):
+                cancellations[item["href"]] = (title, page.url)
     notices = (_candidate_links(page, {"giveaway_images"}, page.url, race, specific=True)
                if "giveaway_images" in remaining else [])
     queue = [(None, 0), *((u, 1) for u in links)]
+    series = {}
     scheduled = set(links) | {page.url}
     for url, depth in queue:
         if url and urlparse(url).path.lower().endswith(".pdf"):
             if _linked_guide(url, race, remaining, state, cache):
                 return
             continue
-        if url:
-            _goto(page, url, race["slug"])
+        if url and not _visit(page, url, race, state):
+            continue
         if not _related_page(base, page.url):
             continue
+        if isinstance(page, Page):
+            search_calendar(page, race)
         page_text = _page_text(page)
-        matched = _matches_event(page_text, race)
+        # A photo-only association must not be its own authority to change a
+        # conflicting venue. A guide or schedule refresh can establish a new one.
+        observe_location = bool(remaining & {"schedule", "distances", "location", "giveaways"})
+        params = parse_qs(urlparse(page.url).query)
+        key = params.get("csno", [""])[0]
+        if key and params.get("link") == ["csno"]:
+            series[key] = page_text[:450]
+        reason, location = identity.check(page_text, race, allow_update=observe_location, card=cards.get(page.url, ""),
+                                          heading=page.title() if isinstance(page, Page) else "",
+                                          summary=series.get(key, "") if params.get("link") in (["docview"], ["event"]) else "")
+        matched = reason == "MATCHED"
+        proof = ""
+        if matched:
+            proof = f"{race['title']} · {race['raceDate']} · {location or race.get('location') or ''}"
+            if identity.provisional_date(page_text, race):
+                proof += " · 개최일 예정"
+                state["payload"]["provisionalDate"] = True
+                state["report"]["schedule"] = "PROVISIONAL_DATE"
+        elif reason in {"DATE_MISMATCH", "PREVIOUS_EDITION", "DATE_AMBIGUOUS"}:
+            proof = ", ".join(dict.fromkeys(m[0] for m in identity.DATE.finditer(page_text)))[:160]
+        _attempt(page, race, state, reason, page_text, evidence=proof, links=len(links) if depth == 0 else 0)
+        if location:
+            state["payload"]["location"] = location
+        if reason == "VIRTUAL_PERIOD":
+            return
+        if (not matched and depth == 0 and links and len(page_text) <= 1500 and isinstance(page, Page)
+                and page.locator('img[alt*="포스터"], img[src*="poster" i]').count()):
+            # A landing poster can give a valid day but only an abbreviated venue.
+            # Read the linked guide first and keep the poster as a fallback.
+            queue.append((page.url, -1))
+            continue
         if not matched and (not isinstance(page, Page) or len(page_text) > 1500
-                            or not _matched_guide(page, race, remaining, state, cache)):
+                            or not _matched_guide(page, race, remaining, state, cache, portrait=depth > 0 or not links)):
+            if race["_trace"][-1]["reason"] == "EDITION_MISSING":
+                continue
+            if race["_trace"][-1]["reason"] == "RACE_DAY_UNCONFIRMED" and race["_trace"][-1].get("posters"):
+                return
             if (isinstance(page, Page) and depth in (1, 2) and len(scheduled) < 1 + MAX_SUBPAGES
-                    and not re.search(r"대회명|대회일시|20\d\d[.년/-]", page_text)):
-                for link in _candidate_links(page, remaining, page.url, race):
+                    and ("csno" in parse_qs(urlparse(page.url).query)
+                         or urlparse(page.url).path.rstrip("/") in {"/race", "/competitions"}
+                         or not re.search(r"대회명|대회일시|20\d\d[.년/-]", page_text))):
+                candidates = _candidate_links(page, remaining, page.url, race, cards=cards)
+                race["_trace"][-1]["links"] = len(candidates)
+                for link in candidates:
                     if link not in scheduled and len(scheduled) < 1 + MAX_SUBPAGES:
                         queue.append((link, depth+1))
                         scheduled.add(link)
             continue
         detail = page.url
+        if detail in cancellations and matched:
+            title, source = cancellations[detail]
+            race["_trace"][-1].update(reason="CANCELLATION_REVIEW", evidence=title[:280])
+            state["payload"] = dict(identity=race["identity"], detailUrl=detail,
+                                    cancellation=title, noticeUrl=source)
+            return
+        if title := _cancellation(page, race):
+            race["_trace"][-1].update(reason="CANCELLATION_REVIEW", evidence=title[:280])
+            state["payload"] = dict(identity=race["identity"], detailUrl=page.url,
+                                    cancellation=title, noticeUrl=page.url)
+            state["downloads"].clear()
+            return
         alerts = []
         if isinstance(page, Page):
             alerts = [(link["text"], link["href"]) for link in page.eval_on_selector_all("a[href]", _COLLECT_LINKS_JS)
@@ -797,8 +1360,14 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                       and _related_page(detail, link["href"]) and link["href"] != detail][:3]
         state["payload"].update(identity=race["identity"], detailUrl=detail)
         if matched:
+            # Validate the rulebook before optional image and fee visits can exhaust the budget.
+            if not _check_summary_date(page, race, state, links):
+                state["payload"].clear()
+                state["downloads"].clear()
+                return
             if ("distances" in remaining and re.search("군민|시민할인|지역주민|마니아|매니아|선택형|옵션별", page_text)
                     and len(re.findall(r"[0-9,]{4,}\s*원",page_text)) >= 2):
+                regional = guides.regional_prices(page_text)
                 try:
                     guide = guides.read_text(page_text, cache)
                     if (_accept_guide(guide, race, detail, remaining, state)
@@ -806,6 +1375,9 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                         remaining.discard("distances")
                 except (ValueError, RuntimeError):
                     logger.warning("선택형 참가비 판독 실패")
+                if regional:
+                    state["payload"]["distances"] = regional
+                    remaining.discard("distances")
                 if "distances" in remaining:
                     # Never promote a discount to the public fee on fallback.
                     remaining.discard("distances")
@@ -821,7 +1393,8 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
             for child in children:
                 if not _related_page(detail, child):
                     continue
-                _goto(page, child, race["slug"])
+                if not _visit(page, child, race, state):
+                    continue
                 text = _page_text(page)
                 if re.search(r"코스\s*(?:안내|지도|도)?\s*준비\s*중|코스는\s*확정되는\s*대로", text):
                     state["report"]["course_images"] = "NOT_ANNOUNCED"
@@ -841,7 +1414,8 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                     break
                 if notice in children or notice == detail:
                     continue
-                _goto(page, notice, race["slug"])
+                if not _visit(page, notice, race, state):
+                    continue
                 text = _compact(_page_text(page))
                 if _same_site(page.url, detail) and any(len(p) >= 3 and p in text for p in products):
                     _classify_images(page, race, {"giveaway_images"}, state, cache)
@@ -850,7 +1424,8 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
         for link in fees:
             if not _related_page(detail, link):
                 continue
-            _goto(page, link, race["slug"])
+            if not _visit(page, link, race, state):
+                continue
             text = _page_text(page)
             if not _related_page(detail, page.url):
                 continue
@@ -865,12 +1440,25 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                 combined.update({_course_key(row["name"]): row for row in table})
                 state["payload"]["distances"] = list(combined.values())[:20]
                 break
+        if "distances" in race["missing"] and matched:
+            _check_unlabelled_prices(state, page_text)
+        _check_entry_prices(page, race, state, cards)
         for title, href in alerts:
-            _goto(page, href, race["slug"])
+            if not _visit(page, href, race, state):
+                continue
             text = page.inner_text("body")[:PAGE_TEXT_LIMIT]
             if (not _related_page(detail, page.url) or title not in text
                     or (re.search("대회명|대회일시", text) and not _matches_event(_WS.sub(" ",text),race))):
                 continue
+            if registration_notices.cancelled(title):
+                # A shared bulletin board can display other events and past editions.
+                # The matched guide by itself cannot authenticate a cancellation.
+                evidence = _cancellation(page, race)
+                if not evidence:
+                    continue
+                _attempt(page, race, state, "CANCELLATION_REVIEW", text, evidence=evidence)
+                state["payload"].update(cancellation=evidence, noticeUrl=page.url)
+                return
             registration_notices.observe(state["payload"], title, text, page.url, None)
         return
 
@@ -879,6 +1467,7 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
     """서버에 보낼 관측값과 종류별 이미지 파일을 반환한다."""
     url = race.get("officialUrl") or race.get("sourceUrl")
     race["_report"] = {}
+    race["_trace"] = []
     locked = set(race.get("lockedFields") or [])
     if race.get("autoUpdateEnabled") is False:
         return {}, {}
@@ -895,8 +1484,11 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
     }
 
     if isinstance(page, Page):
-        page._race_budget = {"until": time.monotonic() + NAVIGATION_SECONDS, "visits":0, "actions":0}
-    _goto(page, url, race["slug"])
+        page._race_budget = {"until": time.monotonic() + NAVIGATION_SECONDS, "visits": 0, "actions": 0}
+    if not _visit(page, url, race, state):
+        for field in remaining:
+            state["report"].setdefault(field, "PAGE_LOAD_FAILED")
+        return {}, {}
     if race.get("identity") and event_id(url):
         pages = kma.collect(page, race, _goto, read_public, _download_image, state, cache, _classify_images)
         if not pages or not state["payload"].get("identity"):
@@ -907,10 +1499,16 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
         if "registration_end" in locked:
             state["payload"].pop("registrationEndTime", None)
             state["payload"].pop("registrationState", None)
-        return state["payload"], state["downloads"]
+        return _observations(state, race)
     if race.get("identity"):
         _official_detail(page, race, remaining, state, cache)
-        return state["payload"], state["downloads"]
+        if not state["payload"]:
+            reasons = [step["reason"] for step in race["_trace"]]
+            reason = next((r for r in reversed(reasons) if r not in {"MENU_DISCOVERY_FAILED", "PAGE_EMPTY"}),
+                          reasons[-1] if reasons else "OUT_OF_SCOPE")
+            for field in remaining:
+                state["report"].setdefault(field, reason)
+        return _observations(state, race)
     try:
         _harvest(page, race, remaining, state, cache)
     except Exception as exc:
@@ -923,12 +1521,24 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
                 break
             logger.info("  [%s] 하위 페이지 탐색: %s", race["slug"], sub_url)
             try:
-                _goto(page, sub_url, race["slug"])
+                if not _visit(page, sub_url, race, state):
+                    continue
                 _harvest(page, race, remaining, state, cache)
             except Exception as exc:
                 logger.info("  [%s] 하위 페이지 실패 (%s): %s", race["slug"], sub_url, exc)
 
     return state["payload"], state["downloads"]
+
+
+def _observations(state, race):
+    payload = state["payload"]
+    if "cancellation" in payload:
+        state["report"].update(dict.fromkeys(race["missing"], "CANCELLATION_REVIEW"))
+        return {k: payload[k] for k in ("identity", "detailUrl", "noticeUrl", "cancellation")}, {}
+    if payload.get("provisionalDate"):
+        for key in ("startTime", "gatheringTime"):
+            payload.pop(key, None)
+    return payload, state["downloads"]
 
 
 def _patch(race: dict, payload: dict) -> dict:
@@ -950,7 +1560,7 @@ def _audit_courses(race: dict, dry_run: bool) -> None:
         image = _download_image(url, race.get("officialUrl") or url)
         if not image:
             return
-        kind = classify_image(image[1], race["title"])
+        kind = classify_image(image[1], race["title"], race.get("raceDate"))
         if kind == "unknown":
             return
         if kind != "course":
@@ -973,6 +1583,8 @@ def field_results(race, payload, uploads, result):
     for field in sorted(fields):
         if field in locked:
             status = "LOCKED"
+        elif race.get("_report", {}).get(field) == "FEE_CONFLICT":
+            status = "FEE_CONFLICT"
         elif field in pending:
             status = "PENDING_REVIEW"
         elif field in saved:
@@ -993,7 +1605,12 @@ def record_result(race, payload, results):
     if not race.get("identity"):
         return
     report = {k: payload[k] for k in ("sources", "notice", "reviewNotices") if k in payload}
+    if payload.get("cancellation"):
+        report["notice"] = payload["cancellation"]
+        report["sources"] = list(dict.fromkeys((payload["noticeUrl"], payload["detailUrl"])))
     report.update(identity=race["identity"], detailUrl=payload.get("detailUrl", race["officialUrl"]), report=results)
+    if race.get("_trace"):
+        report["trace"] = race["_trace"]
     _patch(race, report)
 
 
@@ -1003,7 +1620,6 @@ def run(limit: int | None = None, dry_run: bool = False, race_ids=None) -> dict:
         raise RuntimeError("ADMIN_SECRET 미설정 — 환경변수로 지정 필요")
     config.require_llm_key()
 
-    summary = {"total": 0, "filled": 0, "unfilled": 0, "errors": 0}
     targets = fetch_targets(limit, race_ids) if race_ids else fetch_targets(limit)
     if race_ids:
         targets = [r for r in targets if r["id"] in race_ids]
@@ -1048,11 +1664,14 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
                     applied = bool(downloads or set(payload).difference({"identity","detailUrl","sources","notice","reviewNotices"}))
                 else:
                     result = _patch(race, payload) if payload else {}
+                    if race.get("identity") and "location" in result.get("changed", []):
+                        # The venue is part of the optimistic concurrency token.
+                        race["identity"] = payload["identity"] = result["identity"]
                     for kind, files in downloads.items():
                         _upload_course_images(race["slug"], files, kind, payload if race.get("identity") else None)
                     outcomes = field_results(race, payload, downloads, result)
                     record_result(race, payload, outcomes)
-                    applied = "SAVED" in outcomes.values()
+                    applied = bool(result.get("changed")) or "SAVED" in outcomes.values()
                     logger.info("  [%s] 항목별 결과 %s", race["slug"], outcomes)
                 summary["filled" if applied else "unfilled"] += 1
             except Exception as exc:

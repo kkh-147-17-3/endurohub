@@ -27,7 +27,9 @@ from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
 from .services.field_sources import is_roadrun, owner, remember
-from .services.enrichment import course_audit, enrichment_url, generic_gift, identity, matches_target, merge_official, queue_image_review
+from .services.enrichment import (
+    cancellation_pending, course_audit, enrichment_url, generic_gift, identity, matches_target, merge_official, queue_image_review,
+)
 
 
 class IsAdminBearer(BasePermission):
@@ -194,8 +196,11 @@ class RaceAdminEnrichTargetsView(APIView):
             if race.computed_status == 'cancelled' or (race.schedule_under_review and not official):
                 continue
             missing = _missing_enrich_fields(race, official=official)
-            if (official and request.query_params.get('schedule') == '1' and not race.verified_at
-                    and not race.schedule_under_review and race.source != 'manual' and not race.registration_phases
+            refresh = (official and request.query_params.get('schedule') == '1'
+                       and not race.verified_at and race.source != 'manual')
+            if refresh and owner(race, 'location') != 'admin':
+                missing.append('location')
+            if (refresh and not race.schedule_under_review and not race.registration_phases
                     and not {'registration_end','registration_end_time','start_time','gathering_time','status'}.issubset(
                         race.locked_fields or [])):
                 missing.append('schedule')
@@ -259,8 +264,24 @@ class ObservedCourse(drf_serializers.Serializer):
     fee = drf_serializers.IntegerField(min_value=1000, max_value=2000000, required=False)
 
 
+class OrganizerAttempt(drf_serializers.Serializer):
+    url = drf_serializers.URLField(max_length=1000)
+    reason = drf_serializers.CharField(max_length=60)
+    length = drf_serializers.IntegerField(min_value=0)
+    status = drf_serializers.IntegerField(min_value=0, max_value=599, required=False)
+    frames = drf_serializers.IntegerField(min_value=0, required=False)
+    links = drf_serializers.IntegerField(min_value=0, required=False)
+    posters = drf_serializers.IntegerField(min_value=0, required=False)
+    evidence = drf_serializers.CharField(max_length=280, required=False)
+
+
 class OfficialObservation(drf_serializers.Serializer):
+    trace = drf_serializers.ListField(child=OrganizerAttempt(), required=False, max_length=32)
+    location = drf_serializers.CharField(max_length=100, required=False)
+    provisional_date = drf_serializers.BooleanField(required=False)
+    cancellation = drf_serializers.CharField(max_length=300, required=False)
     report = drf_serializers.DictField(child=drf_serializers.CharField(max_length=80), required=False)
+    fee_conflicts = drf_serializers.ListField(child=drf_serializers.CharField(max_length=30), required=False, max_length=20)
     review_notices = drf_serializers.ListField(child=drf_serializers.CharField(max_length=300), required=False, max_length=10)
     sources = drf_serializers.ListField(child=drf_serializers.URLField(max_length=1000), required=False, max_length=20)
     registration_state = drf_serializers.ChoiceField(choices=['open','closed'], required=False)
@@ -300,9 +321,11 @@ class RaceEnrichmentView(APIView):
                 'checked': timezone.now().isoformat(), 'fields': values['report'],
                 'url': values['detail_url'], 'sources': values.get('sources', []),
                 'notice': values.get('notice'), 'review': values.get('review_notices', []),
-                'pending': pending,
+                'pending': pending, 'trace': values.get('trace', []),
             })
-        return Response({'changed': saved, 'pending': pending, 'confirmed': 'official_evidence' in changed})
+        confirmed = 'official_evidence' in changed and not values.get('provisional_date', False)
+        return Response({'changed': saved, 'pending': pending, 'confirmed': confirmed,
+                         'identity': identity(race)})
 
 
 def _admin_payload(race: Race) -> dict[str, Any]:
@@ -431,6 +454,7 @@ class RaceAdminImageView(APIView):
         race = Race.objects.select_for_update().get(pk=race.pk)
         if request.headers.get('X-EnduroHub-Enrich') == '2':
             if (not matches_target(race, data.get('identity', ''), data.get('detail_url', ''))
+                    or cancellation_pending(race)
                     or f'{kind}_images' not in _missing_enrich_fields(race, official=True)):
                 return Response(status=status.HTTP_409_CONFLICT)
         files = request.FILES.getlist('images')

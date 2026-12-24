@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from django.conf import settings
 from django.utils import timezone
@@ -34,6 +34,13 @@ def matches_target(race: Race, token: str, url: str) -> bool:
         host = root.hostname
         if is_roadrun(race.official_url):
             return False
+        path = re.match(r'^/(?:comp|competitions)/[^/]+', root.path)
+        if path and not (detail.path + '/').startswith(path[0] + '/'):
+            return False
+        root_ids, detail_ids = (parse_qs(p.query, keep_blank_values=True) for p in (root, detail))
+        for key in ('csno', 'wma', 'race_id', 'event_id'):
+            if key in root_ids and root_ids[key] != detail_ids.get(key):
+                return False
         if host and host.removeprefix('www.') == 'mara1080.com':
             target = re.match(r'^/event/([a-f0-9-]{36})(?:/|$)', root.path)
             if target and not re.match(r'^/event/' + target[1] + r'(?:/|$)', detail.path):
@@ -41,7 +48,7 @@ def matches_target(race: Race, token: str, url: str) -> bool:
         return bool(token == identity(race) and race.auto_update_enabled
                     and race.computed_status not in {'cancelled', 'finished'}
                     and host and detail.scheme in {'http', 'https'} and detail.hostname
-                    and host.removeprefix('www.') == detail.hostname.removeprefix('www.'))
+                    and host.removeprefix('www.').encode('idna') == detail.hostname.removeprefix('www.').encode('idna'))
     except ValueError:
         return False
 
@@ -93,7 +100,7 @@ def course_key(name: str) -> str:
 
 def confirmed_fields(race: Race) -> dict[str, Any] | None:
     proof = race.official_evidence
-    if not proof or proof['identity'] != identity(race):
+    if not proof or proof.get('venue_conflict') or proof.get('provisional_date') or proof['identity'] != identity(race):
         return None
     result = {'date': True, 'location': True, 'url': proof['url']}
     if proof.get('courses') and proof.get('snapshot') == race.distances:
@@ -103,11 +110,16 @@ def confirmed_fields(race: Race) -> dict[str, Any] | None:
 
 def hide_disputed_fees(race: Race, data: dict[str, Any]) -> None:
     proof = race.official_evidence or {}
-    if (not proof.get('disputed') or proof['identity'] != identity(race)
-            or proof['snapshot'] != race.distances
-            or not race.pending_changes.filter(pk=proof['proposal'], status='pending').exists()):
+    if not (proof.get('disputed') or proof.get('fee_review')):
         return
-    disputed = set(proof['disputed'])
+    if proof.get('identity') != identity(race) or proof.get('snapshot') != race.distances:
+        return
+    disputed: set[str] = set()
+    for review in (proof, proof.get('fee_review') or {}):
+        if review.get('disputed') and race.pending_changes.filter(pk=review['proposal'], status='pending').exists():
+            disputed.update(review['disputed'])
+    if not disputed:
+        return
     for row in data.get('distances') or []:
         if isinstance(row, dict) and course_key(row.get('name') or '') in disputed:
             row.pop('fee', None)
@@ -218,8 +230,84 @@ def merge_schedule(race: Race, values: dict[str, Any]) -> list[str]:
     return changed
 
 
+def cancellation_pending(race: Race) -> bool:
+    return race.pending_changes.filter(
+        source='organizer', status='pending', field_name='status', new_value='cancelled',
+    ).exists()
+
+
+def _queue_cancellation(race: Race, values: dict[str, Any]) -> list[str]:
+    """A cancellation requires explicit approval, even when registration already closed."""
+    url = values.get('notice_url') or values['detail_url']
+    history = race.pending_changes.filter(field_name='status')
+    if race.is_field_locked('status') or owner(race, 'status') == 'admin' or race.verified_at:
+        conflict(race, 'status', 'cancelled', 'official_notice', url)
+        return []
+    # A notice cancelling this edition takes precedence over a proposed reopening.
+    active = history.filter(status='pending').exclude(source='roadrun')
+    reopening = active.filter(source='organizer', new_value='registration_open')
+    pending = active.exclude(pk__in=reopening.values('pk')).first()
+    if pending:
+        if pending.new_value != 'cancelled':
+            conflict(race, 'status', 'cancelled', 'official_notice', url, pending.pk)
+        return []
+    token = identity(race)
+    if history.filter(status='rejected', source='organizer', new_value='cancelled',
+                      organizer_data__identity=token, organizer_data__notice=values['cancellation']).exists():
+        return []
+    now = timezone.now()
+    reopening.update(status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now)
+    supersede_roadrun(race, 'status')
+    proposal = RacePendingChange.objects.create(
+        race=race, field_name='status', source='organizer', old_value=race.status, new_value='cancelled',
+        organizer_data={'identity': token, 'source': 'official_notice', 'notice': values['cancellation'],
+                        'url': url, 'urgent': True},
+    )
+    race.organizer_review = {**(race.organizer_review or {}), 'status': proposal.pk}
+    race.save(update_fields=['organizer_review', 'updated_at'])
+    return ['organizer_review']
+
+
+def venue_map(race: Race) -> dict[str, str]:
+    """Snapshot the independently managed map details without modifying them."""
+    fields = {}
+    if race.address:
+        fields['주소'] = race.address
+    if race.latitude is not None and race.longitude is not None:
+        fields['좌표'] = f'{race.latitude}, {race.longitude}'
+    return fields
+
+
+def _merge_venue(race: Race, location: str, url: str) -> list[str]:
+    if location == race.location:
+        return []
+    pending = race.pending_changes.filter(field_name='location', status='pending').exclude(source='roadrun').first()
+    if pending or owner(race, 'location') == 'admin' or race.verified_at or race.source == 'manual':
+        conflict(race, 'location', location, 'official', url, pending.pk if pending else None)
+        return []
+    before = race.location
+    previous = (race.field_sources or {}).get('location', {})
+    supersede_roadrun(race, 'location')
+    race.location = location
+    RacePendingChange.objects.create(
+        race=race, source='organizer', field_name='location', old_value=before, new_value=location,
+        status='approved', reviewed_at=timezone.now(), reviewed_by='system',
+        organizer_data={'identity': identity(race), 'url': url, 'source': 'official',
+                        'previous': previous, 'previous_map': venue_map(race)},
+    )
+    return ['location']
+
+
 def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> list[str]:
-    changed = merge_schedule(race, values)
+    if values.get('cancellation'):
+        return _queue_cancellation(race, values)
+    if cancellation_pending(race):
+        return []
+    changed = _merge_venue(race, values['location'], values['detail_url']) if values.get('location') else []
+    if not values.get('provisional_date'):
+        changed += merge_schedule(race, values)
+    conflicting = {course_key(n) for n in values.get('fee_conflicts', [])}
+    fee_review = None
     if values.get('review_notices') and not race.is_field_locked('organizer_notices'):
         notices = list(dict.fromkeys([*(race.organizer_notices or []), *values['review_notices']]))
         history = race.pending_changes.filter(field_name='organizer_notices')
@@ -229,8 +317,12 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
             RacePendingChange.objects.create(
                 race=race, field_name='organizer_notices', source='organizer',
                 old_value=json.dumps(race.organizer_notices, ensure_ascii=False), new_value=proposed,
-                organizer_data={'identity': identity(race), 'sources': values.get('sources', [])},
+                organizer_data={'identity': identity(race), 'sources': values.get('sources', []),
+                                'fee_conflicts': sorted(conflicting)},
             )
+        if conflicting:
+            fee_review = history.filter(source='organizer', status='pending', new_value=proposed,
+                                        organizer_data__identity=identity(race)).first()
     gifts = [g for g in values.get('giveaways', []) if not generic_gift(g)]
     if gifts and 'giveaways' in allowed:
         kept = [g for g in (race.giveaways or []) if isinstance(g, str) and not generic_gift(g)]
@@ -242,6 +334,10 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
     rows = values.get('distances')
     proof: dict[str, Any] = {'identity': identity(race), 'url': values['detail_url']}
     if rows and 'distances' in allowed:
+        if conflicting:
+            # An unresolved published price is not a new quote, even if the
+            # incoming row also carries the model's guess or a fallback price.
+            rows = [{'name': r['name']} if course_key(r['name']) in conflicting else r for r in rows]
         existing = race.distances or []
         disputed = set()
         merged = [dict(d) if isinstance(d, dict) else {'name': d} for d in existing]
@@ -317,7 +413,18 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
                         observed['fee'] = min(fees)
             race._fill_distance_meters()
             proof['snapshot'] = race.distances
-    if (race.schedule_under_review or 'disputed' in proof) and proof != race.official_evidence:
+    if fee_review and rows and 'distances' in allowed:
+        affected = conflicting.intersection(course_key(r['name']) for r in rows)
+        if affected:
+            proof['fee_review'] = {'proposal': fee_review.pk, 'disputed': sorted(affected)}
+            proof['snapshot'] = race.distances
+    venue_matches = values.get('location', race.location) == race.location
+    if values.get('provisional_date'):
+        proof['provisional_date'] = True
+    has_fee_review = 'disputed' in proof or 'fee_review' in proof
+    if not venue_matches and has_fee_review:
+        proof['venue_conflict'] = True
+    if ((race.schedule_under_review and venue_matches) or has_fee_review) and proof != race.official_evidence:
         race.official_evidence = proof
         changed.append('official_evidence')
     if changed:
@@ -325,6 +432,8 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
     guide = {'title', 'race_date', 'location'}
     if enrichment_url(race) == race.official_url:
         guide.add('official_url')
+    if not venue_matches:
+        guide.discard('location')
     for field in ('start_time', 'gathering_time'):
         if values.get(field) is not None and values[field] == getattr(race, field):
             guide.add(field)
@@ -343,5 +452,5 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
         remember(race, notice, 'official_notice', values.get('notice_url') or values['detail_url'])
     else:
         guide.update(notice)
-    remember(race, guide, 'official', values['detail_url'])
+    remember(race, guide, 'official', values['detail_url'], replaced_venue='location' in changed)
     return changed

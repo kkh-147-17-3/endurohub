@@ -607,6 +607,16 @@ class MarathonCrawlerService:
 
         if existing:
             observed = {key: value for key, value in race_data.items() if self._observed(key, value)}
+            status_review = (existing.organizer_review or {}).get('status')
+            if status_review and existing.pending_changes.filter(
+                pk=status_review, field_name='status', new_value='cancelled', source='organizer', status='pending',
+            ).exists():
+                # Do not let an old listing invalidate a cancellation's identity or fill
+                # any still-empty registration fields while an editor is deciding.
+                if not cancelled_notice and same_source:
+                    for name, diff in self._get_changes(existing, observed, detailed=detailed).items():
+                        log_conflict(existing, name, diff['new'], 'roadrun', race_data.get('source_url'), status_review)
+                return {'status': 'skipped', 'race': existing, 'reason': 'cancellation_pending'}
             if cancelled_notice:
                 # A suffix in the title or a sentence in the description also changes
                 # computed_status. Never persist either as a shortcut to cancellation.

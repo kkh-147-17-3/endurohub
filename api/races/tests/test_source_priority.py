@@ -264,3 +264,31 @@ class SourcePriorityTests(TestCase):
             targets = self.client.get('/api/v1/admin/races/enrich-targets/', {'version': '2'},
                                       HTTP_AUTHORIZATION='Bearer test').json()['targets']
             self.assertFalse(any(t['identity'] for t in targets))
+
+    def test_new_meeting_point_replaces_older_official_notice_and_survives_roadrun(self) -> None:
+        from races.services.field_sources import remember
+        self.race.location = '수서역 7번 출구'
+        self.race.save()
+        remember(self.race, ['location'], 'official_notice', 'https://club.example/news/1')
+        self.official(location='수서역 6번 출구')
+        self.crawl(location='수서역 7번 출구')
+        self.assertEqual(self.race.location, '수서역 6번 출구')
+        self.assertEqual(self.sources['location']['url'], self.guide)
+        self.assertEqual(self.sources['location']['source'], 'official')
+        row = self.race.pending_changes.get(field_name='location', status='approved')
+        self.assertEqual(row.old_value, '수서역 7번 출구')
+        self.assertEqual((row.organizer_data or {})['previous']['url'], 'https://club.example/news/1')
+        self.assertFalse(self.pending.filter(field_name='location').exists())
+
+    def test_urgent_cancellation_blocks_old_listing_until_review(self) -> None:
+        self.official(cancellation="서울 봄 마라톤 대회 개최 취소", notice_url=self.guide)
+        change = self.pending.get(field_name='status', new_value='cancelled')
+        result = self.crawl(location='이전 대회장', description='종전 안내', registration_end=date(2099, 2, 28))
+        self.assertEqual(result['status'], 'skipped')
+        self.assertEqual(self.pending.get(), change)
+        self.assertIsNone(self.race.registration_end)
+        self.assertEqual(self.race.location, '서울광장')
+        self.assertTrue(self.race.source_conflicts.filter(field_name='location', review_id=change.pk).exists())
+        self.assertTrue(change.approve('editor'))
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.status, 'cancelled')

@@ -49,7 +49,7 @@ class EventLinkTests(unittest.TestCase):
         }[page.url]
         page.eval_on_selector_all.side_effect = lambda s, js: [
             {"text": "참가신청", "href": root + "/apply"}, {"text": "코스 안내", "href": root + "/course"},
-        ] if s == "a[href]" else []
+        ] if "a[href]" in s else []
         wrong = EnrichExtraction(distances=[DistanceFee(name="풀코스", fee=40000)])
         with (patch.object(enrich, "_goto", side_effect=lambda p, u, s: setattr(p, "url", u)),
               patch.object(enrich, "extract_text", return_value=wrong),
@@ -93,7 +93,7 @@ class EventLinkTests(unittest.TestCase):
             (dict(kind="giveaway", has_map=False, has_route=False), "giveaway"),
         ]:
             with (patch.object(extraction_api, "_review_preview", return_value=b"test"),
-                  patch.object(extraction_api, "_extract", side_effect=lambda prompt, schema, img: schema(**observed))):
+                  patch.object(extraction_api, "_extract", side_effect=lambda prompt, schema, img: schema(**observed, edition_year=None, is_bib=False))):
                 self.assertEqual(extraction_api.classify_image(b"test", "course.jpg"), expected)
 
     def test_spaced_labels_distinguish_registration_from_race_date(self):
@@ -137,7 +137,7 @@ class EventLinkTests(unittest.TestCase):
         page = MagicMock()
         page.inner_text.side_effect = lambda _: pages[page.url][0]
         page.eval_on_selector_all.side_effect = lambda s, js: [
-            {"text": t, "href": base + p} for t, p in pages[page.url][1]] if s == "a[href]" else []
+            {"text": t, "href": base + p} for t, p in pages[page.url][1]] if "a[href]" in s else []
         scanned = []
         with (patch.object(enrich, "_goto", side_effect=lambda p, u, s: setattr(p, "url", u)),
               patch.object(enrich, "extract_text", return_value=EnrichExtraction(giveaways=["완주서예작품"])),
@@ -190,7 +190,7 @@ class EventLinkTests(unittest.TestCase):
         page = MagicMock()
         page.inner_text.side_effect = lambda _: pages[page.url][0]
         page.eval_on_selector_all.side_effect = lambda s, js: [
-            {"text": t, "href": root + p} for t, p in pages[page.url][1]] if s == "a[href]" else []
+            {"text": t, "href": root + p} for t, p in pages[page.url][1]] if "a[href]" in s else []
         result = EnrichExtraction(distances=[DistanceFee(name=n, fee=29800) for n in ["18km", "10km"]],
                                   giveaways=["완주서예작품"])
         with (patch.object(enrich, "_goto", side_effect=lambda p, u, s: setattr(p, "url", u)) as goto,
@@ -275,6 +275,7 @@ class EnrichDryRunTests(unittest.TestCase):
         context = browser.new_context.return_value
         page = context.new_page.return_value
         poster = MagicMock()
+        poster.evaluate.return_value = ["guide.png", "대회요강", 1000, 1400]
         poster.screenshot.return_value = b"test-poster"
         text = "종목 10km " + "대회 안내 " * 40
         extraction = EnrichExtraction(distances=[DistanceFee(name="10km", fee=20000)])
@@ -299,7 +300,7 @@ class EnrichDryRunTests(unittest.TestCase):
 
         fetch_targets.assert_called_once_with(1)
         extract_text.assert_called_once()
-        classify.assert_called_once_with(b"test-map", race["title"])
+        classify.assert_called_once_with(b"test-map", race["title"], race["raceDate"])
         self.assertIn("종목 10km", extract_text.call_args.args[1])
         extract_poster.assert_called_once()
         self.assertEqual(extract_poster.call_args.args[0], b"test-poster")

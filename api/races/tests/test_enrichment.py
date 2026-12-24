@@ -22,12 +22,135 @@ class EnrichmentTests(TestCase):
             distances=[{'name': '18km', 'start_time': '09:00'}], giveaways=['완주기념품'],
         )
 
+    def test_same_organizer_after_idna_conversion_but_never_a_sibling_event(self) -> None:
+        from races.services.enrichment import identity, matches_target
+
+        self.race.official_url = 'http://www.경포마라톤.com'
+        token = identity(self.race)
+        self.assertTrue(matches_target(self.race, token, 'https://xn--289av7rnxbd06bmrc.com/page/info.php'))
+        for path, other in [
+            ('/comp/21523', '/comp/21524'),
+            ('/competitions/one', '/competitions/two'),
+            ('/?csno=123', '/info?csno=456'),
+            ('/?wma=123', '/info?wma=123&wma=456'),
+        ]:
+            with self.subTest(path=path):
+                self.race.official_url = 'https://organizer.example' + path
+                token = identity(self.race)
+                self.assertTrue(matches_target(self.race, token, self.race.official_url))
+                self.assertFalse(matches_target(self.race, token, 'https://organizer.example' + other))
+
     def submit(self, **values: Any) -> HttpResponseBase:
         target = self.target()
         return self.client.post('/api/v1/admin/races/island/enrichment/', {
             'identity': target.get('identity'), 'detailUrl': 'https://club.example/race/12',
             **values,
         }, content_type='application/json')
+
+    def test_cancelled_edition_blocks_old_guide_until_explicit_status_approval(self) -> None:
+        before = self.race.status
+        notice = '섬 트레일 대회 개최 취소 및 전액 환불'
+        for _ in range(2):
+            response = self.submit(cancellation=notice, noticeUrl='https://club.example/cancel',
+                                   distances=[{'name': '10km'}], giveaways=['모자'])
+            self.assertEqual(response.status_code, 200)
+            assert isinstance(response, HttpResponse)
+            self.assertIn('status', json.loads(response.content)['pending'])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.status, before)
+        self.assertEqual(self.race.giveaways, ['완주기념품'])
+        self.assertEqual(len(self.race.distances or []), 1)
+        self.assertIsNone(self.race.official_evidence)
+        change = self.race.pending_changes.get(status='pending', field_name='status')
+        self.assertEqual(change.new_value, 'cancelled')
+        self.assertEqual((change.organizer_data or {})['notice'], notice)
+        self.assertTrue(change.approve('editor'))
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.status, 'cancelled')
+
+    def test_pending_cancellation_also_blocks_later_scrapes_and_new_photos(self) -> None:
+        self.submit(cancellation='섬 트레일 대회 취소')
+        self.submit(giveaways=['후드티'])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.giveaways, ['완주기념품'])
+        self.assertIsNone(self.race.official_evidence)
+        from races.services.enrichment import identity
+        with patch('races.admin_api.save_upload') as save:
+            response = self.client.post('/api/v1/admin/races/island/images/', {
+                'kind': 'giveaway', 'identity': identity(self.race), 'detailUrl': 'https://club.example/race/12',
+                'images': SimpleUploadedFile('image.jpg', b'test'),
+            }, HTTP_X_ENDUROHUB_ENRICH='2')
+            self.assertEqual(response.status_code, 409)
+            save.assert_not_called()
+        proposal = self.race.pending_changes.get(status='pending', field_name='status')
+        proposal.reject('editor')
+        self.submit(cancellation='섬 트레일 대회 취소')
+        self.assertFalse(self.race.pending_changes.filter(status='pending').exists())
+        self.submit(giveaways=['모자'])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.giveaways, ['모자'])
+
+    def test_latest_official_venue_replaces_previous_value_with_history_and_new_proof(self) -> None:
+        from races.services.enrichment import identity
+        from races.services.field_sources import remember
+        remember(self.race, ['location'], 'official', 'https://club.example/old')
+        old_token = identity(self.race)
+        official = '풀코스: 광화문광장(예정) / 10km코스: 잠실종합운동장(예정)'
+        result = self.submit(location=official)
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.location, official)
+        assert isinstance(result, HttpResponse)
+        token = json.loads(result.content)['identity']
+        self.assertEqual(token, identity(self.race))
+        self.assertNotEqual(token, old_token)
+        self.assertEqual((self.race.official_evidence or {})['identity'], identity(self.race))
+        self.submit(location=official)
+        history = self.race.pending_changes.get(field_name='location', status='approved')
+        self.assertEqual((history.old_value, history.new_value), ('등대 광장', official))
+        self.assertEqual((history.organizer_data or {})['url'], 'https://club.example/race/12')
+        self.assertEqual((self.race.field_sources or {})['location']['source'], 'official')
+        self.assertEqual(self.submit(location='이전 위치', identity=old_token).status_code, 409)
+
+    def test_protected_venue_difference_never_confirms_stored_location_or_removes_other_review(self) -> None:
+        from races.services.field_sources import remember
+        self.race.locked_fields = ['location']
+        self.race.save()
+        self.submit(location='수서역 6번 출구')
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.location, '등대 광장')
+        self.assertIsNone(self.race.official_evidence)
+        self.race.locked_fields = []
+        self.race.verified_at = timezone.now()
+        self.race.save()
+        self.submit(location='수서역 6번 출구')
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.location, '등대 광장')
+        self.race.verified_at = None
+        self.race.save()
+        remember(self.race, ['location'], 'admin')
+        self.submit(location='수서역 6번 출구')
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.location, '등대 광장')
+        self.assertIsNone(self.race.official_evidence)
+        self.assertFalse(self.race.pending_changes.filter(field_name='location', status='approved').exists())
+
+    def test_report_preserves_bounded_attempts_without_changing_public_race(self) -> None:
+        row = {'url': 'https://club.example/info', 'status': 200, 'length': 541, 'frames': 1,
+               'reason': 'VENUE_MISSING', 'links': 3, 'posters': 1}
+        response = self.submit(report={'distances': 'VENUE_MISSING'}, trace=[row])
+        self.assertEqual(response.status_code, 200)
+        self.race.refresh_from_db()
+        report = self.race.collection_report or {}
+        self.assertEqual(report.get('trace'), [row])
+        self.assertIsNone(self.race.official_evidence)
+        self.assertEqual(self.submit(report={}, trace=[row] * 33).status_code, 400)
+        self.assertEqual(self.submit(report={}, trace=[{**row, 'url': 'javascript:x'}]).status_code, 400)
+        from races.admin import RaceAdmin
+        from django.contrib import admin
+        details = RaceAdmin(Race, admin.site).collection_details(self.race)
+        self.assertIn('장소 근거 부족', details)
+        self.assertIn('https://club.example/info', details)
+        self.assertIn('541', details)
 
     def test_add_courses_and_replace_only_generic_gifts(self) -> None:
         self.race.giveaways = ['티셔츠', '완주기념품']
@@ -174,18 +297,6 @@ class EnrichmentTests(TestCase):
     def target(self) -> Any:
         return self.client.get('/api/v1/admin/races/enrich-targets/?version=2').json()['targets'][0]
 
-    def test_duplicate_protocol_on_kma_event_keeps_the_original_identity(self) -> None:
-        event = 'https://mara1080.com/event/8f263431-f721-425d-b16a-e20727c3e11e'
-        self.race.official_url = 'http://' + event
-        self.race.save()
-        self.assertEqual(self.target()['officialUrl'], event)
-        self.assertEqual(self.submit(detailUrl=event, report={'distances': 'UNCHANGED'}).status_code, 200)
-        different = event.replace('/8f26', '/9f26')
-        self.assertEqual(self.submit(detailUrl=different, report={'distances': 'SAVED'}).status_code, 409)
-        self.race.refresh_from_db()
-        self.assertEqual(self.race.official_url, 'http://' + event)
-        self.assertEqual((self.race.collection_report or {})['url'], event)
-
     def test_recheck_partial_official_data_and_respect_locks(self) -> None:
         target = self.target()
         self.assertEqual(target['location'], '등대 광장')
@@ -312,6 +423,18 @@ class EnrichmentTests(TestCase):
             dispatch.assert_called_once_with('crawler.enrich', kwargs={'race_ids':[other.pk]}, queue='crawler')
 
 
+    def test_duplicate_protocol_on_kma_event_keeps_the_original_identity(self) -> None:
+        event = 'https://mara1080.com/event/8f263431-f721-425d-b16a-e20727c3e11e'
+        self.race.official_url = 'http://' + event
+        self.race.save()
+        self.assertEqual(self.target()['officialUrl'], event)
+        self.assertEqual(self.submit(detailUrl=event, report={'distances': 'UNCHANGED'}).status_code, 200)
+        different = event.replace('/8f26', '/9f26')
+        self.assertEqual(self.submit(detailUrl=different, report={'distances': 'SAVED'}).status_code, 409)
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.official_url, 'http://' + event)
+        self.assertEqual((self.race.collection_report or {})['url'], event)
+
     def test_event_uuid_binds_detail_and_notice(self) -> None:
         first = 'https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af'
         second = 'https://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617'
@@ -372,3 +495,123 @@ class EnrichmentTests(TestCase):
         self.assertEqual(result.status_code, 200)
         self.race.refresh_from_db()
         self.assertEqual(str(self.race.start_time), '10:00:00')
+
+    def test_venue_change_keeps_map_public_and_only_warns_admin(self) -> None:
+        from django.contrib import admin
+        from races.admin import RaceAdmin
+        self.race.schedule_under_review = False
+        self.race.address = '제주 등대로 7'
+        self.race.latitude, self.race.longitude = '33.1100000', '126.1200000'
+        self.race.locked_fields = ['address', 'latitude', 'longitude']
+        self.race.save()
+        path = '/api/v1/races/island/'
+        before = self.client.get(path).json()['race']
+        self.submit(location='수서역 6번 출구')
+        self.submit(location='수서역 6번 출구')
+        self.race.refresh_from_db()
+        after = self.client.get(path).json()['race']
+        self.assertEqual(after['location'], '수서역 6번 출구')
+        for key in ('address', 'latitude', 'longitude'):
+            self.assertIsNotNone(before[key])
+            self.assertEqual(after[key], before[key])
+        self.assertFalse(self.race.pending_changes.filter(status='pending').exists())
+        view = RaceAdmin(Race, admin.site)
+        html = view.source_details(self.race)
+        for item in ('등대 광장', '수서역 6번 출구', '제주 등대로 7', '33.1100000', '126.1200000', '지도 정보 확인'):
+            self.assertIn(item, html)
+        self.assertNotIn('지도 정보 확인', json.dumps(after, ensure_ascii=False))
+        self.race.address, self.race.latitude, self.race.longitude = '서울 새 주소', '37.1', '127.1'
+        self.race.save()
+        self.assertNotIn('지도 정보 확인', view.source_details(self.race))
+
+    def test_provisional_day_does_not_confirm_a_review_or_supply_a_final_start(self) -> None:
+        values = dict(provisionalDate=True, startTime='08:00', gatheringTime='07:00', giveaways=['완주메달'])
+        response = self.submit(**values)
+        self.assertEqual(response.status_code, 200)
+        assert isinstance(response, HttpResponse)
+        self.assertFalse(json.loads(response.content)['confirmed'])
+        self.assertNotIn('officialConfirmation', self.client.get('/api/v1/races/island/').json()['race'])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.giveaways, ['완주메달'])
+        self.race.schedule_under_review = False
+        self.race.save()
+        self.submit(**values)
+        self.race.refresh_from_db()
+        self.assertIsNone(self.race.start_time)
+        self.assertIsNone(self.race.gathering_time)
+        self.submit(startTime='08:00')
+        self.race.refresh_from_db()
+        self.assertEqual(str(self.race.start_time), '08:00:00')
+
+    def test_venue_recheck_survives_image_only_backlog_but_respects_admin_locks(self) -> None:
+        url = '/api/v1/admin/races/enrich-targets/?version=2&schedule=1'
+        self.race.locked_fields = ['giveaways', 'distances', 'giveaway_images']
+        self.race.save()
+        row = self.client.get(url).json()['targets'][0]
+        self.assertEqual(set(row['missing']), {'location', 'course_images'})
+        self.race.locked_fields += ['location']
+        self.race.save()
+        row = self.client.get(url).json()['targets'][0]
+        self.assertEqual(row['missing'], ['course_images'])
+        self.race.locked_fields = []
+        self.race.verified_at = timezone.now()
+        self.race.save()
+        self.assertNotIn('location', self.client.get(url).json()['targets'][0]['missing'])
+
+    def test_admin_labels_distinguish_cancellation_and_unconfirmed_guides(self) -> None:
+        from django.contrib import admin
+        from races.admin import RaceAdmin
+        url = 'https://club.example/guide'
+        names = {'POSTER_UNCONFIRMED': '포스터 근거 부족', 'EDITION_MISSING': '회차 근거 부족',
+                 'DATE_CONFLICT': '공식 자료 간 개최일 충돌', 'VIRTUAL_PERIOD': '비대면 누적형',
+                 'PROVISIONAL_DATE': '개최일 예정', 'NAVIGATION_LIMIT': '탐색 한도 도달',
+                 'FEE_CONFLICT': '공식 자료 간 참가비 충돌'}
+        rows = [dict(url=url, reason=reason, length=420) for reason in names]
+        response = self.submit(trace=rows, report={'distances': 'FEE_CONFLICT', 'schedule': 'PROVISIONAL_DATE'})
+        self.assertEqual(response.status_code, 200)
+        self.race.refresh_from_db()
+        html = RaceAdmin(Race, admin.site).collection_details(self.race)
+        for label in names.values():
+            self.assertIn(label, html)
+        self.assertIn('참가비 충돌', html.split('공식 페이지 탐색 기록')[0])
+
+    def test_conflicting_official_lists_do_not_publish_an_old_fee_as_verified(self) -> None:
+        self.race.schedule_under_review = False
+        self.race.distances = [{'name': '33km', 'fee': 90000}, {'name': '5km', 'fee': 30000}]
+        self.race.save()
+        detail = 'https://club.example/race/12'
+        values = dict(distances=[{'name': '33km'}], feeConflicts=['33km'],
+                      reviewNotices=['33km 참가비 충돌 · 70,000원 / 120,000원'], sources=[detail])
+        self.submit(**values)
+        self.submit(**values)
+        self.race.refresh_from_db()
+        self.assertEqual((self.race.distances or [])[0]['fee'], 90000)
+        item = self.race.pending_changes.get(status='pending', field_name='organizer_notices')
+        self.assertEqual((item.organizer_data or {})['sources'], [detail])
+        public = self.client.get('/api/v1/races/island/').json()['race']
+        self.assertIsNone(public['distances'][0].get('fee'))
+        self.assertEqual(public['entryFee'], [{'distance': '5km', 'fee': '30000'}])
+        self.assertTrue(item.reject('editor'))
+        public = self.client.get('/api/v1/races/island/').json()['race']
+        self.assertEqual(public['distances'][0]['fee'], 90000)
+
+    def test_urgent_cancellation_replaces_outdated_reopening(self) -> None:
+        self.race.schedule_under_review = False
+        self.race.status = 'registration_closed'
+        self.race.save()
+        self.submit(registrationState='open', notice='추가 접수 재개')
+        prior = self.race.pending_changes.get(field_name='status', status='pending')
+        self.assertEqual(prior.new_value, 'registration_open')
+        for _ in range(2):
+            self.submit(cancellation='섬 트레일 대회 전체 취소')
+        prior.refresh_from_db()
+        self.assertEqual(prior.status, 'superseded')
+        self.assertFalse(prior.approve('editor'))
+        self.race.refresh_from_db()
+        urgent = self.race.pending_changes.get(field_name='status', status='pending')
+        self.assertEqual(self.race.status, 'registration_closed')
+        self.assertEqual((self.race.organizer_review or {})['status'], urgent.pk)
+        self.assertTrue((urgent.organizer_data or {})['urgent'])
+        self.assertTrue(urgent.approve('editor'))
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.status, 'cancelled')

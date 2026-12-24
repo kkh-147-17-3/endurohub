@@ -28,6 +28,8 @@ totals = Counter()
 outcomes = Counter()
 missed = []
 failed = []
+cohort = set(map(int, os.environ.get('COHORT', '').split()))
+verified = []
 
 
 def snapshot(race):
@@ -60,6 +62,8 @@ def check(key, row):
         if changed or not set(pending).issubset(outstanding) or sources != new_sources:
             print('REPORT guarded rollback', key, changed)
             raise RuntimeError('protected data changed')
+        if key in cohort:
+            verified.append(key)
         totals['road_checked'] += 1
         totals['with_official'] += bool(official)
         totals['official_fields'] += len(official)
@@ -118,6 +122,8 @@ for number, key in selected.items():
 for record in RaceSourceConflict.objects.filter(source='roadrun', last_seen__gte=window).values_list(
         'race_id', 'field_name', 'kept_source', 'review_id', 'count')[:20]:
     print('REPORT conflict', *record)
+if cohort:
+    print('REPORT cohort_verified', sorted(verified))
 print('REPORT road result', dict(totals), 'unmatched', missed, 'protected_changes', 0)
 if selected and (not totals['road_checked'] or not totals['with_official']):
     raise RuntimeError('No live overlap between official and Roadrun listings')

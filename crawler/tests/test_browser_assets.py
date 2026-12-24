@@ -112,7 +112,11 @@ def test_generic_poster_supplies_identity_and_categories(page, monkeypatch):
     data, _ = enrich.enrich_race(page, race, {})
     assert data["distances"][0]["fee"] == 25000
     assert data["giveaways"] == ["완주메달"]
-    assert enrich.enrich_race(page, dict(race, location="광주시청"), {}) == ({},{})
+    # A matching official edition and day can correct an old unverified venue.
+    changed, _ = enrich.enrich_race(page, dict(race, location="광주시청"), {})
+    assert changed["location"] == "서울시청"
+    assert enrich.enrich_race(page, dict(race, raceDate="2027-03-02"), {}) == ({}, {})
+    assert enrich.enrich_race(page, dict(race, location="광주시청", missing=["course_images"]), {}) == ({}, {})
 
 
 
@@ -199,7 +203,10 @@ def test_preparing_notice_is_distinct_from_failed_image(page,monkeypatch):
     enrich._classify_images(page,{},{"course_images"},{"report":report, "downloads":{}}, {})
     assert report['course_images'] == 'IMAGE_READ_FAILED'
     from crawler import extraction_api
-    assert extraction_api._RaceImage(kind="placeholder",has_map=False,has_route=False).kind == "placeholder"
+    waiting = extraction_api._RaceImage(
+        kind="placeholder", has_map=False, has_route=False, edition_year=None, is_bib=False,
+    )
+    assert waiting.kind == "placeholder"
 
 
 

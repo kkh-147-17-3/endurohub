@@ -665,6 +665,23 @@ class RaceAdmin(ModelAdmin):
                 return ''
             return format_html('<a href="{}" target="_blank" rel="noopener noreferrer">근거 보기</a>', url)
 
+        from .services.enrichment import venue_map
+
+        warning = ''
+        if current := venue_map(obj):
+            change = obj.pending_changes.filter(
+                field_name='location', source='organizer', status='approved', reviewed_by='system',
+            ).order_by('-reviewed_at', '-pk').first()
+            if change and change.new_value == obj.location:
+                previous = (change.organizer_data or {}).get('previous_map', {})
+                kept = [f'{name} {value}' for name, value in current.items() if previous.get(name) == value]
+                if kept:
+                    warning = format_html(
+                        '<div class="messagelist"><p class="warning"><strong>지도 정보 확인</strong> '
+                        '공식 장소 변경 · {} → {}. 기존 {} 정보는 계속 공개됩니다.</p></div>',
+                        change.old_value, change.new_value, ' · '.join(kept),
+                    )
+
         sources = format_html_join(
             '', '<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
             ((fields.get(name, name), labels.get(data['source'], data['source']), data.get('verified_at') or '기록 없음',
@@ -679,9 +696,9 @@ class RaceAdmin(ModelAdmin):
              for row in obj.source_conflicts.order_by('-last_seen')[:30]),
         )
         return format_html(
-            '<table><tr><th>항목</th><th>출처</th><th>확인 시각</th><th>다른 출처 일치</th><th>근거</th></tr>{}</table>'
+            '{}<table><tr><th>항목</th><th>출처</th><th>확인 시각</th><th>다른 출처 일치</th><th>근거</th></tr>{}</table>'
             '<h4>최근 충돌 30건</h4><table><tr><th>항목</th><th>유지한 값</th><th>수집한 값</th>'
-            '<th>누적</th><th>마지막 확인</th></tr>{}</table>', sources, rows,
+            '<th>누적</th><th>마지막 확인</th></tr>{}</table>', warning, sources, rows,
         )
 
     @admin.display(description='마지막 수집 결과')
@@ -689,14 +706,41 @@ class RaceAdmin(ModelAdmin):
         report = obj.collection_report or {}
         if not report:
             return '수집 기록 없음'
-        fields = format_html_join('', '<tr><th>{}</th><td>{}</td></tr>',
-                                  sorted(report.get('fields', {}).items()))
         links = format_html_join('', '<div><a target="_blank" rel="noopener noreferrer" href="{}">{}</a></div>',
                                  ((u, u) for u in report.get('sources') or [report['url']]
                                   if u.startswith(('https://', 'http://'))))
-        return format_html('<p>{}</p><table>{}</table><p>{}</p><p>{}</p>{}',
+        reasons = {
+            'VENUE_MISSING': '장소 근거 부족', 'VENUE_MISMATCH': '장소 불일치', 'TITLE_MISMATCH': '대회명 불일치',
+            'PREVIOUS_EDITION': '이전 연도 요강', 'DATE_AMBIGUOUS': '날짜 여러 개', 'DATE_MISSING': '개최일 근거 부족',
+            'DATE_MISMATCH': '개최일 불일치', 'EDITION_MISMATCH': '회차 불일치', 'CANCELLATION_REVIEW': '개최 취소 검토',
+            'RACE_DAY_UNCONFIRMED': '기간 중 출발일 미확인', 'MENU_DISCOVERY_FAILED': '상세 탐색 실패',
+            'PAGE_EMPTY': '빈 페이지', 'PAGE_LOAD_FAILED': '접근 실패', 'OUT_OF_SCOPE': '다른 사이트 또는 회차',
+            'IMAGE_READ_FAILED': '이미지 판독 실패', 'MATCHED': '동일 대회 확인',
+            'EDITION_MISSING': '회차 근거 부족', 'POSTER_UNCONFIRMED': '포스터 근거 부족',
+            'FEE_CONFLICT': '공식 자료 간 참가비 충돌', 'DATE_CONFLICT': '공식 자료 간 개최일 충돌',
+            'VIRTUAL_PERIOD': '비대면 누적형', 'PROVISIONAL_DATE': '개최일 예정', 'NAVIGATION_LIMIT': '탐색 한도 도달',
+            'SAVED': '저장 완료', 'PENDING_REVIEW': '검토 대기', 'LOCKED': '관리자 잠금',
+            'NO_CANDIDATE': '수집 근거 없음', 'NOT_ANNOUNCED': '공개 전', 'UNCHANGED': '변경 없음',
+            'IDENTITY_MISMATCH': '대회 불일치', 'IDENTITY_INSUFFICIENT': '동일 대회 근거 부족',
+        }
+        labels = {**RacePendingChange.FIELD_LABELS, 'schedule': '일정', 'error': '수집 오류'}
+        fields = format_html_join(
+            '', '<tr><th>{}</th><td>{}</td></tr>',
+            ((labels.get(name, name), reasons.get(value, value)) for name, value in sorted(report.get('fields', {}).items())),
+        )
+        attempts = format_html_join(
+            '', '<tr><td>{}</td><td>{}</td><td>{}</td><td>{}자</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
+            ((row['url'], row.get('status', '-'), reasons.get(row['reason'], row['reason']), row['length'],
+              row.get('frames', '-'), row.get('links', '-'), row.get('posters', '-'), row.get('evidence', ''))
+             for row in report.get('trace', [])),
+        )
+        trace = format_html(
+            '<h4>공식 페이지 탐색 기록</h4><table><tr><th>주소</th><th>HTTP</th><th>판정</th><th>본문</th>'
+            '<th>프레임</th><th>후보 링크</th><th>판독 시도</th><th>근거</th></tr>{}</table>', attempts,
+        ) if attempts else ''
+        return format_html('<p>{}</p><table>{}</table><p>{}</p><p>{}</p>{}{}',
                            report['checked'], fields, report.get('notice') or '',
-                           ' / '.join(report.get('review', [])), links)
+                           ' / '.join(report.get('review', [])), links, trace)
 
     @admin.action(description='선택한 대회 공식 정보 재수집', permissions=['change'])
     def retry_enrichment(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
@@ -815,6 +859,8 @@ class RacePendingChangeAdmin(ModelAdmin):
 
     @admin.display(description='필드')
     def field_label_display(self, obj: RacePendingChange) -> str:
+        if (obj.organizer_data or {}).get('urgent') and obj.new_value == 'cancelled':
+            return '긴급 검토 · 대회 개최 취소'
         return obj.field_label
 
     @admin.display(description='공식 원문 근거')

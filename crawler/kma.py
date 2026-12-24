@@ -21,9 +21,11 @@ def matches(race, info):
         return re.sub(r"마라톤대회(?=[토일]?$)", "마라톤", re.sub(r"[\W_]", "", value.lower()))
     name = title(info["nameKr"])
     expected = title(race["title"])
+    place = (info.get("region") or "").strip()
     return (name in {expected, expected + "토", expected + "일"}
-            and info["startDate"][:10] == race["raceDate"] and bool(race.get("location"))
-            and venue(info["region"]) == venue(race["location"]))
+            and info["startDate"][:10] == race["raceDate"]
+            and 2 <= len(place) <= 100 and place not in {"미정", "추후 공지", "준비 중"}
+            and ("location" in race.get("missing", ()) or venue(place) == venue(race.get("location") or "")))
 
 
 def collect(page, race, visit, read_public, download, state, cache, classify):
@@ -65,9 +67,12 @@ def collect(page, race, visit, read_public, download, state, cache, classify):
                         preview = poster.screenshot(timeout=7000, animations="disabled") if size > 64000000 else asset[1]
                         guide = guides.read(preview, cache)
                         if ((guide.date and guide.date != race["raceDate"])
-                                or (guide.venue and venue(guide.venue) != venue(race["location"]))):
+                                or (guide.venue and venue(guide.venue) != venue(info["region"]))):
                             state["report"].update(dict.fromkeys(race["missing"], "IDENTITY_MISMATCH"))
                             return {}
+                        if ("location" in race["missing"] and info["region"] != race.get("location")
+                                and guide.venue and guide.date == race["raceDate"]):
+                            state["payload"]["location"] = info["region"]
                         courses = guides.prices(guide, event["eventCategories"])
                         guides.add_details(state["payload"], guide, courses, race["missing"])
                 else:
@@ -82,6 +87,9 @@ def collect(page, race, visit, read_public, download, state, cache, classify):
                         classify(page, race, {field}, state, cache)
     if "guide/overview" in pages:
         payload = state["payload"]
+        if (venue(info["region"]) != venue(race.get("location") or "") and not payload.get("location")):
+            state["report"].update(dict.fromkeys(race["missing"], "VENUE_MISMATCH"))
+            return {}
         payload.update(identity=race["identity"], detailUrl=pages["guide/overview"])
         data = json.loads(read_public(endpoint + "/must-read-notice-list?size=20", headers={}, limit=262144).content)
         headers = sorted(data["eventNoticeHeaderList"], key=lambda h: h["createdAt"], reverse=True)

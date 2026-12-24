@@ -27,6 +27,35 @@ class Guide(BaseModel):
     entries: list[Entry]
 
 
+class RaceStart(BaseModel):
+    distance: str
+    date: str
+    time: str
+
+
+class PosterSet(BaseModel):
+    title: str | None
+    first_day: str | None
+    last_day: str | None
+    venue: str | None
+    starts: list[RaceStart]
+
+
+def timetable(images, cache):
+    """Read the cover and timetable together, without suggesting an expected date."""
+    key = ("poster-set", config.EXTRACTION_MODEL, tuple(hashlib.sha256(b).digest() for b in images))
+    if key not in cache:
+        cache[key] = extraction_api._extract(
+            "같은 페이지의 연속된 대회 포스터다. 동일한 대회의 표지와 일정표인 경우만 결합한다. "
+            "title은 본문에 적힌 한글 대회명(지역명 포함), first_day와 last_day는 표지에 명시된 "
+            "행사 기간 양끝 날짜 YYYY-MM-DD, venue는 행사장. starts에는 일정표에서 실제 경기 "
+            "출발이라고 적힌 각 종목(예: 10km)의 출발일 YYYY-MM-DD, 출발 시각 HH:MM만 담는다. "
+            "기간 안에서 일자가 유일하게 확인될 때만 표지의 연월을 적용한다. 이동, 셔틀, 등록, "
+            "브리핑, 집결, 시상은 출발이 아니다. 근거가 부족하거나 서로 다른 대회는 null 또는 빈 배열.",
+            PosterSet, tuple(extraction_api._review_preview(b) for b in images))
+    return cache[key]
+
+
 def read(image, cache):
     key = ("guide-v1", config.EXTRACTION_MODEL, hashlib.sha256(image).digest())
     if key not in cache:
@@ -45,7 +74,7 @@ def read(image, cache):
             "같은 대회 요강 이미지의 연속 구간이다. 표에서 병합된 셀을 각 행에 적용해 종목별·옵션별로 "
             "참가비(원), 지급품, 제한시간을 추출한다. distance는 5km, 10km, Half, Full 형식. "
             "general은 일반인이 별도 자격 없이 선택 가능할 때만 true. 주민·마니아·특별할인·단체는 false. "
-            "티셔츠와 마라톤화 선택 가능하면 별도 행으로. 참가자·완주자 지급품만, 추첨과 시상은 제외. "
+            "티셔츠와 마라톤화 선택 가능하면 별도 행으로. 참가자·완주자 기념품만, 배번호·기록칩·보급품·추첨·시상은 제외. "
             "개최일은 YYYY-MM-DD, 출발과 집결은 각각 HH:MM. 집결 장소와 대회명을 그대로 읽는다. "
             "경품·반복 구간·접수 날짜·배송·환불비·추가금 제외. 미상은 null 또는 빈 배열.",
             Guide, tuple(panels))
@@ -54,6 +83,11 @@ def read(image, cache):
 
 def distance(name):
     key = re.sub(r"\s", "", name.lower())
+    key = re.sub(r"(?<=km)(?:코스|개인)$", "", key)
+    if re.fullmatch(r"(?:하프|half)(?:코스)?(?:\(21\.0975km\)|21\.0975km)", key):
+        return "21.0975km"
+    if re.fullmatch(r"(?:풀|full)(?:코스)?(?:\(42\.195km\)|42\.195km)", key):
+        return "42.195km"
     if key in {"half", "하프", "하프코스", "하프마라톤"}:
         return "21.0975km"
     if key in {"풀", "풀코스", "full", "풀마라톤"}:
@@ -61,13 +95,90 @@ def distance(name):
     return re.sub(r"^(\d+(?:\.\d+)?)km?$", r"\1km", key)
 
 
-_RESTRICTED = re.compile(r"군민|시민|주민|거주|마니아|매니아|할인|단체|초청|학생|회원|청소년|장애|유공자|소속")
+_RESTRICTED = re.compile(r"관내|도민|군민|시민|주민|거주|마니아|매니아|할인|단체|초청|학생|회원|청소년|장애|유공자|소속")
+
+
+def participant_gift(value: str) -> bool:
+    """Filter generic labels, operational supplies and prizes across OCR and HTML."""
+    key = re.sub(r"\s+", "", value)
+    return (2 <= len(value.strip()) <= 30
+            and key not in {"기념품", "완주기념품", "사은품", "참가기념품", "완주품", "참가품", "미정", "준비중", "없음"}
+            and not re.search(r"추첨|경품|시상|순위|상금|입상자|배번호?|(?:참가)?번호표|기록(?:측정)?칩|"
+                              r"타이밍칩|기록증|생수|간식|보급품|셔틀", key))
+
+
+def team_prices(text):
+    """Keep per-person fees separate from a price for the whole team."""
+    team = r"단체전\s*\(\s*1팀\s*[-:]\s*\d{1,3}\s*[인명]\s*\)"
+    heading = re.search(rf"종목\s*[:：]?\s*(?:({team})\s*[,·/]\s*개인전|개인전\s*[,·/]\s*({team}))", text)
+    if not heading:
+        return []
+    section = text[heading.end():heading.end()+500]
+    fees = re.findall(r"참\s*가\s*비\s*[:：]?\s*1인(?:당)?\s*(\d{1,3}(?:,?\d{3})+)\s*원", section)
+    if len(set(fees)) != 1 or re.search(r"팀당|할인|별도\s*(?:비용|금액)|단체\s*(?:금액|참가비)", section):
+        return []
+    price = int(fees[0].replace(",", ""))
+    if not 1000 <= price <= 2_000_000:
+        return []
+    return [
+        {"name": heading[1] or heading[2],
+         "feeOptions": [{"name": "단체전 1인당", "price": price, "general": False}]},
+        {"name": "개인전", "fee": price},
+    ]
+
+
+def participant_prices(text):
+    """Group explicit participant categories without using a student discount as a public fee."""
+    if not (label := re.search(r"참\s*가\s*비", text)):
+        return []
+    section = re.split(r"환불|시상|추첨|입금\s*계좌|유의사항", text[label.end():][:600])[0]
+    entries = [
+        Entry(distance=course, option=option, price=int(amount.replace(",", "")),
+              general=option in ("일반", "일반인"), gifts=[], cutoff=None)
+        for course, option, amount in re.findall(
+            r"(?<![\d.])(\d+(?:\.\d+)?\s*km?)\s*\(\s*(학생부?|일반인?|청소년)\s*\)"
+            r"\s*[:：]?\s*(\d{1,3}(?:,?\d{3})+)\s*원", section, re.I,
+        )
+    ]
+    if not any(not item.general for item in entries):
+        return []
+    return prices(Guide(title=None, venue=None, date=None, start=None, gathering=None, entries=entries))
+
+
+def regional_prices(text):
+    """Read a labelled price list, never infer columns from flattened table order."""
+    if not re.search(r"관내|군민|지역주민|시민할인", text):
+        return []
+    entry = re.compile(
+        r"\s*[,/·|]?\s*(\d+(?:\.\d+)?\s*km?|하프(?:코스)?|풀(?:코스)?)"
+        r"\s*(?:\(([^()]{1,28})\))?\s*[:：]\s*(\d{1,3}(?:,?\d{3})+)\s*원", re.I,
+    )
+    for label in re.finditer(r"참\s*가\s*비\s*[:：]?", text):
+        rows, prices_seen, start = [], {}, label.end()
+        while (item := entry.match(text, start)) and len(rows) < 40:
+            course, option, amount = item.groups()
+            name = (option or "일반").strip()
+            general = name in {"관외", "일반", "일반인"}
+            if not general and not re.search(r"관내|군민|거주|주민|시민|도민", name):
+                break
+            price = int(amount.replace(",", ""))
+            key = (distance(course), general)
+            if not 1000 <= price <= 2_000_000 or prices_seen.setdefault(key, price) != price:
+                return []
+            rows.append(Entry(distance=course, option=name, price=price, general=general, gifts=[], cutoff=None))
+            start = item.end()
+        if (any(not r.general for r in rows)
+                and all((distance(r.distance), True) in prices_seen for r in rows)):
+            return prices(Guide(title=None, venue=None, date=None, start=None, gathering=None, entries=rows))
+    return []
 
 
 def prices(guide, categories=None):
     grouped = {}
     for e in guide.entries:
-        name = distance(e.distance)
+        label = e.distance.strip()
+        couple = label.endswith("커플")
+        name = distance(label.removesuffix("커플"))
         if not e.price or not 1000 <= e.price <= 2000000 or not re.fullmatch(r"\d+(?:\.\d+)?km", name):
             continue
         if categories is not None and not any(
@@ -76,8 +187,12 @@ def prices(guide, categories=None):
         ):
             continue
         row = grouped.setdefault(name, {"name": name, "feeOptions": []})
-        opt = {"name": e.option or "일반", "price": e.price, "general": e.general and not _RESTRICTED.search(e.option)}
-        gifts = [g.strip() for g in e.gifts if g.strip() and not re.search("추첨|경품|시상|순위|상금", g)]
+        option = e.option or "일반"
+        if couple and "커플" not in option:
+            option = "커플 " + option
+        opt = {"name": option, "price": e.price,
+               "general": e.general and not couple and not _RESTRICTED.search(option)}
+        gifts = [g.strip() for g in e.gifts if participant_gift(g)]
         if gifts:
             opt["giveaways"] = list(dict.fromkeys(gifts))
         if opt not in row["feeOptions"]:
@@ -101,6 +216,7 @@ def prices(guide, categories=None):
             re.split(r"\s*-\s*품절\s*[:：]", s["name"], maxsplit=1)[0].strip()
             for s in category.get("souvenirs", []) if s.get("name")
         ]
+        gifts = [g for g in gifts if participant_gift(g)]
         # Cross-check a selectable product against its published giveaway.
         # Unrecognized categories remain visible without setting the public price.
         general = (label == "일반" or label in gifts) and not _RESTRICTED.search(label)

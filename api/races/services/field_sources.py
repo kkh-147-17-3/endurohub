@@ -38,7 +38,8 @@ def owner(race: Race, field: str) -> str:
     return ''
 
 
-def remember(race: Race, fields: Iterable[str], source: str, url: str | None = None) -> None:
+def remember(race: Race, fields: Iterable[str], source: str, url: str | None = None, *,
+             replaced_venue: bool = False) -> None:
     """A confirmation refreshes evidence without changing the public update timestamp."""
     fields = set(fields) & TRACKED
     if not fields:
@@ -51,7 +52,10 @@ def remember(race: Race, fields: Iterable[str], source: str, url: str | None = N
             status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now,
         )
     for field in fields:
-        if PRIORITY.get(owner(race, field), 0) > PRIORITY[source]:
+        current = owner(race, field)
+        # A newer guide changed the meeting point and archived its previous source.
+        updated = replaced_venue and field == 'location' and source == 'official' and current == 'official_notice'
+        if not updated and PRIORITY.get(current, 0) > PRIORITY[source]:
             if field in sources:
                 sources[field] = {**sources[field], 'last_matched_at': checked, 'matched_by': source}
             continue

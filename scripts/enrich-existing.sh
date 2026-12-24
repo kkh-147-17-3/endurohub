@@ -24,8 +24,14 @@ if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[recheck-enrichment
     # One remaining timeout from run 51567172322. Do not re-bill other official sites.
     retry="811"
 fi
+# This rollout visits the original review cohort first within the normal eligible list.
+# Never force an ineligible race back into the queue or charge for a duplicate pass.
+cohort=""
+if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[identity-61]"* ]]; then
+    cohort='143 462 559 624 710 711 712 713 715 716 717 719 722 724 727 729 730 731 732 734 739 741 743 744 745 750 752 753 754 755 757 758 762 765 768 769 771 772 774 776 777 779 780 781 782 783 784 794 796 797 800 801 802 803 808 810 811 812 813 814 815'
+fi
 start=$(date -u +%FT%TZ)
-docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" crawler-worker python -u - <<'PY'
+docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e COHORT="$cohort" crawler-worker python -u - <<'PY'
 import logging, os, time
 from collections import Counter
 from crawler import config, enrich
@@ -41,6 +47,10 @@ if len(targets) >= 1000:
     raise SystemExit("Target list may be incomplete")
 probe = os.environ['SCOPE'] == 'sample'
 selected = [] if os.environ['RETRY'] else [r for r in targets if (r['id'] in sample) == probe]
+cohort = set(map(int, os.environ['COHORT'].split()))
+if cohort:
+    selected.sort(key=lambda race: race['id'] not in cohort)
+    print("REPORT ineligible cohort", sorted(cohort.difference(r['id'] for r in selected)))
 for item in os.environ['RETRY'].split():
     race = next((r for r in targets if r['id'] == int(item)), None)
     if race:
@@ -78,6 +88,9 @@ for r in Race.objects.filter(pk__in=[597, 714, 725, 764]):
 PY
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/api/v1/races/ > /dev/null
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/ > /dev/null
-docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" api python -u - < scripts/check-roadrun-refresh.py
+docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" -e COHORT="$cohort" api python -u - < scripts/check-roadrun-refresh.py
+if [ -n "$cohort" ]; then
+    docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" api python -u - < scripts/report-enrichment.py
+fi
 date -u +%FT%TZ > "$marker-$scope"
 echo "REPORT $scope complete"
