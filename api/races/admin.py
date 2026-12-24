@@ -29,7 +29,7 @@ from accounts.race_changes import reviewed_race_edit, set_reviewed_status
 from . import instagram_review_admin  # noqa: F401
 from . import timeline_admin  # noqa: F401
 from . import verification_admin  # noqa: F401
-from .forms import RaceAdminForm
+from .forms import SOURCE_CHOICES, RaceAdminForm
 from .listing_cache import batch_listing_changes
 from .pending_comparison import comparison_table
 from .services.field_sources import remember
@@ -606,7 +606,7 @@ class RaceAdmin(ModelAdmin):
 
     @admin.display(description='출처')
     def source_badge(self, obj: Race) -> str:
-        label = '크롤링' if obj.source == 'crawl' else '수동'
+        label = dict(SOURCE_CHOICES).get(obj.source, obj.source or '미확인')
         return format_html(
             '<span style="padding:2px 6px; border-radius:4px; '
             'font-size:11px; border:1px solid #d1d5db;">{}</span>',
@@ -724,6 +724,7 @@ class RaceAdmin(ModelAdmin):
         }
         template = 'admin/races/race/merge.html'
         if 'target' not in request.POST:
+            context['race_choices'] = [(race, self.source_badge(race)) for race in races]
             return TemplateResponse(request, template, context)
         source, target = races
         if str(source.pk) == request.POST['target']:

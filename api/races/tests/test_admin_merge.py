@@ -37,6 +37,21 @@ class AdminMergeTests(TestCase):
         assert token
         return str(token['value'])
 
+    def test_choice_shows_each_races_registration_source(self) -> None:
+        for left, right in [
+            (('crawl', '크롤링'), ('manual', '수동 입력')),
+            (('official_organizer', '공식 주최사'), ('triathlon', '대한철인3종협회')),
+        ]:
+            Race.objects.filter(pk=self.source.pk).update(source=left[0])
+            Race.objects.filter(pk=self.target.pk).update(source=right[0])
+            choice = self.client.post(self.url, self.data)
+            form = BeautifulSoup(choice.content, 'html.parser')
+            for race, label in [(self.source, left[1]), (self.target, right[1])]:
+                with self.subTest(label=label):
+                    button = form.select_one(f'#merge-races button[name=target][value="{race.pk}"]')
+                    assert button and button.parent
+                    self.assertIn(label, button.parent.get_text())
+
     def test_protected_schedule_is_moved_only_after_preview(self) -> None:
         delete_url = reverse('admin:races_race_delete', args=[self.source.pk])
         self.assertTrue(self.client.get(delete_url).context['perms_lacking'])

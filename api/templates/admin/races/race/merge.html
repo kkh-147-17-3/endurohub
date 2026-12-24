@@ -37,9 +37,9 @@
   {% else %}
     <h2>남길 대회 선택</h2>
     <p>같은 대회인지 확인한 후 대표로 유지할 대회를 선택하세요. 다음 화면에서 이관 내역을 검토할 수 있습니다.</p>
-    {% for race in races %}
+    {% for race, source_badge in race_choices %}
       <p><button type="submit" name="target" value="{{ race.pk|stringformat:'d' }}">#{{ race.pk }} 유지</button>
-      {{ race.title }} · {{ race.race_date|date:"Y-m-d" }} · {{ race.get_source_display }}</p>
+      {{ race.title }} · {{ race.race_date|date:"Y-m-d" }} · {{ source_badge }}</p>
     {% endfor %}
   {% endif %}
   <a href="{{ request.get_full_path }}">취소하고 목록으로</a>
