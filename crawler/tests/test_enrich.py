@@ -204,6 +204,19 @@ class EventLinkTests(unittest.TestCase):
         self.assertEqual(extract.call_count, 1)
         self.assertIn("완주자", extract.call_args.args[0])
 
+    def test_slow_site_retry_extends_only_the_time_limit_for_that_run(self):
+        page = MagicMock(spec=enrich.Page)
+        race = {"slug": "slow", "officialUrl": "https://club.example/", "missing": []}
+        for seconds in (360, 120):
+            with self.subTest(seconds=seconds), patch.object(enrich.time, "monotonic", return_value=10), (
+                    patch.object(enrich, "NAVIGATION_SECONDS", seconds)
+                    if seconds != 120 else nullcontext()), patch.object(enrich, "_harvest"):
+                enrich.enrich_race(page, race, {})
+                self.assertEqual(page._race_budget, {"until": 10 + seconds, "visits": 1, "actions": 0})
+                with patch.object(enrich.time, "monotonic", return_value=10 + seconds):
+                    with self.assertRaises(TimeoutError):
+                        enrich._goto(page, race["officialUrl"], race["slug"])
+
     def test_last_ranked_subpage_is_reachable_after_the_landing_page(self):
         root = "https://club.example/"
         race = {"title": "강변마라톤", "raceDate": "2027-03-13", "location": "강변광장",

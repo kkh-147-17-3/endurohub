@@ -315,6 +315,7 @@ def _parse_vision_fees(raw: str, existing: list[dict]) -> bool:
 
 # ── 하위 페이지 탐색 — 요강/코스 안내는 대부분 랜딩이 아닌 하위 페이지에 있다 ──
 MAX_SUBPAGES = 15
+NAVIGATION_SECONDS = 120
 LINK_KEYWORDS_ANY = ("요강", "대회안내", "대회정보", "모집", "개요", "참가안내")   # 필드 무관 요강류
 LINK_KEYWORDS_BY_FIELD = {
     "distances": ("종목", "참가", "코스"),
@@ -894,7 +895,7 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
     }
 
     if isinstance(page, Page):
-        page._race_budget = {"until": time.monotonic()+120, "visits":0, "actions":0}
+        page._race_budget = {"until": time.monotonic() + NAVIGATION_SECONDS, "visits":0, "actions":0}
     _goto(page, url, race["slug"])
     if race.get("identity") and event_id(url):
         pages = kma.collect(page, race, _goto, read_public, _download_image, state, cache, _classify_images)

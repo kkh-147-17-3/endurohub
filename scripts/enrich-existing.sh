@@ -21,8 +21,8 @@ if [ -f "$marker-$scope" ]; then
 fi
 retry=""
 if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[recheck-enrichment-sample]"* ]]; then
-    # Only the eight navigation failures and one malformed event URL from run 51560708808.
-    retry="724 741 755 757 811 779 780 782 799"
+    # One remaining timeout from run 51567172322. Do not re-bill other official sites.
+    retry="811"
 fi
 start=$(date -u +%FT%TZ)
 docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" crawler-worker python -u - <<'PY'
@@ -31,6 +31,9 @@ from collections import Counter
 from crawler import config, enrich
 
 config.require_llm_key()
+if os.environ['RETRY']:
+    # Only this foreground process. Keep the regular worker and page cap unchanged.
+    enrich.NAVIGATION_SECONDS = 360
 logging.basicConfig(level=logging.WARNING)
 sample = {597, 714, 725, 764}
 targets = enrich.fetch_targets(1000)
