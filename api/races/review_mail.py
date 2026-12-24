@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from .constants import SPORT_LABELS, STATUS_LABELS
 from .models import RacePendingChange
+from .pending_comparison import comparison_data
 
 
 class ReviewMailError(RuntimeError):
@@ -87,13 +88,54 @@ def _text(value: Any) -> str:
     return text[:1000] + ('…' if len(text) > 1000 else '')
 
 
+def _cell_text(header: str, value: str | None) -> str | None:
+    if value is None:
+        return None
+    if _SECRET.search(header + '='):
+        return '[민감 정보 생략]'
+    if header == '참가비 옵션' and '\n' in value and not _SECRET.search(value):
+        return '\n'.join(_text(line) for line in value.splitlines())[:1000]
+    return _text(value)
+
+
+def _comparison(field: str, label: str, diff: dict[str, Any]) -> dict[str, Any]:
+    data = comparison_data(field, diff.get('old'), diff.get('new'))
+    if data is None:
+        return {'label': label, 'rows': [(label, '', [('', _text(diff.get('old')), _text(diff.get('new')))])]}
+    if not data['rows']:
+        message = '변경된 종목 없음' if field == 'distances' else '없음'
+        return {'label': label, 'rows': [(label, '', [('', message, message)])]}
+    rows = []
+    for cells in data['rows']:
+        title = label
+        distance = ''
+        values = []
+        for header, (old, new) in zip(data['headers'], cells):
+            if old == new == '—':
+                continue
+            if field == 'distances' and header == '종목':
+                if old == new:
+                    title = _text(old)
+                    continue
+                title = '종목 추가' if old is None else '종목 삭제'
+            if field == 'distances' and header == '거리' and old == new:
+                distance = _text(old)
+                continue
+            caption = '' if header in ('내용', '종목') else _text(header)
+            values.append((caption, _cell_text(header, old), _cell_text(header, new)))
+        rows.append((title, distance, values))
+    return {'label': label, 'rows': rows}
+
+
 def _card(bucket: str, entry: dict[str, Any]) -> dict[str, Any]:
     event = entry.get('event') or entry
     sport = _SPORTS.get(event.get('discipline', ''), '')
     title = _text(event.get('title') or entry.get('title') or '대회 정보 확인')
     start = event.get('event_date') or event.get('race_date')
     end = event.get('event_end_date') or event.get('race_end_date')
-    details = []
+    details: list[str] = []
+    changes = entry.get('changes', {})
+    digest_only: set[int] = set()
     if start:
         period = _text(start) + (f' ~ {_text(end)}' if end and end != start else '')
         details.append(period + (f' · {_text(event["location"])}' if event.get('location') else ''))
@@ -116,20 +158,33 @@ def _card(bucket: str, entry: dict[str, Any]) -> dict[str, Any]:
             fee = course.get('fee')
             courses.append(_text(course.get('name')) + (f' {fee:,}원' if isinstance(fee, int) else ''))
     if courses:
+        if 'distances' in changes:
+            digest_only.add(len(details))
         details.append('종목  ' + ' · '.join(courses))
     if reason := entry.get('reason') or entry.get('message'):
+        if entry.get('pending_id') and _public_link(entry.get('admin_url')) and any(
+            reason == f'{RacePendingChange.FIELD_LABELS.get(key, key)} 변경을 승인하거나 거부해 주세요.'
+            for key in changes
+        ):
+            digest_only.add(len(details))
         details.append(_text(reason))
     if evidence := event.get('amateur_evidence') or event.get('evidence'):
         details.append(f'참가 근거  {_text(evidence)}')
     for match in entry.get('matches', []):
         day = match.get('race_date') or match.get('raceDate')
         details.append(f'기존 대회 #{_text(match.get("id"))}  {_text(match.get("title"))} · {_text(day)}')
-    for field, diff in sorted(entry.get('changes', {}).items()):
+    comparisons = []
+    for field, diff in sorted(changes.items()):
         key = re.sub(r'([A-Z])', r'_\1', field).lower()
-        details.append(f'{_FIELDS.get(key, _text(field))}  {_text(diff.get("old"))} → {_text(diff.get("new"))}')
+        label = _FIELDS.get(key, _text(field))
+        comparisons.append(_comparison(key, label, diff))
+        digest_only.add(len(details))
+        details.append(f'{label}  {_text(diff.get("old"))} → {_text(diff.get("new"))}')
     if entry.get('approval_id'):
         details.append(f'승인 ID  {_text(entry["approval_id"])}')
     if entry.get('pending_id'):
+        if comparisons:
+            digest_only.add(len(details))
         details.append(f'변경 요청 #{_text(entry["pending_id"])}')
     urls = [entry.get('source_url'), event.get('source_url'), event.get('evidence_url'),
             entry.get('verification_url'), event.get('registration_url'), *entry.get('sources', [])]
@@ -139,10 +194,18 @@ def _card(bucket: str, entry: dict[str, Any]) -> dict[str, Any]:
         details.append(f'{phase}  {_text(update.get("start"))} ~ {_text(update.get("end"))} · {status}')
         urls.append(update.get('source_url'))
     links = sorted({safe for url in urls if (safe := _public_link(url))})
-    return {
+    card: dict[str, Any] = {
         'category': _BUCKETS[bucket], 'title': f'[{sport}] {title}' if sport else title, 'details': details,
         'admin_url': _public_link(entry.get('admin_url')), 'links': links,
     }
+    if comparisons:
+        # Preserve the pre-redesign cache key so an update cannot resend pending requests.
+        card['digest'] = _digest(card)
+        card['details'] = [line for i, line in enumerate(details) if i not in digest_only]
+        card['comparisons'] = comparisons
+        if entry.get('pending_id'):
+            card['request_id'] = _text(entry['pending_id'])
+    return card
 
 
 def _historical(entry: dict[str, Any], today: date) -> bool:
@@ -226,11 +289,23 @@ def _deliver(cards: list[dict[str, Any]], recipient: str, report: dict[str, Any]
         lines.append(notice)
     for item in cards:
         lines.extend(['', f"[{item['category']}] {item['title']}", *item['details']])
+        if item.get('request_id'):
+            lines.append(f"변경 요청 #{item['request_id']}")
+        for change in item.get('comparisons', []):
+            for title, distance, values in change['rows']:
+                if distance:
+                    title += f' ({distance})'
+                parts = []
+                for label, old, new in values:
+                    value = new if old == new else f'{old or "—"} → {new or "—"}'
+                    parts.append(f'{label} {value}' if label else value)
+                lines.append(title + '  ' + ' · '.join(parts))
         if item['admin_url']:
             lines.append(f"관리자 검토  {item['admin_url']}")
         lines.extend(item['links'])
     html = render_to_string('emails/race_review.html', {
         'cards': cards, 'summary': summary, 'source': source, 'checked': checked, 'notice': notice,
+        'heading': ' · '.join(subjects), 'header_meta': '운영 리포트', 'multiple_categories': len(totals) > 1,
     })
     message = EmailMultiAlternatives(
         subject=subject, body='\n'.join(lines), to=[recipient], from_email=settings.DEFAULT_FROM_EMAIL,
@@ -254,7 +329,7 @@ def send_review_report(report: dict[str, Any], *, force: bool = False) -> bool:
         recipient = settings.CRAWL_REPORT_EMAIL.strip()
         validate_email(recipient)
         prefix = 'race-review:' + _digest([recipient, report.get('source')]) + ':'
-        keyed = {prefix + _digest(card): card for card in cards}
+        keyed = {prefix + (card.get('digest') or _digest(card)): card for card in cards}
         lock, owner = prefix + 'lock', uuid4().hex
         if not cache.add(lock, owner, timeout=180):
             raise ReviewMailError('다른 작업에서 관리자 검토 메일을 전송 중입니다.')

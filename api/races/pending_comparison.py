@@ -29,7 +29,9 @@ def _cell(key: str, value: Any) -> str:
     return str(value)
 
 
-def _decode(raw: str | None) -> Any:
+def _decode(raw: Any) -> Any:
+    if not isinstance(raw, str):
+        return raw
     try:
         return json.loads(raw or 'null')
     except (ValueError, RecursionError):
@@ -79,19 +81,17 @@ def _pairs(old: list[Record], new: list[Record], courses: bool) -> Iterator[tupl
         yield None, item
 
 
-def comparison_table(change: RacePendingChange) -> str | None:
-    if change.field_name not in change.JSON_FIELDS:
+def comparison_data(field: str, before_value: Any, after_value: Any) -> dict[str, Any] | None:
+    if field not in RacePendingChange.JSON_FIELDS:
         return None
-    values = [_decode(change.old_value), _decode(change.new_value)]
+    values = [_decode(before_value), _decode(after_value)]
     if not any(isinstance(items, list) for items in values):
         return None
     old, new = (_records(value) for value in values)
-    courses = change.field_name == 'distances'
+    courses = field == 'distances'
     empty_old, empty_new = not old, not new
     if courses:
         old, new = _changed_courses(old, new)
-        if not old and not new:
-            return '변경된 종목 없음'
     labels = {**LABELS, 'name': '종목'} if courses else LABELS
     keys = {key for item in old + new for key in item} or {'내용'}
     columns = [key for key in labels if key in keys] + sorted(keys - labels.keys())
@@ -100,8 +100,16 @@ def comparison_table(change: RacePendingChange) -> str | None:
           _cell(key, after.get(key)) if after is not None else None) for key in columns]
         for before, after in _pairs(old, new, courses)
     ]
-    return render_to_string('admin/races/pending_comparison.html', {
-        'field': change.field_label,
+    return {
         'headers': [labels.get(key, key) for key in columns],
         'rows': rows, 'empty_old': empty_old, 'empty_new': empty_new,
-    })
+    }
+
+
+def comparison_table(change: RacePendingChange) -> str | None:
+    data = comparison_data(change.field_name, change.old_value, change.new_value)
+    if data is None:
+        return None
+    if change.field_name == 'distances' and not data['rows']:
+        return '변경된 종목 없음'
+    return render_to_string('admin/races/pending_comparison.html', {'field': change.field_label, **data})

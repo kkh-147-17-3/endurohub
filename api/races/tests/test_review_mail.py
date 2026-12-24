@@ -1,8 +1,10 @@
 from copy import deepcopy
 from datetime import date
+import json
 from typing import Any
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from django.core import mail
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
@@ -25,6 +27,94 @@ class ReviewMailTests(SimpleTestCase):
             'changes': {'registration_end': {'old': '2027-02-01', 'new': '2027-02-03'}},
         }
 
+    def test_review_dates_highlight_both_values_and_link_to_the_request(self) -> None:
+        self.assertTrue(send_review_report({'pending': [self.pending]}))
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        page = BeautifulSoup(str(message.alternatives[0][0]), 'html.parser')
+        self.assertEqual([el.get_text(strip=True) for el in page.select('del, ins')], ['2027-02-01', '2027-02-03'])
+        self.assertEqual([el['href'] for el in page.select('a[href]')], [self.pending['admin_url']])
+        self.assertIn('접수마감일  2027-02-01 → 2027-02-03', message.body)
+
+    def test_reordered_courses_do_not_produce_a_blank_comparison(self) -> None:
+        courses = [{'name': '10km', 'fee': 35000}, {'name': '5km', 'fee': 0}]
+        changes = {'distances': {'old': courses, 'new': courses[::-1]}}
+        self.assertTrue(send_review_report({'pending': [{**self.pending, 'changes': changes}]}))
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        for content in (message.body, str(message.alternatives[0][0])):
+            self.assertIn('변경된 종목 없음', content)
+            self.assertNotIn('10km', content)
+
+    def test_course_summary_is_not_repeated_above_the_changes(self) -> None:
+        same = {'name': '5km', 'fee': 10000}
+        new = {'name': '하프', 'fee': 45000, 'fee_options': [
+            {'name': '일반', 'price': 45000}, {'name': '단체', 'price': 35000},
+        ]}
+        changes = {'distances': {'old': [same], 'new': [same, new]}}
+        self.assertTrue(send_review_report({'changes': [{
+            'event': {'title': '봄 달리기', 'distances': [same, new]}, 'changes': changes,
+        }]}))
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        page = BeautifulSoup(str(message.alternatives[0][0]), 'html.parser')
+        for content in (message.body, page.get_text(' ', strip=True)):
+            self.assertNotIn('5km', content)
+            self.assertEqual(content.count('하프'), 1)
+            self.assertIn('단체', content)
+            self.assertIn('35,000원', content)
+
+    def test_pending_request_keeps_its_id_without_repeating_the_action(self) -> None:
+        reason = '접수마감일 변경을 승인하거나 거부해 주세요.'
+        entry = {**self.pending, 'reason': reason, 'source_url': 'https://example.org/notice?token=PRIVATE'}
+        self.assertTrue(send_review_report({'pending': [entry]}))
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        page = BeautifulSoup(str(message.alternatives[0][0]), 'html.parser')
+        self.assertIn('#17', page.get_text())
+        self.assertNotIn(reason, page.get_text())
+        self.assertIn('관리자 화면에서 검토', page.get_text())
+        self.assertIn('https://example.org/notice', [link['href'] for link in page.select('a[href]')])
+        self.assertNotIn('PRIVATE', str(page))
+
+    def test_array_changes_escape_markup_and_remove_credentials_from_each_value(self) -> None:
+        changes = {'organizer_notices': {'old': 'null', 'new': [
+            '<img src=x>', 'https://example.org/info?idx=3&token=PRIVATE', 'Bearer PRIVATE',
+        ]}, 'registration_phases': {'old': [], 'new': [{'label': '일반', 'token': 'PRIVATE'}]}}
+        self.assertTrue(send_review_report({'pending': [{**self.pending, 'changes': changes}]}))
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        html = str(message.alternatives[0][0])
+        for content in (message.body, html):
+            self.assertNotIn('PRIVATE', content)
+            self.assertIn('https://example.org/info?idx=3', content)
+            self.assertIn('일반', content)
+        self.assertNotIn('<img', html)
+        self.assertIn('&lt;img src=x&gt;', html)
+
+    def test_course_comparison_omits_unchanged_rows_in_both_formats(self) -> None:
+        course = {'name': '20km', 'distance_meter': 20000, 'start_time': '09:00'}
+        same = {'name': '10km', 'distance_meter': 10000, 'fee': 35000}
+        changes = {'distances': {
+            'old': json.dumps([same, {**course, 'fee': 40000}]),
+            'new': json.dumps([{**course, 'fee': 60000}, same]),
+        }}
+        self.assertTrue(send_review_report({'pending': [{**self.pending, 'changes': changes}]}))
+        message = mail.outbox[0]
+        assert isinstance(message, mail.EmailMultiAlternatives)
+        page = BeautifulSoup(str(message.alternatives[0][0]), 'html.parser')
+        for content in (message.body, page.get_text(' ', strip=True)):
+            self.assertIn('20km', content)
+            self.assertIn('참가비', content)
+            self.assertIn('40,000원', content)
+            self.assertIn('60,000원', content)
+            self.assertNotIn('10km', content)
+            self.assertNotIn('distance_meter', content)
+        rows = page.select('table[aria-label="종목 변경"] tbody tr')
+        self.assertEqual(len(rows), 1)
+        self.assertEqual([el.get_text(strip=True) for el in rows[0].select('del, ins')], ['40,000원', '60,000원'])
+        self.assertIn('40,000원 → 60,000원', message.body)
+
     def test_all_decisions_and_repeated_errors_in_one_admin_email(self) -> None:
         event = {'discipline': 'trail_running', 'title': '봄 트레일', 'event_date': '2027-04-02',
                  'amateur_evidence': '동호인', 'registration_status': 'open',
@@ -46,13 +136,15 @@ class ReviewMailTests(SimpleTestCase):
         assert isinstance(message, mail.EmailMultiAlternatives)
         html = str(message.alternatives[0][0])
         for content in (message.body, html):
-            for value in ['서울 기부런', self.pending['admin_url'], '접수마감일', '2027-02-01 → 2027-02-03',
+            for value in ['서울 기부런', self.pending['admin_url'], '접수마감일',
                           '2026.12.12 12:00 KST', '10K 35,000원', '트레일러닝', '동호인', '접수 중', 'aaad12', 'instagram.com/p/abc/', '대회일',
                           '접수일 불일치', '기존 대회 #78', '봄 축제', '@abc', '@def']:
                 self.assertIn(value, content)
             self.assertEqual(content.count('인증 오류 190'), 1)
             self.assertNotIn('선발전', content)
             self.assertNotIn('변경 없음', content)
+        for text in (message.body, BeautifulSoup(html, 'html.parser').get_text(' ', strip=True)):
+            self.assertIn('2027-02-01 → 2027-02-03', text)
         self.assertNotIn('<script>', html)
         self.assertIn('&lt;script&gt;', html)
 
