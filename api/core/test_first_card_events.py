@@ -22,7 +22,7 @@ def browser() -> APIClient:
     return client
 
 
-def event(kind: str, **fields) -> dict:
+def event(kind: str, **fields: object) -> dict:
     return {
         'event_type': f'recommendation_{kind}',
         'properties': {'item_type': 'race', 'item_id': '456', **PLACEMENT, **fields},
