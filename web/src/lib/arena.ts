@@ -76,12 +76,13 @@ export function arenaFeeShort(fee: number | null): string {
 }
 
 /** Price shown on race lists. A missing fee and a free course are distinct. */
-export function raceListFee(race: Race): string {
+export function raceListFee(race: Race, style: 'short' | 'full' = 'short'): string {
     if (race.scheduleUnderReview || race.status === 'cancelled') return '';
     const { min, max } = arenaFeeRange(race);
-    if (min === 0) return max ? '무료~' + arenaFeeShort(max) : '무료';
     if (min == null) return '';
-    return arenaFeeShort(min) + (max != null && max > min ? '~' : '');
+    const format = style === 'full' ? (v: number) => v.toLocaleString('ko-KR') + '원' : arenaFeeShort;
+    if (min === 0) return max ? '무료~' + format(max) : '무료';
+    return format(min) + (max != null && max > min ? (style === 'full' ? '부터' : '~') : '');
 }
 
 export function arenaFeeFull(fee: number | null): string {

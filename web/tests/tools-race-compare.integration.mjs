@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { startToolsServer } from './support/tools-server.mjs';
 import { comparisonPath } from '../src/lib/race-compare.ts';
+import { GUEST_FAVORITES_KEY } from '../src/lib/guest-favorites.ts';
 
 const spring = { id: 1, slug: '봄-대회', title: '봄 마라톤', raceDate: '2027-04-04',
     sport: 'running', sportLabel: '마라톤', status: 'registration_open', statusLabel: '접수 중',
@@ -117,6 +118,116 @@ test('empty favorites align with the header and keep clear space around the head
         assert.ok(Math.abs(box.x - logo.x) < 1, 'header alignment at ' + width);
         assert.ok(top >= 32 && Math.abs(top - bottom) < 1, 'balanced padding at ' + width);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+});
+
+test('saved race shows a calendar date and one deadline before the guest storage notice', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    const race = { ...spring, title: '2027 인천k-마라톤', raceDate: '2027-04-11', region: '인천', daysUntilRegistrationEnd: 6,
+        distances: ['42.195km', '10km', '5km'].map((name, i) => ({ name, fee: i === 0 ? 60000 : 40000 })) };
+    await page.route('**/api/v1/races/favorites/preview/', route =>
+        route.fulfill({ json: { results: [race], aliases: {}, missing: [] } }));
+    await page.addInitScript(key => localStorage.setItem(key, '[1]'), GUEST_FAVORITES_KEY);
+    await page.goto(server.baseUrl + '/mypage/favorites');
+    const link = page.getByRole('link', { name: new RegExp(race.title) });
+    const remove = page.getByRole('button', { name: race.title + ' 브라우저에서 삭제' });
+    await remove.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1440, 1024, 701, 700, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const date = link.locator('time');
+        const when = await date.boundingBox();
+        const title = await link.getByText(race.title, { exact: true }).boundingBox();
+        const button = await remove.boundingBox();
+        const row = await link.boundingBox();
+        assert.ok(when.x + when.width + 16 <= title.x || when.y + when.height < title.y,
+            'separate the date from the race name at ' + width);
+        assert.equal(await date.getAttribute('datetime'), race.raceDate);
+        const deadline = link.getByText('접수 마감 D-6', { exact: true });
+        assert.equal(await deadline.count(), 1);
+        if (width <= 700) {
+            const badge = await deadline.boundingBox();
+            const center = box => box.y + box.height / 2;
+            assert.ok(Math.abs(center(when) - center(badge)) < 2, 'date and status share a line at ' + width);
+            assert.ok(when.x + when.width < badge.x && badge.x + badge.width < button.x);
+            assert.ok(badge.y + badge.height < title.y);
+            assert.equal(await date.innerText(), '2027.04.11 (일)');
+            assert.ok(when.height < title.height, 'date stays smaller than the race title');
+        } else {
+            assert.match(await date.innerText(), /2027년 4월\s*11\s*일요일/);
+            const day = await date.getByText('11', { exact: true }).boundingBox();
+            assert.ok(day.height <= title.height, 'day number should not tower over the race name at ' + width);
+            assert.ok(row.height <= 116, 'keep a single-title desktop row compact at ' + width);
+        }
+        assert.doesNotMatch(await link.innerText(), /마감 임박/);
+        assert.match(await link.innerText(), /참가비 40,000원부터/);
+        const note = await page.getByText(/이 브라우저에만 저장됩니다/).first().boundingBox();
+        assert.ok(note.y > row.y + row.height, 'storage help comes after favorites at ' + width);
+        assert.ok(button.x >= row.x + row.width);
+        assert.ok(button.width >= 44 && button.height >= 44);
+        const courses = link.getByText('42.195km · 10km · 5km', { exact: true });
+        assert.equal(await courses.count(), 1, 'group the courses separately from region and sport');
+        const lines = await courses.evaluate(el => el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight));
+        assert.ok(lines < 1.1, 'keep the short course list together at ' + width);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await remove.click();
+    await page.getByRole('heading', { name: '아직 저장한 대회가 없습니다' }).waitFor();
+});
+
+test('favorites toggle comparison in place without moving the first race', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.route('**/api/v1/races/favorites/preview/', route =>
+        route.fulfill({ json: { results: [spring, sea, trail], aliases: {}, missing: [] } }));
+    await page.addInitScript(key => localStorage.setItem(key, '[1,2,3]'), GUEST_FAVORITES_KEY);
+    await page.goto(server.baseUrl + '/mypage/favorites');
+    const main = page.getByRole('main');
+    const enter = main.getByRole('link', { name: '대회 비교', exact: true });
+    const exit = main.getByRole('link', { name: '비교 종료' });
+    const title = main.getByText(spring.title, { exact: true });
+    const show = main.getByRole('button', { name: '비교표 보기' });
+    await enter.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1172, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const before = await enter.boundingBox();
+        const first = await title.boundingBox();
+        await enter.click();
+        await exit.waitFor();
+        const after = await exit.boundingBox();
+        assert.ok(Math.abs(before.x - after.x) < 1 && Math.abs(before.y - after.y) < 1,
+            'keep the compare toggle in place at ' + width);
+        const next = await title.boundingBox();
+        assert.ok(Math.abs(first.x - next.x) < 1 && Math.abs(first.y - next.y) < 1,
+            'keep the first race in place at ' + width);
+        assert.equal(await main.getByRole('link', { name: '검색에서 추가' }).count(), 1);
+        const check = main.getByLabel(spring.title + ' 비교 선택');
+        assert.equal(await check.isChecked(), false);
+        await check.check();
+        assert.equal(await show.isEnabled(), false);
+        await main.getByLabel(sea.title + ' 비교 선택').check();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        await show.click();
+        const dialog = page.getByRole('dialog', { name: '대회 비교표' });
+        await dialog.getByRole('button', { name: '닫기' }).click();
+        await exit.click();
+        await enter.waitFor();
+        assert.equal(await main.getByRole('checkbox').count(), 0);
+        assert.equal(await main.getByRole('button', { name: /브라우저에서 삭제/ }).count(), 3);
     }
 });
 

@@ -17,9 +17,13 @@
 	} = $props();
 	const selection = getComparison();
 	const count = $derived(selection.items.length);
+	// Favorites already show the selection on each row. Keep other pages' picks removable.
+	const picks = $derived(favorites
+		? selection.items.filter(item => !rows.some(row => row.id === item.race.id))
+		: selection.items);
 	let dialog: HTMLDialogElement;
 
-	function openTable() {
+	export function openTable() {
 		dialog.showModal();
 		trackRaceAction('compare_open');
 	}
@@ -44,44 +48,48 @@
 	});
 </script>
 
-<section class="selection" aria-label="대회 비교">
-	<div class="controls">
-		<strong aria-live="polite">{count}개 선택</strong>
-		<a class="cancel" href={comparisonHref(page.url, false)} data-sveltekit-noscroll
-			onclick={() => selection.items = []}>비교 종료</a>
-		<Button size="sm" variant="signal" disabled={count < 2} onclick={openTable}>비교표 보기</Button>
+{#snippet pickedRaces()}
+	<div class="picks">
+		{#each picks as {race} (race.id)}
+			<button type="button" aria-label={race.title + ' 비교에서 제외'} title={race.title}
+				onclick={() => selection.items = toggleRace(selection.items, race)}>
+				<span>{race.title}</span><span aria-hidden="true">×</span>
+			</button>
+		{/each}
 	</div>
-	{#if count}
-		<div class="picks">
-			{#each selection.items as {race} (race.id)}
-				<button type="button" aria-label={race.title + ' 비교에서 제외'} title={race.title}
-					onclick={() => selection.items = toggleRace(selection.items, race)}>
-					<span>{race.title}</span><span aria-hidden="true">×</span>
-				</button>
-			{/each}
+{/snippet}
+
+{#if favorites}
+	{#if picks.length}{@render pickedRaces()}{/if}
+{:else}
+	<section class="selection" aria-label="대회 비교">
+		<div class="controls">
+			<strong aria-live="polite">{count}개 선택</strong>
+			<a class="cancel" href={comparisonHref(page.url, false)} data-sveltekit-noscroll
+				onclick={() => selection.items = []}>비교 종료</a>
+			<Button size="sm" variant="signal" disabled={count < 2} onclick={openTable}>비교표 보기</Button>
 		</div>
-	{/if}
-	<div class="guide">
-		<span>{count === MAX_COMPARISONS ? '대회를 바꾸려면 선택을 해제하세요.' : '대회를 2~3개 선택하면 비교표를 공유할 수 있어요.'}</span>
-		{#if favorites}
-			<a href="/races?compare=1">검색에서 추가</a>
-		{:else if page.data.user || $guestFavorites.ids.length}
-			<a href="/mypage/favorites?compare=1">관심 대회에서 추가</a>
-		{/if}
-	</div>
-</section>
+		{#if count}{@render pickedRaces()}{/if}
+		<div class="guide">
+			<span>{count === MAX_COMPARISONS ? '대회를 바꾸려면 선택을 해제하세요.' : '대회를 2~3개 선택하면 비교표를 공유할 수 있어요.'}</span>
+			{#if page.data.user || $guestFavorites.ids.length}
+				<a href="/mypage/favorites?compare=1">관심 대회에서 추가</a>
+			{/if}
+		</div>
+	</section>
+{/if}
 
 {#if rows.length}
-	<CalendarRaceList showYear {rows} {showSport} groupByDate={!favorites} latestFirst={!favorites} separateDays={!favorites}>
-		{#snippet action(race)}
-			{@const checked = selection.items.some(item => item.race.id === race.id)}
-			<label>
-				<input type="checkbox" {checked} aria-label={race.title + ' 비교 선택'}
-					disabled={!checked && count >= MAX_COMPARISONS}
-					onchange={() => selection.items = toggleRace(selection.items, race)} />
-			</label>
-		{/snippet}
-	</CalendarRaceList>
+	{#snippet checkbox(race: Race)}
+		{@const checked = selection.items.some(item => item.race.id === race.id)}
+		<label class:trailing={favorites}>
+			<input type="checkbox" {checked} aria-label={race.title + ' 비교 선택'}
+				disabled={!checked && count >= MAX_COMPARISONS}
+				onchange={() => selection.items = toggleRace(selection.items, race)} />
+		</label>
+	{/snippet}
+	<CalendarRaceList showYear {rows} {showSport} panel={!favorites} groupByDate={!favorites} latestFirst={!favorites}
+		separateDays={!favorites} action={favorites ? undefined : checkbox} trailingAction={favorites ? checkbox : undefined} />
 {/if}
 
 <dialog bind:this={dialog} aria-label="대회 비교표">
@@ -119,6 +127,10 @@
 	.picks button span:first-child { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 	.picks button span:last-child { font-size: 17px; }
 	label { display: flex; align-items: center; justify-content: center; width: 44px; min-height: 48px; cursor: pointer; margin-left: -9px; }
+	.trailing { flex: none; min-height: 44px; margin: 0; }
+	@media (max-width: 700px) {
+		.trailing { margin: 3px -8px 0 0; }
+	}
 	input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent); }
 	input:disabled { cursor: default; opacity: .45; }
 	dialog {

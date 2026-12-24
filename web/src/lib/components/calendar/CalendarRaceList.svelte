@@ -22,6 +22,7 @@
 		showRegistrationStatus = true,
 		jumpDay,
 		action,
+		trailingAction,
 		onraceclick
 	}: {
 		rows: Race[];
@@ -36,6 +37,7 @@
 		showRegistrationStatus?: boolean;
 		jumpDay?: number;
 		action?: Snippet<[Race]>;
+		trailingAction?: Snippet<[Race]>;
 		onraceclick?: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
 	} = $props();
 
@@ -90,7 +92,9 @@
 </script>
 
 {#snippet raceRows(items: Race[], showDate: boolean)}
-	<ul class="rows" class:eh-panel={grouped && separateDays}>
+	{@const fullDate = showDate && showYear}
+	{@const shortDate = showDate && !showYear}
+	<ul class="rows" class:agenda={fullDate} class:eh-panel={grouped && separateDays}>
 		{#each items as race (race.id)}
 			{@const registration = badge(race)}
 			{@const details = [
@@ -98,30 +102,45 @@
 				showSport ? sportLabels[race.sport] ?? race.sportLabel : '',
 				race.scheduleUnderReview ? '' : distanceLabel(race)
 			].filter(Boolean)}
-			{@const fee = raceListFee(race)}
+			{@const fee = raceListFee(race, fullDate ? 'full' : 'short')}
 			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
-			<li class:selectable={!!action}>
+			<li class:selectable={!!action} class:with-trailing={!!trailingAction}>
 				{@render action?.(race)}
-				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
-					<span class="row-copy" class:row-copy--dated={showDate}>
-						{#if showDate}
+				<a class="race-row" class:full-date={fullDate} href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
+					{#if fullDate}
+						{#if race.raceDate && !race.scheduleUnderReview}
+							{@const [year, month, day] = race.raceDate.split('-').map(Number)}
+							{@const weekday = formatDateDay(race.raceDate)}
+							<time class="date-column eh-data" datetime={race.raceDate}>
+								<span class="compact-date">{formatDate(race.raceDate)} ({weekday})</span>
+								<span class="month">{year}년 {month}월</span>
+								<strong>{day}</strong>
+								<span>{weekday}요일</span>
+							</time>
+						{:else}
+							<span class="date-column">미정</span>
+						{/if}
+					{/if}
+					<span class="row-copy" class:row-copy--dated={shortDate}>
+						{#if shortDate}
 							{#if race.raceDate && !race.scheduleUnderReview}
-								<time class="row-date eh-data" datetime={race.raceDate}>
-									{#if showYear}<span class="row-year">{race.raceDate.slice(0, 4)}년</span>{/if}
-									{formatDateShort(race.raceDate)}
-								</time>
+								<time class="row-date eh-data" datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>
 							{:else}
 								<span class="row-date row-date--unknown">미정</span>
 							{/if}
 						{/if}
 						<span class="row-name">{race.title}</span>
-						{#if showDate && race.raceDate && !race.scheduleUnderReview}
+						{#if shortDate && race.raceDate && !race.scheduleUnderReview}
 							<span class="row-weekday">{formatDateDay(race.raceDate)}</span>
 						{/if}
 						{#if !race.scheduleUnderReview && race.raceDate && race.raceEndDate && race.raceEndDate > race.raceDate}
 							<span class="row-details"><time datetime={race.raceEndDate}>{formatDate(race.raceEndDate)}</time>까지</span>
 						{/if}
-						{#if details.length}
+						{#if fullDate && details.length}
+							<span class="row-details detail-groups">
+								{#each details as detail}<span>{detail}</span>{/each}
+							</span>
+						{:else if details.length}
 							<span class="row-details">{details.join(' · ')}</span>
 						{/if}
 						{#if fee}
@@ -130,15 +149,20 @@
 					</span>
 					{#if showRegistrationStatus || registration.status !== 'open' || (deadline != null && deadline >= 0)}
 						<span class="row-status">
-							{#if showRegistrationStatus || registration.status !== 'open'}
-								<Badge status={registration.status}>{registration.label}</Badge>
-							{/if}
-							{#if deadline != null && deadline >= 0}
-								<span class="row-deadline eh-data">{deadline === 0 ? '오늘 마감' : '마감 D-' + deadline}</span>
+							{#if fullDate && registration.status === 'closing' && deadline != null && deadline >= 0}
+								<Badge status="closing">{deadline === 0 ? '오늘 접수 마감' : '접수 마감 D-' + deadline}</Badge>
+							{:else}
+								{#if showRegistrationStatus || registration.status !== 'open'}
+									<Badge status={registration.status}>{registration.label}</Badge>
+								{/if}
+								{#if deadline != null && deadline >= 0}
+									<span class="row-deadline eh-data">{deadline === 0 ? '오늘 마감' : '마감 D-' + deadline}</span>
+								{/if}
 							{/if}
 						</span>
 					{/if}
 				</a>
+				{@render trailingAction?.(race)}
 			</li>
 		{/each}
 	</ul>
@@ -197,6 +221,8 @@
 		border-radius: var(--r-2); color: var(--text-muted); text-decoration: none;
 	}
 	.selectable .race-row { margin-inline-start: 0; }
+	.with-trailing { display: flex; align-items: center; gap: var(--sp-2); }
+	.with-trailing .race-row { flex: 1; min-width: 0; margin-inline-end: 0; }
 	@media (hover: hover) and (pointer: fine) {
 		.race-row:hover { background: var(--paper-100); }
 		.race-row:hover .row-name { color: var(--text-accent); }
@@ -209,15 +235,51 @@
 	.row-copy--dated > :is(.row-name, .row-details) { grid-column: 2; }
 	.row-date, .row-name { grid-row: 1; color: var(--text-strong); font-size: 15px; font-weight: 700; line-height: 1.35; }
 	.row-date, .row-weekday { grid-column: 1; white-space: nowrap; }
-	.row-year { margin-right: var(--sp-1); font-size: 12px; font-weight: 500; color: var(--text-muted); }
 	.row-date--unknown, .row-weekday, .row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 	.row-weekday { grid-row: 2; }
 	.row-fee { font-variant-numeric: tabular-nums; }
 	.row-status { flex: none; display: grid; justify-items: end; gap: 4px; }
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
 	.row-deadline { color: var(--text-accent); font-size: 11px; }
+	.agenda { border-block: var(--border-hair); }
+	.full-date {
+		margin-inline: 0; padding: var(--sp-4) var(--sp-2); gap: var(--sp-6);
+	}
+	.date-column {
+		flex: none; display: grid; grid-template-columns: max-content max-content; align-items: center;
+		gap: var(--sp-1) var(--sp-2); width: 112px; border-right: var(--border-hair);
+		font-size: var(--text-body-sm); font-weight: 600; line-height: 1.25; white-space: nowrap;
+	}
+	.month { grid-column: 1 / -1; color: var(--text-accent); font-weight: 700; }
+	.compact-date { display: none; }
+	.date-column strong { color: var(--text-strong); font-size: var(--text-h2); font-weight: 700; line-height: 1.15; }
+	.full-date .row-name {
+		font-size: 20px; font-weight: 750; letter-spacing: var(--track-heading);
+		color: var(--text-accent); text-decoration: underline; text-underline-offset: 0.14em;
+		text-decoration-thickness: 0.07em; word-break: keep-all;
+	}
+	.full-date .row-details { font-size: var(--text-body-sm); font-weight: 500; word-break: keep-all; }
+	.detail-groups { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+	.full-date .row-status :global(.eh-badge) {
+		padding: 5px 9px; border-radius: 0.5em; font-size: var(--text-body-sm); font-weight: 700; line-height: 1.35;
+	}
+	.full-date .row-deadline { font-size: var(--text-caption); }
+	@media (max-width: 700px) {
+		.race-row.full-date {
+			display: grid; grid-template-columns: max-content minmax(0, 1fr);
+			gap: 6px var(--sp-2); padding: 14px 0;
+		}
+		.date-column { display: block; width: auto; border: 0; }
+		.date-column > :not(.compact-date) { display: none; }
+		.compact-date { display: inline; }
+		.full-date .row-status { grid-area: 1 / 2; display: flex; align-items: center; flex-wrap: wrap; }
+		.full-date .row-status :global(.eh-badge) { padding: 3px 7px; font-size: 12px; }
+		.full-date .row-deadline { font-size: 12px; }
+		.full-date .row-copy { grid-column: 1 / -1; }
+		.full-date .row-name { font-size: 18px; }
+		.with-trailing { align-items: flex-start; }
+	}
 	@media (max-width: 480px) {
-		.row-year { display: block; margin-right: 0; }
 		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }
 		.row-copy { column-gap: 6px; }
 		.row-copy--dated { grid-template-columns: minmax(36px, max-content) minmax(0, 1fr); }
