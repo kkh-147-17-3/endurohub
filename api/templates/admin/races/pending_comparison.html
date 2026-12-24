@@ -1,0 +1,30 @@
+<div class="pending-table">
+    <table aria-label="{{ field }} 변경 전후">
+        <thead>
+            <tr>
+                {% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% if empty_old %}<tr><td colspan="{{ headers|length }}"><del>없음</del></td></tr>{% endif %}
+            {% for row in rows %}
+                <tr>
+                    {% for old, new in row %}
+                        <td>
+                            {% if old == new %}
+                                <span>{{ old }}</span>
+                            {% elif old is None %}
+                                <ins>{{ new }}</ins>
+                            {% elif new is None %}
+                                <del>{{ old }}</del>
+                            {% else %}
+                                <span class="pending-diff"><del>{{ old }}</del><ins>{{ new }}</ins></span>
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            {% if empty_new %}<tr><td colspan="{{ headers|length }}"><ins>없음</ins></td></tr>{% endif %}
+        </tbody>
+    </table>
+</div>

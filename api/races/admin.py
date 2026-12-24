@@ -24,6 +24,7 @@ from . import timeline_admin  # noqa: F401
 from . import verification_admin  # noqa: F401
 from .forms import RaceAdminForm
 from .listing_cache import batch_listing_changes
+from .pending_comparison import comparison_table
 from .services.field_sources import remember
 from .models import (
     DeviceToken,
@@ -708,8 +709,10 @@ class RaceAdmin(ModelAdmin):
 class RacePendingChangeAdmin(ModelAdmin):
     list_display = [
         'race_link', 'field_label_display', 'value_comparison',
-        'status_badge', 'source', 'created_at',
+        'status_badge', 'source', 'registered_at',
     ]
+    list_display_links = ['field_label_display']
+    list_select_related = ['race']
     list_filter = [PendingStatusDefaultFilter, 'field_name']
     search_fields = ['race__title']
     ordering = ['-created_at']
@@ -741,9 +744,13 @@ class RacePendingChangeAdmin(ModelAdmin):
             url = reverse('admin:races_race_change', args=[obj.race_id])
             return format_html(
                 '<a href="{}">{}</a>',
-                url, obj.race.title[:30],
+                url, obj.race.title,
             )
         return '-'
+
+    @admin.display(description='등록일시', ordering='created_at')
+    def registered_at(self, obj: RacePendingChange) -> str:
+        return timezone.localtime(obj.created_at).strftime('%Y-%m-%d %H:%M')
 
     @admin.display(description='필드')
     def field_label_display(self, obj: RacePendingChange) -> str:
@@ -759,48 +766,21 @@ class RacePendingChangeAdmin(ModelAdmin):
 
     @admin.display(description='변경 내용')
     def value_comparison(self, obj: RacePendingChange) -> str:
-        old_val = (obj.old_value or '-')[:40]
-        new_val = (obj.new_value or '-')[:40]
+        if table := comparison_table(obj):
+            return table
         return format_html(
-            '<span style="color:#ef4444; text-decoration:line-through; font-size:12px;">{}</span>'
-            ' &rarr; '
-            '<span style="color:#22c55e; font-size:12px;">{}</span>',
-            old_val, new_val,
+            '<div class="pending-text"><del>{}</del><span aria-hidden="true">→</span><ins>{}</ins></div>',
+            obj.old_value or '없음', obj.new_value or '없음',
         )
 
     @admin.display(description='값 비교 (상세)')
     def value_comparison_detail(self, obj: RacePendingChange) -> str:
-        old_val = obj.old_value or '(없음)'
-        new_val = obj.new_value or '(없음)'
-        return format_html(
-            '<div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">'
-            '<div>'
-            '<h4 style="margin:0 0 8px 0; color:#6b7280; font-size:13px;">기존 값</h4>'
-            '<div style="padding:12px; background:#fef2f2; border:1px solid #fecaca; '
-            'border-radius:8px; white-space:pre-wrap; font-size:13px; word-break:break-all;">{}</div>'
-            '</div>'
-            '<div>'
-            '<h4 style="margin:0 0 8px 0; color:#6b7280; font-size:13px;">새 값</h4>'
-            '<div style="padding:12px; background:#f0fdf4; border:1px solid #bbf7d0; '
-            'border-radius:8px; white-space:pre-wrap; font-size:13px; word-break:break-all;">{}</div>'
-            '</div>'
-            '</div>',
-            old_val, new_val,
-        )
+        return self.value_comparison(obj)
 
     @admin.display(description='상태')
     def status_badge(self, obj: RacePendingChange) -> str:
-        colors = {
-            'pending': '#f59e0b',
-            'approved': '#22c55e',
-            'rejected': '#ef4444',
-            'superseded': '#64748b',
-        }
-        color = colors.get(obj.status, '#6b7280')
         return format_html(
-            '<span style="background:{}; color:white; padding:2px 8px; '
-            'border-radius:4px; font-size:12px;">{}</span>',
-            color, obj.status_display,
+            '<span class="review-status" data-status="{}">{}</span>', obj.status, obj.status_display,
         )
 
     @admin.action(description='선택된 변경사항 일괄 승인')
