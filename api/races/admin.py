@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -6,14 +7,19 @@ from typing import Any, cast
 from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import ChangeList
+from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import UploadedFile
-from django.db import DEFAULT_DB_ALIAS, connections
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import DEFAULT_DB_ALIAS, connections, transaction
 from django.forms import BaseForm, Form
 from django.db.models import Model, IntegerField, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin
@@ -27,6 +33,7 @@ from .forms import RaceAdminForm
 from .listing_cache import batch_listing_changes
 from .pending_comparison import comparison_table
 from .services.field_sources import remember
+from .services.merge_races import RELATION_MODELS, MergeConflict, merge_races
 from .models import (
     DeviceToken,
     Race,
@@ -699,7 +706,55 @@ class RaceAdmin(ModelAdmin):
             current_app.send_task('crawler.enrich', kwargs={'race_ids':ids[start:start+100]}, queue='crawler')
         self.message_user(request, f'{len(ids)}건 재수집을 요청했습니다.')
 
-    actions = ['retry_enrichment', 'review_schedules', 'verify_races', 'close_registration', 'cancel_races']
+    def has_merge_permission(self, request: HttpRequest) -> bool:
+        return bool(request.user.is_superuser and self.has_change_permission(request)
+                    and self.has_delete_permission(request))
+
+    @admin.action(description='중복 대회 병합 미리보기', permissions=['merge'])
+    def merge_duplicates(self, request: HttpRequest, queryset: QuerySet[Race]) -> HttpResponse | None:
+        if not self.has_merge_permission(request) or request.method != 'POST':
+            raise PermissionDenied
+        races = list(queryset.order_by('pk')[:3])
+        if len(races) != 2 or request.POST.get('select_across') == '1':
+            self.message_user(request, '병합할 대회 두 건만 선택하세요.', messages.ERROR)
+            return None
+        context = {
+            **self.admin_site.each_context(request), 'opts': self.model._meta,
+            'title': '중복 대회 병합', 'races': races,
+        }
+        template = 'admin/races/race/merge.html'
+        if 'target' not in request.POST:
+            return TemplateResponse(request, template, context)
+        source, target = races
+        if str(source.pk) == request.POST['target']:
+            source, target = target, source
+        if str(target.pk) != request.POST['target']:
+            raise PermissionDenied
+        try:
+            # Retain the preview's row locks through the final validation and write.
+            with transaction.atomic():
+                preview = merge_races(source.pk, target.pk)
+                payload = json.dumps([request.user.pk, preview], cls=DjangoJSONEncoder, sort_keys=True)
+                token = signing.Signer(salt='races.admin.merge').signature(payload)
+                if 'confirmation' in request.POST:
+                    if not constant_time_compare(request.POST['confirmation'], token):
+                        raise MergeConflict('미리보기와 현재 정보가 다릅니다. 다시 확인하세요.')
+                    result = merge_races(source.pk, target.pk, apply=True)
+                    note = f"#{source.pk} 기록을 #{target.pk}로 병합했습니다. 병합 로그 #{result['merge_log_id']}"
+                    self.log_change(request, target, note)
+                    self.message_user(request, note)
+                    return HttpResponseRedirect(request.get_full_path())
+        except MergeConflict as exc:
+            self.message_user(request, str(exc), messages.ERROR)
+            return None
+        return TemplateResponse(request, template, {
+            **context, 'preview': preview, 'confirmation': token,
+            'relations': [(m._meta.verbose_name, preview['relations'][m._meta.label_lower])
+                          for m in RELATION_MODELS],
+        })
+
+    actions = ['retry_enrichment', 'review_schedules', 'verify_races', 'close_registration', 'cancel_races',
+               'merge_duplicates']
 
 
 # ---------------------------------------------------------------------------
