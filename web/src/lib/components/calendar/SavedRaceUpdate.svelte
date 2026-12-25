@@ -87,7 +87,7 @@
 
 <aside class="saved" aria-label="관심 대회 소식" aria-busy={loading}>
 	{#if update}
-		<a class="race" href={raceCanonicalPath(update.race.slug)}>
+		<a class="race eh-row eh-row--wide" href={raceCanonicalPath(update.race.slug)}>
 			<time class="eh-data" class:cancelled={update.race.status === 'cancelled'} datetime={update.date}>{update.label}</time>
 			<strong title={update.race.title}>{update.race.title}</strong>
 		</a>
@@ -117,7 +117,10 @@
 	time, .all { flex: none; color: var(--text-accent); font-weight: 700; font-size: 13px; white-space: nowrap; }
 	time.cancelled { color: var(--danger); }
 	strong { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.race:hover strong, .saved .all { text-decoration: underline; text-underline-offset: 3px; }
+	.saved .all { text-decoration: underline; text-underline-offset: 3px; }
+	@media (hover: hover) and (pointer: fine) {
+		.race:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+	}
 	@media (max-width: 600px) {
 		.saved { padding: var(--sp-2) var(--sp-3); }
 		.race { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; font-size: 14px; }

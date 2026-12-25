@@ -169,8 +169,14 @@
     }
     tbody tr { position: relative; }
     .title::after { content: ""; position: absolute; inset: 0; }
-    tbody tr:has(.title):is(:hover, :focus-within) {
-        background: var(--arena-paper-alt, #f4f4f0);
+    .title:focus-visible { box-shadow: none; }
+    .title:focus-visible::after { outline: 2px solid var(--accent-indicator); outline-offset: -2px; }
+    @media (hover: hover) and (pointer: fine) {
+        tbody tr:has(.title):hover { background: var(--paper-100); }
+        tbody tr:hover .title { color: var(--text-accent); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        tbody tr:has(.title) { transition: background-color var(--dur-fast) var(--ease-out); }
     }
     .thumb-col { width: 60px; }
     .date-col { width: 110px; white-space: nowrap; }

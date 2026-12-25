@@ -35,7 +35,7 @@
 		<ul id={listId}>
 			{#each rows.slice(0, expanded ? rows.length : 2) as { race, day, action } (day + '-' + race.id)}
 				<li>
-					<a href={raceCanonicalPath(race.slug)}
+					<a class="eh-row eh-row--wide" href={raceCanonicalPath(race.slug)}
 						onclick={() => track('registration_schedule_click', { action, today: day === today })}>
 						<time datetime={day} class:today={day === today} class="eh-data">
 							{day === today ? '오늘' : formatDateShort(day)} {action}
@@ -63,7 +63,9 @@
 	time { font-weight: 650; }
 	.today { color: var(--text-accent); }
 	strong { flex: 1; min-width: 0; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-	a:hover strong, button:hover { text-decoration: underline; text-underline-offset: 3px; }
+	@media (hover: hover) and (pointer: fine) {
+		a:hover strong, button:hover { text-decoration: underline; text-underline-offset: 3px; }
+	}
 	@media (max-width: 720px) {
 		.schedule { padding-inline: var(--sp-3); }
 		.schedule:has(li:only-child) {

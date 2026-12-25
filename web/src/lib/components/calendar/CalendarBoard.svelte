@@ -260,7 +260,7 @@
 				{#if listRaces.length}
 					{#key `${year}-${month}`}
 						<details class="month-list" id="calendar-list" open>
-							<summary>{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
+							<summary class="eh-row eh-row--wide">{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
 							<CalendarRaceList rows={listRaces} {showSport} separateDays onraceclick={(event) => openRace(event, true)} />
 						</details>
 					{/key}

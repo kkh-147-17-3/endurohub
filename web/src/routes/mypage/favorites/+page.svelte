@@ -264,7 +264,9 @@
         font-size: 17px; color: var(--text-faint); cursor: pointer;
     }
     .remove span { --icon: url('/icons/lucide/trash-2.svg'); }
-    .remove:hover { color: var(--danger); background: var(--paper-100); }
+    @media (hover: hover) and (pointer: fine) {
+        .remove:hover:enabled { color: var(--danger); background: var(--danger-bg); }
+    }
     @media (max-width: 700px) {
         .remove { margin: 3px -8px 0 0; }
     }

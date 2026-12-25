@@ -58,7 +58,7 @@
 {#if rows.length}
 	{#snippet checkbox(race: Race)}
 		{@const checked = selection.items.some(item => item.race.id === race.id)}
-		<label class:favorites>
+		<label class="eh-row" class:favorites>
 			<input type="checkbox" {checked} aria-label={race.title + ' 비교 선택'}
 				disabled={!checked && count >= MAX_COMPARISONS}
 				onchange={() => selection.items = toggleRace(selection.items, race)} />
@@ -93,7 +93,10 @@
 	.picks button span:last-child { font-size: 17px; }
 	label { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; min-height: 44px; cursor: pointer; }
 	@media (max-width: 700px) {
-		label:not(.favorites) { grid-area: 1 / 1; justify-self: end; margin-right: var(--sp-2); }
+		label:not(.favorites) {
+			grid-area: 1 / 1; justify-self: end; margin-right: var(--sp-2);
+			position: relative; z-index: 2; background-color: var(--surface-card);
+		}
 		.favorites { margin: 3px -8px 0 0; }
 	}
 	input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent); }

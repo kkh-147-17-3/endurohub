@@ -1472,10 +1472,12 @@
 
     .rd-community { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-8); }
     .rd-community-title, .rd-review__person { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--caption-gap); }
+    .rd-sh:has(+ .rd-community-empty) { margin-bottom: var(--sp-2); }
     .rd-community-empty {
-        display: grid; gap: var(--value-gap); padding: var(--sp-4);
-        background: var(--bg-section); border-radius: var(--r-2); color: var(--text-muted); font-size: var(--text-body-sm);
+        display: grid; gap: var(--sp-1); word-break: keep-all;
+        color: var(--text-muted); font-size: var(--text-body-sm);
     }
+    .rd-community-empty > div { margin-top: var(--sp-2); }
     .rd-community-empty strong { color: var(--text-strong); font-weight: var(--w-strong); }
     .rd-review { display: grid; gap: var(--sp-2); padding-block: var(--sp-3); }
     .rd-review + .rd-review, .rd-record + .rd-record { border-top: var(--border-hair); }

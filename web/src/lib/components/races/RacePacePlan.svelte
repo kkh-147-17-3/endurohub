@@ -63,7 +63,7 @@
 
 {#if course}
 	<div class="plan">
-		<button bind:this={launch} type="button" class="launch" id="pace-plan" aria-expanded={open} aria-controls={uid}
+		<button bind:this={launch} type="button" class="launch eh-row" id="pace-plan" aria-expanded={open} aria-controls={uid}
 			use:observeExposure={{ impression: () => trackRaceAction('plan_view') }}
 			onclick={() => {
 				if (open) open = false;
@@ -173,7 +173,7 @@
 <style>
 	.plan { margin-top: var(--sp-5); container-type: inline-size; }
 	button { cursor: pointer; }
-	button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+	button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; box-shadow: none; }
 	.launch {
 		width: 100%; display: flex; align-items: center; gap: var(--sp-3);
 		padding: 12px 16px; text-align: left; border-radius: var(--r-2);
@@ -183,7 +183,9 @@
 	.launch strong { font-size: 16px; font-weight: var(--w-heading); }
 	.launch svg { flex: none; }
 	.launch[aria-expanded="true"] svg { transform: rotate(180deg); }
-	.launch:hover strong { color: var(--text-accent); }
+	@media (hover: hover) and (pointer: fine) {
+		.launch:hover strong { color: var(--text-accent); }
+	}
 	.hint { display: block; margin-top: 4px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
 	.editor { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--sp-3); margin-top: var(--sp-4); }
 	.course { display: grid; align-items: start; grid-template-columns: minmax(0,1.5fr) minmax(8.25rem,1fr); gap: var(--sp-3); }

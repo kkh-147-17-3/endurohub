@@ -189,7 +189,7 @@
                         {#each g.terms as term (term.ko)}
                             {@const isOpen = !!open[term.ko]}
                             <div class="term {isOpen ? 'open' : ''}">
-                                <button class="term-row" onclick={() => toggle(term.ko)} aria-expanded={isOpen}>
+                                <button class="term-row eh-row eh-row--wide" onclick={() => toggle(term.ko)} aria-expanded={isOpen}>
                                     {#if activeCat === 'all'}<span class="cat">{catKo(term.cat)}</span>{/if}
                                     <span class="name">
                                         <span class="ko">{term.ko}</span>
@@ -223,7 +223,7 @@
         <h2 class="eh-h2">다른 도구</h2>
         <div class="other-grid">
             {#each OTHER_TOOLS as o (o.href)}
-                <a href={o.href}>
+                <a class="eh-row" href={o.href}>
                     <strong>{o.t}</strong>
                     <span class="od">{o.d}</span>
                 </a>
@@ -247,7 +247,7 @@
     .gc, .cat, .en, .od { color: var(--text-muted); font-size: var(--text-caption); }
     .term + .term { border-top: var(--border-hair); }
     .term-row {
-        width: 100%; min-height: 44px; padding-block: var(--sp-3); display: grid;
+        width: calc(100% + 2 * var(--sp-2)); min-height: 44px; padding-block: var(--sp-3); display: grid;
         grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--value-gap) var(--sp-3);
         text-align: left; font-size: var(--text-body-sm);
     }

@@ -32,11 +32,11 @@
 		<div class="eh-panel">
 			{#each groups as [month, others] (month)}
 				<details>
-					<summary>{month ? month + '월' : '일정 확인 필요'} <span>{others.length}개 대회</span></summary>
+					<summary class="eh-row eh-row--wide">{month ? month + '월' : '일정 확인 필요'} <span>{others.length}개 대회</span></summary>
 					<ul>
 						{#each others as race (race.id)}
 							<li>
-								<a href={raceCanonicalPath(race.slug)}>
+								<a class="eh-row eh-row--wide" href={raceCanonicalPath(race.slug)}>
 									{#if month && race.raceDate}<time datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>{/if}
 									{race.title}{race.status === 'cancelled' && !race.title.includes('취소') ? ' (취소)' : ''}
 								</a>
@@ -53,7 +53,9 @@
 	.archive { margin-top: var(--sp-6); }
 	.eh-panel { margin-top: var(--sp-2); padding-inline: var(--sp-3); }
 	a, summary { padding-block: 12px; font-size: 14px; font-weight: 600; color: var(--text-body); }
-	a:hover, summary:hover { color: var(--text-accent); background: var(--bg-section); }
+	@media (hover: hover) and (pointer: fine) {
+		a:hover, summary:hover { color: var(--text-accent); }
+	}
 	details + details { border-top: var(--border-hair); }
 	summary { cursor: pointer; }
 	summary span, time { color: var(--text-muted); font-size: 13px; font-weight: 500; }

@@ -107,6 +107,33 @@ test('an archived race with a schedule issue keeps its result and note without p
     assert.doesNotMatch(html, /기록 대기|기록 남기기|기록 입력/);
 });
 
+test('public lists highlight the entire interactive row without shifting its content', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: 'reduce', colorScheme: 'dark' });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    for (const [path, selector] of [
+        ['/notice', '.notice-row'], ['/community', '.post-row'],
+        ['/tools', '.tool-list a'], ['/running-terms', '.term-row']
+    ]) {
+        await page.goto(server.baseUrl + path);
+        const row = page.locator(selector).first();
+        await row.scrollIntoViewIfNeeded();
+        const before = await row.boundingBox();
+        await row.hover({ position: { x: before.width - 10, y: before.height / 2 } });
+        const style = await row.evaluate(el => {
+            const css = getComputedStyle(el);
+            return [css.backgroundColor, css.borderRadius, css.paddingLeft, css.paddingRight];
+        });
+        assert.deepEqual(style, ['rgb(38, 42, 40)', '8px', '8px', '8px'], path);
+        assert.deepEqual(await row.boundingBox(), before);
+    }
+});
+
 test('community presents dates, pending questions and reply counts before excerpts', async () => {
     const html = await render('/community');
     assert.match(html, /출발 장소 문의[\s\S]+?<time [\s\S]+?답변 대기[\s\S]+?위치가 궁금해요/);

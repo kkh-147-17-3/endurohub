@@ -115,10 +115,20 @@
 {#if candidates.length}
 	<section class="eh-panel picks" class:related id={related ? 'related' : 'recommendations'} aria-labelledby={listId + '-heading'}>
 		<header>
-			<div>
+			<div class="heading">
 				<h2 id={listId + '-heading'}>{related ? (onlyOpen ? '접수 중인 ' : '') + '다른 ' + sportLabel + ' 대회' : '추천 대회'}</h2>
 				{#if explanation}<p>{explanation}</p>{/if}
 			</div>
+			{#if related && nearby.length && races.length}
+				<div class="regions" role="group" aria-label="추천 지역">
+					<FilterChip selected={local} onclick={() => changeScope(false)}>{region ? region + ' 인근' : '인근'}</FilterChip>
+					<FilterChip selected={!local} onclick={() => changeScope(true)}>전국</FilterChip>
+				</div>
+			{/if}
+			{#if related && nearby.length + races.length > 1}
+				<Select ariaLabel="추천 대회 정렬" options={['추천순', '마감 임박순', '대회일순']} value={order}
+					onchange={(e) => replaceState('', { ...page.state, raceRecommendationOrder: (e.target as HTMLSelectElement).value })} />
+			{/if}
 			<button type="button" onclick={share} aria-label={'목록 공유, 대회 ' + visible.length + '개'}>
 				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2" />
@@ -126,18 +136,6 @@
 				목록 공유
 			</button>
 		</header>
-		{#if related && nearby.length + races.length > 1}
-			<div class="controls">
-				{#if nearby.length && races.length}
-					<div class="regions" role="group" aria-label="추천 지역">
-						<FilterChip selected={local} onclick={() => changeScope(false)}>{region ? region + ' 인근' : '인근'}</FilterChip>
-						<FilterChip selected={!local} onclick={() => changeScope(true)}>전국</FilterChip>
-					</div>
-				{/if}
-				<Select ariaLabel="추천 대회 정렬" options={['추천순', '마감 임박순', '대회일순']} value={order}
-					onchange={(e) => replaceState('', { ...page.state, raceRecommendationOrder: (e.target as HTMLSelectElement).value })} />
-			</div>
-		{/if}
 		<ul id={listId}>
 			{#each visible as race, index (race.id + '-' + index + '-' + (experiment?.list_id ?? ''))}
 				{@const open = race.status === 'registration_open'}
@@ -145,7 +143,7 @@
 				{@const distances = Array.isArray(race.distances) ? race.distances.map(d => typeof d === 'string' ? d : d?.name).filter(Boolean) : []}
 				{@const fee = related ? raceListFee(race) : ''}
 				<li>
-					<a href={raceCanonicalPath(race.slug)} onclick={openRace}
+					<a class="eh-row" href={raceCanonicalPath(race.slug)} onclick={openRace}
 						use:observeRecommendation={{
 							id: race.id, position: index + 1, strategy: nearby.includes(race) ? 'nearby' : strategy,
 							context: experiment && {
@@ -154,19 +152,25 @@
 									? race.daysUntilRegistrationEnd : undefined
 							}
 						}}>
-						{#if race.raceDate}
+						{#if related && race.raceDate}
+							<time class="eh-data" datetime={race.raceDate}>
+								<span class="year">{race.raceDate.slice(0, 4)}<span>.</span></span>{formatDateShort(race.raceDate)} ({formatDateDay(race.raceDate)})
+							</time>
+						{:else if race.raceDate}
 							<time class="eh-data" datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>
 						{/if}
 						<strong>{race.title}</strong>
 						{#if related}
-							<span class="meta">
-								{#if race.region}<span>{race.region}</span>{/if}
-								<span>{distances.map(name => displayCourseName(race.sport, name)).join(' · ')}</span>
-							</span>
+							{#if race.region || distances.length || fee}
+								<span class="meta">
+									{#if race.region}<span>{race.region}</span>{/if}
+									{#if distances.length}<span>{distances.map(name => displayCourseName(race.sport, name)).join(' · ')}</span>{/if}
+									{#if fee}<span class="fee eh-data">참가비 {fee}</span>{/if}
+								</span>
+							{/if}
 						{:else}
 							<span class="meta">{[race.region, race.sportLabel, ...distances].filter(Boolean).join(' · ')}</span>
 						{/if}
-						{#if fee}<span class="fee eh-data">참가비 {fee}</span>{/if}
 						<span class="signup-date eh-data" class:open class:urgent>{registration(race)}</span>
 					</a>
 				</li>
@@ -187,21 +191,15 @@
 		scroll-margin-top: calc(var(--header-height) + 80px);
 		container-type: inline-size;
 	}
-	.related { margin-top: 0; }
-	.related .meta { display: flex; flex-wrap: wrap; column-gap: var(--sp-3); }
-	.related h2 { word-break: keep-all; overflow-wrap: anywhere; }
-	.related a { font-size: var(--text-body-sm); }
-	.related a time { white-space: nowrap; }
-	.related .signup-date { font-size: 13px; }
-	.controls, .regions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-	.controls { margin-bottom: var(--sp-3); }
-	.controls :global(.eh-select-wrap) { margin-left: auto; }
 	header, button { display: flex; align-items: center; }
 	header { justify-content: space-between; gap: 8px; padding-block: 10px; }
 	h2 { font-size: var(--text-h3); font-weight: 700; color: var(--text-strong); }
 	p { margin-top: 3px; color: var(--text-muted); font-size: 13px; word-break: keep-all; }
 	button { gap: 6px; color: var(--text-accent); font-weight: 600; font-size: 13px; min-height: 44px; white-space: nowrap; }
-	button:hover { text-decoration: underline; text-underline-offset: 3px; }
+	@media (hover: hover) and (pointer: fine) {
+		button:hover { text-decoration: underline; text-underline-offset: 3px; }
+		a:hover strong { color: var(--text-accent); }
+	}
 	.more { width: 100%; justify-content: center; border-top: var(--border-hair); }
 	ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; }
 	li { border-top: var(--border-hair); min-width: 0; }
@@ -209,27 +207,66 @@
 		display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: baseline;
 		height: 100%; row-gap: 5px; padding: 16px; font-size: 13px; color: var(--text-muted);
 	}
-	a:hover { background: var(--bg-section); }
-	a:hover strong { color: var(--text-accent); }
-	a:focus-visible, button:focus-visible { outline: 2px solid var(--text-accent); outline-offset: -2px; }
 	time { font-weight: 600; }
-	strong, .meta, .fee { grid-column: 1 / -1; overflow-wrap: anywhere; word-break: keep-all; }
+	strong, .meta { grid-column: 1 / -1; overflow-wrap: anywhere; word-break: keep-all; }
 	strong { font-size: 16px; font-weight: 700; line-height: 1.4; color: var(--text-strong); }
 	.signup-date { grid-area: 1 / 2; font-weight: 700; white-space: nowrap; }
 	.open { color: var(--positive); }
 	.urgent { color: var(--caution); }
 	@container (min-width: 830px) {
-		li:not(:nth-child(3n + 1)) { border-left: var(--border-hair); }
-		li:nth-child(3n + 1) a { padding-left: 0; }
-		li:nth-child(3n) a { padding-right: 0; }
+		.picks:not(.related) li:not(:nth-child(3n + 1)) { border-left: var(--border-hair); }
+		.picks:not(.related) li:nth-child(3n + 1) a { margin-left: calc(-1 * var(--sp-2)); padding-left: var(--sp-2); }
+		.picks:not(.related) li:nth-child(3n) a { margin-right: calc(-1 * var(--sp-2)); padding-right: var(--sp-2); }
 	}
 	@container (max-width: 829.99px) {
 		ul { grid-template-columns: minmax(0, 1fr); }
-		a { padding: 12px 0; font-size: 12px; row-gap: 4px; }
+		a { padding: 12px var(--sp-2); margin-inline: calc(-1 * var(--sp-2)); font-size: 12px; row-gap: 4px; }
 		strong { font-size: 15px; }
 	}
 	@media (max-width: 600px) {
 		.picks { padding-inline: 14px; }
 		p { font-size: 12px; }
+	}
+
+	.related { margin-top: 0; padding-bottom: var(--sp-1); }
+	.related header { flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding-block: var(--sp-3); }
+	.related .heading { margin-right: auto; }
+	.related h2 {
+		font-size: var(--text-h2); line-height: var(--leading-heading); letter-spacing: var(--track-heading);
+		word-break: keep-all; overflow-wrap: anywhere;
+	}
+	.regions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+	.related ul { grid-template-columns: minmax(0, 1fr); }
+	.related a {
+		grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-2);
+		padding: var(--sp-4) var(--sp-2); margin-inline: calc(-1 * var(--sp-2)); font-size: var(--text-body-sm);
+	}
+	.related strong { font-size: 16px; letter-spacing: var(--track-heading); }
+	.related .meta { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }
+	.fee { white-space: nowrap; }
+	.related .signup-date { justify-self: end; }
+	@container (min-width: 600px) {
+		.related a {
+			grid-template-columns: 7rem minmax(0, 1fr) auto;
+			column-gap: var(--sp-6); align-items: center;
+		}
+		.related time {
+			grid-area: 1 / 1 / 3; border-right: var(--border-hair);
+			font-size: var(--text-body-lg); font-weight: 700; line-height: 1.35; color: var(--text-strong);
+		}
+		.year { display: block; font-size: var(--text-caption); color: var(--text-muted); }
+		.year span { display: none; }
+		.related strong { grid-column: 2; font-size: var(--text-body-lg); }
+		.related .meta { grid-column: 2; }
+		.related .signup-date { grid-area: 1 / 3 / 3; }
+	}
+	@container (max-width: 599.99px) {
+		.related header { padding-top: var(--sp-4); }
+		.related .heading { flex-basis: 100%; }
+		.related a { font-size: var(--text-caption); }
+		.related .signup-date { white-space: normal; word-break: keep-all; text-align: right; }
+	}
+	@container (max-width: 399.99px) {
+		.regions { flex-basis: 100%; }
 	}
 </style>

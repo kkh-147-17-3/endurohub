@@ -513,6 +513,9 @@
         word-break: keep-all;
     }
     .notif-master { border-bottom: var(--border-rule); }
+    @media (hover: hover) and (pointer: fine) {
+        .notif-row:hover { background: var(--paper-100); }
+    }
     .notif-note {
         padding: var(--sp-3) 18px;
         margin: 0;

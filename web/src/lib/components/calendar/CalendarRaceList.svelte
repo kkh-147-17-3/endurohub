@@ -106,7 +106,7 @@
 			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
 			<li class:selectable={!!action} class:with-trailing={!!trailingAction}>
 				{@render action?.(race)}
-				<a class="race-row" class:full-date={fullDate} href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
+				<a class="race-row eh-row" class:full-date={fullDate} href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
 					{#if fullDate}
 						{#if race.raceDate && !race.scheduleUnderReview}
 							{@const [year, month, day] = race.raceDate.split('-').map(Number)}
@@ -218,13 +218,12 @@
 	.race-row {
 		display: flex; align-items: center; gap: var(--sp-2); min-height: 52px;
 		margin-inline: calc(-1 * var(--sp-2)); padding: 10px var(--sp-2);
-		border-radius: var(--r-2); color: var(--text-muted); text-decoration: none;
+		color: var(--text-muted); text-decoration: none;
 	}
 	.selectable .race-row { margin-inline-start: 0; }
 	.with-trailing { display: flex; align-items: center; gap: var(--sp-2); }
 	.with-trailing .race-row { flex: 1; min-width: 0; margin-inline-end: 0; }
 	@media (hover: hover) and (pointer: fine) {
-		.race-row:hover { background: var(--paper-100); }
 		.race-row:hover .row-name { color: var(--text-accent); }
 	}
 	.row-copy {
@@ -267,7 +266,7 @@
 	@media (max-width: 700px) {
 		.race-row.full-date {
 			display: grid; grid-template-columns: max-content minmax(0, 1fr);
-			gap: 6px var(--sp-2); padding: 14px 0;
+			gap: 6px var(--sp-2); padding: 14px var(--sp-2); margin-inline-start: calc(-1 * var(--sp-2));
 		}
 		.date-column { display: block; width: auto; border: 0; }
 		.date-column > :not(.compact-date) { display: none; }
@@ -283,7 +282,7 @@
 		.separate-days .with-trailing .race-row {
 			grid-area: 1 / 1; align-items: flex-start; margin-inline-end: calc(-1 * var(--sp-2));
 		}
-		.separate-days .with-trailing .row-status { margin-top: 34px; }
+		.separate-days .with-trailing .row-status { margin-top: 38px; }
 	}
 	@media (max-width: 480px) {
 		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }

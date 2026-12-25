@@ -30,7 +30,10 @@
 
 #result_list > thead { background: var(--panel); }
 #result_list > thead th { padding-block: .75rem; }
-#result_list .data-row:hover, #result_list .data-row:has(.action-select:checked) { background: var(--tint); }
+#result_list .data-row:has(.action-select:checked) { background: var(--tint); }
+@media (hover: hover) and (pointer: fine) {
+    #result_list .data-row:not(:has(.action-select:checked)):hover { background: var(--panel); }
+}
 #result_list .data-row > :is(th, td) { word-break: keep-all; overflow-wrap: anywhere; }
 #result_list .data-row a { color: var(--accent); font-weight: 600; }
 #result_list .data-row a:hover { text-decoration: underline; }

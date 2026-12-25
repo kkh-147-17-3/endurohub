@@ -92,7 +92,7 @@ test('search toggle keeps the comparison actions and first race in place across 
     const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
     t.after(() => browser.close());
-    const page = await browser.newPage();
+    const page = await browser.newPage({ reducedMotion: 'reduce' });
     await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
         ? route.continue() : route.abort());
     await page.addInitScript(key => localStorage.setItem(key, '[1]'), GUEST_FAVORITES_KEY);
@@ -121,6 +121,12 @@ test('search toggle keeps the comparison actions and first race in place across 
         assert.ok((await check.boundingBox()).x > first.x + first.width);
         if (width <= 390) {
             assert.equal((await title.boundingBox()).width, first.width, 'preserve room for long mobile race names');
+            await title.hover();
+            const label = check.locator('..');
+            const fill = await label.evaluate(el => getComputedStyle(el).backgroundColor);
+            assert.notEqual(fill, 'rgba(0, 0, 0, 0)', 'the checkbox must have its own background');
+            await check.hover();
+            assert.notEqual(await label.evaluate(el => getComputedStyle(el).backgroundColor), fill);
         }
         await check.check();
         assert.equal(await show.isEnabled(), false);

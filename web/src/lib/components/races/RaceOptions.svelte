@@ -63,8 +63,10 @@
 <style>
 	section { margin-top: 18px; container-type: inline-size; color: var(--text-strong); }
 	a { display: grid; align-items: baseline; column-gap: 12px; min-height: 44px; font-size: 13px; }
-	a:focus-visible { outline: 2px solid var(--text-accent); outline-offset: -2px; }
-	a:hover strong { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+	@media (hover: hover) and (pointer: fine) {
+		.edition:hover { background: var(--paper-100); }
+		a:hover strong { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+	}
 	strong { font-size: 15px; line-height: 1.4; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
 	time { color: var(--text-muted); }
 	.edition {
