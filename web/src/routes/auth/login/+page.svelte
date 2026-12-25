@@ -1,5 +1,6 @@
 <script lang="ts">
     import { applyAction, enhance } from '$app/forms';
+    import { page } from '$app/state';
     import type { SubmitFunction } from '@sveltejs/kit';
 
     let { data, form } = $props();
@@ -52,7 +53,10 @@
 <section class="eh-panel auth-card" aria-labelledby="login-title">
     <header>
         <h1 class="eh-h1" id="login-title">로그인·회원가입</h1>
-        {#if forFavorites}
+        {#if data.race}
+            <p class="favorite"><strong>{page.state.raceTitle || data.race.title}</strong><br />로그인 후 {data.race.action}을 계속할 수 있어요.</p>
+            <a href={data.returnTo}>대회로 돌아가기</a>
+        {:else if forFavorites}
             <p class="favorite"><strong>관심 대회를 다른 기기에서도 보려면</strong><br />로그인 후 관심 대회 목록에서 이 브라우저에 저장한 대회를 계정으로 옮겨 주세요.</p>
             <a href={data.returnTo}>관심 대회로 돌아가기</a>
         {/if}

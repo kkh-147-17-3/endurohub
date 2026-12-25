@@ -149,7 +149,7 @@
                 </div>
             {:else}
                 {#each posts as post (post.id)}
-                    <a href={'/posts/' + post.id} class="post-row">
+                    <a href={'/posts/' + post.id} class="post-row eh-row eh-row--wide">
                         <div class="post-top">
                             <span class="cat-chip">{catLabel(post.category)}</span>
                             <h3 class="post-title">{post.title}</h3>
@@ -182,7 +182,7 @@
                     <section class="eh-panel rail-box">
                         <h2 class="eh-h2">다가오는 대회</h2>
                         {#each sidebar.upcomingRaces.slice(0, 4) as race (race.id)}
-                            <a href={'/races/' + race.id} class="rail-row">
+                            <a href={'/races/' + race.id} class="rail-row eh-row eh-row--wide">
                                 {#if race.raceDate}<span class="rail-date eh-data">{race.raceDate.slice(5).replace('-', '.')}</span>{/if}
                                 <span>{race.title}</span>
                             </a>
@@ -193,7 +193,7 @@
                     <section class="eh-panel rail-box">
                         <h2 class="eh-h2">지금 뜨는 글</h2>
                         {#each sidebar.popularPosts.slice(0, 5) as post (post.id)}
-                            <a href={'/posts/' + post.id} class="rail-row"><span>{post.title}</span></a>
+                            <a href={'/posts/' + post.id} class="rail-row eh-row eh-row--wide"><span>{post.title}</span></a>
                         {/each}
                     </section>
                 {/if}
@@ -223,16 +223,14 @@
     .feed-head :global(.eh-select:hover) { border-color: var(--line-control); }
     .post-row {
         display: grid; grid-template-columns: minmax(0, 1fr); position: relative; gap: 6px;
-        margin-inline: calc(-1 * var(--sp-2)); padding: 14px var(--sp-2);
-        color: inherit; border-radius: var(--r-2); text-decoration: none; overflow-wrap: anywhere;
-        transition: background-color var(--dur-fast) var(--ease-out);
+        padding-block: 14px;
+        color: inherit; text-decoration: none; overflow-wrap: anywhere;
     }
     .post-row + .post-row::before {
         content: ''; position: absolute; inset: 0 var(--sp-2) auto;
         border-top: var(--border-hair); pointer-events: none;
     }
     .pag-wrap { border-top: var(--border-hair); }
-    .post-row:focus-visible { z-index: 1; }
     .post-top {
         --post-title-size: 16px;
         --post-title-line: calc(var(--post-title-size) * var(--leading-tight));
@@ -242,15 +240,13 @@
         display: inline-flex; align-items: center; min-height: var(--post-title-line);
         padding: 0 6px; border-radius: var(--r-1); background: var(--bg-section);
         color: var(--text-muted); font-size: 12px; line-height: var(--leading-tight); white-space: nowrap;
-        transition: background-color var(--dur-fast) var(--ease-out);
     }
     .post-title {
         min-width: 0; font-size: var(--post-title-size); line-height: var(--post-title-line); font-weight: 700; color: var(--text-strong);
         transition: color var(--dur-fast) var(--ease-out);
     }
-    @media (hover: hover) {
-        .post-row:hover { background: var(--bg-section); }
-        .post-row:hover .cat-chip { background: var(--paper-100); }
+    @media (hover: hover) and (pointer: fine) {
+        .post-row:hover .cat-chip { background: var(--surface-card); }
         .post-row:hover .post-title { color: var(--text-accent); }
     }
     .post-snip {
@@ -264,9 +260,11 @@
     .rail { display: grid; gap: var(--sp-4); }
     .rail-box { padding: var(--sp-4); }
     .rail-box h2 { margin-bottom: var(--sp-2); }
-    .rail-row { display: flex; gap: var(--caption-gap); align-items: baseline; padding: 11px 0; font-size: 14px; text-decoration: none; overflow-wrap: anywhere; }
+    .rail-row { display: flex; gap: var(--caption-gap); align-items: baseline; padding-block: 11px; font-size: 14px; text-decoration: none; overflow-wrap: anywhere; }
     .rail-row + .rail-row { border-top: var(--border-hair); }
-    .rail-row:hover { color: var(--text-accent); }
+    @media (hover: hover) and (pointer: fine) {
+        .rail-row:hover { color: var(--text-accent); }
+    }
     .rail-date { flex: none; color: var(--text-accent); font-weight: 700; font-size: 13px; }
 
     @media (max-width: 800px) {

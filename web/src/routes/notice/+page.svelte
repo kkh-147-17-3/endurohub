@@ -53,7 +53,7 @@
 
 {#snippet noticeRow(notice: NoticeListItem, pinned = false)}
 	{@const isCoffeeEvent = notice.href === COFFEE_EVENT.href}
-	<a class="notice-row" href={notice.href ?? '/notice/' + notice.id}>
+	<a class="notice-row eh-row eh-row--wide" href={notice.href ?? '/notice/' + notice.id}>
 		<div class="notice-copy">
 			<div class="notice-tags">
 				<span class="tag tag--{notice.category}" class:ended={isCoffeeEvent && data.coffeePhase === '종료'}>

@@ -49,7 +49,10 @@ declare global {
 			calendarReturn?: string;
 			fromRecommendations?: boolean;
 			recommendationsExpanded?: boolean;
+			allRaceRegions?: boolean;
+			raceRecommendationOrder?: string;
 			raceListReturn?: string;
+			raceTitle?: string;
 			paceTarget?: import('$lib/tools').PaceTarget;
 		}
 		// interface Platform {}

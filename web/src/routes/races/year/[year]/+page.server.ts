@@ -4,9 +4,6 @@ import { apiFetch } from '$lib/api';
 import { kstTodayStr } from '$lib/date';
 import type { RaceYearlyResponse } from '$lib/types';
 
-const cache = new Map<number, { data: RaceYearlyResponse; at: number }>();
-const CACHE_TTL = 60_000; // 1 minute
-
 export const load: PageServerLoad = async ({ params, locals }) => {
 	// 숫자 접두사만 읽는 parseInt는 /2026foo, /+2026, /02026 같은 서로 다른
 	// 경로를 모두 같은 데이터로 200 응답하게 만든다. 정규화된 4자리 연도만 허용한다.
@@ -14,14 +11,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		error(404, '유효하지 않은 연도입니다.');
 	}
 	const year = Number(params.year);
-	const now = Date.now();
 	const referenceDate = kstTodayStr();
-	const canUseSharedCache = !locals.authToken;
-	const cached = cache.get(year);
-	if (canUseSharedCache && cached && now - cached.at < CACHE_TTL) {
-		return { ...cached.data, referenceDate };
-	}
 
+	// Django versions the shared yearly cache on race edits. A process-local
+	// copy would keep serving the previous version to anonymous visitors.
 	const data = await apiFetch<RaceYearlyResponse>(`/races/year/${year}/`, {
 		authToken: locals.authToken || undefined,
 	});
@@ -38,8 +31,5 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		error(404, `${year}년에 등록된 대회가 없습니다.`);
 	}
 
-	if (canUseSharedCache) {
-		cache.set(year, { data, at: now });
-	}
 	return { ...data, referenceDate };
 };

@@ -40,7 +40,7 @@
 			<ul class="eh-panel" data-sveltekit-preload-data="off">
 				{#each matches as race (race.slug)}
 					<li>
-						<a href={raceCanonicalPath(race.slug) + '#pace-plan'}>
+						<a class="eh-row" href={raceCanonicalPath(race.slug) + '#pace-plan'}>
 							<div class="where">
 								<time datetime={race.date}>{formatDate(race.date)} ({formatDateDay(race.date)})</time>
 								{#if race.region}<span>{race.region}</span>{/if}
@@ -85,7 +85,10 @@
 	strong { color: var(--text-strong); font-size: 16px; }
 	li p { margin-top: var(--value-gap); font-size: 14px; }
 	li p, .where span, svg, .empty { color: var(--text-muted); }
-	li a:is(:hover, :focus-visible) strong { color: var(--text-accent); text-decoration: underline; }
+	li a:focus-visible strong { color: var(--text-accent); text-decoration: underline; }
+	@media (hover: hover) and (pointer: fine) {
+		li a:hover strong { color: var(--text-accent); text-decoration: underline; }
+	}
 	.empty { display: grid; justify-items: center; gap: var(--sp-4); padding: var(--sp-6); text-align: center; }
 	@media (max-width: 600px) {
 		.picker { padding-top: var(--sp-5); }

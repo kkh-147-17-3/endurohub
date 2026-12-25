@@ -5,6 +5,7 @@
 	import { canRegister, isRegion } from '$lib/calendar-filters';
 	import { sportLabels } from '$lib/race';
 	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
+	import { feeText } from '$lib/race-compare';
 	import { dsBadgeStatus, type DsBadgeStatus } from '$lib/components/eh/meta';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import Badge from '$lib/components/eh/Badge.svelte';
@@ -14,6 +15,7 @@
 		noHead = false,
 		groupByDate = true,
 		latestFirst = false,
+		separateDays = false,
 		showYear = false,
 		hideSingleCount = false,
 		panel = true,
@@ -21,12 +23,14 @@
 		showRegistrationStatus = true,
 		jumpDay,
 		action,
+		trailingAction,
 		onraceclick
 	}: {
 		rows: Race[];
 		noHead?: boolean;
 		groupByDate?: boolean;
 		latestFirst?: boolean;
+		separateDays?: boolean;
 		showYear?: boolean;
 		hideSingleCount?: boolean;
 		panel?: boolean;
@@ -34,6 +38,7 @@
 		showRegistrationStatus?: boolean;
 		jumpDay?: number;
 		action?: Snippet<[Race]>;
+		trailingAction?: Snippet<[Race]>;
 		onraceclick?: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
 	} = $props();
 
@@ -66,13 +71,14 @@
 		return [...new Set(labels)].join(' · ');
 	}
 
-	function feeLabel(race: Race): string {
+	function feeLabel(race: Race, full: boolean): string {
 		const { min, max } = arenaFeeRange(race);
+		const format = full ? feeText : arenaFeeShort;
 		if (race.distances?.some((distance) => distance.fee === 0)) {
-			return max != null ? '무료~' + arenaFeeShort(max) : '무료';
+			return max != null ? '무료~' + format(max) : '무료';
 		}
 		if (min == null) return '';
-		return arenaFeeShort(min) + (max != null && max > min ? '~' : '');
+		return format(min) + (max != null && max > min ? (full ? '부터' : '~') : '');
 	}
 
 	function badge(race: Race): { status: DsBadgeStatus; label: string } {
@@ -97,7 +103,9 @@
 </script>
 
 {#snippet raceRows(items: Race[], showDate: boolean)}
-	<ul class="rows">
+	{@const fullDate = showDate && showYear}
+	{@const shortDate = showDate && !showYear}
+	<ul class="rows" class:agenda={fullDate} class:eh-panel={grouped && separateDays}>
 		{#each items as race (race.id)}
 			{@const registration = badge(race)}
 			{@const details = [
@@ -105,13 +113,27 @@
 				showSport ? sportLabels[race.sport] ?? race.sportLabel : '',
 				race.scheduleUnderReview ? '' : distanceLabel(race)
 			].filter(Boolean)}
-			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : feeLabel(race)}
+			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : feeLabel(race, fullDate)}
 			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
-			<li class:selectable={!!action}>
+			<li class:selectable={!!action} class:with-trailing={!!trailingAction}>
 				{@render action?.(race)}
-				<a class="race-row" href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
-					<span class="row-copy" class:row-copy--dated={showDate}>
-						{#if showDate}
+				<a class="race-row eh-row" class:full-date={fullDate} href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
+					{#if fullDate}
+						{#if race.raceDate && !race.scheduleUnderReview}
+							{@const [year, month, day] = race.raceDate.split('-').map(Number)}
+							{@const weekday = formatDateDay(race.raceDate)}
+							<time class="date-column eh-data" datetime={race.raceDate}>
+								<span class="compact-date">{formatDate(race.raceDate)} ({weekday})</span>
+								<span class="month">{year}년 {month}월</span>
+								<strong>{day}</strong>
+								<span>{weekday}요일</span>
+							</time>
+						{:else}
+							<span class="date-column">미정</span>
+						{/if}
+					{/if}
+					<span class="row-copy" class:row-copy--dated={shortDate}>
+						{#if shortDate}
 							{#if race.raceDate && !race.scheduleUnderReview}
 								<time class="row-date eh-data" datetime={race.raceDate}>{formatDateShort(race.raceDate)}</time>
 							{:else}
@@ -119,13 +141,17 @@
 							{/if}
 						{/if}
 						<span class="row-name">{race.title}</span>
-						{#if showDate && race.raceDate && !race.scheduleUnderReview}
+						{#if shortDate && race.raceDate && !race.scheduleUnderReview}
 							<span class="row-weekday">{formatDateDay(race.raceDate)}</span>
 						{/if}
 						{#if !race.scheduleUnderReview && race.raceDate && race.raceEndDate && race.raceEndDate > race.raceDate}
 							<span class="row-details"><time datetime={race.raceEndDate}>{formatDate(race.raceEndDate)}</time>까지</span>
 						{/if}
-						{#if details.length}
+						{#if fullDate && details.length}
+							<span class="row-details detail-groups">
+								{#each details as detail}<span>{detail}</span>{/each}
+							</span>
+						{:else if details.length}
 							<span class="row-details">{details.join(' · ')}</span>
 						{/if}
 						{#if fee}
@@ -134,22 +160,27 @@
 					</span>
 					{#if showRegistrationStatus || registration.status !== 'open' || (deadline != null && deadline >= 0)}
 						<span class="row-status">
-							{#if showRegistrationStatus || registration.status !== 'open'}
-								<Badge status={registration.status}>{registration.label}</Badge>
-							{/if}
-							{#if deadline != null && deadline >= 0}
-								<span class="row-deadline eh-data">{deadline === 0 ? '오늘 마감' : '마감 D-' + deadline}</span>
+							{#if fullDate && registration.status === 'closing' && deadline != null && deadline >= 0}
+								<Badge status="closing">{deadline === 0 ? '오늘 접수 마감' : '접수 마감 D-' + deadline}</Badge>
+							{:else}
+								{#if showRegistrationStatus || registration.status !== 'open'}
+									<Badge status={registration.status}>{registration.label}</Badge>
+								{/if}
+								{#if deadline != null && deadline >= 0}
+									<span class="row-deadline eh-data">{deadline === 0 ? '오늘 마감' : '마감 D-' + deadline}</span>
+								{/if}
 							{/if}
 						</span>
 					{/if}
 				</a>
+				{@render trailingAction?.(race)}
 			</li>
 		{/each}
 	</ul>
 {/snippet}
 
 {#if grouped}
-	<div class="eh-panel race-list">
+	<div class="race-list" class:eh-panel={!separateDays} class:separate-days={separateDays}>
 		{#each dateGroups as [date, races], index (date)}
 			{@const target = jumpDay !== undefined && Number(date.slice(-2)) === jumpDay}
 			<section class="day-group" aria-labelledby={listId + '-' + (date || 'undated')}
@@ -161,7 +192,15 @@
 						{:else}일정 확인 필요{/if}
 					</h3>
 					{#if !hideSingleCount || races.length > 1}<span class="day-count eh-data">{races.length}개 대회</span>{/if}
-					{#if target && index > 0}<a class="list-start" href="#calendar-list">월 처음으로</a>{/if}
+					{#if target && index > 0}
+						<a class="list-start" href="#calendar-list" onclick={(event) => {
+							const list = event.currentTarget.closest<HTMLElement>('#calendar-list');
+							if (!list) return;
+							event.preventDefault();
+							list.scrollTop = 0;
+							list.focus({ preventScroll: true });
+						}}>월 처음으로</a>
+					{/if}
 				</div>
 				{@render raceRows(races, false)}
 			</section>
@@ -178,27 +217,36 @@
 {/if}
 
 <style>
-	.race-list { padding-inline: var(--sp-4); }
+	.race-list.eh-panel, .rows.eh-panel { padding-inline: var(--sp-4); }
 	.day-group { scroll-margin-top: calc(var(--header-height) + 12px); }
 	.list-start { color: var(--text-accent); font-size: 13px; font-weight: 700; margin-left: auto; padding-block: 11px; margin-block: -11px; }
 	.rows { margin: 0; padding: 0; list-style: none; }
 	.rows li + li,
-	.day-group + .day-group { border-top: var(--border-hair); }
+	.race-list.eh-panel .day-group + .day-group { border-top: var(--border-hair); }
 	.day-heading {
 		display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--caption-gap);
 		padding-block: 11px 8px; border-bottom: var(--border-hair);
 	}
 	.day-heading h3 { font-size: 17px; color: var(--text-strong); font-weight: 700; }
-	.day-heading h3 span, .day-count { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+	.day-heading time, time.row-date, .date-column strong, .compact-date {
+		font-family: var(--font-figures); font-weight: 700; line-height: 1.1;
+	}
+	.day-heading time { font-size: 18px; }
+	.day-heading h3 span, .day-count { font-family: var(--font-sans); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+	.separate-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
+	.separate-days .day-heading { padding-block: 0 var(--sp-2); border-bottom: 0; }
+	.separate-days .day-heading h3 { line-height: 1.4; }
+	.separate-days .day-heading h3 span { font-size: var(--text-caption); color: var(--text-body); }
 	.selectable { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 	.race-row {
 		display: flex; align-items: center; gap: var(--sp-2); min-height: 52px;
 		margin-inline: calc(-1 * var(--sp-2)); padding: 10px var(--sp-2);
-		border-radius: var(--r-2); color: var(--text-muted); text-decoration: none;
+		color: var(--text-muted); text-decoration: none;
 	}
 	.selectable .race-row { margin-inline-start: 0; }
+	.with-trailing { display: flex; align-items: center; gap: var(--sp-2); }
+	.with-trailing .race-row { flex: 1; min-width: 0; margin-inline-end: 0; }
 	@media (hover: hover) and (pointer: fine) {
-		.race-row:hover { background: var(--paper-100); }
 		.race-row:hover .row-name { color: var(--text-accent); }
 	}
 	.row-copy {
@@ -207,16 +255,65 @@
 	}
 	.row-copy--dated { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr); }
 	.row-copy--dated > :is(.row-name, .row-details) { grid-column: 2; }
-	.row-date, .row-name { grid-row: 1; color: var(--text-strong); font-size: 15px; font-weight: 700; line-height: 1.35; }
+	.row-date, .row-name { grid-row: 1; color: var(--text-strong); }
+	.row-name { font-size: 16px; font-weight: 730; line-height: 1.35; letter-spacing: var(--track-heading); }
+	time.row-date { font-size: 19px; }
 	.row-date, .row-weekday { grid-column: 1; white-space: nowrap; }
 	.row-date--unknown, .row-weekday, .row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 	.row-weekday { grid-row: 2; }
 	.row-fee { font-variant-numeric: tabular-nums; }
 	.row-status { flex: none; display: grid; justify-items: end; gap: 4px; }
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
-	.row-deadline { color: var(--text-accent); font-size: 11px; }
+	.row-deadline { color: var(--text-muted); font-size: 12px; font-weight: 500; }
+	.row-status :global(.eh-badge--open), .row-status :global(.eh-badge--upcoming) {
+		background: transparent; color: var(--text-body);
+	}
+	.agenda { border-block: var(--border-hair); }
+	.full-date {
+		margin-inline: 0; padding: var(--sp-4) var(--sp-2); gap: var(--sp-6);
+	}
+	.date-column {
+		flex: none; display: grid; grid-template-columns: max-content max-content; align-items: center;
+		gap: var(--sp-1) var(--sp-2); width: 112px; border-right: var(--border-hair);
+		font-size: var(--text-body-sm); font-weight: 600; line-height: 1.25; white-space: nowrap;
+	}
+	.month { grid-column: 1 / -1; color: var(--text-accent); font-weight: 700; }
+	.compact-date { display: none; font-size: 16px; }
+	.date-column strong { color: var(--text-strong); font-size: var(--text-h2); }
+	.full-date .row-name {
+		font-size: 20px; font-weight: 750; letter-spacing: var(--track-heading);
+		color: var(--text-accent); text-decoration: underline; text-underline-offset: 0.14em;
+		text-decoration-thickness: 0.07em; word-break: keep-all;
+	}
+	.full-date .row-details { font-size: var(--text-body-sm); font-weight: 500; word-break: keep-all; }
+	.detail-groups { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+	.full-date .row-status :global(.eh-badge) {
+		padding: 5px 9px; border-radius: 0.5em; font-size: var(--text-body-sm); font-weight: 700; line-height: 1.35;
+	}
+	.full-date .row-deadline { font-size: var(--text-caption); }
+	@media (max-width: 700px) {
+		.race-row.full-date {
+			display: grid; grid-template-columns: max-content minmax(0, 1fr);
+			gap: 6px var(--sp-2); padding: 14px var(--sp-2); margin-inline-start: calc(-1 * var(--sp-2));
+		}
+		.date-column { display: block; width: auto; border: 0; }
+		.date-column > :not(.compact-date) { display: none; }
+		.compact-date { display: inline; }
+		.full-date .row-status { grid-area: 1 / 2; display: flex; align-items: center; flex-wrap: wrap; }
+		.full-date .row-status :global(.eh-badge) { padding: 3px 7px; font-size: 12px; }
+		.full-date .row-deadline { font-size: 12px; }
+		.full-date .row-copy { grid-column: 1 / -1; }
+		.full-date .row-name { font-size: 18px; }
+		.with-trailing { align-items: flex-start; }
+		/* Share the status column with the comparison checkbox on narrow search results. */
+		.separate-days .with-trailing { display: grid; grid-template-columns: minmax(0, 1fr); }
+		.separate-days .with-trailing .race-row {
+			grid-area: 1 / 1; align-items: flex-start; margin-inline-end: calc(-1 * var(--sp-2));
+		}
+		.separate-days .with-trailing .row-status { margin-top: 38px; }
+	}
 	@media (max-width: 480px) {
-		.race-list { padding-inline: 14px; }
+		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }
 		.row-copy { column-gap: 6px; }
 		.row-copy--dated { grid-template-columns: minmax(36px, max-content) minmax(0, 1fr); }
 		.race-row { gap: 6px; }

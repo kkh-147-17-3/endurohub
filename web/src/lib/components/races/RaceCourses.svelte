@@ -1,26 +1,24 @@
 <script lang="ts">
 	import type { Distance } from '$lib/types';
-	import { courseLabel, feeText } from '$lib/race-compare';
+	import { courseDistanceDetail, courseLabel, feeText } from '$lib/race-compare';
 
-	let { courses, startTime }: { courses: Distance[]; startTime?: string | null } = $props();
+	let { courses, startTime, showStart, showFee = true }: {
+		courses: Distance[];
+		startTime?: string | null;
+		showStart: boolean;
+		showFee?: boolean;
+	} = $props();
 
-	const hasStart = $derived(courses.some((course) => course.startTime?.trim()));
 	const hasCutoff = $derived(courses.some((course) => course.cutoff?.trim()));
-	const hasFee = $derived(courses.some((course) => course.fee != null));
-
-	function distanceDetail(label: string, meters: Distance['distanceMeter']) {
-		// Preserve published precision, e.g. 21.0975km can be stored as 21098 m.
-		if (!meters || meters <= 0 || /\d\s*(?:km?|m|㎞|킬로|미터)/i.test(label)) return '';
-		return meters < 1000 ? `${meters}m` : `${meters / 1000}km`;
-	}
+	const hasFee = $derived(showFee && courses.some((course) => course.fee != null));
 </script>
 
-<div class="guide">
-	<table aria-label="종목별 참가 안내" class:names-only={!hasStart && !hasCutoff && !hasFee}>
+<div class="guide" class:detailed={hasCutoff} class:pair={!hasCutoff && showStart !== hasFee}>
+	<table aria-label="종목별 참가 안내">
 		<thead>
 			<tr>
 				<th scope="col">코스</th>
-				{#if hasStart}<th scope="col" class="time">출발</th>{/if}
+				{#if showStart}<th scope="col" class="time">출발</th>{/if}
 				{#if hasCutoff}<th scope="col" class="time">제한 시간</th>{/if}
 				{#if hasFee}<th scope="col" class="fee">참가비</th>{/if}
 			</tr>
@@ -28,18 +26,18 @@
 		<tbody>
 			{#each courses as course, index}
 				{@const label = courseLabel(course, index, courses)}
-				{@const distance = distanceDetail(label, course.distanceMeter)}
+				{@const distance = courseDistanceDetail(label, course.distanceMeter)}
 				{@const start = course.startTime?.trim() || startTime?.trim()}
 				{@const cutoff = course.cutoff?.trim()}
 				{@const fee = feeText(course.fee)}
-				<tr class:paired={hasStart && !!start && !!cutoff}>
+				<tr class:paired={showStart && !!start && !!cutoff}>
 					<th scope="row">
 						<div class="course">
 							<span>{label}</span>
 							{#if distance}<span class="distance eh-data">{distance}</span>{/if}
 						</div>
 					</th>
-					{#if hasStart}
+					{#if showStart}
 						<td class="time start eh-data" class:missing={!start}>
 							<span aria-hidden="true">출발</span>{start?.replace(/^(\d{2}:\d{2}):00$/, '$1') || '—'}
 						</td>
@@ -53,13 +51,33 @@
 						<td class="fee eh-data" class:missing={fee === '미확인'}>{fee}</td>
 					{/if}
 				</tr>
+				{#if course.feeOptions?.length}
+					<tr>
+						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
+							<dl aria-label={label + ' 참가 조건별 요금'}>
+								{#each course.feeOptions as option}
+									<div>
+										<dt>{option.name}</dt>
+										<dd class="eh-data">{feeText(option.price)}</dd>
+										{#if option.giveaways?.length}<dd>{option.giveaways.join(', ')}</dd>{/if}
+									</div>
+								{/each}
+							</dl>
+						</td>
+					</tr>
+				{/if}
 			{/each}
 		</tbody>
 	</table>
 </div>
 
 <style>
+	dl, dd { margin: 0; }
+	dl > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 6px 0; }
+	dl dd + dd { grid-column: 1 / -1; color: var(--text-muted); }
+	dl .eh-data { font-weight: var(--w-heading); }
 	.guide { container-type: inline-size; }
+	.pair table { max-width: 27rem; }
 	table {
 		width: 100%; border-spacing: 0; border-collapse: separate;
 		color: var(--text-body); font-size: var(--text-body-sm); line-height: 1.5;
@@ -85,12 +103,14 @@
 	.time { width: 20%; }
 	.time span { display: none; }
 	.fee { width: 1%; text-align: right; white-space: nowrap; }
-	.names-only thead { position: absolute; clip-path: inset(50%); }
-	.names-only tbody th { padding-inline: 0; }
-	.names-only tbody tr:first-child th { padding-top: 0; }
-
-	/* Use the actual panel width, including when the registration sidebar is present. */
 	@container (max-width: 520px) {
+		th, td { padding: 8px; }
+		.time { width: 25%; white-space: nowrap; }
+	}
+
+	/* Stack long cutoff descriptions without losing the start and fee columns on simpler races. */
+	.detailed { container-name: detailed; }
+	@container detailed (max-width: 520px) {
 		table, tbody { display: block; }
 		thead { position: absolute; clip-path: inset(50%); }
 		tbody tr {
@@ -103,7 +123,7 @@
 		th, td { min-width: 0; padding: 0; }
 		tbody th { grid-area: 1 / 1 / 2 / 3; }
 		.fee { grid-area: 1 / 3; width: auto; padding-left: var(--sp-3); }
-		.time { grid-row: 2; grid-column: 1 / -1; width: auto; font-size: var(--text-caption); }
+		.time { grid-row: 2; grid-column: 1 / -1; width: auto; font-size: var(--text-caption); white-space: normal; }
 		.time span { display: inline; color: var(--text-muted); margin-right: var(--value-gap); }
 		.time.missing { display: none; }
 		.paired .start { grid-column: 1; padding-right: var(--sp-4); }

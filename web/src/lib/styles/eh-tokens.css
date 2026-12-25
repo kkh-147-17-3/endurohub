@@ -68,9 +68,9 @@
   /* ---- Typography ---- */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system,
     "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  /* DS direction: no monospace — Pretendard everywhere, tabular numerals via
-     .eh-data / font-variant-numeric. This token stays Pretendard so the legacy
-     "mono" labels/numbers don't render in system monospace (Consolas/Menlo). */
+  /* Use condensed figures for prominent dates and times only. Tables and
+     legacy mono labels keep Pretendard with tabular figures via .eh-data. */
+  --font-figures: "Barlow Condensed", var(--font-sans);
   --font-mono: var(--font-sans);
 
   --text-display-1: 72px;

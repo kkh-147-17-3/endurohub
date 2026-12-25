@@ -30,7 +30,7 @@
 			<h2 class="eh-h2" id="training-tools">대회와 훈련</h2>
 			<div class="eh-panel tool-list">
 				{#each tools as tool (tool.href)}
-					<a href={tool.href}>
+					<a class="eh-row eh-row--wide" href={tool.href}>
 						<div>
 							<h3>{tool.title}</h3>
 							<p>{tool.description}</p>

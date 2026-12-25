@@ -1,7 +1,9 @@
 <script lang="ts">
     import { page } from '$app/state';
     import { invalidateAll } from '$app/navigation';
-    import { comparisonHref } from '$lib/race-compare';
+    import { MAX_COMPARISONS } from '$lib/race-compare';
+    import ComparisonActions from '$lib/components/races/ComparisonActions.svelte';
+    import { getComparison } from '$lib/components/races/comparison-context';
     import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
     import { clientApiFetch } from '$lib/api.client';
     import { track } from '$lib/analytics';
@@ -22,6 +24,9 @@
     let problem = $state('');
     const ids = $derived($guestFavorites.ids);
     const comparing = $derived(page.url.searchParams.get('compare') === '1');
+    const selection = getComparison();
+    const selected = $derived(selection.items.length);
+    let comparison = $state<RaceComparison>();
     const user = $derived(data.user);
     const localRows = $derived(preview?.results ?? []);
     const rows = $derived(user ? data.results : localRows);
@@ -95,13 +100,17 @@
     <meta name="robots" content="noindex" />
 </svelte:head>
 
+{#snippet storageNote()}
+    <p>이 브라우저에만 저장됩니다. 사이트 데이터를 지우면 목록도 사라집니다.</p>
+{/snippet}
+
 {#snippet localList()}
     {#if localRows.length}
-        <CalendarRaceList rows={localRows} groupByDate={false}>
-            {#snippet action(race)}
-                <button class="remove" disabled={importing} aria-label={race.title + ' 브라우저에서 삭제'}
+        <CalendarRaceList rows={localRows} groupByDate={false} showYear panel={false}>
+            {#snippet trailingAction(race)}
+                <button class="remove" disabled={importing} aria-label={race.title + ' 브라우저에서 삭제'} title="브라우저에서 삭제"
                     onclick={() => remove(ids.filter(id => (preview?.aliases[id] ?? id) === race.id))}>
-                    <span aria-hidden="true">×</span>
+                    <span aria-hidden="true"></span>
                 </button>
             {/snippet}
         </CalendarRaceList>
@@ -109,17 +118,23 @@
 {/snippet}
 
 <div class="v-container eh-page favorites">
-    <header class="eh-page-head">
-        <a class="back" href={user ? '/mypage' : '/races'}>‹ {user ? '마이페이지' : '대회 검색'}</a>
+    <header class="eh-page-head" class:comparing>
+        <div class="navigation">
+            <a class="back" href={user ? '/mypage' : '/races'}>{user ? '마이페이지' : '대회 검색'}</a>
+            {#if comparing}
+                <span aria-live="polite">{selected ? selected + '개 선택' : '2~' + MAX_COMPARISONS + '개 선택'}</span>
+                <a href="/races?compare=1">검색에서 추가</a>
+            {/if}
+        </div>
         <div class="heading">
             <h1 class="eh-h1">관심 대회</h1>
             {#if user || count}<span class="total eh-data">{count}개</span>{/if}
-            {#if !comparing && count}
-                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={comparisonHref(page.url, true)} data-sveltekit-noscroll>대회 비교</a>
+            {#if comparing || count}
+                <ComparisonActions {comparing} onopen={() => comparison?.openTable()} />
             {/if}
         </div>
-        {#if !user}
-            <p>이 브라우저에만 저장됩니다. <span>사이트 데이터를 지우면 목록도 사라집니다.</span></p>
+        {#if !user && !localRows.length}
+            {@render storageNote()}
         {/if}
     </header>
 
@@ -144,13 +159,6 @@
                     {importing ? '옮기는 중' : localRows.length + '개 대회 계정으로 옮기기'}
                 </button>
             </section>
-        {:else if !user && localRows.length}
-            <div class="notice">
-                <p>다른 기기에서도 확인하려면 로그인 후 계정으로 옮겨 주세요.</p>
-                <SignInForm returnTo="/mypage/favorites">
-                    <button type="submit" class="eh-btn eh-btn--sm eh-btn--secondary">로그인</button>
-                </SignInForm>
-            </div>
         {/if}
         {#if preview.missing.length}
             <div class="notice">
@@ -162,17 +170,17 @@
     {/if}
 
     {#if user && localRows.length}<h2 class="eh-h2">계정에 저장한 대회</h2>{/if}
+    {#if user && futureYears.length}
+        <nav class="seasons" aria-label="저장한 대회의 다음 시즌">
+            {#each futureYears as year (year)}
+                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={'/timeline?year=' + year}>{year}년 시즌 보기</a>
+            {/each}
+        </nav>
+    {/if}
     {#if comparing}
-        <RaceComparison {rows} favorites />
+        <RaceComparison bind:this={comparison} {rows} favorites />
     {:else if user && rows.length}
-        {#if futureYears.length}
-            <nav class="seasons" aria-label="저장한 대회의 다음 시즌">
-                {#each futureYears as year (year)}
-                    <a class="eh-btn eh-btn--sm eh-btn--secondary" href={'/timeline?year=' + year}>{year}년 시즌 보기</a>
-                {/each}
-            </nav>
-        {/if}
-        <CalendarRaceList {rows} groupByDate={false} />
+        <CalendarRaceList {rows} groupByDate={false} showYear panel={false} />
     {:else if !user && rows.length}
         {@render localList()}
     {:else if user || (!loading && !ids.length && !$guestFavorites.unavailable)}
@@ -182,32 +190,86 @@
             <a href="/races" class="eh-btn eh-btn--signal eh-btn--md">대회 둘러보기</a>
         </section>
     {/if}
+    {#if !user && localRows.length}
+        <aside class="storage">
+            <div>
+                {@render storageNote()}
+                <SignInForm returnTo="/mypage/favorites">
+                    다른 기기에서도 보려면 로그인 후 계정으로 옮겨 주세요.
+                    <button type="submit">로그인</button>
+                </SignInForm>
+            </div>
+        </aside>
+    {/if}
     {#if user && data.count > DEFAULT_PAGE_SIZE && rows.length}
         <Pagination paginated={data} showInfo scrollToTop />
     {/if}
 </div>
 
 <style>
+    .comparing {
+        position: sticky; top: var(--header-height); z-index: 10;
+        background: var(--bg-page); padding-block: var(--sp-2); margin-top: calc(-1 * var(--sp-2));
+        margin-bottom: var(--sp-4);
+    }
+    .navigation { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-caption); color: var(--text-muted); }
+    .navigation span { margin-left: auto; }
+    .navigation a:not(.back) { color: var(--text-accent); font-weight: 600; }
     .back {
+        display: flex; align-items: center; gap: var(--sp-1);
         width: fit-content;
         scroll-margin-top: calc(var(--header-height) + var(--sp-3));
-        color: var(--text-muted);
-        font-size: var(--text-caption);
-        font-weight: var(--w-strong);
+        color: var(--text-accent);
+        font-size: 15px;
+        font-weight: 700;
     }
+    .back::before, .storage::before, .remove span {
+        content: ''; display: block; flex: none; width: 1.35em; height: 1.35em;
+        background-color: currentColor; mask: var(--icon) center / contain no-repeat;
+    }
+    .back::before { --icon: url('/icons/lucide/chevron-left.svg'); margin-left: -0.3em; }
     .back:hover { color: var(--text-accent); text-decoration: underline; }
     .seasons { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
     .heading, .notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
-    .heading a { margin-left: auto; }
-    .eh-page-head p span { display: inline-block; }
+    .heading h1 { font-weight: 800; letter-spacing: var(--track-display); }
     .total, p { color: var(--text-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+    .storage {
+        display: flex; gap: var(--sp-2); margin-top: var(--sp-5);
+        color: var(--text-muted); font-size: var(--text-body-sm); line-height: 1.7;
+        word-break: keep-all; overflow-wrap: anywhere;
+    }
+    .storage::before { --icon: url('/icons/lucide/info.svg'); margin-top: 0.17em; color: var(--text-faint); }
+    .storage p { font: inherit; }
+    .storage button {
+        font-weight: 700; color: var(--text-accent); text-decoration: underline; text-underline-offset: 0.15em;
+        cursor: pointer; padding-inline: var(--sp-1);
+    }
+    @media (min-width: 701px) {
+        .total { font-size: var(--font-size-body); font-weight: 500; }
+    }
+    @media (max-width: 800px) {
+        .comparing { margin-bottom: var(--sp-2); }
+    }
+    @media (max-width: 440px) {
+        .comparing .total { display: none; }
+        .comparing .heading { gap: var(--sp-1); }
+    }
     .notice, .transfer { background: var(--bg-section); border-radius: var(--r-panel); padding: var(--sp-4); margin-bottom: var(--sp-4); }
     .notice { justify-content: space-between; }
-    .notice p { flex: 1 1 180px; }
+    .notice > p { flex: 1 1 180px; }
     .transfer { display: grid; gap: var(--sp-3); }
     .transfer > button { justify-self: start; }
-    .remove { font-size: 22px; color: var(--text-muted); width: 44px; min-height: 44px; margin-left: -10px; cursor: pointer; }
-    .remove:hover { color: var(--danger); }
+    .remove {
+        display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; border-radius: var(--r-2);
+        font-size: 17px; color: var(--text-faint); cursor: pointer;
+    }
+    .remove span { --icon: url('/icons/lucide/trash-2.svg'); }
+    @media (hover: hover) and (pointer: fine) {
+        .remove:hover:enabled { color: var(--danger); background: var(--danger-bg); }
+    }
+    @media (max-width: 700px) {
+        .remove { margin: 3px -8px 0 0; }
+    }
     .empty {
         display: grid;
         justify-items: center;

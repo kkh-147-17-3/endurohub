@@ -56,7 +56,7 @@
             </thead>
             <tbody>
                 {#each data.races as r (r.id)}
-                    <tr onclick={() => goto(`/admin/races/${r.slug}`)}>
+                    <tr class="race">
                         <td class="thumb-col">
                             {#if r.imageSrcThumb}
                                 <img src={r.imageSrcThumb} alt="" />
@@ -65,7 +65,7 @@
                             {/if}
                         </td>
                         <td>
-                            <div class="title">{r.title}</div>
+                            <a class="title" href={`/admin/races/${r.slug}`}>{r.title}</a>
                             {#if r.location}<div class="loc">{r.location}</div>{/if}
                         </td>
                         <td class="date-col mono">{r.raceDate ?? '—'}</td>
@@ -124,7 +124,7 @@
         max-width: 360px;
         padding: 8px 12px;
         border: 1px solid var(--arena-line, #ddd);
-        background: #fff;
+        background: var(--surface-card);
         font-size: 13px;
     }
     .search button {
@@ -138,7 +138,7 @@
         letter-spacing: 0.5px;
     }
     .table-wrap {
-        background: #fff;
+        background: var(--surface-card);
         border: 1px solid var(--arena-line, #ddd);
         overflow-x: auto;
     }
@@ -164,11 +164,20 @@
         border-bottom: 1px solid var(--arena-line-soft, #eee);
         vertical-align: middle;
     }
-    tbody tr {
-        cursor: pointer;
+    .race { position: relative; }
+    @media (prefers-reduced-motion: no-preference) {
+        .race { transition: background-color var(--dur-fast) var(--ease-out); }
     }
-    tbody tr:hover {
-        background: var(--arena-paper-alt, #f4f4f0);
+    .title::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+    }
+    .title:focus-visible { box-shadow: none; }
+    .title:focus-visible::after { outline: 2px solid var(--accent-indicator); outline-offset: -2px; }
+    @media (hover: hover) and (pointer: fine) {
+        .race:hover { background: var(--paper-100); }
+        .race:hover .title { color: var(--text-accent); }
     }
     .thumb-col { width: 60px; }
     .date-col { width: 110px; }
@@ -186,7 +195,7 @@
         background: var(--arena-paper-alt, #f4f4f0);
         border-radius: 4px;
     }
-    .title { font-weight: 600; }
+    .title { font-weight: 600; text-decoration: none; }
     .loc { font-size: 11px; color: var(--arena-ink-mute, #888); margin-top: 2px; }
     .mono { font-family: var(--arena-f-mono, ui-monospace); font-size: 11px; }
     .badge {

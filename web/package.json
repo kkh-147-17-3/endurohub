@@ -24,6 +24,7 @@
     "design:check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.compare.json"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/auto-instrumentations-node": "^0.77.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.219.0",

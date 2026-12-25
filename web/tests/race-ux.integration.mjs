@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { kstTodayStr } from '../src/lib/date.ts';
 import { startToolsServer } from './support/tools-server.mjs';
 
 const sample = {
@@ -9,24 +10,67 @@ const sample = {
     officialUrl: 'https://example.org/', distances: [{ name: '10km', distanceMeter: 10000 }],
     createdAt: '2026-10-10T00:00:00Z', updatedAt: '2026-10-11T00:00:00Z'
 };
+const earlyBird = { type: 'early', label: '얼리버드', start: '2000-11-02', end: '2000-11-15' };
 const fixtures = [
     sample,
-    { ...sample, id: 18, slug: 'phases', raceDate: '2027-01-10' },
+    ...[true, false].map((confirmed, i) => ({
+        ...sample, id: 150 + i, slug: 'official-' + i, scheduleUnderReview: true,
+        officialConfirmation: {
+            date: true, location: true, url: 'https://example.org/event/42',
+            courses: confirmed ? [{ name: '18km', fee: 29800 }, { name: '10km', fee: 29800 }] : undefined,
+        },
+        courseImageSrcs: ['/images/course-map.jpg'],
+    })),
+    { ...sample, id: 15, slug: 'race-day-only', registrationEnd: null, registrationPhases: null },
+    { ...sample, id: 16, slug: 'undated', registrationPhases: [{ ...earlyBird, start: null, end: null }] },
+    { ...sample, id: 17, slug: 'additional', registrationPhases: [
+        { type: 'additional', label: '추가 접수', start: '2026-12-12', end: null },
+    ] },
+    { ...sample, id: 18, slug: 'phases', registrationStart: '2026-12-01', registrationEnd: '2026-12-30',
+        raceDate: '2027-01-10', registrationPhases: [
+            { type: 'early', label: '얼리버드 접수', start: '2026-12-02', end: '2026-12-08' },
+            { type: 'additional', label: '추가 접수', start: '2026-12-26', end: '2026-12-29' },
+        ] },
+    { ...sample, id: 19, slug: 'new-year-phase', registrationEnd: '2027-01-15', raceDate: '2027-01-31',
+        registrationPhases: [{ ...earlyBird, start: '2026-12-29', end: '2027-01-02' }] },
+    { ...sample, id: 20, slug: 'ongoing-phase', registrationEnd: '2099-01-15', raceDate: '2099-02-01',
+        registrationPhases: [{ ...earlyBird, label: '얼리버드 접수', end: kstTodayStr() }] },
+    { ...sample, id: 21, slug: 'priority-first', registrationStart: '2099-05-21', registrationEnd: '2099-05-31',
+        raceDate: '2099-09-20', registrationPhases: [
+            { type: 'additional', label: '추가 접수', start: null, end: '2099-06-03' },
+            { type: 'general', label: '본접수', start: '2099-05-21', end: null },
+            { type: 'early', label: '우선접수', start: '2099-05-11', end: '2099-05-15' },
+        ] },
+    { ...sample, id: 12, slug: 'timeline', registrationStart: '2000-11-01', registrationEnd: '2099-01-01',
+        registrationPhases: [earlyBird], raceDate: '2099-01-20', raceEndDate: '2099-01-21' },
+    { ...sample, id: 13, slug: 'today', registrationEnd: kstTodayStr(), raceDate: '2099-10-10',
+        registrationPhases: [{ ...earlyBird, start: null }] },
+    { ...sample, id: 11, slug: 'registration', registrationStart: '2026-11-05', registrationPhases: [],
+        courseSurface: '포장도로', description: '출발 30분 전까지 도착해 주세요.', minimumCondition: '만 18세 이상' },
     { ...sample, id: 8, slug: 'forecast', weatherForecast: {
         condition: '맑음', conditionIcon: '☀️',
         raceWindow: { condition: '약한 눈', conditionIcon: '🌨️', tempMin: -3.5, tempMax: 0, rainProbMax: 0, wind: '북서풍 3.2 m/s' },
     } },
     { ...sample, id: 9, slug: 'daily', weatherForecast: { condition: '맑음', conditionIcon: '☀️' } },
+    { ...sample, id: 10, slug: 'common-start', distances: [
+        { name: '10km', distanceMeter: 10000, startTime: '08:00' },
+        { name: '5km', distanceMeter: 5000, startTime: '08:00:00' },
+    ] },
+    { ...sample, id: 14, slug: 'same-time-fees', distances: [
+        { name: '하프', distanceMeter: 21098, startTime: '08:00', fee: 50000 },
+        { name: '10km', distanceMeter: 10000, startTime: '08:00:00', fee: 30000 },
+    ] },
     { ...sample, id: 7, slug: 'waves', distances: [
         { name: '10km', distanceMeter: 10000, startTime: '08:00' },
         { name: '10km', distanceMeter: 10000, startTime: '11:00' },
     ] },
     { ...sample, id: 6, slug: 'multiday', raceEndDate: '2026-12-28' },
     { ...sample, id: 2, slug: 'cancelled', title: '한강런', status: 'cancelled',
-        titleFromSlug: true, officialUrl: null, sourceUrl: 'https://example.org/list' },
+        registrationPhases: [earlyBird], titleFromSlug: true, officialUrl: null, sourceUrl: 'https://example.org/list' },
     { ...sample, id: 3, slug: 'review', scheduleUnderReview: true, latitude: 35, longitude: 127,
-        address: '미확인 주소', location: '미확인 장소', weatherForecast: { condition: '비', tempMax: 24, tempMin: 21 } },
-    { ...sample, id: 4, slug: 'with-address', address: '서울 마포구 월드컵로 251', latitude: 37, longitude: 127 },
+        registrationPhases: [earlyBird], address: '미확인 주소', location: '미확인 장소', weatherForecast: { condition: '비', tempMax: 24, tempMin: 21 } },
+    { ...sample, id: 4, slug: 'with-address', address: '서울 마포구 월드컵로 251', latitude: 37, longitude: 127,
+        parking: '평화의공원 주차장', courseImageSrcs: ['/images/course-map.jpg'] },
     { ...sample, id: 5, slug: 'courses', distances: [
         { name: '21.0975km', distanceMeter: 21098, startTime: '08:15:00', cutoff: '2시간 30분', fee: 55000 },
         { name: '가족 걷기', distanceMeter: 3000, fee: 0 },
@@ -36,6 +80,8 @@ const fixtures = [
 const calls = [];
 let server;
 before(async () => {
+    // Exercise the venue embed locally. mobilePage blocks every external request.
+    process.env.PUBLIC_KAKAO_JAVASCRIPT_KEY = 'fixture-map-key';
     server = await startToolsServer({ respond(req, res, { path }) {
         if (path === '/api/v1/races/') {
             const q = new URL(req.url, 'http://fixture.local').searchParams;
@@ -66,6 +112,18 @@ async function render(path, token) {
     return { head: html.split('</head>')[0], body: html.split('<body')[1].split('</body>')[0].replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '').replaceAll('&amp;', '&') };
 }
 
+test('search opens on all dates with only a search field and one filter button', async () => {
+    const { body } = await render('/races');
+    assert.equal(calls.at(-1).get('period'), 'all');
+    assert.match(body, /type="search"[^>]*placeholder="전체 기간 대회명 검색"/);
+    const main = body.split('<main')[1].split('</main>')[0];
+    assert.equal(main.match(/aria-haspopup="dialog"[^>]*>[\s\S]*?필터\s*<\/button>/g)?.length, 1);
+    assert.ok(!main.includes('<select') && !main.includes('상세 조건') && !main.includes('조건 초기화'));
+    assert.ok(!main.includes('검색 기간') && !main.includes('선택한 조건'));
+    await render('/races?name=한강런');
+    assert.equal(calls.at(-1).get('period'), 'all');
+});
+
 test('search keeps the latest race dates first in the list and comparison mode', async () => {
     for (const path of ['/races?name=겨울 마라톤', '/races?name=겨울 마라톤&compare=1']) {
         const { body } = await render(path);
@@ -81,6 +139,327 @@ test('search keeps the latest race dates first in the list and comparison mode',
     }
 });
 
+test('closing search filters with X discards the draft and reopening starts at the applied conditions', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races?compare=1&page=3&region=경기&name=한강런', { waitUntil: 'networkidle' });
+    const original = page.url();
+    const history = await page.evaluate(() => window.history.length);
+    const dialog = await openSearchFilters(page);
+    const region = dialog.getByRole('button', { name: /^지역/ });
+    const seoul = dialog.getByRole('button', { name: '서울', exact: true });
+    await region.click();
+    await seoul.click();
+    await dialog.getByRole('button', { name: '서울', exact: true, pressed: true }).waitFor();
+    assert.equal(page.url(), original, 'selecting 서울 must not run a search');
+    await dialog.getByRole('button', { name: '필터 닫기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), original);
+    assert.equal(await page.evaluate(() => window.history.length), history);
+    const main = page.getByRole('main');
+    assert.equal(await main.getByRole('searchbox').inputValue(), '한강런');
+    assert.equal(await main.getByRole('button', { name: '서울 해제' }).count(), 0);
+    assert.equal(await main.getByRole('button', { name: '경기 해제' }).count(), 1);
+    await openSearchFilters(page);
+    await region.click();
+    assert.equal(await seoul.getAttribute('aria-pressed'), 'false');
+    assert.equal(await dialog.getByRole('button', { name: '경기', exact: true }).getAttribute('aria-pressed'), 'true');
+});
+
+test('one search filter dialog keeps inactive choices inside and exposes each applied condition once', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(server.baseUrl + '/races?region=서울&region=경기', { waitUntil: 'networkidle' });
+    const main = page.getByRole('main');
+    assert.equal(await main.getByRole('button', { name: '필터', exact: true }).count(), 1);
+    assert.equal(await main.getByRole('combobox').count(), 0);
+    assert.equal(await main.getByRole('navigation', { name: '검색 기간' }).count(), 0);
+    assert.equal(await main.getByText('조건 초기화').count(), 0);
+    const selected = main.getByRole('group', { name: '선택한 조건' });
+    assert.equal(await selected.getByRole('button').count(), 2);
+    const dialog = await openSearchFilters(page);
+    const sports = dialog.getByRole('button', { name: /^종목/ });
+    assert.equal(await sports.count(), 1, 'the sheet starts with one row for each condition');
+    assert.equal(await sports.getAttribute('aria-expanded'), 'false');
+    assert.equal(await dialog.getByRole('button', { name: '트레일러닝', exact: true }).count(), 0);
+    const original = page.url();
+    await sports.click();
+    await dialog.getByRole('button', { name: '트레일러닝', exact: true }).click();
+    await dialog.getByRole('button', { name: /^거리/ }).click();
+    assert.equal(await sports.getAttribute('aria-expanded'), 'false');
+    await dialog.getByRole('button', { name: '20km 이하', exact: true }).click();
+    assert.equal(page.url(), original);
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    const committed = new URL(page.url());
+    assert.equal(committed.searchParams.get('sport'), 'trail_running');
+    assert.equal(committed.searchParams.get('distance_category'), 'short');
+    assert.deepEqual(committed.searchParams.getAll('region'), ['서울', '경기']);
+    assert.equal(await selected.getByRole('button').count(), 4);
+    const header = await page.getByRole('banner').boundingBox();
+    const conditions = await selected.boundingBox();
+    assert.ok(conditions.y >= header.y + header.height, 'selected values stay in view above the results');
+    assert.ok(conditions.x >= 0 && conditions.x + conditions.width <= 320);
+    assert.ok((await main.getByRole('heading', { name: '검색 결과' }).boundingBox()).y < 500);
+    await openSearchFilters(page);
+    assert.equal(await dialog.getByRole('button', { name: /^거리/ }).getAttribute('aria-expanded'), 'false');
+    await dialog.getByRole('button', { name: /^개최 기간/ }).click();
+    await dialog.getByRole('combobox', { name: '시작월' }).waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await selected.getByRole('button', { name: '트레일러닝 해제' }).click();
+    await page.waitForURL(url => !url.searchParams.has('sport'));
+    assert.deepEqual(new URL(page.url()).searchParams.getAll('region'), ['서울','경기']);
+    assert.equal(await selected.getByRole('button').count(), 2);
+    assert.equal(await main.getByRole('button', { name: '필터', exact: true }).count(), 1);
+});
+
+test('reset stays inside the search draft until results are confirmed', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    const path = '/races?compare=1&region=서울&sport=trail_running&distance_category=short&name=겨울&status=registration_open&page=2';
+    await page.goto(server.baseUrl + path, { waitUntil: 'networkidle' });
+    const original = page.url();
+    const input = page.getByRole('searchbox');
+    const dialog = await openSearchFilters(page);
+    await dialog.getByText('초기화', { exact: true }).click();
+    assert.equal(await dialog.isVisible(), true, 'reset should leave the sheet open');
+    assert.equal(page.url(), original);
+    assert.equal(await dialog.getByRole('button', { name: /^지역.*전국/ }).count(), 1);
+    assert.equal(await dialog.getByRole('button', { name: /^종목.*전체 종목/ }).count(), 1);
+    assert.equal(await dialog.getByRole('button', { name: /^거리/ }).count(), 0);
+    assert.equal(await dialog.getByRole('button', { name: /^접수 상태.*전체/ }).count(), 1);
+    await dialog.getByRole('button', { name: '필터 닫기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), original);
+    assert.equal(await input.inputValue(), '겨울');
+    assert.equal(await page.getByRole('group', { name: '선택한 조건' }).getByRole('button').count(), 4);
+    await openSearchFilters(page);
+    await dialog.getByText('초기화', { exact: true }).click();
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).click();
+    await page.waitForURL(server.baseUrl + '/races?compare=1');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await page.getByRole('group', { name: '선택한 조건' }).count(), 0);
+});
+
+test('search previews only the count and commits the final combination in one navigation', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    const previews = [];
+    await page.route(url => url.pathname === '/api/v1/races/', route => {
+        const params = new URL(route.request().url()).searchParams;
+        previews.push(params);
+        return route.fulfill({ json: { count: params.has('distance_category') ? 1 : 12 } });
+    });
+    await page.goto(server.baseUrl + '/races?region=경기&compare=1&name=이전&page=2', { waitUntil: 'networkidle' });
+    const initial = page.url();
+    const searches = calls.length;
+    const main = page.getByRole('main');
+    await main.getByRole('searchbox').fill('  한강 & 달리기  ');
+    const dialog = await openSearchFilters(page);
+    await dialog.getByRole('button', { name: /^지역/ }).click();
+    await dialog.getByRole('button', { name: '서울', exact: true }).click();
+    await dialog.getByRole('button', { name: '결과 12개 보기' }).waitFor();
+    await dialog.getByRole('button', { name: /^종목/ }).click();
+    await dialog.getByRole('button', { name: '트레일러닝', exact: true }).click();
+    await dialog.getByRole('button', { name: /^거리/ }).click();
+    await dialog.getByRole('button', { name: '20km 이하', exact: true }).click();
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).waitFor();
+    assert.equal(page.url(), initial);
+    assert.equal(calls.length, searches);
+    const preview = previews.at(-1);
+    assert.equal(preview.get('count_only'), '1');
+    assert.equal(preview.get('period'), 'all');
+    assert.equal(preview.get('name'), '한강 & 달리기');
+    assert.deepEqual(preview.getAll('region'), ['경기', '서울']);
+    assert.equal(preview.get('sport'), 'trail_running');
+    assert.equal(preview.get('distance_category'), 'short');
+    for (const key of ['page', 'compare']) assert.equal(preview.has(key), false);
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(calls.length, searches + 1);
+    const committed = new URL(page.url()).searchParams;
+    assert.equal(committed.get('compare'), '1');
+    assert.equal(committed.get('name'), '한강 & 달리기');
+    assert.deepEqual(committed.getAll('region'), ['경기', '서울']);
+    for (const key of ['page', 'count_only']) assert.equal(committed.has(key), false);
+    await page.goBack();
+    await page.waitForURL(initial);
+    // Popstate restores the address before the server data and chip list.
+    await page.waitForFunction(() => document.querySelector('input[type="search"]')?.value === '이전');
+    assert.equal(await main.getByRole('button', { name: '서울 해제' }).count(), 0);
+    assert.equal(await main.getByRole('button', { name: '경기 해제' }).count(), 1);
+});
+
+test('a zero draft expands across all dates using the latest choices and never publishes the intermediate period', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    const path = '/races?region=경기&compare=1&page=3&name=겨울';
+    await page.goto(server.baseUrl + path, { waitUntil: 'networkidle' });
+    const original = page.url();
+    const before = calls.length;
+    const dialog = await openSearchFilters(page);
+    for (const [label, choice] of [['지역', '서울'], ['종목', '트레일러닝'], ['거리', '20km 이하'], ['접수 상태', '접수 중'], ['개최 기간', '이번 달']]) {
+        await dialog.getByRole('button', { name: new RegExp('^' + label) }).click();
+        await dialog.getByRole('button', { name: choice, exact: true }).click();
+    }
+    const expand = dialog.getByRole('link', { name: '전체 기간에서 찾기' });
+    await expand.waitFor();
+    const href = new URL(await expand.getAttribute('href'), server.baseUrl);
+    assert.equal(page.url(), original);
+    assert.equal(calls.length, before);
+    assert.deepEqual(href.searchParams.getAll('region'), ['경기', '서울']);
+    assert.deepEqual(Object.fromEntries(href.searchParams), {
+        region: '서울', sport: 'trail_running', distance_category: 'short', status: 'registration_open',
+        name: '겨울', period: 'all', compare: '1'
+    });
+    await expand.click();
+    await page.waitForURL(href.href);
+    await dialog.waitFor({ state: 'hidden' });
+    await page.goBack();
+    await page.waitForURL(original);
+});
+
+test('dismissing during a slow preview cannot change a later draft, and failed counts still allow applying', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    let release;
+    const wait = new Promise(resolve => { release = resolve; });
+    t.after(() => release());
+    let previews = 0;
+    await page.route(url => url.pathname === '/api/v1/races/', async route => {
+        if (++previews === 1) {
+            await wait;
+            await route.fulfill({ json: { count: 234 } }).catch(() => {});
+        } else {
+            await route.fulfill({ status: 503, json: { detail: 'unavailable' } });
+        }
+    });
+    await page.goto(server.baseUrl + '/races?region=경기', { waitUntil: 'networkidle' });
+    const original = page.url();
+    const dialog = await openSearchFilters(page);
+    await dialog.getByRole('button', { name: /^지역/ }).click();
+    const pending = page.waitForRequest(req => new URL(req.url()).searchParams.has('count_only'));
+    await dialog.getByRole('button', { name: '서울', exact: true }).click();
+    await dialog.getByRole('button', { name: '결과 확인 중' }).waitFor();
+    await pending;
+    await dialog.getByRole('button', { name: '필터 닫기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), original);
+    await openSearchFilters(page);
+    await dialog.getByRole('button', { name: /^접수 상태/ }).click();
+    await dialog.getByRole('button', { name: '접수 중', exact: true }).click();
+    await dialog.getByText('결과 수를 미리 확인할 수 없습니다.').waitFor();
+    release();
+    assert.equal(page.url(), original);
+    await dialog.getByRole('button', { name: '결과 보기', exact: true }).click();
+    await page.waitForURL(url => url.searchParams.get('status') === 'registration_open');
+    assert.deepEqual(new URL(page.url()).searchParams.getAll('region'), ['경기']);
+});
+
+test('a chosen search period appears once and can be removed without reopening the sheet', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races?compare=1&region=서울&region=경기&period=upcoming&page=3', { waitUntil: 'networkidle' });
+    const main = page.getByRole('main');
+    const input = main.getByRole('searchbox');
+    const upcoming = main.getByRole('button', { name: '오늘 이후 해제' });
+    assert.equal(await upcoming.count(), 1);
+    assert.equal(await input.getAttribute('placeholder'), '대회명 검색');
+    await input.fill('  한강런  ');
+    await upcoming.click();
+    await page.waitForURL(url => url.searchParams.get('period') === 'all');
+    const params = new URL(page.url()).searchParams;
+    assert.deepEqual(params.getAll('region'), ['서울', '경기']);
+    assert.equal(params.get('name'), '한강런');
+    assert.equal(params.get('compare'), '1');
+    assert.equal(params.has('page'), false);
+    assert.equal(await upcoming.count(), 0);
+    assert.equal(await main.getByRole('dialog').count(), 0);
+    assert.equal(await input.getAttribute('placeholder'), '전체 기간 대회명 검색');
+});
+
+test('closing a different period restores the saved range and remembers the typed keyword', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    const year = Number(kstTodayStr().slice(0, 4)) + 1;
+    await page.goto(server.baseUrl + '/races?region=경기&name=한강&month_from=' + year + '-01&month_to=' + year + '-03&page=2', { waitUntil: 'networkidle' });
+    const original = page.url();
+    const input = page.getByRole('searchbox');
+    await input.fill('  봄 대회  ');
+    const dialog = await openSearchFilters(page);
+    const period = dialog.getByRole('button', { name: /^개최 기간/ });
+    await period.click();
+    await dialog.getByText('오늘 이후', { exact: true }).click();
+    await dialog.getByRole('button', { name: /^개최 기간.*오늘 이후/ }).waitFor();
+    assert.equal(page.url(), original, 'period shortcuts must stay in the draft');
+    await dialog.getByRole('button', { name: '필터 닫기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await input.inputValue(), '  봄 대회  ');
+    assert.equal(page.url(), original);
+    await openSearchFilters(page);
+    await period.click();
+    const from = dialog.getByRole('combobox', { name: '시작월' });
+    const to = dialog.getByRole('combobox', { name: '종료월' });
+    assert.equal(await from.inputValue(), year + '-01');
+    assert.equal(await to.inputValue(), year + '-03');
+    await dialog.getByRole('button', { name: '3개월', exact: true }).click();
+    await from.selectOption(year + '-04');
+    await to.selectOption(year + '-05');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), original);
+    assert.equal(await input.inputValue(), '  봄 대회  ');
+    assert.equal(await page.getByRole('button', { name: year + '.01 – ' + year + '.03 해제' }).count(), 1);
+});
+
+test('the upcoming selection survives a keyword search and resets to all dates', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races', { waitUntil: 'networkidle' });
+    const main = page.getByRole('main');
+    const dialog = await openSearchFilters(page);
+    await dialog.getByRole('button', { name: /^개최 기간/ }).click();
+    assert.equal(await dialog.getByRole('button', { name: '전체 기간', exact: true }).getAttribute('aria-pressed'), 'true');
+    await dialog.getByRole('button', { name: '오늘 이후', exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.has('period'), false);
+    await dialog.getByRole('button', { name: /^결과 (?:[\d,]+개 )?보기$/ }).click();
+    await page.waitForURL(url => url.searchParams.get('period') === 'upcoming');
+    await main.getByRole('button', { name: '오늘 이후 해제' }).waitFor();
+    await main.getByRole('searchbox').fill('  한강런  ');
+    await main.getByRole('button', { name: '검색', exact: true }).click();
+    await page.waitForURL(url => url.searchParams.get('name') === '한강런');
+    assert.equal(new URL(page.url()).searchParams.get('period'), 'upcoming');
+    await main.getByText('오늘 이후 검색 조건에 맞는 대회가 없습니다.').waitFor();
+    await openSearchFilters(page);
+    await dialog.getByRole('button', { name: '초기화', exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.get('period'), 'upcoming');
+    await dialog.getByRole('button', { name: /^결과 (?:[\d,]+개 )?보기$/ }).click();
+    await page.waitForURL(server.baseUrl + '/races');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await main.getByRole('searchbox').inputValue(), '');
+    assert.equal(await main.getByRole('group', { name: '선택한 조건' }).count(), 0);
+    await main.getByText('한강런', { exact: true }).waitFor();
+});
+
+async function openSearchFilters(page) {
+    await page.getByRole('button', { name: '필터', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '대회 필터' });
+    await dialog.waitFor();
+    return dialog;
+}
+
 async function mobilePage(t) {
     const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
@@ -92,10 +471,20 @@ async function mobilePage(t) {
     return page;
 }
 
+async function mobileSearch(t) {
+    const page = await mobilePage(t);
+    // The built app runs without the production /api reverse proxy.
+    await page.route(url => url.pathname === '/api/v1/races/', route => {
+        const params = new URL(route.request().url()).searchParams;
+        return route.fulfill({ json: { count: params.get('period') === 'all' ? 1 : 0 } });
+    });
+    return page;
+}
+
 test('focusing the race name shows one focus ring around the search bar', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
-    const page = await mobilePage(t);
+    const page = await mobileSearch(t);
     await page.goto(server.baseUrl + '/races', { waitUntil: 'networkidle' });
     const input = page.getByRole('searchbox', { name: '대회명' });
     await input.click();
@@ -106,15 +495,17 @@ test('focusing the race name shows one focus ring around the search bar', {
     assert.notEqual(rings.bar, 'none');
     assert.equal(rings.input, 'none');
 
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     const submit = page.getByRole('search').getByRole('button', { name: '검색', exact: true });
     assert.notEqual(await submit.evaluate(button => getComputedStyle(button).boxShadow), 'none');
     assert.equal(await input.evaluate(field => getComputedStyle(field.parentElement).boxShadow), 'none');
 });
 
 test('search broadens the same query to the archive without creating duplicate race URL variants', async () => {
-    const result = await render('/races?name=한강런&region=서울&region=경기&compare=1');
-    assert.match(result.body, /오늘 이후 대회명 검색/);
+    const result = await render('/races?name=한강런&region=서울&region=경기&compare=1&period=upcoming');
+    assert.equal(calls.at(-1).has('period'), false);
+    assert.match(result.body, /aria-label="오늘 이후 해제"/);
+    assert.match(result.body, /placeholder="대회명 검색"/);
     assert.doesNotMatch(result.body, /value="지역"/);
     const all = result.body.match(/href="([^"]+)"[^>]*>전체 기간에서 다시 찾기</)?.[1];
     assert.ok(all);
@@ -126,17 +517,346 @@ test('search broadens the same query to the archive without creating duplicate r
     assert.deepEqual(calls.at(-1).getAll('region'), ['서울','경기']);
     assert.match(archive.body, /전체 기간 대회명 검색/);
     assert.match(archive.body, /href="\/races\/cancelled"/);
-    assert.match(archive.body, /결과 1개 보기/);
     assert.match(archive.body, /2026\.12\.26/);
     await render('/races?period=all&month_from=2026-11');
     assert.equal(calls.at(-1).has('period'), false);
 });
+test('empty search filters open all dates without losing distance or repeated regions', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races?name=한강런&sport=trail_running&distance_category=short&region=서울&region=경기&month_from=2027-01&page=3', { waitUntil: 'networkidle' });
+    const dialog = await openSearchFilters(page);
+    const expand = dialog.getByRole('link', { name: '전체 기간에서 찾기' });
+    const href = await expand.getAttribute('href');
+    assert.ok(href, 'an empty interval has an all-dates action inside the advanced filters');
+    const all = new URL(href, server.baseUrl);
+    assert.deepEqual([...all.searchParams], [
+        ['name', '한강런'], ['sport', 'trail_running'], ['distance_category', 'short'],
+        ['region', '서울'], ['region', '경기'], ['period', 'all']
+    ]);
+    assert.equal(await dialog.getByText('결과 0개 보기').count(), 0);
+    await expand.click();
+    await page.waitForURL(all.href);
+    await dialog.waitFor({ state: 'hidden' });
+    await openSearchFilters(page);
+    await dialog.getByRole('button', { name: '결과 1개 보기' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+});
+test('changing the search period or a filter uses the current typed name, including clearing it', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races?name=old&region=서울&region=경기&page=3', { waitUntil: 'networkidle' });
+    const main = page.getByRole('main');
+    const input = main.getByRole('searchbox');
+    await input.fill('  겨울 & 봄  ');
+    const dialog = await openSearchFilters(page);
+    await dialog.getByRole('button', { name: /^개최 기간/ }).click();
+    await dialog.getByRole('button', { name: '오늘 이후', exact: true }).click();
+    assert.equal(new URL(page.url()).searchParams.has('period'), false);
+    await dialog.getByRole('button', { name: /^결과 (?:[\d,]+개 )?보기$/ }).click();
+    await page.waitForURL(url => url.searchParams.get('period') === 'upcoming');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await input.inputValue(), '겨울 & 봄');
+    assert.equal(new URL(page.url()).searchParams.get('name'), '겨울 & 봄');
+    assert.equal(new URL(page.url()).searchParams.has('page'), false);
+    await input.fill('  한강런  ');
+    await main.getByRole('button', { name: '경기 해제' }).click();
+    await page.waitForURL(url => url.searchParams.getAll('region').length === 1);
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+        name: '한강런', region: '서울', period: 'upcoming'
+    });
+    await input.fill('');
+    await main.getByRole('link', { name: '전체 기간에서 다시 찾기' }).click();
+    await page.waitForURL(url => url.searchParams.get('period') === 'all');
+    assert.equal(new URL(page.url()).searchParams.has('name'), false);
+    assert.equal(await input.inputValue(), '');
+});
+
+test('name-only retry also follows edits made while the empty result is visible', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    await page.goto(server.baseUrl + '/races?compare=1&name=서울&region=경기&period=upcoming', { waitUntil: 'networkidle' });
+    const input = page.getByRole('searchbox');
+    const retry = page.getByRole('link', { name: '대회명만으로 다시 찾기' });
+    await input.fill('  봄 & 겨울  ');
+    const query = new URL(await retry.getAttribute('href'), server.baseUrl).searchParams;
+    assert.deepEqual(Object.fromEntries(query), { compare: '1', name: '봄 & 겨울', period: 'all' });
+    await input.fill('');
+    assert.equal(await retry.count(), 0);
+});
+
+test('search filter chips clear individual values without opening details or losing the comparison', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileSearch(t);
+    const path = '/races?compare=1&name=서울런&sport=trail_running&region=서울&region=경기&status=registration_open&distance_category=short&month_from=2027-01&month_to=2027-02&page=3';
+    await page.goto(server.baseUrl + path, { waitUntil: 'networkidle' });
+    const main = page.getByRole('main');
+    const chip = label => main.getByRole('button', { name: label + ' 해제', exact: true });
+    for (const label of ['서울', '경기', '트레일러닝', '접수 중', '20km 이하', '2027.01 – 2027.02']) {
+        assert.equal(await chip(label).isVisible(), true, label + ' is visible and removable');
+    }
+    await chip('서울').click();
+    await page.waitForURL(url => url.searchParams.getAll('region').length === 1);
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+        compare: '1', name: '서울런', sport: 'trail_running', region: '경기', status: 'registration_open',
+        distance_category: 'short', month_from: '2027-01', month_to: '2027-02'
+    });
+    await chip('2027.01 – 2027.02').click();
+    await page.waitForURL(url => !url.searchParams.has('month_from') && !url.searchParams.has('month_to'));
+    assert.equal(await main.getByRole('button', { name: '오늘 이후 해제' }).count(), 0);
+    assert.equal(await main.getByRole('searchbox').getAttribute('placeholder'), '전체 기간 대회명 검색');
+    await chip('접수 중').click();
+    await page.waitForURL(url => !url.searchParams.has('status'));
+    await chip('20km 이하').click();
+    await page.waitForURL(url => !url.searchParams.has('distance_category'));
+    assert.equal(new URL(page.url()).searchParams.get('sport'), 'trail_running');
+    await chip('트레일러닝').click();
+    await page.waitForURL(url => !url.searchParams.has('sport'));
+    await main.getByRole('button', { name: '대회명 지우기' }).click();
+    await page.waitForURL(url => !url.searchParams.has('name'));
+    assert.equal(await main.getByRole('searchbox').inputValue(), '');
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), { compare: '1', region: '경기' });
+    assert.equal(await main.getByRole('dialog').count(), 0);
+});
+
 test('trail distances and region choices from the calendar remain visible on search', async () => {
     const { body } = await render('/races?sport=trail_running&distance_category=short&region=기타&region=지역&month_to=2027-01');
+    assert.match(body, /placeholder="대회명 검색"/);
     assert.deepEqual(calls.at(-1).getAll('region'), ['기타']);
-    assert.match(body, /value="기타"/);
-    assert.match(body, /<span>20km 이하<\/span>/);
-    assert.match(body, /2027\.01까지/);
+    assert.match(body, /aria-label="기타 해제"/);
+    assert.match(body, /<button[^>]*aria-label="20km 이하 해제"[^>]*>\s*<span[^>]*>20km 이하<\/span>/);
+    assert.match(body, /aria-label="2027\.01까지 해제"/);
+});
+
+test('the detail timeline is hidden unless a separate registration phase has a date', async () => {
+    for (const slug of ['registration', 'winter', 'race-day-only', 'undated', 'multiday']) {
+        const { body } = await render('/races/' + slug);
+        const main = body.split('<main')[1].split('</main>')[0];
+        assert.equal(main.includes('id="timeline"'), false, slug);
+        assert.doesNotMatch(main, /<h2[^>]*>타임라인<\/h2>/, slug);
+        assert.match(main, /datetime="2026-12-26"/, slug);
+    }
+    const additional = (await render('/races/additional')).body.split('id="timeline"')[1].split('</section>')[0];
+    assert.match(additional, /datetime="2026-12-12".*추가 접수/s);
+});
+
+test('the timeline orders milestones by published day before highlighting the next registration phase', async () => {
+    const { body } = await render('/races/priority-first');
+    const schedule = body.split('id="timeline"')[1].split('</section>')[0];
+    const entries = schedule.match(/<li\b[^>]*>[\s\S]*?<\/li>/g);
+    assert.deepEqual(entries.map(row => row.match(/datetime="([^"]+)"/)[1]), [
+        '2099-05-11', '2099-05-21', '2099-05-21', '2099-05-31', '2099-06-03', '2099-09-20',
+    ]);
+    assert.match(entries[0], /aria-current="step".*2099-05-15.*우선접수.*다음 일정/s);
+    assert.match(entries[1], /접수 시작/);
+    assert.match(entries[2], /본접수/);
+    assert.match(entries[4], /마감.*추가 접수/s);
+});
+
+test('each registration phase shows its own start and deadline together within one timeline item', async () => {
+    const { body } = await render('/races/phases');
+    const schedule = body.split('id="timeline"')[1].split('</section>')[0];
+    const entries = schedule.match(/<li\b[^>]*>[\s\S]*?<\/li>/g);
+    assert.equal(entries.length, 5);
+    for (const [label, start, end] of [
+        ['얼리버드 접수', '2026.12.02 (수)', '2026.12.08 (화)'],
+        ['추가 접수', '2026.12.26 (토)', '2026.12.29 (화)'],
+    ]) {
+        const item = entries.find(entry => entry.includes(label));
+        assert.ok(item, label);
+        const times = [...item.matchAll(/<time\b[^>]*datetime="([^"]+)"[^>]*>([^<]+)<\/time>/g)];
+        assert.deepEqual(times.map(([, date, text]) => [date, text]), [start, end].map(text =>
+            [text.slice(0, 10).replaceAll('.', '-'), text]), label);
+        assert.ok(item.includes('시작') && item.includes('마감'), label);
+    }
+    assert.match(entries[0], /접수 시작/);
+    assert.match(entries[3], /접수 마감/);
+    assert.match(entries[4], /대회일/);
+});
+
+test('a registration phase crossing New Year includes the year even when the main deadline and race are in January', async () => {
+    const { body } = await render('/races/new-year-phase');
+    const schedule = body.split('id="timeline"')[1].split('</section>')[0];
+    assert.match(schedule, /2026\.12\.29 \(화\).*2027\.01\.02 \(토\)/s);
+});
+
+test('only the published phase boundary is shown when the other date is missing', async () => {
+    for (const [slug, phase, shown, missing] of [
+        ['additional', '추가 접수', '시작', '마감'],
+        ['today', '얼리버드', '마감', '시작'],
+    ]) {
+        const { body } = await render('/races/' + slug);
+        const schedule = body.split('id="timeline"')[1].split('</section>')[0];
+        const row = schedule.match(/<li\b[^>]*>[\s\S]*?<\/li>/g).find(item => item.includes(phase));
+        assert.equal(row.match(/<time\b/g)?.length, 1);
+        assert.ok(row.includes(shown) && !row.includes(missing), slug);
+    }
+});
+
+test('an ongoing phase retains both dates and its status without overlap on narrow screens', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobilePage(t);
+    await page.goto(server.baseUrl + '/races/ongoing-phase', { waitUntil: 'networkidle' });
+    const row = page.locator('#timeline li[aria-current="step"]');
+    assert.equal(await row.count(), 1);
+    assert.match(await row.innerText(), /얼리버드 접수.*진행 중/s);
+    assert.equal(await row.locator('time').count(), 2);
+    assert.equal(await row.locator('time').last().getAttribute('datetime'), kstTodayStr());
+    for (const width of [320, 375, 1024]) {
+        await page.setViewportSize({ width, height: 844 });
+        assert.ok(await row.evaluate(node => {
+            const [dates, title] = Array.from(node.children, child => child.getBoundingClientRect());
+            const [start, end] = Array.from(node.querySelectorAll('time'), time => time.getBoundingClientRect());
+            return start.bottom <= end.top && dates.right <= title.left &&
+                Array.from(node.querySelectorAll('div, span')).every(el => el.scrollWidth <= el.clientWidth) &&
+                document.documentElement.scrollWidth <= window.innerWidth;
+        }), 'registration dates, name and status fit at ' + width);
+    }
+});
+
+test('the timeline shows weekdays and highlights only the current or next milestone for active races', async () => {
+    const timeline = async slug => (await render('/races/' + slug)).body.split('id="timeline"')[1].split('</section>')[0];
+    const schedule = await timeline('timeline');
+    assert.match(schedule, /<ol\b/);
+    const entries = schedule.match(/<li\b[^>]*>[\s\S]*?<\/li>/g);
+    assert.equal(entries.length, 5);
+    assert.match(entries[0], /2000\.11\.01 \(수\).*접수 시작/s);
+    assert.match(entries[1], /2000\.11\.02 \(목\).*얼리버드/s);
+    assert.match(entries[2], /aria-current="step".*2099\.01\.01 \(목\).*접수 마감.*다음 일정/s);
+    assert.match(entries[3], /대회 시작/);
+    assert.match(entries[4], /대회 종료/);
+    assert.equal(entries.filter(row => row.includes('aria-current="step"')).length, 1);
+    const today = await timeline('today');
+    assert.match(today, /datetime="2000-11-15".*얼리버드/s);
+    assert.match(today, /aria-current="step".*접수 마감.*오늘/s);
+    const cancelled = await timeline('cancelled');
+    assert.match(cancelled, /취소 전 일정/);
+    assert.doesNotMatch(cancelled, /aria-current|다음 일정|오늘/);
+    assert.doesNotMatch((await render('/races/review')).body, /id="timeline"/);
+});
+
+test('basic information contains both published registration dates, entry terms and race notes together', async () => {
+    const { body } = await render('/races/registration');
+    const main = body.split('<main')[1].split('</main>')[0];
+    const basics = main.split('id="overview"')[1].split('</section>')[0];
+    assert.match(basics, /대회 기본정보/);
+    const period = basics.match(/접수 기간<\/dt>\s*<dd[^>]*>(.*?)<\/dd>/s)?.[1] ?? '';
+    assert.match(period, /datetime="2026-11-05"[^>]*>2026\.11\.05 \(목\).*~.*datetime="2026-12-16"[^>]*>2026\.12\.16 \(수\)/s);
+    assert.match(main.split('id="overview"')[0], /참가비.*확인 필요/s);
+    for (const fact of ['만 18세 이상', '포장도로', '출발 30분 전까지 도착해 주세요.']) {
+        assert.ok(basics.includes(fact), fact);
+    }
+    assert.doesNotMatch(main, /접수 시작일|접수 마감일|<h2[^>]*>\s*(?:참가 안내|상세 안내)\s*<\/h2>/);
+    const endOnly = (await render('/races/winter')).body.split('id="overview"')[1].split('</section>')[0];
+    assert.doesNotMatch(endOnly, /접수 시작일/);
+    assert.match(endOnly, /접수 마감일/);
+    for (const slug of ['cancelled', 'review']) {
+        const inactive = (await render('/races/' + slug)).body.split('id="overview"')[1].split('</section>')[0];
+        assert.doesNotMatch(inactive, /접수 기간|접수 시작일|접수 마감일/);
+    }
+});
+
+test('registration is directly accessible beside the heart for common and staggered starts', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobilePage(t);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const main = page.getByRole('main');
+    for (const [slug, name] of [
+        ['with-address', '참가비 확인 및 접수 ↗'],
+        ['waves', '참가비 확인 및 접수 ↗'],
+        ['courses#start-time', '참가 신청하기 ↗'],
+    ]) {
+        await page.goto(server.baseUrl + '/races/' + slug, { waitUntil: 'networkidle' });
+        assert.equal(await main.getByRole('tab').count(), 0, slug);
+        const register = main.getByRole('link', { name, exact: true });
+        assert.equal(await register.count(), 1);
+        assert.equal(await register.getAttribute('href'), sample.officialUrl);
+        assert.equal(await register.getAttribute('target'), '_blank');
+        assert.ok(await register.evaluate(link => {
+            const box = link.getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= innerHeight && link.contains(
+                document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+            );
+        }), slug + ' must leave registration in view and tappable');
+        assert.ok(await main.locator('#start-time').isVisible());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+});
+
+test('the course and its start time are paired inline without a second timetable', async () => {
+    const { body } = await render('/races/courses');
+    const main = body.split('<main')[1].split('</main>')[0];
+    assert.equal(main.includes('role="tablist"'), false);
+    assert.equal(main.includes('role="tabpanel"'), false);
+    const overview = main.split('id="overview"')[1].split('</section>')[0];
+    assert.ok(overview.includes('id="start-time"'));
+    assert.ok(overview.match(/<tr\b[^>]*>(?:(?!<\/tr>)[\s\S])*21\.0975km(?:(?!<\/tr>)[\s\S])*08:15/));
+    assert.equal(main.match(/08:15/g)?.length, 1);
+});
+
+test('one icon-only heart saves and removes a race across reloads', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobilePage(t);
+    await page.goto(server.baseUrl + '/races/waves', { waitUntil: 'networkidle' });
+    const main = page.getByRole('main');
+    const save = main.getByRole('button', { name: '관심 대회 저장', exact: true, pressed: false });
+    const remove = main.getByRole('button', { name: '관심 대회 해제', exact: true, pressed: true });
+    assert.equal(await save.count(), 1);
+    assert.equal((await save.innerText()).trim(), '', 'only the heart should be visible');
+    assert.ok(await save.evaluate(button => button.offsetWidth >= 44 && button.offsetHeight >= 44));
+    assert.equal(await save.locator('svg').getAttribute('fill'), 'none');
+    await save.click();
+    assert.equal(await remove.count(), 1);
+    assert.equal((await remove.innerText()).trim(), '');
+    assert.equal(await remove.locator('svg').getAttribute('fill'), 'currentColor');
+    await page.reload({ waitUntil: 'networkidle' });
+    await remove.click();
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await save.count(), 1);
+});
+
+test('race information includes the venue, parking, map and course without a venue tab or repeated rows', async () => {
+    const { body } = await render('/races/with-address');
+    const main = body.split('<main')[1].split('</main>')[0];
+    assert.equal(main.includes('id="location-tab"'), false, 'the venue is part of race information');
+    const info = main.split('id="race-info"')[1].split('id="reviews"')[0];
+    assert.ok(info.includes('id="location"'));
+    assert.ok(info.includes('id="course-map"') && info.includes('/images/course-map.jpg'));
+    assert.ok(info.includes('https://map.kakao.com/link/map/') && info.includes('지도에서 보기'));
+    for (const value of ['평화광장', '서울 마포구 월드컵로 251', '평화의공원 주차장']) {
+        const text = main.replace(/<[^>]+>/g, ' ');
+        assert.equal(text.split(value).length - 1, 1, value);
+    }
+});
+
+test('venue keeps a usable directions link without an empty map if the SDK fails to load', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobilePage(t);
+    const map = page.locator('#detail-kakao-map');
+    const directions = page.getByRole('link', { name: '지도에서 보기 ↗' });
+    const sdk = 'https://dapi.kakao.com/v2/maps/sdk.js';
+    const failed = page.waitForEvent('requestfailed', req => req.url().startsWith(sdk));
+    await page.goto(server.baseUrl + '/races/with-address', { waitUntil: 'networkidle' });
+    await failed;
+    assert.ok(await directions.isVisible());
+    assert.ok(await map.isHidden(), 'the timeline should follow the address without a blank frame');
+
+    await page.route(sdk + '**', route => route.fulfill({ contentType: 'application/javascript', body:
+        'window.kakao = { maps: { load: callback => callback(), LatLng: class {}, Marker: class {}, ' +
+        'Map: class { constructor(node) { node.textContent = "지도"; } }, InfoWindow: class { open() {} } } };'
+    }));
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await map.innerText(), '지도');
+    assert.ok(await map.isVisible());
+    assert.ok(await directions.isVisible());
 });
 
 test('direct visits keep the fallback, registration deadline, and only meaningful venue panels', async () => {
@@ -163,14 +883,54 @@ test('cancelled events keep identity, explain missing refund notices and disting
     assert.match(body, /대회 정보 출처 보기/);
     assert.doesNotMatch(body, /마감 D-|접수하기|주최 측 홈페이지/);
 });
+test('official confirmation shows only verified facts while registration is under review', async () => {
+    for (const i of [0, 1]) {
+        const { head, body } = await render('/races/official-' + i);
+        const main = body.split('<main')[1].split('</main>')[0];
+        assert.ok(main.includes('평화광장') && main.includes('datetime="2026-12-26"'));
+        assert.ok(main.includes('https://example.org/event/42'));
+        assert.doesNotMatch(main, /08:00|접수하기|마감 D-|2026-12-16/);
+        assert.doesNotMatch(head, /"SportsEvent"/);
+        for (const term of ['18km', '10km', '29,800', 'id="course-map"']) {
+            assert.equal(main.includes(term), i === 0, term);
+        }
+    }
+});
 test('unconfirmed races do not publish a map, registration CTA, offer or misleading schedule', async () => {
     const { head, body } = await render('/races/review');
     assert.match(body, /대회 정보 확인 필요/);
     assert.doesNotMatch(body, /마감 D-|접수하기|참가비 확인 및 접수|지도에서 보기|대회 시간대 날씨|미확인 장소|미확인 주소|08:00/);
     assert.doesNotMatch(head, /"SportsEvent"/);
 });
+test('a single distinct start stays in the summary with no tabs, including the original start-time anchor', async () => {
+    for (const slug of ['winter', 'with-address', 'common-start']) {
+        const { body } = await render('/races/' + slug);
+        const main = body.split('<main')[1].split('</main>')[0];
+        assert.equal(main.includes('role="tablist"'), false, slug);
+        assert.equal(main.includes('role="tabpanel"'), false, slug);
+        const summary = main.split('id="race-top"')[1].split('</section>')[0];
+        assert.ok(summary.includes('id="start-time"') && summary.includes('08:00'), slug);
+    }
+});
+test('common times and wave starts are printed once, keeping per-course fees and distances in the basics', async () => {
+    for (const slug of ['common-start', 'waves', 'same-time-fees']) {
+        const { body } = await render('/races/' + slug);
+        const main = body.split('<main')[1].split('</main>')[0];
+        const visible = main.replace(/<[^>]+>/g, ' ');
+        assert.equal(visible.match(/08:00/g)?.length, 1, slug);
+        assert.doesNotMatch(visible, /종목별 참가 안내/);
+        if (slug === 'waves') assert.equal(visible.match(/11:00/g)?.length, 1);
+        if (slug === 'same-time-fees') {
+            const basics = main.split('id="overview"')[1].split('</section>')[0];
+            assert.match(basics, /하프.*21\.098km.*50,000원.*10km.*30,000원/s);
+            assert.equal(visible.match(/50,000원/g)?.length, 1);
+        }
+    }
+});
 test('the summary lists one distance and both start groups for a wave start', async () => {
     const { body } = await render('/races/waves');
+    assert.equal(body.includes('id="start-time-tab"'), false);
+    assert.equal(body.match(/id="start-time"/g)?.length, 1);
     assert.match(body, /<dt\b[^>]*>종목<\/dt><dd\b[^>]*>10km<\/dd>/);
     assert.match(body, /<dt\b[^>]*>출발 시간<\/dt><dd\b[^>]*>08:00, 11:00<\/dd>/);
 });
@@ -192,11 +952,12 @@ test('course guide keeps the published distance, start times and distinct fee st
         .map(([, row]) => row.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
     assert.deepEqual(rows, [
         '코스 출발 제한 시간 참가비',
-        '21.0975km 출발 08:15 제한 시간 2시간 30분 55,000원',
+        '하프 (21.0975km) 출발 08:15 제한 시간 2시간 30분 55,000원',
         '가족 걷기 3km 출발 08:00 제한 시간 — 무료',
         '10K 출발 08:00 제한 시간 — 미확인'
     ]);
-    const simple = (await render('/races/winter')).body.split('id="courses"')[1].split('</section>')[0];
+    const simple = (await render('/races/winter')).body.split('id="courses"')[1].split('</div>')[0];
+    assert.match(simple, /10km/);
     assert.doesNotMatch(simple, /참가비|출발|제한 시간|10K/);
     assert.doesNotMatch((await render('/races/review')).body, /id="courses"/);
 });
@@ -208,10 +969,10 @@ test('mixed registration filters, invalid months and multi-day schedules have ac
     assert.match((await render('/races?status=closing_soon')).head, /마감 임박 대회/);
     const invalid = await render('/races?name=겨울&month_from=2026-13&page=3');
     assert.match(invalid.body, /잘못된 개최월 지우기/);
-    assert.deepEqual([...calls.at(-1)], [['ordering', '-race_date'], ['name', '겨울']]);
+    assert.deepEqual([...calls.at(-1)], [['ordering', '-race_date'], ['name', '겨울'], ['period', 'all']]);
     const multi = await render('/races/multiday');
     assert.match(multi.body, /datetime="2026-12-26"[\s\S]*datetime="2026-12-28"/);
-    assert.match(multi.body, /대회 종료/);
+    assert.match(multi.body.split('id="race-top"')[1].split('</section>')[0], /2026\.12\.26 \(토\).*2026\.12\.28 \(월\)/s);
 });
 
 test('unconfirmed race uses an independent preview with no confirmed schedule or registration metadata', async () => {

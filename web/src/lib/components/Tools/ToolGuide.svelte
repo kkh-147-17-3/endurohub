@@ -34,7 +34,7 @@
 		<h2 class="eh-h2">자주 묻는 질문</h2>
 		<div class="faq">
 			{#each tool.faqs as faq}
-				<details><summary>{faq.question}</summary><p>{faq.answer}</p></details>
+				<details><summary class="eh-row eh-row--wide">{faq.question}</summary><p>{faq.answer}</p></details>
 			{/each}
 		</div>
 	</section>
@@ -42,7 +42,7 @@
 		<h2 class="eh-h2">함께 보면 좋은 정보</h2>
 		<div class="related-grid">
 			{#each tool.related as link}
-				<a href={link.href}><strong>{link.label}</strong><span>{link.description}</span></a>
+				<a class="eh-row" href={link.href}><strong>{link.label}</strong><span>{link.description}</span></a>
 			{/each}
 		</div>
 	</nav>
@@ -63,7 +63,9 @@
 	details p { padding-bottom: var(--sp-3); }
 	.related-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
 	.related-grid a { display: grid; gap: var(--value-gap); align-content: start; border-radius: var(--r-2); background: var(--bg-section); padding: var(--sp-3); color: var(--text-strong); text-decoration: none; }
-	.related-grid a:hover strong { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+	@media (hover: hover) and (pointer: fine) {
+		.related-grid a:hover strong { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+	}
 	.related-grid strong { font-size: var(--text-body-sm); }
 	.related-grid span { color: var(--text-muted); font-size: var(--text-caption); line-height: var(--leading-body); }
 	@media (max-width: 800px) { .guide-grid, .related-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } }

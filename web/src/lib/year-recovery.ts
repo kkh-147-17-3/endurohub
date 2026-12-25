@@ -37,21 +37,19 @@ type RaceDetail = [hero: HTMLElement, overview: HTMLElement];
 
 export function pendingRaceDetail(doc: Document, url: URL, status: number): RaceDetail | undefined {
 	if (!/^\/races\/[^/]+$/.test(url.pathname) || !initialPublicPage(doc, url, status)) return;
-	const hero = doc.querySelector<HTMLElement>('main > #race-top[data-ssr-race]');
-	if (hero?.dataset.ssrRace !== url.pathname || !hero.querySelector('h1')) return;
 	// Only take the public information grid. Reviews, personal records and dialogs are siblings.
 	const overview = doc.querySelector<HTMLElement>('main > #race-info > .rd-grid');
 	if (!overview?.querySelector('#overview') || overview.querySelector('form, .rd-admin-link')) return;
+	const hero = overview.querySelector<HTMLElement>(':scope > #race-top[data-ssr-race]');
+	if (hero?.dataset.ssrRace !== url.pathname || !hero.querySelector('h1')) return;
 	return [hero, overview];
 }
 
 export function restoreRaceDetail(host: HTMLElement, [hero, overview]: RaceDetail) {
 	hero.removeAttribute('data-ssr-race');
-	for (const section of [hero, overview]) {
-		for (const action of section.querySelectorAll(
-			'.rd-reg__acts, .save-note, .rd-pace-action, #pace-plan, a[href="#records"]'
-		)) action.remove();
-		disableControls(section);
-	}
-	host.replaceChildren(hero, overview);
+	for (const action of overview.querySelectorAll(
+		'.rd-utilities, .rd-favorite, #guest-save-hint, .save-note, .plan:has(> #pace-plan), a[href="#records"]'
+	)) action.remove();
+	disableControls(overview);
+	host.replaceChildren(overview);
 }

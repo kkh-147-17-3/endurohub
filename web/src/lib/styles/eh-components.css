@@ -3,6 +3,28 @@
    Svelte components in $lib/components/eh/ emit this markup.
    ============================================================ */
 
+/* Interactive list rows. Extend the hit area into the panel gutter without moving text. */
+.eh-row {
+  border-radius: var(--r-2);
+}
+.eh-row--wide {
+  margin-inline: calc(-1 * var(--sp-2));
+  padding-inline: var(--sp-2);
+}
+.eh-row:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .eh-row:hover:not(:disabled, :has(:disabled)) { background-color: var(--paper-100); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .eh-row { transition: background-color var(--dur-fast) var(--ease-out); }
+}
+@media (forced-colors: active) {
+  .eh-row:focus-visible { outline: 2px solid Highlight; }
+}
+
 /* ---- Button ---- */
 .eh-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

@@ -34,7 +34,17 @@ before(async () => {
             res.writeHead(slug === 'missing' ? 404 : 503).end('{}');
             return true;
         }
-        const extra = slug === 'past' ? {
+        const extra = slug === 'options' ? {
+            entryGuide: undefined, minimumCondition: undefined, entryFee: [{distance:'10km',fee:'50000'}],
+            registrationEndTime:'12:00:00', gatheringTime:'08:30:00',
+            distances:[{name:'10km', fee:50000, feeOptions:[
+                {name:'긴팔 티셔츠', price:50000, general:true, giveaways:['완주메달']},
+                {name:'마라톤화', price:99000, general:true}
+            ]}]
+        } : slug === 'timing' ? {
+            entryGuide:undefined, registrationReview:true, registrationEnd:null, startTimeReview:true, startTime:null,
+            status:'upcoming'
+        } : slug === 'past' ? {
             status: 'finished', raceEndDate: '2027-03-14', entryGuide: { ...guide, untimed: true, startTime: undefined }
         } : slug === 'closed' ? { status: 'registration_closed' }
             : slug === 'disputed' ? { scheduleUnderReview: true } : {};
@@ -147,6 +157,9 @@ test('a missing detail route chunk preserves only public race information and na
     assert.ok((await page.locator('#courses').innerText()).includes('15,000원'));
     assert.equal(await page.locator('#race-top a[href="/races/year/2027"]').count(), 1);
     assert.equal(await page.locator('#courses a').getAttribute('href'), guide.sources[0].url);
+    assert.equal(await page.locator('#race-top a[href="https://example.org/event"]').count(), 1);
+    assert.equal(await page.locator('#race-top button, #guest-save-hint').count(), 0,
+        'unavailable sharing and favorites actions should be absent from the recovered header');
     assert.equal(await page.locator('main button:enabled, main form, #reviews, #records, [data-ssr-race]').count(), 0);
 
     // Once assets are available again the reload link must fetch a fresh, interactive document.
@@ -156,4 +169,14 @@ test('a missing detail route chunk preserves only public race information and na
     await page.locator('[data-ssr-race]').waitFor({ state: 'detached' });
     assert.equal(await reload.count(), 0);
     assert.ok(await page.locator('#race-info button:enabled').count());
+});
+
+test('공식 요강의 선택형 요금과 집결 및 마감 시각을 상세에 표시한다', async () => {
+    const {body} = await inspect('options');
+    for (const value of ['마라톤화','99,000원','긴팔 티셔츠','완주메달','08:30','12:00']) {
+        assert.ok(body.includes(value), value);
+    }
+    const timing = await inspect('timing');
+    assert.ok(timing.body.includes('접수 확인 필요'));
+    assert.ok(!timing.body.includes('신청하기'));
 });

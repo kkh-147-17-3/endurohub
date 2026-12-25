@@ -39,7 +39,7 @@ test('race-specific pace card updates after edits, shares only current values an
     const launch = page.getByRole('button', { name: /구간표 만들기/ });
     assert.equal(await launch.count(), 1);
     assert.equal(await launch.getAttribute('aria-expanded'), 'false');
-    const illustration = page.locator('#courses #pace-plan img[src="/images/tools/running.svg"]');
+    const illustration = launch.locator('img[src="/images/tools/running.svg"]');
     await illustration.scrollIntoViewIfNeeded();
     assert.ok(await illustration.isVisible());
     await illustration.click();
@@ -47,6 +47,7 @@ test('race-specific pace card updates after edits, shares only current values an
     assert.equal(await plan.locator('table').count(), 0);
     const start = plan.getByLabel('내 출발 시각');
     assert.equal(await start.inputValue(), '08:00');
+    await plan.getByRole('button', { name: '목표 완주 시간', exact: true }).click();
     for (const [unit, value] of [['시간', '1'], ['분', '42'], ['초', '15']]) {
         await plan.getByLabel('목표 완주 시간 ' + unit, { exact: true }).fill(value);
     }
@@ -83,7 +84,10 @@ test('race-specific pace card updates after edits, shares only current values an
 const planRace = {
     id: 71, slug: 'river', title: '한강 달리기', raceDate: '2099-05-02', region: '서울',
     sport: 'running', sportLabel: '러닝', status: 'upcoming', statusLabel: '예정',
-    startTime: '08:00:00', distances: [{ name: '10K', distanceMeter: 10000 }],
+    startTime: '08:00:00', distances: [
+        { name: '10K', distanceMeter: 10000 },
+        { name: '5K', distanceMeter: 5000, startTime: '08:30:00' },
+    ],
 };
 const planRaces = [
     planRace,
@@ -113,6 +117,103 @@ function startPlanServer() {
     } });
 }
 
+test('race plan accepts a custom pace and preserves the exact finish when switching modes', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const server = await startPlanServer();
+    t.after(() => server.close());
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+    page.setDefaultTimeout(6000);
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/races/river#pace-plan');
+    const plan = page.locator('.plan');
+    await plan.getByLabel('내 출발 시각').waitFor();
+    const button = name => plan.getByRole('button', { name, exact: true });
+    assert.equal(await button('목표 페이스').count(), 1);
+    await button('목표 페이스').click();
+    const minutes = plan.getByLabel('목표 페이스 분');
+    const seconds = plan.getByLabel('목표 페이스 초');
+    await minutes.fill('05');
+    await seconds.fill('15');
+    const finish = plan.locator('tbody tr').last();
+    assert.deepEqual(await finish.locator('td').allTextContents(), ['52:30', '08:52:30']);
+    await t.test('pace and finish highlights use condensed figures while split times stay tabular', async () => {
+        for (const field of [minutes, seconds, plan.locator('.estimate strong'), plan.locator('.hero strong'), plan.locator('time')]) {
+            assert.match(await field.evaluate(el => getComputedStyle(el).fontFamily), /^"Barlow Condensed"/);
+        }
+        const split = await finish.locator('td').first().evaluate(el => {
+            const style = getComputedStyle(el);
+            return { family: style.fontFamily, numbers: style.fontVariantNumeric };
+        });
+        assert.match(split.family, /^"Pretendard Variable"/);
+        assert.equal(split.numbers, 'tabular-nums');
+    });
+    await button('목표 완주 시간').click();
+    const goalSeconds = plan.getByLabel('목표 완주 시간 초', { exact: true });
+    assert.equal(await goalSeconds.inputValue(), '30');
+    await goalSeconds.fill('33');
+    await button('목표 페이스').click();
+    assert.equal(await seconds.inputValue(), '15');
+    assert.deepEqual(await finish.locator('td').allTextContents(), ['52:33', '08:52:33']);
+
+    await t.test('quick picks and steps carry across minutes and refresh the preview', async () => {
+        for (const text of ['4:00', '4:30', '5:00', '5:30', '6:00', '6:30', '7:00']) {
+            assert.equal(await button(text).count(), 1, text);
+        }
+        await button('5:00').click();
+        for (const [step, m, s, end] of [
+            ['−5초', '04', '55', '49:10'], ['+10초', '05', '05', '50:50'],
+            ['−10초', '04', '55', '49:10'], ['+5초', '05', '00', '50:00']
+        ]) {
+            await button(step).click();
+            assert.equal(await minutes.inputValue(), m);
+            assert.equal(await seconds.inputValue(), s);
+            assert.equal(await finish.locator('td').first().innerText(), end);
+            assert.ok((await plan.getByRole('status').filter({ hasText: '예상 완주 시간' }).innerText()).includes(end));
+        }
+    });
+
+    await t.test('invalid pace hides stale splits and identifies the field to correct', async () => {
+        await seconds.fill('60');
+        assert.equal(await seconds.getAttribute('aria-invalid'), 'true');
+        assert.match(await plan.getByRole('alert').innerText(), /00~59/);
+        assert.equal(await plan.locator('table').count(), 0);
+        await minutes.fill('0');
+        await seconds.fill('59');
+        assert.equal(await minutes.getAttribute('aria-invalid'), 'true');
+        assert.equal(await button('+5초').isDisabled(), true);
+        await minutes.fill('1');
+        await seconds.fill('00');
+        assert.equal(await button('−5초').isDisabled(), true);
+        assert.equal(await button('+5초').isEnabled(), true);
+        assert.equal(await finish.locator('td').first().innerText(), '10:00');
+    });
+
+    await t.test('desktop columns stack on mobile with access to all intermediate splits', async () => {
+        await button('5:00').click();
+        const table = plan.getByRole('table');
+        const field = await seconds.boundingBox();
+        assert.ok(field.x + field.width <= (await table.boundingBox()).x);
+        const middle = button('5 km 응원 지점');
+        assert.ok(await middle.isVisible());
+        for (const width of [390, 320]) {
+            await page.setViewportSize({ width, height: 844 });
+            assert.ok((await seconds.boundingBox()).y < (await table.boundingBox()).y);
+            assert.ok(await plan.evaluate(node => node.scrollWidth <= node.clientWidth));
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            assert.equal(await middle.isVisible(), false);
+            assert.ok(await finish.isVisible());
+            await button('구간 7개 더 보기').click();
+            assert.ok(await middle.isVisible());
+            await button('중간 구간 접기').click();
+        }
+    });
+});
+
 test('the picker and detail button offer the same eligible races, including later pages', async t => {
     const server = await startPlanServer();
     t.after(() => server.close());
@@ -132,7 +233,7 @@ test('the picker and detail button offer the same eligible races, including late
     }
 });
 
-test('tool menu opens the inline race plan and the single toggle preserves edits across tabs', {
+test('tool menu opens the inline race plan and edits survive reviewing the race start time', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
     const server = await startPlanServer();
@@ -162,7 +263,7 @@ test('tool menu opens the inline race plan and the single toggle preserves edits
     assert.equal(await launch.getAttribute('aria-expanded'), 'true');
     assert.ok(await launch.evaluate(node => {
         const box = node.getBoundingClientRect();
-        return document.activeElement === node && box.top >= document.querySelector('.rd-tabs').getBoundingClientRect().bottom
+        return document.activeElement === node && box.top >= document.querySelector('.eh-nav').getBoundingClientRect().bottom
             && box.bottom < innerHeight;
     }));
     await page.reload();
@@ -170,11 +271,10 @@ test('tool menu opens the inline race plan and the single toggle preserves edits
     await start.fill('08:25');
     await page.getByRole('button', { name: '구간표 접기' }).click();
     assert.equal(await start.isVisible(), false);
-    const tab = page.getByRole('tab', { name: '출발 시간' });
-    await tab.click();
-    assert.equal(await launch.isVisible(), false);
+    await page.locator('#start-time').scrollIntoViewIfNeeded();
+    assert.ok((await page.locator('#start-time').innerText()).includes('08:00'));
+    assert.equal(await page.getByRole('tab', { name: '출발 시간' }).count(), 0);
     await page.setViewportSize({ width: 320, height: 780 });
-    await page.getByRole('tab', { name: '대회 정보' }).click();
     await launch.click();
     await start.waitFor();
     assert.equal(await start.inputValue(), '08:25');

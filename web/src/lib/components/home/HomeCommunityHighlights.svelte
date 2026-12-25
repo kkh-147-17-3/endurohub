@@ -136,7 +136,7 @@
 
 {#snippet recordRow(record: HomeRaceRecord)}
     <li>
-        <a class="record-row" class:record-row--mine={record.me} href={raceCanonicalPath(record.race.slug) + '#records'}>
+        <a class="record-row eh-row" class:record-row--mine={record.me} href={raceCanonicalPath(record.race.slug) + '#records'}>
             <div class="record-row__race">
                 <h3 class="activity-race">{record.race.title}</h3>
                 <div class="activity-meta">
@@ -293,7 +293,7 @@
     .record-panel { padding: var(--sp-2); }
     .record-row {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
-        gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-2); text-decoration: none;
+        gap: var(--sp-3); padding: var(--sp-3); text-decoration: none;
     }
     .record-row--mine { background: var(--accent-tint); }
     .record-row__race { display: grid; gap: var(--sp-1); min-width: 0; }
@@ -322,7 +322,6 @@
     @media (hover: hover) and (pointer: fine) {
         .activity-action:hover, .activity-race a:hover { text-decoration: underline; text-underline-offset: 3px; }
         .review-like:hover { background: var(--paper-100); }
-        .record-row:hover { background: var(--paper-100); }
         .record-row--mine:hover { background: color-mix(in srgb, var(--text-accent) 8%, var(--accent-tint)); }
         .record-row:hover .activity-race { color: var(--text-accent); }
         .show-more summary:hover { background: var(--paper-100); }

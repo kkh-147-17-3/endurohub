@@ -64,6 +64,10 @@ test('the month list precedes recommendations that may change after reading gues
 
 test('a region filter narrows the preview and a failed optional read leaves the calendar usable', async () => {
     const filtered = await (await fetch(server.baseUrl + '/?region=부산')).text();
+    assert.ok(filtered.includes('전체 기간에서 찾기'));
+    assert.ok(!filtered.includes('id="calendar-day"'));
+    assert.ok(filtered.indexOf('id="recommendations"') > filtered.indexOf('전체 기간에서 찾기'),
+        'matching recommendations from other dates follow the empty-month action');
     assert.ok(filtered.includes('href="' + link(1) + '"'));
     assert.ok(!filtered.includes('href="' + link(3) + '"'));
     const failed = await fetch(server.baseUrl + '/', { headers: { cookie: 'auth_token=no-api' } });
@@ -80,4 +84,40 @@ test('an archive race has a direct jump to distinct open alternatives', async ()
     assert.match(html, /href="#related"/);
     const section = html.split('id="related"')[1].split('</section>')[0];
     assert.deepEqual([...section.matchAll(/href="([^"]+)"/g)].map(m => m[1]), [link(3), link(1)]);
+});
+
+test('recommendation links leave space around the date and deadline and show a single focus ring', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: 'reduce', colorScheme: 'light' });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    for (const path of ['/races/old#related', '/#recommendations']) {
+        await page.goto(server.baseUrl + path);
+        const panel = page.locator(path.slice(path.indexOf('#')));
+        const links = panel.getByRole('link');
+        await links.first().waitFor();
+        for (const width of [1100, 390]) {
+            await page.setViewportSize({ width, height: 850 });
+            const insets = await links.evaluateAll(rows => rows.map(row => {
+                const bounds = row.getBoundingClientRect();
+                const date = row.querySelector('time').getBoundingClientRect();
+                const deadline = row.querySelector('.signup-date').getBoundingClientRect();
+                return Math.min(date.left - bounds.left, bounds.right - deadline.right);
+            }));
+            assert.ok(insets.every(inset => inset >= 8), path + ' at ' + width + ' insets: ' + insets);
+            await links.first().hover();
+            const background = await links.first().evaluate(row => getComputedStyle(row).backgroundColor);
+            assert.equal(background, 'rgb(238, 241, 239)');
+            await panel.getByRole('button', { name: /목록 공유/ }).press('Tab');
+            const rings = await links.first().evaluate(row => {
+                const css = getComputedStyle(row);
+                return Number(css.outlineStyle !== 'none') + Number(css.boxShadow !== 'none');
+            });
+            assert.equal(rings, 1);
+        }
+    }
 });

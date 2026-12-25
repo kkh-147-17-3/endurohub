@@ -23,13 +23,57 @@ export function changeSearchFilters(applied: Filters, changes: Partial<Filters>)
 
 export function searchPeriod(filters: Filters, params: URLSearchParams): SearchPeriod {
 	if (filters.monthFrom || filters.monthTo) return 'range';
-	return filters.status.includes('finished') || params.get('period') === 'all' ? 'all' : 'upcoming';
+	return params.get('period') === 'upcoming' && !filters.status.includes('finished') ? 'upcoming' : 'all';
+}
+
+export function monthRangeLabel(applied: Filters): string {
+	const { monthFrom, monthTo } = applied;
+	if (monthFrom && monthFrom === monthTo) return monthFrom.replace('-', '.');
+	if (!monthTo) return monthFrom ? monthFrom.replace('-', '.') + '부터' : '';
+	if (!monthFrom) return monthTo.replace('-', '.') + '까지';
+	return monthFrom.replace('-', '.') + ' – ' + monthTo.replace('-', '.');
+}
+
+function filterParams(values: Filters): URLSearchParams {
+	const params = new URLSearchParams();
+	for (const key of ['region', 'sport', 'status'] as const) {
+		for (const value of values[key] ?? []) params.append(key, value);
+	}
+	if (values.sport?.length === 1) {
+		for (const value of values.distanceCategory ?? []) params.append('distance_category', value);
+	}
+	if (values.name) params.set('name', values.name);
+	if (values.monthFrom) params.set('month_from', values.monthFrom);
+	if (values.monthTo) params.set('month_to', values.monthTo);
+	return params;
+}
+
+export function searchHref(values: Filters, period: SearchPeriod, comparing = false): string {
+	const params = filterParams(values);
+	if (comparing) params.set('compare', '1');
+	if (!values.monthFrom && !values.monthTo && period === 'upcoming' && !values.status.includes('finished')) {
+		params.set('period', 'upcoming');
+	}
+	return '/races' + (params.size ? '?' + params : '');
+}
+
+/** The API defaults to upcoming. Count previews never paginate or record a search. */
+export function searchCountPath(values: Filters, period: SearchPeriod): string {
+	const params = filterParams(values);
+	if (period === 'all') params.set('period', 'all');
+	params.set('count_only', '1');
+	return '/races/?' + params;
 }
 
 /** A change to the search interval keeps other filters and restarts pagination. */
-export function periodHref(url: URL, period: 'all' | 'upcoming'): string {
+export function periodHref(url: URL, period: 'all' | 'upcoming', nameDraft?: string): string {
 	const params = new URLSearchParams(url.search);
 	for (const key of ['page', 'month_from', 'month_to', 'period']) params.delete(key);
-	if (period === 'all') params.set('period', 'all');
-	return '/races' + (params.size ? '?' + params : '');
+	if (nameDraft !== undefined) {
+		params.delete('search');
+		if (nameDraft.trim()) params.set('name', nameDraft.trim());
+		else params.delete('name');
+	}
+	params.set('period', period);
+	return '/races?' + params;
 }

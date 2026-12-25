@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource/barlow-condensed/latin-700.css';
 @import './lib/styles/eh-tokens.css';
 @import './lib/styles/eh-components.css';
 @plugin "daisyui" {

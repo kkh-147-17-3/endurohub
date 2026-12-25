@@ -14,11 +14,17 @@ function race(y, month) {
 }
 
 let server;
+let editedTitle = '수정 전 마라톤';
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path }) {
         const match = path.match(/^\/api\/v1\/races\/year\/(\d{4})\/$/);
         if (!match) return false;
         const y = Number(match[1]);
+        if (y === year + 3) {
+            const event = { ...race(y, 1), title: editedTitle };
+            res.end(JSON.stringify({ year: y, totalCount: 1, races: { 1: [event] } }));
+            return true;
+        }
         if (y === year - 2) {
             res.end(JSON.stringify({ year: y, totalCount: 0, races: {} }));
             return true;
@@ -56,6 +62,14 @@ async function schedule(y, query = '') {
 function links(html) {
     return [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
 }
+
+test('anonymous yearly HTML reflects an API correction on the next request', async () => {
+    assert.match(await schedule(year + 3), /수정 전 마라톤/);
+    editedTitle = '수정 후 마라톤';
+    const refreshed = await schedule(year + 3);
+    assert.match(refreshed, /수정 후 마라톤/);
+    assert.doesNotMatch(refreshed, /수정 전 마라톤/);
+});
 
 test('annual HTML links every race exactly once and uses the canonical calendar path for each month', async () => {
     for (const query of ['', '?month=all&period=past', '?month=2&period=upcoming']) {

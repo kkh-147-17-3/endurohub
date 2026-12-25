@@ -19,6 +19,7 @@ export interface EntryFee {
 }
 
 export interface Distance {
+	feeOptions?: { name: string; price: number; general: boolean; giveaways?: string[] }[];
 	name: string;
 	// The API renders the `distances` JSON via CamelCaseJSONRenderer, so these
 	// arrive camelCased (like every other field) — match that here.
@@ -49,9 +50,21 @@ export interface RaceGuide {
 }
 
 export interface Race {
+	organizerNotices?: string[] | null;
+	gatheringTime?: string | null;
+	registrationEndTime?: string | null;
+	registrationReview?: boolean;
+	startTimeReview?: boolean;
+	gatheringTimeReview?: boolean;
 	id: number;
 	titleFromSlug?: boolean;
 	scheduleUnderReview?: boolean;
+	officialConfirmation?: {
+		date: boolean;
+		location: boolean;
+		courses?: Pick<Distance, 'name' | 'fee'>[];
+		url: string;
+	};
 	slug: string;
 	title: string;
 	edition: string | null;
@@ -71,6 +84,7 @@ export interface Race {
 	distances: Distance[] | null;
 	/** Official public timetable when the stored record choices differ. */
 	publishedCourses?: Distance[];
+	distanceCategoryValues?: string[];
 
 	registrationStart: string | null;
 	registrationEnd: string | null;
@@ -441,6 +455,8 @@ export interface RaceDetailResponse {
 	race: Race;
 	canonicalSlug?: string;
 	nextEdition?: Race | null;
+	editionAlertSubscribed?: boolean;
+	editionAlertAvailable?: boolean;
 	nearbyRaces?: Race[];
 	relatedRaces: { label: string; races: Race[] }[];
 	relatedPosts: Post[];
@@ -458,6 +474,7 @@ export interface RaceYearlyResponse {
 }
 
 export interface CalendarResponse {
+	filters?: RaceListResponse['filters'];
 	publicMonths?: string[];
 	year: number;
 	month: number;

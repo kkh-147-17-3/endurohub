@@ -148,7 +148,7 @@
                 <div {id} class="eh-popover race-results" role="group" aria-label="대회 검색 결과"
                     bind:this={results} use:anchoredPopover={{ dismiss, matchWidth: true }}>
                     {#each filteredRaces as race, index (race.id)}
-                        <button type="button" class="race-result" onclick={() => addRace(race)}
+                        <button type="button" class="race-result eh-row" onclick={() => addRace(race)}
                             onkeydown={(event) => resultKey(event, index)}>
                             <span>{race.title}</span>
                             <span class="race-meta"><span>{race.sportLabel}</span><span>{race.scheduleUnderReview ? '일정 확인 필요' : race.raceDate ?? '일정 미정'}</span></span>
@@ -183,9 +183,6 @@
         cursor: pointer; border: none; background: transparent;
     }
     .race-result:focus-visible { color: var(--text-accent); background: var(--accent-tint); }
-    @media (hover: hover) and (pointer: fine) {
-        .race-result:hover { background: var(--bg-section); }
-    }
     @media (max-width: 640px) {
         .eh-input { font-size: 16px; }
     }

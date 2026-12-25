@@ -231,7 +231,10 @@
         cursor: pointer;
         line-height: 1;
     }
-    tr:hover .del { color: #ef4444; }
+    .del:focus-visible { color: var(--danger); }
+    @media (hover: hover) and (pointer: fine) {
+        .del:hover:enabled { color: var(--danger); background: var(--danger-bg); }
+    }
     .empty { text-align: center; color: var(--arena-ink-mute, #888); padding: 16px; }
     .actions {
         display: flex;

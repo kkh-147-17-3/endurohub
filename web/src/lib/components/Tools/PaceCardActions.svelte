@@ -78,17 +78,17 @@
 
 <div class="result-actions">
 	<div class="actions" aria-busy={busy}>
-		<Button variant="primary" disabled={busy} onclick={() => act('save')}>
-			<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-				<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
-			</svg>
-			이미지 저장
-		</Button>
 		<Button variant="secondary" disabled={busy} onclick={() => act('share')}>
 			<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 				<path d="M12 15V3m-5 5 5-5 5 5M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
 			</svg>
 			구간표 공유
+		</Button>
+		<Button variant="signal" disabled={busy} onclick={() => act('save')}>
+			<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+			</svg>
+			이미지 저장
 		</Button>
 	</div>
 	<p role="status">{message}</p>
@@ -108,6 +108,12 @@
 		height: auto;
 		white-space: normal;
 		word-break: keep-all;
+	}
+	.actions :global(.eh-btn--signal) { background: var(--plan-accent); color: var(--text-inverse); }
+	.actions :global(.eh-btn--signal:hover) { filter: brightness(0.92); }
+	@container (min-width: 740px) {
+		.actions { justify-content: flex-end; gap: 12px; margin-top: 12px; }
+		.actions :global(.eh-btn) { flex: 0 1 152px; min-height: 48px; }
 	}
 	.actions :global(.eh-btn:focus-visible), textarea:focus-visible { box-shadow: var(--focus-ring); }
 	p { margin: 0; color: var(--text-muted); font-size: var(--text-body-sm); line-height: var(--leading-body); }

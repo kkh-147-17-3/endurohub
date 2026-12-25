@@ -15,7 +15,24 @@ function returnFrom(url: URL) {
 	return authReturnPath(url.searchParams.get('next') ?? url.searchParams.get('redirect'));
 }
 
-export const load: PageServerLoad = ({ url }) => ({ returnTo: returnFrom(url) });
+function raceContext(path: string) {
+	const match = /^\/races\/([^/?#]+)#(reviews|edition-alert|registration-alert)$/.exec(path);
+	if (!match) return null;
+	try {
+		const title = decodeURIComponent(match[1]).replace(/-+/g, ' ').trim();
+		if (!title || /[/\\#?\x00-\x1f]/.test(title)) return null;
+		const action = match[2] === 'reviews' ? '리뷰와 기록 작성'
+			: match[2] === 'edition-alert' ? '다음 회차 알림 신청' : '접수 알림 설정';
+		return { title, action };
+	} catch {
+		return null;
+	}
+}
+
+export const load: PageServerLoad = ({ url }) => {
+	const returnTo = returnFrom(url);
+	return { returnTo, race: raceContext(returnTo) };
+};
 
 export const actions: Actions = {
 	default: async ({ request, url, cookies }) => {
