@@ -103,6 +103,9 @@ jobs:
             # 5) 새 API 이미지의 일회성 컨테이너로 마이그레이션한다.
             # 신규 컬럼/테이블을 쓰는 API·워커를 먼저 시작하지 않는다.
             if [ "$API" = true ] || [ "$INFRA" = true ]; then
+              # 이미지의 /app/staticfiles는 기존 api_static 볼륨에 가려진다.
+              # 이전 페이지가 참조하는 파일을 남겨 두고 새 이미지의 파일과 매니페스트를 갱신한다.
+              docker compose run --rm --no-deps -T api python manage.py collectstatic --noinput
               MIGRATION_PLAN=$(docker compose run --rm --no-deps -T api python manage.py showmigrations --plan)
               printf '%s\n' "$MIGRATION_PLAN"
               if printf '%s\n' "$MIGRATION_PLAN" | grep '^\[ \]' > /dev/null; then
@@ -156,6 +159,12 @@ jobs:
             UA="Mozilla/5.0 (deploy-healthcheck)"
             curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-connrefused -A "$UA" http://localhost/api/v1/races/ > /dev/null
             echo "API OK"
+            ADMIN_ASSETS=$(docker compose exec -T api python -c 'import django; django.setup(); from django.templatetags.static import static; print(static("core/admin.css")); print(static("unfold/js/alpine/alpine.focus.js"))')
+            while IFS= read -r asset; do
+              [[ "$asset" == /static/* ]] || exit 1
+              curl -fsS --max-time 10 --retry 3 -A "$UA" "http://localhost$asset" > /dev/null
+              echo "Admin asset OK $asset"
+            done <<< "$ADMIN_ASSETS"
             curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-connrefused -A "$UA" http://localhost/ > /dev/null
             echo "Web OK"
             # 성공 마커는 migration과 API/Web 검증이 모두 끝난 뒤 원자적으로 갱신한다.

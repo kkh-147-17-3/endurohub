@@ -1,0 +1,302 @@
+{
+  "1ea9dc742b26a6ef27136458e33b2b3a0198fa014f6178e31742676d31f3f657": {
+    "title": "2027 11TH 새해일출런 NEW YEAR’S SUNRISE RUN",
+    "date": "2027-01-01",
+    "venue": "신정교하부육상트랙구장",
+    "start": "09:00",
+    "gathering": null,
+    "entries": [
+      {
+        "distance": "Half",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 티셔츠",
+          "2027 달력",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증",
+          "샘트리 맛 병아리콩",
+          "YOOSUN CENTELLA"
+        ],
+        "cutoff": "3시간"
+      },
+      {
+        "distance": "10km",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 티셔츠",
+          "2027 달력",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증",
+          "샘트리 맛 병아리콩",
+          "YOOSUN CENTELLA"
+        ],
+        "cutoff": "2시간"
+      },
+      {
+        "distance": "5km",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 티셔츠",
+          "2027 달력",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증",
+          "샘트리 맛 병아리콩",
+          "YOOSUN CENTELLA"
+        ],
+        "cutoff": "1시간"
+      }
+    ]
+  },
+  "bf29bab5715506b793b8b69938e35b21244a7968f627cf9cd593dcd8dd158e8c": {
+    "title": "2027 서울봄꽃레이스 2027 Spring Flower Race in Seoul",
+    "date": "2027-04-04",
+    "venue": "신정교하부육상트랙구장",
+    "start": "09:00",
+    "gathering": null,
+    "entries": [
+      {
+        "distance": "Half",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "10km",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "5km",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": null
+      }
+    ]
+  },
+  "f183e8ed5b3386f73ef0911bcdbf679efe2e847f171024d4e88c1af313ca47dd": {
+    "title": "제17회 여의도 벚꽃 마라톤대회",
+    "date": "2027-03-20",
+    "venue": "신정교하부육상트랙구장",
+    "start": "09:00",
+    "gathering": null,
+    "entries": [
+      {
+        "distance": "Half",
+        "option": "",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "리복 기능성 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "10km",
+        "option": "",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "리복 기능성 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "5km",
+        "option": "",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "리복 기능성 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": null
+      }
+    ]
+  },
+  "6c7a82d7ec2c6ab8f385e90b985e5c765d3899a2355743b5cefa606ce5bcd511": {
+    "title": "초코런",
+    "date": "2027-02-14",
+    "venue": "신정교하부육상트랙구장",
+    "start": "09:00",
+    "gathering": null,
+    "entries": [
+      {
+        "distance": "10km",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 하프집업 긴팔 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": "2시간"
+      },
+      {
+        "distance": "5km",
+        "option": "일반",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 하프집업 긴팔 티셔츠",
+          "배번호",
+          "기록칩",
+          "메달",
+          "간식",
+          "모바일기록증"
+        ],
+        "cutoff": "1시간"
+      }
+    ]
+  },
+  "7be31c35e2ec75483decb72f524f3c5ea382a1e1cfa620a1ed18f08d9d2a97bb": {
+    "title": "2027 울산런페스타 U-RUN",
+    "date": "2027-05-16",
+    "venue": "울산 문수국제양궁장 일대",
+    "start": "08:00",
+    "gathering": "06:30",
+    "entries": [
+      {
+        "distance": "Half",
+        "option": "기본",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기록칩"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "10km",
+        "option": "기본",
+        "price": 45000,
+        "general": true,
+        "gifts": [
+          "기록칩"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "5km",
+        "option": "기본",
+        "price": 40000,
+        "general": true,
+        "gifts": [
+          "기록칩"
+        ],
+        "cutoff": null
+      }
+    ]
+  },
+  "04d361895cff3133087ba1a706426a0cc03ea60bd593e6f801b70787f0152468,894af4a6df39162ef61f5ee2b767e4c9d8f497c2f54b6a93a6a3ab1ec387c73c,701dfcfcfad6e4c26617d557cfa8f232598ae2fb36aa968a39332d1828744bfd": {
+    "title": "스노우트레일런 태백 2027",
+    "first_day": "2027-01-23",
+    "last_day": "2027-01-24",
+    "venue": "태백 고원 체육관",
+    "starts": [
+      {
+        "distance": "30K",
+        "date": "2027-01-24",
+        "time": "08:00"
+      },
+      {
+        "distance": "17K",
+        "date": "2027-01-24",
+        "time": "09:30"
+      }
+    ]
+  },
+  "de73acc41509476e86d870e384591c266d5b57b091fa0b35fdc1fa69a2648ad1": {
+    "title": "김해 부추 마라톤",
+    "date": "2027-03-06",
+    "venue": "대동생태체육공원",
+    "start": null,
+    "gathering": null,
+    "entries": [
+      {
+        "distance": "Half",
+        "option": "",
+        "price": null,
+        "general": false,
+        "gifts": [],
+        "cutoff": null
+      },
+      {
+        "distance": "10km",
+        "option": "",
+        "price": null,
+        "general": false,
+        "gifts": [],
+        "cutoff": null
+      },
+      {
+        "distance": "5km",
+        "option": "",
+        "price": null,
+        "general": false,
+        "gifts": [],
+        "cutoff": null
+      }
+    ]
+  }
+}

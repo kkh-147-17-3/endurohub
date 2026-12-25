@@ -149,7 +149,7 @@ class InstagramPreviewTests(TestCase):
         self.assertEqual(len(issues), 2)
         self.assertIn("인증 오류", issues[1]["message"])
 
-    @patch.dict("os.environ", INSTAGRAM_ACCESS_TOKEN="fake", INSTAGRAM_IG_USER_ID="123", OPENAI_API_KEY="fake")
+    @patch.dict("os.environ", INSTAGRAM_ACCESS_TOKEN="fake", INSTAGRAM_IG_USER_ID="123", LLM_API_KEY="fake", clear=True)
     @patch("crawler.celery_app.queue_review_report")
     @patch("crawler.instagram_preview.read_race_rows", return_value=[])
     @patch("crawler.instagram_preview.collect_posts")
@@ -175,10 +175,11 @@ class InstagramPreviewTests(TestCase):
         self.assertEqual(event["sources"], [organizer.source_url, POST])
         self.assertFalse(report.get("review"))
 
-    @patch.dict("os.environ", INSTAGRAM_ACCESS_TOKEN="")
+    @patch.dict("os.environ", OPENAI_API_KEY="old", clear=True)
     @patch("crawler.celery_app.queue_review_report")
     def test_explicit_notification_reports_missing_authentication_safely(self, notify):
         with patch("sys.stdout", new_callable=StringIO), patch("sys.argv", ["instagram_preview", "--notify-admin"]):
             self.assertEqual(main(), 2)
         self.assertEqual(notify.call_args.args[0]["status"], "blocked")
+        self.assertIn("LLM_API_KEY", notify.call_args.args[0]["missing_config"])
         self.assertTrue(notify.call_args.args[0]["issues"])

@@ -36,16 +36,18 @@ _Result = TypeVar("_Result", bound=BaseModel)
 
 def write_report(path: Path, report: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        try:
+    file = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(file.name)
+    try:
+        with file:
             json.dump(report, file, ensure_ascii=False, indent=2)
             file.write("\n")
             file.flush()
             os.fsync(file.fileno())
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        # Windows requires a closed handle for both replace and cleanup.
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _cached(cache: Path | None, inputs: list, schema: type[_Result], extract: Callable[[], _Result]) -> _Result:
@@ -408,8 +410,7 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
         raise ValueError("종목별 판독 한도는 1 이상, 인스타그램 게시물은 0~50개로 지정하세요")
     if not instagram_posts and sports.difference(SOURCES):
         raise ValueError("인스타그램 전용 종목에는 --instagram-posts 1 이상이 필요합니다")
-    if not os.getenv("OPENAI_API_KEY", "").strip():
-        raise RuntimeError("OPENAI_API_KEY가 필요합니다")
+    config.require_llm_key()
 
     report = {
         "source": "official_organizers", "checked_at": now.isoformat(), "db_write": False,

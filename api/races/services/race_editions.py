@@ -10,8 +10,9 @@ from urllib.parse import urlsplit
 from django.db.models import Q
 from django.utils import timezone
 
-from ..constants import REGIONS
+from ..constants import REGIONS, SCHEDULE_FIELDS
 from ..models import Race
+from ..publication import preferred_slug
 from .recommendations import eligible_races, public_link
 
 _EDITION = re.compile(r'(?:제\s*)?(?<!\d)(\d{1,3})\s*(회|차)|(?<!\d)(\d{1,3})(?:st|nd|rd|th)\b')
@@ -42,7 +43,15 @@ def _official_host(race: Race) -> str:
     return ''
 
 
-def _next_edition(race: Race) -> Race | None:
+def edition_alert_eligible(race: Race) -> bool:
+    return (
+        race.computed_status == 'finished' and not race.schedule_under_review
+        and not preferred_slug(race)
+        and not race.pending_changes.filter(status='pending', field_name__in=SCHEDULE_FIELDS).exists()
+    )
+
+
+def next_edition(race: Race) -> Race | None:
     name, number = _series(race)
     if race.region not in REGIONS or len(name) < 3 or name in ('마라톤', '전국마라톤', '하프마라톤', '트레일러닝', '철인3종'):
         return None
@@ -171,7 +180,7 @@ def _nearby(source: Race, original: Race) -> list[Race]:
 def race_options(race: Race) -> tuple[Race | None, list[Race]]:
     if race.schedule_under_review:
         return None, []
-    edition = _next_edition(race)
+    edition = next_edition(race)
     target = edition or race
     if target.computed_status in ('registration_closed', 'finished', 'cancelled'):
         return edition, _nearby(target, race)

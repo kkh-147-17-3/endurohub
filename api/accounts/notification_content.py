@@ -112,6 +112,8 @@ def _date_label(day: date) -> str:
 
 
 def _race_copy(kind: str, race: Race, today: date) -> tuple[str, str]:
+    if kind == 'next_edition':
+        return '다음 회차 일정이 확인됐어요', '알림을 신청한 대회의 새 일정을 확인하세요. 이 알림은 한 번만 보내드립니다.'
     if kind == 'registration_open':
         when = '오늘' if race.registration_start == today else '내일'
         return f'{when} 접수가 시작돼요', '신청 전에 주최 측 공지에서 접수 시간과 참가 조건을 확인하세요.'
@@ -154,9 +156,9 @@ def build_notification(
         event_date = _date_label(race.race_date)
         if race.race_end_date and race.race_end_date != race.race_date:
             event_date += f' ~ {_date_label(race.race_end_date)}'
-        if kind == 'registration_open' and race.registration_start:
+        if kind in ('registration_open', 'next_edition') and race.registration_start:
             facts.append(('접수 시작', _date_label(race.registration_start)))
-        if kind in ('registration_open', 'registration_closing') and race.registration_end:
+        if kind in ('registration_open', 'registration_closing', 'next_edition') and race.registration_end:
             facts.append(('접수 마감', _date_label(race.registration_end)))
         if kind != 'race_changes':
             facts.append(('대회일', event_date))

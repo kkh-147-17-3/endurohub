@@ -121,3 +121,30 @@ def test_top_recommendations_are_attributed_only_to_detail(strategy: str) -> Non
     ]
     assert client.post('/api/v1/events/', batch, format='json').json()['saved'] == 2
     assert AnalyticsEvent.objects.filter(properties__surface='detail', properties__strategy=strategy).count() == 2
+
+
+@pytest.mark.parametrize(('surface', 'strategy', 'limit'), [
+    ('detail', 'related', 9),
+    ('detail', 'nearby', 9),
+    ('detail', 'next_edition', 6),
+    ('home', 'popular', 6),
+    ('home', 'personalized', 6),
+])
+def test_only_combined_detail_list_accepts_positions_seven_to_nine(
+    surface: str, strategy: str, limit: int,
+) -> None:
+    from rest_framework.test import APIClient
+
+    client = APIClient()
+    client.cookies['ehub_sid'] = 'browser'
+    props = {'surface': surface, 'strategy': strategy, 'item_id': '23', 'item_type': 'race'}
+    batch = [
+        {'event_type': kind, 'properties': {**props, 'position': position}}
+        for position in range(6, 11)
+        for kind in (IMPRESSION, CLICK)
+    ]
+    response = client.post('/api/v1/events/', batch, format='json')
+    expected = [(kind, position) for position in range(6, limit + 1) for kind in (IMPRESSION, CLICK)]
+    assert response.json()['saved'] == len(expected)
+    rows = AnalyticsEvent.objects.order_by('pk')
+    assert [(row.event_type, row.properties['position']) for row in rows] == expected

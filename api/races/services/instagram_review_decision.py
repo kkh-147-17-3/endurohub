@@ -16,7 +16,6 @@ from django.utils import timezone
 from accounts.courses import courses, recorded_course
 from accounts.race_changes import reviewed_race_edit
 from races.constants import REGIONS, SPORT_LABELS
-from races.listing_cache import invalidate_listings
 from races.models import InstagramRaceReview, Race, RaceAlias
 from races.services.crawl_policy import lock_official_imports
 from races.services.official_import import same_title, url_key
@@ -250,8 +249,6 @@ def approve_review(review_id: int, *, actor: User | AnonymousUser, details: dict
         with reviewed_race_edit(race, changed):
             race.save(update_fields=[*changed, 'updated_at'])
     _decide(review, InstagramRaceReview.STATUS_APPROVED, actor, note, race)
-    if changed:
-        transaction.on_commit(invalidate_listings, robust=True)
     return race
 
 

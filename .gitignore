@@ -53,3 +53,6 @@ endurohub-design/
 # Working artifacts (screenshots, handoff bundles)
 /*.png
 *.zip
+!crawler/tests/fixtures/kma/resources.zip
+!crawler/tests/fixtures/identity/resources.zip
+!crawler/tests/fixtures/identity/resources-*.zip

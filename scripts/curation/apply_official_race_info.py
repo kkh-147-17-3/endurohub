@@ -120,7 +120,6 @@ def prepare_entries(manifest):
 
 
 def apply_manifest(manifest, *, apply=False, backup_path=None, manifest_sha256=None):
-    from django.core.cache import cache
     from django.db import transaction
 
     with transaction.atomic():
@@ -147,15 +146,6 @@ def apply_manifest(manifest, *, apply=False, backup_path=None, manifest_sha256=N
                     setattr(race, key, copy.deepcopy(values[key]))
                 race.lock_fields_for_edit(changed)
                 race.save(update_fields=[*changed, 'locked_fields', 'updated_at'])
-            if any(item[2]['changed_fields'] for item in prepared):
-                # Home/calendar/year caches include fees and registration dates.
-                # A cache outage must not misreport an already committed update.
-                def invalidate_cache():
-                    try:
-                        cache.clear()
-                    except Exception as exc:
-                        print(f'CURATION_CACHE_WARNING: {type(exc).__name__}', file=sys.stderr)
-                transaction.on_commit(invalidate_cache)
         return receipt
 
 

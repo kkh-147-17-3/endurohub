@@ -10,10 +10,9 @@ from django.utils import timezone
 from accounts.models import RaceEmailChange, RaceRecord
 from core.models import AnalyticsEvent
 from posts.models import PostRace
-from races.listing_cache import invalidate_listings
 from races.models import (
-    Race, RaceAlias, RaceFavorite, RaceMergeLog, RaceParticipation,
-    RacePendingChange, Review,
+    Race, RaceAlias, RaceEditionAlert, RaceFavorite, RaceMergeLog, RaceParticipation,
+    RacePendingChange, RaceSourceConflict, Review,
 )
 
 
@@ -23,7 +22,7 @@ class MergeConflict(ValueError):
 
 RELATION_MODELS: tuple[type[Model], ...] = (
     Review, RaceRecord, RaceFavorite, RaceParticipation, RacePendingChange,
-    PostRace, RaceAlias, RaceEmailChange,
+    PostRace, RaceAlias, RaceEmailChange, RaceEditionAlert, RaceSourceConflict,
 )
 
 
@@ -147,7 +146,7 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
         for model, key in (
             (Review, 'user_id'), (RaceRecord, 'user_id'),
             (RaceFavorite, 'user_id'), (RaceParticipation, 'user_id'),
-            (PostRace, 'post_id'),
+            (PostRace, 'post_id'), (RaceEditionAlert, 'user_id'),
         ):
             rows = relation_rows[model._meta.label_lower]
             source_keys = {row[key] for row in rows if row['race_id'] == source_id and row[key] is not None}
@@ -203,6 +202,18 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
         ).update(merge_source_race_id=source_id)
         RaceRecord.objects.filter(race=source).update(race=target)
 
+        for alert in RaceEditionAlert.objects.filter(race=source):
+            existing_alert = RaceEditionAlert.objects.filter(race=target, user_id=alert.user_id).first()
+            if existing_alert is None:
+                RaceEditionAlert.objects.filter(pk=alert.pk).update(race=target)
+            else:
+                # A delivered request must never become pending again after a merge.
+                RaceEditionAlert.objects.filter(pk=existing_alert.pk).update(
+                    created_at=min(alert.created_at, existing_alert.created_at),
+                    sent_at=existing_alert.sent_at or alert.sent_at,
+                )
+                alert.delete()
+
         for favorite in RaceFavorite.objects.filter(race=source):
             existing_favorite = RaceFavorite.objects.filter(race=target, user_id=favorite.user_id).first()
             if existing_favorite is None:
@@ -229,6 +240,17 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
             else:
                 PostRace.objects.filter(pk=link.pk).update(race=target)
         RacePendingChange.objects.filter(race=source).update(race=target)
+        # The pre-merge snapshot keeps both original rows. Combine only identical observations.
+        retained = {row.signature: row for row in target.source_conflicts.all()}
+        for row in source.source_conflicts.filter(signature__in=retained):
+            existing_conflict = retained[row.signature]
+            RaceSourceConflict.objects.filter(pk=existing_conflict.pk).update(
+                first_seen=min(row.first_seen, existing_conflict.first_seen),
+                last_seen=max(row.last_seen, existing_conflict.last_seen),
+                count=F('count') + row.count,
+            )
+            row.delete()
+        RaceSourceConflict.objects.filter(race=source).update(race=target)
         # The target's metadata wins. Retain audit history but never distribute
         # a pending notice about the duplicate's superseded details.
         RaceEmailChange.objects.filter(race=source, processed_at__isnull=True).update(processed_at=timezone.now())
@@ -252,7 +274,6 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
             if model._default_manager.filter(race_id=source_id).exists():
                 raise MergeConflict(f'Unmoved relationship: {model._meta.label}.')
         source.delete()
-        transaction.on_commit(invalidate_listings, robust=True)
         result.update(applied=True, merge_log_id=log.pk)
         return result
 

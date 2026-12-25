@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 from rest_framework import status
 from rest_framework.request import Request
@@ -9,7 +10,10 @@ from .analytics import BROWSER_EVENTS, SESSION_COOKIE, track
 from .models import AnalyticsEvent
 from .utils import is_bot_request
 
-RECOMMENDATION_EVENTS = {'recommendation_impression', 'recommendation_click'}
+RECOMMENDATION_EVENTS = {'recommendation_impression', 'recommendation_click', 'recommendation_arrival'}
+FIRST_CARD_FIELDS = (
+    'experiment', 'variant', 'eligible', 'scope', 'sort', 'list_id', 'source_id', 'original_position',
+)
 
 ALLOWED_EVENT_TYPES = BROWSER_EVENTS | {
     'outbound_click',
@@ -20,6 +24,36 @@ ALLOWED_EVENT_TYPES = BROWSER_EVENTS | {
 }
 
 MAX_PROPERTIES_SIZE = 20
+
+
+def _canonical_uuid(value: Any) -> bool:
+    if not isinstance(value, str) or len(value) != 36:
+        return False
+    try:
+        return str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def _valid_first_card_event(event_type: str, item_id: Any, props: dict[str, Any]) -> bool:
+    source_id = props.get('source_id')
+    original = props.get('original_position')
+    days_left = props.get('days_left')
+    eligible, scope, order = props.get('eligible'), props.get('scope'), props.get('sort')
+    return (
+        props.get('experiment') == 'detail_first_v1'
+        and props.get('surface') == 'detail' and props.get('strategy') in ('related', 'nearby')
+        and props.get('variant') in ('A', 'B')
+        and type(eligible) is bool and scope in ('all', 'nearby') and order in ('recommended', 'deadline', 'date')
+        and (not eligible or (props.get('strategy') == 'related' and scope == 'all' and order == 'recommended'))
+        and isinstance(item_id, str)
+        and isinstance(source_id, str) and 0 < len(source_id) <= 19
+        and source_id.isascii() and source_id.isdigit() and int(source_id) > 0
+        and type(original) is int and 1 <= original <= 9
+        and ('days_left' not in props or (type(days_left) is int and days_left >= 0))
+        and _canonical_uuid(props.get('list_id'))
+        and (event_type == 'recommendation_impression' or _canonical_uuid(props.get('click_id')))
+    )
 
 
 class EventTrackView(APIView):
@@ -54,20 +88,32 @@ class EventTrackView(APIView):
                 surface = properties.get('surface')
                 strategy = properties.get('strategy')
                 position = properties.get('position')
+                # The expanded detail list mixes up to 3 nearby and 6 related races.
+                max_position = 9 if surface == 'detail' and strategy in ('related', 'nearby') else 6
                 if (
                     not session_id or len(session_id) > 64 or is_bot_request(request)
                     or item_type != 'race' or not str(item_id).isascii() or not str(item_id).isdigit()
-                    or not 0 < len(str(item_id)) <= 19 or type(position) is not int or not 1 <= position <= 6
+                    or not 0 < len(str(item_id)) <= 19 or type(position) is not int or not 1 <= position <= max_position
                     or (surface, strategy) not in (
                         ('home', 'popular'), ('home', 'personalized'),
                         ('detail', 'related'), ('detail', 'next_edition'), ('detail', 'nearby'),
                     )
                 ):
                     continue
-                # Store only the public race ID, placement and browser ID used by the report.
+                placement = {'surface': surface, 'strategy': strategy, 'position': position}
+                if 'experiment' in properties:
+                    if not _valid_first_card_event(event_type, item_id, properties):
+                        continue
+                    placement.update({key: properties[key] for key in FIRST_CARD_FIELDS})
+                    if 'days_left' in properties:
+                        placement['days_left'] = properties['days_left']
+                    if event_type != 'recommendation_impression':
+                        placement['click_id'] = properties['click_id']
+                elif event_type == 'recommendation_arrival':
+                    continue
                 recommendations.append(AnalyticsEvent(
                     event_type=event_type, session_id=session_id, item_type='race', item_id=str(item_id),
-                    properties={'surface': surface, 'strategy': strategy, 'position': position},
+                    properties=placement,
                 ))
                 continue
             track(event_type, request, properties,

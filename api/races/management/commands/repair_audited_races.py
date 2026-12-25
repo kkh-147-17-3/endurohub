@@ -14,7 +14,6 @@ from django.utils import timezone
 from accounts.models import RaceRecord
 from posts.models import PostRace
 from races.models import Race, RaceAlias, RacePendingChange
-from races.listing_cache import invalidate_listings
 from races.services.merge_races import MergeConflict, merge_races
 
 DAEGU = '2026-여수낭도트레일'
@@ -272,8 +271,6 @@ class Command(BaseCommand):
                 stored = Race.objects.filter(pk=races[slug].pk).values(*changes).get()
                 if stored != changes:
                     raise CommandError(f'{slug} 저장 검증 실패')
-            if not pair:
-                transaction.on_commit(invalidate_listings, robust=True)
         self.stdout.write(json.dumps({
             'apply': apply, 'fingerprint': fingerprint, 'changes': result,
             'pending_fields': {r.slug: sorted(p['field_name'] for p in pending if p['race_id'] == r.pk)

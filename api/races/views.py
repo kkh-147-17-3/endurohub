@@ -37,6 +37,7 @@ from rest_framework.views import APIView
 
 from accounts.authentication import JWTAuthentication
 from accounts.courses import finish_metric
+from accounts.models import UserProfile
 from accounts.serializers import RaceRecordSerializer, finish_allowed, upsert_linked_race_record
 from core.analytics import track
 from core.models import AnalyticsEvent
@@ -48,12 +49,15 @@ from posts.serializers import PostListSerializer
 
 from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
-from .models import DeviceToken, Race, RaceFavorite, RaceParticipation, RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors
+from .models import (
+    DeviceToken, Race, RaceEditionAlert, RaceFavorite, RaceParticipation,
+    RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors,
+)
 from .resolution import resolve_race, resolve_race_ids
 from .edition_guides import PUBLIC_COURSE_FIELDS
 from .publication import preferred_slug, public_races
 from .services.crawl_policy import title_year_mismatch
-from .services.race_editions import race_options
+from .services.race_editions import edition_alert_eligible, next_edition, race_options
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
 from .status import cancellation_query
 
@@ -200,7 +204,7 @@ class HomeTodayView(APIView):
             registration_end__gte=today,
         ).exclude(pk__in=pending).only(
             'slug', 'title', 'sport', 'region', 'description', 'status', 'schedule_under_review',
-            'race_date', 'race_end_date', 'registration_start', 'registration_end',
+            'race_date', 'race_end_date', 'registration_start', 'registration_end', 'registration_end_time', 'organizer_review',
         ).order_by('race_date', 'pk')
 
         groups: dict[str, list[tuple[date, Race]]] = {
@@ -326,12 +330,37 @@ class RecommendationsView(APIView):
         session_id = request.COOKIES.get('ehub_sid') or request.META.get('HTTP_X_SESSION_ID', '')
         events = AnalyticsEvent.objects.filter(build_event_filter(user=user, session_id=session_id))
         result = build_recommendations(events, user)
-        serializer = RecommendationPreviewSerializer if request.query_params.get('compact') == '1' else RaceSerializer
+        compact = request.query_params.get('compact') == '1'
+        serializer = RecommendationPreviewSerializer if compact else RaceSerializer
         # Never reuse a personal ranking across accounts or after a new save.
         return Response({
             **result,
-            'races': serializer(result['races'], many=True).data,
+            'races': serializer(result['races'], many=True, context={'calendar_filters': compact}).data,
         }, headers={'Cache-Control': 'private, no-store'})
+
+
+def _listed_regions() -> list[str]:
+    # Cache the distinct query separately from the per-month calendar.
+    region_key = listing_key('races_calendar_regions_v2')
+    regions: list[str] | None = cache.get(region_key)
+    if regions is None:
+        regions = list(
+            Race.objects.exclude(region__isnull=True)
+            .exclude(region__in=['', '지역'])
+            .values_list('region', flat=True)
+            .distinct()
+            .order_by('region')
+        )
+        cache.set(region_key, regions, 3600)
+    return regions
+
+
+def _race_filters(regions: list[str]) -> dict[str, Any]:
+    return {
+        'regions': list(dict.fromkeys([*REGIONS, *regions])),
+        'sports': SPORTS,
+        'distanceCategories': DISTANCE_CATEGORIES,
+    }
 
 
 class RaceListView(APIView):
@@ -422,6 +451,10 @@ class RaceListView(APIView):
         if distance_category and len(sport) == 1:
             qs = qs.by_distance_category(sport[0], distance_category)
 
+        # Drafts must not record a search or affect the visitor's recommendations.
+        if request.query_params.get('count_only') == '1':
+            return Response({'count': qs.count()})
+
         # Equal-date races need a stable tie-breaker across numbered pages.
         if closing_soon_only:
             qs = qs.order_by('registration_end', 'race_date', 'id')
@@ -451,11 +484,7 @@ class RaceListView(APIView):
         serializer = RaceSerializer(page, many=True, context={'favorite_race_ids': favorite_ids})
 
         response_data = paginator.get_paginated_response(serializer.data).data
-        response_data['filters'] = {
-            'regions': REGIONS,
-            'sports': SPORTS,
-            'distanceCategories': DISTANCE_CATEGORIES,
-        }
+        response_data['filters'] = _race_filters(_listed_regions())
         applied = {
             'sport': sport,
             'region': region,
@@ -590,6 +619,9 @@ class RaceDetailView(APIView):
 
         canonical = preferred_slug(race)
         next_edition, nearby = race_options(race)
+        alert = RaceEditionAlert.objects.filter(
+            race=race, user=request.user,
+        ).first() if request.user.is_authenticated else None
         shown = [r.pk for r in nearby]
         if next_edition:
             shown.append(next_edition.pk)
@@ -651,6 +683,8 @@ class RaceDetailView(APIView):
             'race': RaceSerializer(race, context=ctx).data,
             **({'canonicalSlug': canonical} if canonical else {}),
             'nextEdition': RecommendationPreviewSerializer(next_edition).data if next_edition else None,
+            'editionAlertSubscribed': bool(alert and not alert.sent_at),
+            'editionAlertAvailable': not next_edition and not alert and edition_alert_eligible(race),
             'nearbyRaces': RecommendationPreviewSerializer(nearby, many=True).data,
             'relatedRaces': [
                 {
@@ -733,7 +767,7 @@ def _public_months(year: int) -> list[str]:
             race_date__range=(date(max(1000, year - 1), 1, 1), date(min(9999, year + 1), 12, 31)),
             schedule_under_review=False,
         ).order_by().only(
-            'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end',
+            'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end', 'registration_end_time', 'organizer_review',
             'schedule_under_review',
         )
         months: set[str] = set()
@@ -753,7 +787,7 @@ class RaceYearlyView(APIView):
 
     @staticmethod
     def _cache_key(year: int) -> str:
-        return listing_key(f'races_yearly_status_v5_{year}')
+        return listing_key(f'races_yearly_status_v6_{year}')
 
     def get(self, request: Request, year: int) -> Response:
         year = int(year)
@@ -798,13 +832,11 @@ class RaceCalendarView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [AllowAny]
     CACHE_TTL = 300  # 5 minutes
-    REGIONS_CACHE_KEY = 'races_calendar_regions_v2'
-    REGIONS_CACHE_TTL = 3600  # 지역 목록은 거의 안 바뀐다 — 달력 캐시보다 길게 잡는다
 
     @staticmethod
     def _cache_key(year: int, month: int, sport: list[str], region: list[str], min_month: date, max_month: date) -> str:
         # 필터 조합마다 별도 키. 쿼리 파라미터 순서가 달라도 같은 키가 되도록 정렬.
-        return listing_key('races_calendar_status_v6_{}_{}_{}_{}_{}_{}'.format(
+        return listing_key('races_calendar_status_v7_{}_{}_{}_{}_{}_{}'.format(
             year,
             month,
             ','.join(sorted(sport)),
@@ -837,22 +869,6 @@ class RaceCalendarView(APIView):
             'year': month_index // 12,
             'month': month_index % 12 + 1,
         }
-
-    @classmethod
-    def _regions(cls) -> list[str]:
-        """전체 지역 목록 — 매 요청 DISTINCT 전체 스캔하던 것을 캐시한다."""
-        region_key = listing_key(cls.REGIONS_CACHE_KEY)
-        regions: list[str] | None = cache.get(region_key)
-        if regions is None:
-            regions = list(
-                Race.objects.exclude(region__isnull=True)
-                .exclude(region__in=['', '지역'])
-                .values_list('region', flat=True)
-                .distinct()
-                .order_by('region')
-            )
-            cache.set(region_key, regions, cls.REGIONS_CACHE_TTL)
-        return regions
 
     def get(self, request: Request) -> Response:
         year, month, requested_month, current_month = self._query_month(request)
@@ -909,16 +925,15 @@ class RaceCalendarView(APIView):
             qs = qs.by_region(region)
 
         races = _calendar_entries(qs)
-        # 대회마다 시리얼라이저를 새로 만들지 않고 한 번에 직렬화한다 (즐겨찾기는
-        # 캐시 이후 _inject_is_favorited 가 채우므로 context 를 넘기지 않는다).
-        serialized = RaceSerializer(races, many=True).data
+        # Favorites are injected after caching. Course matches are the same for all visitors.
+        serialized = RaceSerializer(races, many=True, context={'calendar_filters': True}).data
 
         grouped = defaultdict(list)
         for race, race_data in zip(races, serialized):
             date_key = race.race_date.strftime('%Y-%m-%d')
             grouped[date_key].append(race_data)
 
-        regions = self._regions()
+        regions = _listed_regions()
 
         # DB에 실제로 존재하는 전체 대회 월 범위를 넘어서는 링크는 만들지 않는다.
         # 범위 내부의 빈 달은 이동 흐름을 유지하기 위해 인접 월 링크를 제공한다.
@@ -945,6 +960,7 @@ class RaceCalendarView(APIView):
             'region': region,
             'sports': SPORTS,
             'regions': regions,
+            'filters': _race_filters(regions),
         }
         cache.set(cache_key, data, self.CACHE_TTL)
 
@@ -1173,9 +1189,7 @@ class RaceFavoriteImportView(APIView):
         })
 
 
-class RaceFavoriteToggleView(APIView):
-    """PUT saves a favorite idempotently. POST retains the existing toggle behavior."""
-
+class _AuthenticatedRaceView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
 
@@ -1184,6 +1198,30 @@ class RaceFavoriteToggleView(APIView):
             return resolve_race(slug)
         except Race.DoesNotExist:
             raise NotFound('Not found.') from None
+
+
+class RaceEditionAlertView(_AuthenticatedRaceView):
+    def delete(self, request: Request, slug: str) -> Response:
+        RaceEditionAlert.objects.filter(
+            user=cast(User, request.user), race=self._get_race(slug), sent_at__isnull=True,
+        ).delete()
+        return Response({'subscribed': False})
+
+    def put(self, request: Request, slug: str) -> Response:
+        user = cast(User, request.user)
+        if not UserProfile.email_recipients().filter(user=user).exists():
+            return Response({'detail': '이메일 인증과 전체 이메일 수신 동의가 필요합니다.'}, status=403)
+        race = self._get_race(slug)
+        if not edition_alert_eligible(race) or next_edition(race):
+            return Response({'detail': '대회 일정이 변경되었습니다. 새로고침 후 확인해 주세요.'}, status=409)
+        alert, _ = RaceEditionAlert.objects.get_or_create(user=user, race=race)
+        if alert.sent_at:
+            return Response({'detail': '이미 다음 회차 알림을 보내드린 대회입니다.'}, status=409)
+        return Response({'subscribed': True})
+
+
+class RaceFavoriteToggleView(_AuthenticatedRaceView):
+    """PUT saves a favorite idempotently. POST retains the existing toggle behavior."""
 
     @transaction.atomic
     def put(self, request: Request, slug: str) -> Response:
@@ -1223,7 +1261,7 @@ class SitemapView(APIView):
 
         candidates = public_races().order_by('-updated_at').only(
             'slug', 'title', 'updated_at', 'race_date', 'race_end_date',
-            'registration_start', 'registration_end', 'schedule_under_review',
+            'registration_start', 'registration_end', 'registration_end_time', 'organizer_review', 'schedule_under_review',
         )
         races = []
         populated = set()

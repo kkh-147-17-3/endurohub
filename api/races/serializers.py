@@ -12,6 +12,7 @@ from accounts.serializers import RaceResultInputSerializer
 from .models import DeviceToken, Race, RaceParticipation, Review, schedule_errors
 from .edition_guides import apply_edition_guide, public_distances
 from .publication import review_public_copy
+from .services.enrichment import confirmed_fields, hide_disputed_fees
 from .status import CANCELLATION_ONLY, PLACEHOLDER_PHONE
 
 
@@ -65,6 +66,8 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
         data = super().to_representation(instance)
         if self.context.get('admin'):
             return data
+        if self.context.get('calendar_filters'):
+            data['distance_category_values'] = list(dict.fromkeys(instance.matching_distance_categories()))
         if isinstance(data.get('distances'), list):
             data['distances'] = course_rows(public_distances(instance))
         review_public_copy(data)
@@ -95,11 +98,25 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
                     data['is_verified'] = False
         if (instance.schedule_under_review or invalid) and data['status'] != 'cancelled':
             data['schedule_under_review'] = True
+            if not invalid and 'course_image_srcs' in data and (confirmed := confirmed_fields(instance)):
+                data['official_confirmation'] = confirmed
         if data['status'] == 'cancelled':
             for field in ('location', 'address', 'organizer', 'organizer_contact'):
                 if CANCELLATION_ONLY.fullmatch(data.get(field) or ''):
                     data[field] = '' if field == 'location' else None
         apply_edition_guide(instance, data)
+        review = instance.organizer_review or {}
+        for name in ('start_time', 'gathering_time'):
+            if name in review:
+                data[name] = None
+                data[name + '_review'] = True
+        if {'registration_end', 'registration_end_time', 'status'} & review.keys():
+            data.update(registration_review=True, registration_end=None, registration_end_time=None,
+                        days_until_registration_end=None, is_registration_open=False)
+            if data['status'] not in {'finished','cancelled'}:
+                data.update(status='upcoming', status_label='접수 확인 필요')
+        if 'distances' in data:
+            hide_disputed_fees(instance, data)
         if PLACEHOLDER_PHONE.fullmatch((data.get('organizer_contact') or '').strip()):
             data['organizer_contact'] = None
         return data
@@ -127,7 +144,7 @@ class RaceSerializer(PublicRaceSerializer):
         model = Race
         fields = [
             'id', 'slug', 'title', 'edition', 'sport', 'sport_label',
-            'race_date', 'race_end_date', 'start_time',
+            'race_date', 'race_end_date', 'start_time', 'registration_end_time', 'gathering_time', 'registration_status_checked_at', 'organizer_notices',
             'location', 'address', 'latitude', 'longitude', 'region',
             'distances',
             'registration_start', 'registration_end', 'registration_phases',

@@ -66,7 +66,7 @@ class AttachmentPipelineTests(TestCase):
     @patch("crawler.official_preview.read_race_rows", return_value=[])
     @patch("crawler.official_swimming.discover", return_value=[PAGE])
     @patch("crawler.official_swimming_notices.discover_notices", return_value=[])
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch.dict("os.environ", {"LLM_API_KEY": "fixture", "LLM_PROVIDER": "openai", "OPENAI_API_KEY": ""})
     def test_full_preview_uses_eligibility_from_document(self, notices, discover, compare, _download, model, read):
         model.return_value = _proposal()
         report = run(sports={"swimming"}, years={2026, 2027}, event_from=date(2026, 1, 1))
@@ -85,7 +85,7 @@ class AttachmentPipelineTests(TestCase):
     @patch("crawler.official_preview.read_race_rows", return_value=[])
     @patch("crawler.official_swimming.discover")
     @patch("crawler.official_swimming_notices.discover_notices")
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch.dict("os.environ", {"LLM_API_KEY": "fixture", "LLM_PROVIDER": "openai", "OPENAI_API_KEY": ""})
     def test_full_preview_applies_and_cites_the_same_race_extension(self, notices, discover, compare, download,
                                                                   model, read):
         discover.return_value = [replace(PAGE, registration_end="2026-11-06")]
@@ -124,7 +124,7 @@ class AttachmentPipelineTests(TestCase):
     @patch("crawler.official_extract._extract")
     @patch("crawler.official_swimming.discover", return_value=[replace(PAGE, attachments=())])
     @patch("crawler.official_swimming_notices.discover_notices")
-    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch.dict("os.environ", {"LLM_API_KEY": "fixture", "LLM_PROVIDER": "openai", "OPENAI_API_KEY": ""})
     def test_notice_board_failure_requires_review_before_import(self, notices, discover, model, compare):
         def unavailable(fetcher, _years, *, hosts):
             fetcher.issues.append({"source_url": "https://www.kjaq.kr/21", "message": "ReadTimeout"})

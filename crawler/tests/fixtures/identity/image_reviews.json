@@ -1,0 +1,65 @@
+{
+  "0b98cf069ea6d5df0dfbdbef5bddd86beeb7d9ff73b7e471c7ce6d2dd9b8be71": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "12f6485cb71c2e7fe438b2920594a9244e99df5484d72ab6cdaad4fc2b0ef3dd": {
+    "edition_year": 2024,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "giveaway"
+  },
+  "24f257622684acf3e4d2677eed278058e15f3dcc8cd56b78ce5f688d54b0072f": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": true,
+    "kind": "course"
+  },
+  "2d527289befc463b8d2ca68a296512972500d27c0f4ebc8b8293df33b78016b5": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "scenery"
+  },
+  "7e90352bcf0858d0d9f56f3cb8a156479f78d4504816393b7bf42ec68c5b4655": {
+    "edition_year": 2026,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course_diagram"
+  },
+  "9be9332dd8296f7367e0af9096d9a97841a6b271c9d1c21a7cd424a843132d4c": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "giveaway"
+  },
+  "a0a6f03cee31829071fedfaf92711444d6a0b26d327e50883b083b846f3e8f1f": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "eef2f8ea70bda7439576c9f4d1c83f12d96ac7847dc5969af92ba9773267fbcd": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "promotion"
+  },
+  "fc1d17a11a0455779227993b7ec9b091f020e4dba8654a37b93abc0ff8dd939c": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "giveaway"
+  }
+}

@@ -28,9 +28,12 @@
     padding: .25rem .75rem;
 }
 
-#result_list thead { background: var(--panel); }
-#result_list thead th { padding-block: .75rem; }
-#result_list .data-row:hover, #result_list .data-row:has(.action-select:checked) { background: var(--tint); }
+#result_list > thead { background: var(--panel); }
+#result_list > thead th { padding-block: .75rem; }
+#result_list .data-row:has(.action-select:checked) { background: var(--tint); }
+@media (hover: hover) and (pointer: fine) {
+    #result_list .data-row:not(:has(.action-select:checked)):hover { background: var(--panel); }
+}
 #result_list .data-row > :is(th, td) { word-break: keep-all; overflow-wrap: anywhere; }
 #result_list .data-row a { color: var(--accent); font-weight: 600; }
 #result_list .data-row a:hover { text-decoration: underline; }
@@ -50,6 +53,78 @@
     #changelist .filter-open-button { margin-left: auto; gap: .75rem; }
     #result_list .field-title_short { min-width: 10rem; }
     .change-form #header-inner h1:has(a:nth-of-type(3)) > :nth-child(-n+2) { display: none; }
+}
+
+/* 대회 변경 검토 */
+.model-racependingchange #result_list .field-race_link { width: 18%; }
+.model-racependingchange #result_list .field-field_label_display { min-width: 7rem; }
+.model-racependingchange #result_list :is(.field-source, .field-registered_at) { white-space: nowrap; font-size: .8125rem; }
+.model-racependingchange #result_list .field-race_link a { color: inherit; }
+.review-status {
+    display: inline-block;
+    white-space: nowrap;
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.6;
+    border-radius: 1rem;
+    background: var(--line);
+    padding: .125rem .625rem;
+}
+.review-status[data-status=pending] { background: #fef3c7; color: #92400e; }
+.review-status[data-status=approved] { background: #d1fae5; color: #065f46; }
+.review-status[data-status=rejected] { background: #ffe4e6; color: #9f1239; }
+.model-racependingchange #result_list .field-value_comparison { width: 46%; padding-block: .625rem; }
+.pending-table {
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: var(--control);
+    font-size: .8125rem;
+    line-height: 1.45;
+}
+.change-list .pending-table { max-height: 18rem; contain: inline-size; }
+.pending-table table { width: 100%; text-align: left; }
+.pending-table :is(th, td) { padding: .375rem .625rem; text-align: left; }
+.pending-table th { font-weight: 600; white-space: nowrap; }
+.pending-table thead { background: var(--panel); position: sticky; top: 0; font-size: .75rem; }
+.pending-table td { border-top: 1px solid var(--line); word-break: keep-all; overflow-wrap: break-word; }
+.pending-table :is(del, ins, td > span) { white-space: pre-wrap; }
+.pending-diff { display: flex; flex-wrap: wrap; gap: .125rem .5rem; }
+.pending-text { display: flex; align-items: center; gap: .625rem; font-size: .8125rem; }
+.pending-text :is(del, ins) { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.change-list .pending-text { max-height: 12rem; overflow: auto; align-items: baseline; }
+:is(.pending-table, .pending-text) del { color: #b42335; text-decoration: line-through; }
+:is(.pending-table, .pending-text) ins { color: #04724e; text-decoration: none; font-weight: 600; }
+.dark :is(.pending-table, .pending-text) del { color: #fda4af; }
+.dark :is(.pending-table, .pending-text) ins { color: #6ee7b7; }
+
+@media (max-width: 1023px) {
+    .model-racependingchange #result_list {
+        display: block;
+
+        & > thead, & > tbody { display: block; }
+        & > thead > tr { display: flex; align-items: center; }
+        & > thead th:not(.action-checkbox-column, .sortable) { display: none; }
+        & .column-source { margin-left: auto; }
+        & .data-row {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            grid-template-areas: "check race status" "field field field" "diff diff diff" "source source date";
+            align-items: center;
+            gap: .5rem .75rem;
+            padding: .875rem .75rem;
+            border-top: 1px solid var(--line);
+        }
+        & .data-row > :is(th, td) { width: auto; height: auto; padding: 0; border: 0; }
+        & .action-checkbox { grid-area: check; }
+        & .field-race_link { grid-area: race; }
+        & .field-status_badge { grid-area: status; justify-self: end; }
+        & .field-field_label_display { grid-area: field; font-size: .8125rem; }
+        & .field-value_comparison { grid-area: diff; }
+        & .field-source { grid-area: source; font-size: .75rem; }
+        & .field-registered_at { grid-area: date; font-size: .75rem; }
+    }
+    .pending-table :is(th, td) { padding: .375rem .5rem; }
 }
 
 /* 편집 폼과 기본 Django 위젯 */

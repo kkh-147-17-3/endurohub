@@ -1,0 +1,729 @@
+{
+  "time": "2026-12-24T15:46:55+09:00",
+  "races": {
+    "714": {
+      "id": 714,
+      "officialUrl": "http://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af",
+      "title": "2027 전마협 새해 동계 마라톤",
+      "raceDate": "2027-01-10",
+      "location": "금산 인삼 엑스포광장 주차장",
+      "sportLabel": "마라톤",
+      "slug": "2027-전마협-새해-동계-마라톤",
+      "distances": [
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "registrationEnd": "2026-12-30",
+      "startTime": "09:00:00"
+    },
+    "725": {
+      "id": 725,
+      "officialUrl": "http://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617",
+      "title": "2027 전마협 청주 무심천 투데이 마라톤",
+      "raceDate": "2027-02-20",
+      "location": "청주 무심천 롤러스케이트장",
+      "sportLabel": "마라톤",
+      "slug": "2027-전마협-청주-무심천-투데이-마라톤",
+      "distances": [
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "registrationEnd": "2026-12-20",
+      "startTime": null
+    }
+  },
+  "resources": {
+    "https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "c9b6c97b58b5bd1bd7786b89374d71a242f82d83dc8d29137df68297e8de976a",
+      null
+    ],
+    "https://mara1080.com/_next/static/css/e7eddfe4828c1690.css": [
+      "stylesheet",
+      200,
+      "text/css; charset=UTF-8",
+      "2358b8ce1b68a41b851c9d28ac87288359fb1ef471ba797681e014af9ed215d7",
+      null
+    ],
+    "https://mara1080.com/_next/static/css/f9bae7da81f60931.css": [
+      "stylesheet",
+      200,
+      "text/css; charset=UTF-8",
+      "a86a0ad0d211cada62078aa79b7f99f3c0bd7ee5f36f2485b1ce6fe193859620",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/webpack-4182e6bad383a350.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "105c914453bf87b2cdcf1b69ed52b0be5aebb23027597134636b34327f8d75cd",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/main-app-54e30e2ff32e7f98.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "a0eb3e19ab1e82fe0641b0c30cf217c70d3356c109d041e02940c1279a5a173b",
+      null
+    ],
+    "https://mara1080.com/_next/static/css/44048ce6b70d77ba.css": [
+      "stylesheet",
+      200,
+      "text/css; charset=UTF-8",
+      "f3bb2b4e3c2635854cf4076d6d781290aa47648a593e5c2e390d5c90375c89af",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/1313-d6dd6c356f456458.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "745cc76631b8842a01405620cbf5432fdd3f6ec28ccb5f3d6a60c7dea89627cf",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/5235-a080035b3e820f70.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "7f7acf46d3f67b7e2f60bd65d54b2407eb85e1dbaa084dfeb4598d187f9c948c",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/1111-a471d269dc172b04.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "5168d397cec6a1397bf9d15702ffe144bd60d094d1c65e1e3875800cf60a2ac4",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/9406-13f78df4cb606405.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "f624f05544b7c32c5e9879abee529a1c30a17ac8837007a63a7b41aeed90bfe2",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/5193-69cddaaf7e32c7bc.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "e31ad6090789c35d90aea8985fc5b8d62ea628cb80c927bd54793ada11e7b79c",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/8711-008e03223c0235c3.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "e8ed66afae790521d41402984e3fdc098507432280cac06f27ae44bc90104b7e",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/2603-6c7b44c6a08cc905.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "d775906d6b061cb1eaa26b4800ebe222f76020ee8cf65e1e7106e09fcf3ba4f3",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/1798-6719a3d3891ed181.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "2ad995d2950965334870446ae96c95456b4e26dceea358a44e6fbfe40f67fbdf",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/loading-0db59dafe128637e.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "8eb1b2ed0564c504500dfa105890f30f652a3325f022fefdb0609e08638103cb",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/page-0db1a2b34f78ca77.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "89816ea3f63ef65674b40bda19cf1c09e5c958296a9eb1d916bbaebd30056763",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/error-6af20ba67c669e5c.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "5ce1f569afc6c161c8b7d93e0053d747ff69e94ba351f3a3831f193d7b3e81ce",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/7982-95e52eaf0d822801.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "e9f9fdb8f3e9f84678fead7c2c89abf45ffe16f29128c99825acd6932d9919c7",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/4345-8eb60eab7b8342c8.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "b77c20ef96185eebea82e607a19c2c9c97f1d1d979f5820de97ffec468d52431",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/60e80b2f-e9cadbffa802697e.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "f46940b75e04bf40c597aba9d0b3390cf93baf3ea0e95c00d7a56d0dc91edfdd",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/5413-5f25333ac5a0a060.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "93987d47f48d965acd6039ff610bb6ad2364174da4856184de4b948aa75455ae",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/layout-b194948283c0dc1b.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "f3ad68eeaa17a40558b4b4284e08e115c66c965c2541c435e1bdf6e914d51546",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/not-found-f25a6a2cdabd1e8e.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "f541125299ee83dad1f82617ebc8a2d8846259ab28c52f23a6aa74559ce5329c",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/3148-81b6c058b2b0b459.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "9bca983a802d583319058324c63b3001b4fd7527b91cb112097ca1d6670b7990",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/layout-afa00f2a807c54e6.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "0765bbb30d878d773cc43cb59d29ee9a6e80237f8ffecb5c013ff6847af59eac",
+      null
+    ],
+    "https://mara1080.com/_next/static/media/logo.4fef66fa.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "aad7123feb4342025f7e0c863601440f9180380902aa6a4a4a213aa0e9c4d14c",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/maintenance": [
+      "fetch",
+      200,
+      "application/json",
+      "7c66c13824df0de04cb84e2f3afba51cd8f6004bbc2fe94cbe646fc481660110",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/mainpage-images": [
+      "fetch",
+      200,
+      "application/json",
+      "26943314921aa05aac8a08661a8ee407997f75a5a8e6258476ec65abde1771a3",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/special-event-image": [
+      "fetch",
+      200,
+      "application/json",
+      "1b5ac641af44cf2465b3ce08fa677499df3cd847337ad8dece0b524de33ef7db",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/award-info-image": [
+      "fetch",
+      200,
+      "application/json",
+      "0037310a98c56f010716b3ad73a993f1edebea27f228a31e277412435e323bcd",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/promotion-banner": [
+      "fetch",
+      200,
+      "application/json",
+      "1730acb005cbe6cd70b27d3fe9b43667c3f3e1ed3af08c7cf0430a57d1472ddc",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/visit-count": [
+      "fetch",
+      200,
+      "application/json",
+      "feef6d78ebf0238ac9837e7122633a0df88debd14d133a1fc32cb718c8b2eead",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af": [
+      "fetch",
+      200,
+      "application/json",
+      "1b7bf5681717f6ef80016aa39b75d817e77bd5523472405d0fa81a566ad506ee",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/must-read-notice-list?size=20": [
+      "fetch",
+      200,
+      "application/json",
+      "3979144314b8680a6935f96c6f73e421a67c6ce269c7425614f8f5ee2a64c105",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/event-banner?serviceType=DESKTOP": [
+      "fetch",
+      200,
+      "application/json",
+      "2f5c14a8ecf42153216150acb04c1305a697b6dfe492abbb6666309f9f54b72f",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/d38e093d-dd16-474d-b828-673f83668188_%EA%B8%88%EC%82%B0%EA%B5%B0%EC%9C%A1%EC%83%81%EC%97%B0%EB%A7%B9.png": [
+      "image",
+      200,
+      "image/png",
+      "72bb69e16b0fc9a0abc6d032b9264e0a0a9d28c1b53cfd192c014a71aaa32aa5",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/71127691-be53-4ec0-98d0-a058b1af0fc9_%EC%A0%84%EB%A7%88%ED%98%91_%EB%A1%9C%EA%B3%A0.png": [
+      "image",
+      200,
+      "image/png",
+      "17510054f0db686039007b367ab5ceed91bce4c4d8f43837eb887bf8ea740e75",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/ae3b81bb-2a3c-4a63-a408-d7cac29be976_%EA%B8%88%EC%82%B0%EA%B5%B0_CI.png": [
+      "image",
+      200,
+      "image/png",
+      "76b7e3a610735c285245a5ab4ae76f8ff9c27d649b4d55f3f400e772bc2b5bc0",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/60d59751-5f2e-4807-877a-0965be7d2612_%EC%9B%94%EB%93%9C%EB%9F%B0.png": [
+      "image",
+      200,
+      "image/png",
+      "c4354d3b752a599a2ef7662543e890d8470a73bcb7b9a08752276f6656072906",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/39d7a0f3-ec44-417b-801d-936921494d50_2027_%EC%A0%84%EB%A7%88%ED%98%91_%EC%83%88%ED%95%B4_%EC%82%AC%EC%9D%B4%EB%93%9C.png": [
+      "image",
+      200,
+      "image/png",
+      "8f26ab8d05c0129d24d91dff72817f7a56261cd121a5656ca942e73344df3682",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/3060b4ff-ab4c-4f8c-ab81-03ac175fc6ab_2027_%EC%A0%84%EB%A7%88%ED%98%91_%EC%83%88%ED%95%B4.png": [
+      "image",
+      200,
+      "image/png",
+      "20f1ed342389b018ee26d4e710d769dccabe729c22adce9ca1979bceeb2d0c88",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/17d84451-e84c-4914-96a5-a3b18a7b948c_%EC%A0%84%EC%82%AC%EB%AA%A8.png": [
+      "image",
+      200,
+      "image/png",
+      "63d59bba28a1c8544d9cbd59f39f76bff20e6d216b77a36ff49b857f320da5f2",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/e2fff87b-3135-495d-bd6a-d38cdb4f1bc9_%EC%A4%91%EA%B0%84%EB%B0%B0%EB%84%88_1.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "03ad300c32c749b903e8a473f14046f7f9bc0bdd769af1c25b62e69e183623ab",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/2c881231-b5dd-4ae8-a587-c02d539566af/pop-up?device=PC": [
+      "fetch",
+      200,
+      "application/json",
+      "88ff904094b98020fab016d1950c19cb3f8f00828b463ed1b0c9aefe21a90597",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/MAIN_BANNER/5bf32269-8e64-4bc9-aa63-baea83cb2e93_%EB%8C%80%EC%A7%80_1.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "9c548d4730903b2e874daadeb481a93fa689cb21448dea1d7925a0188e5eab02",
+      null
+    ],
+    "https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af/guide/overview": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "dc9643b18dcd89e93826b90d2806c532633b8293f5774fb2fcbdfe6b25322e30",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/3912-7b57a63de1bd4562.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "1ec147fab5f296d35bf8856635408c9c790694277b5491f154da4d430d2390bb",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/guide/overview/page-dbe9231207bbe434.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "71dcc8da23b2f83dfd80e867c955f7f4a33efb46ea5f7973ee4a89257e74e9b9",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/side-banner": [
+      "fetch",
+      200,
+      "application/json",
+      "dec92e207f4ac2b87e519c77450675268156c6170eae548a45f32dd88f7b0235",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/event-outline-images": [
+      "fetch",
+      200,
+      "application/json",
+      "52dfa1035c06e01f05c3a35912ca26681164ffb20e00cfa4882891952b6e1539",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/671a912f-9395-4e8d-81d0-da5a75041ed9_2027_%EC%A0%84%EB%A7%88%ED%98%91_%EC%83%88%ED%95%B4_%EC%82%AC%EC%9D%B4%EB%93%9C.png": [
+      "image",
+      200,
+      "image/png",
+      "8f26ab8d05c0129d24d91dff72817f7a56261cd121a5656ca942e73344df3682",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/3701e69c-c9b9-423a-be3e-9fe0ccc997e6_%EC%A4%91%EA%B0%84%EB%B0%B0%EB%84%88.png": [
+      "image",
+      200,
+      "image/png",
+      "ae92bc5ebcee156dd12b038d4895802af65a680517acf9baba1961f939ce8dc0",
+      null
+    ],
+    "https://mara1080.com/_next/static/media/home.71867e18.svg": [
+      "image",
+      200,
+      "image/svg+xml",
+      "3a6bfc884ce9d6b7150bd4c1c0d5de716d98715f6bd2b105b8b2cdac5d2dc42a",
+      null
+    ],
+    "https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af/guide/course": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "2e3be3a87a35864e9aa95ec5a4092ef5122c84c59173141be10edec4f333d6f0",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/guide/course/page-aefb72fcdf631f40.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "231d80f38a0039d0a601bfeba047d755438d40dfe7b6db80c6d50dc003804129",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/3117-247c9b2cedc09e82.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "74a50e6fc0a46751c619c9e409894a9f858f14db6ae9e85a0bcf6d4f02779696",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/course-image": [
+      "fetch",
+      200,
+      "application/json",
+      "32c4aa4925adfade058fb445dd1af5d9573baa9bff27c990e71b47e14debc345",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/e3a76e63-04ba-4130-9d17-45a7f638a58c_2027_%EC%A0%84%EB%A7%88%ED%98%91_%EC%BD%94%EC%8A%A4_%EC%88%98%EC%A0%95.png": [
+      "image",
+      200,
+      "image/png",
+      "38b49fac73441e59b53d12918e7c34cf204b42306b1be53766593e7d6618d99f",
+      null
+    ],
+    "https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af/merchandise": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "7a1ffb116107a7bf8630364083c4987f92b886906ccf789d56d2c7606131ef74",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/merchandise/page-2ac0b3f9e5892d7c.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "1237a55ee5ff5446923affaa21561fc6e1a07f27f598c9359bf1448e4f6719f1",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/souvenir-image": [
+      "fetch",
+      200,
+      "application/json",
+      "227bb73eba1186262a629ae884ff3d2dfe1754d7e71964a10e39a87610ad372d",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/727844e5-2fa1-4e42-9439-6e057f05d8dd_%EA%B8%B0%EB%85%90%ED%92%88.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "5fe796a97eeca297edf137bd8450d28a33f957f6cb141618c0fcb70a51156280",
+      null
+    ],
+    "https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af/notices/notice/7e42aeca-eab6-4601-94b7-a18b1740eced": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "6f0e05b62b1d70379745ac60cddc2fcfa8fe4f3896a8cda85269be213efd36a2",
+      null
+    ],
+    "https://mara1080.com/_next/static/chunks/app/event/%5BeventId%5D/notices/notice/%5BnoticeId%5D/page-03be5b0062a661d8.js": [
+      "script",
+      200,
+      "application/javascript; charset=UTF-8",
+      "04e478ea8c318a05685d8246e2116429e12ce03178eb2ef5506cf1afc0e5a2f7",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/notice/7e42aeca-eab6-4601-94b7-a18b1740eced": [
+      "fetch",
+      200,
+      "application/json",
+      "fad04cab0a18574e5c7770160920c434b58f98c240759cce8e4749b0435a395f",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/notice/category": [
+      "fetch",
+      200,
+      "application/json",
+      "240523ab74a2d72dda5df0c77dccdce260e75f9f8bcf388028da6b1795cf2932",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/NOTICE/148c409f-453c-443a-a981-f70e9b64c2c5_%ED%99%98%EB%B6%88%EC%8B%A0%EC%B2%AD%EC%95%88%EB%82%B4_%EC%B5%9C%EC%A2%85%EB%B3%B8.png": [
+      "image",
+      200,
+      "image/png",
+      "8d46c3d105fae9ddfff702220faa9e80e3373fa8e17bd75936bd59b0670f2cf8",
+      null
+    ],
+    "https://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af/notices/notice/17dd1e15-8387-4e0a-b016-0e40fcfa7f32": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "8c0f646777dfe32fd3d4edf9fcb59bb3eff3b2e7b1644faff5c8235d6f8d2fd1",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/notice/17dd1e15-8387-4e0a-b016-0e40fcfa7f32": [
+      "fetch",
+      200,
+      "application/json",
+      "0abc259426682371c207d9cb393a72bb2a9ccffa399939347f80a2c0558f88a4",
+      null
+    ],
+    "https://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "c1925aeb0d74e65d37ced6d1ddcc41ece34e3a886eba513ca7db98556c62ce78",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/special-event-image": [
+      "fetch",
+      200,
+      "application/json",
+      "cfc1fb0e403c72490502cb5daa7cec66bd2e05f17bba32d0062a9ab578caef6d",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/mainpage-images": [
+      "fetch",
+      200,
+      "application/json",
+      "8c3a0b578402687830084e0049ff5692acadd7c78d614729fdf48dc6b733a6b7",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/award-info-image": [
+      "fetch",
+      200,
+      "application/json",
+      "5d377a9e454852ec910e21a325cbd4028788ad3e0466e0a6b2e5b9df973594c7",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/must-read-notice-list?size=20": [
+      "fetch",
+      200,
+      "application/json",
+      "96b35c2282e5fc09544f323507275b5930e4623c4834e7b111a7f8ca145df9bd",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/promotion-banner": [
+      "fetch",
+      200,
+      "application/json",
+      "ed96ad847b8cdb8b3129701aecc70a14ffe99ed9a987420ed78deba4ac680c76",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/event-banner?serviceType=DESKTOP": [
+      "fetch",
+      200,
+      "application/json",
+      "7b34af299fde5812a75fe872b1bc33694b069b2249f14e602d19c1527e457c80",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/visit-count": [
+      "fetch",
+      200,
+      "application/json",
+      "149174e0707adaa9cd3415ac526cfd7cf7a62af9b2f13fecf1927002be27d6c6",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617": [
+      "fetch",
+      200,
+      "application/json",
+      "c807182a301312e927d2f99c04ef8933474eeb9dc58d817e84d1723af5d68b4f",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/e270b191-57d1-4fd4-b452-127aba543150_2027%EB%AC%B4%EC%8B%AC%EC%B2%9C_%ED%86%A0main_top0917.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "9495e86c5be0fbf14bba47de317266e517389b2310a10825dedaf74bbecdab5d",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/db655e52-b69a-4015-acfe-21dab83c4896_2027%EB%AC%B4%EC%8B%AC%EC%B2%9C_%ED%86%A0main_top0917.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "9495e86c5be0fbf14bba47de317266e517389b2310a10825dedaf74bbecdab5d",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/ae09393c-e664-4286-9f51-d5cbdabb04c3_%EC%9E%90%EC%82%B0_1.png": [
+      "image",
+      200,
+      "image/png",
+      "b4e59a63cee4d9a2d67896e0ec384099c5fa4a318556bfdf5985640813523fd3",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/3a1225a6-b473-4fb7-8f26-cda304cff617/pop-up?device=PC": [
+      "fetch",
+      200,
+      "application/json",
+      "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      null
+    ],
+    "https://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617/guide/overview": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "f3ddfd9cf228876e1a4fc438cab91fa927665cdfff25bc282a2c066ed07b0bb4",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/side-banner": [
+      "fetch",
+      200,
+      "application/json",
+      "7729dcc6361040dbb1c94ac68ff0c039d26ec70633dab0b1fc4d76c768fb3881",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/event-outline-images": [
+      "fetch",
+      200,
+      "application/json",
+      "f35066faf0274e9ddc6c01646d99ae3c2888bd4026edcb52135a60710d6a6090",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/f5475925-3c75-4144-a3ea-6267306795a3_207-%EC%B2%AD%EC%A3%BC-%EB%AC%B4%EC%8B%AC%EC%B2%9C-%28%ED%86%A0%292400.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "bf6f53071b71a0812349657ca2df1b214f89529a9022f13c9e2a88df0b084000",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/db3d592b-8360-48c1-9d2b-8e365af5cfcd_2027%EB%AC%B4%EC%8B%AC%EC%B2%9C_%ED%86%A0main_sub.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "a87df1721ddb5f46798c3787262331bcbb2354267e749993651c04b13adbf930",
+      null
+    ],
+    "https://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617/guide/course": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "6d67f79560765686065bd9877fb7a6844fccfe8480d2953f00c6df3fa0aba781",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/course-image": [
+      "fetch",
+      200,
+      "application/json",
+      "662dc8f603b47fb3a505b270774f030a9b6f1e0b6b34bf0e4db840de446563bc",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/a5ac0f27-20f8-4c84-bfc4-337f60ff05ed_%EB%AC%B4%EC%8B%AC%EC%B2%9C_%ED%86%A0%EC%9A%94%EC%9D%BC_%EC%BD%94%EC%8A%A4.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "2b06e9253bdf74b0498f5b6e68b34467c8fba0ecdbbd6eba3592f2336349492d",
+      null
+    ],
+    "https://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617/merchandise": [
+      "document",
+      200,
+      "text/html; charset=utf-8",
+      "a5886183c7da2345102feb0d2ffa7ad3abf90de129652c45f972b1d65c1c738d",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/souvenir-image": [
+      "fetch",
+      200,
+      "application/json",
+      "fa74ae7d16f45f65b1cd827671ef5d4e3ef335f53405af8a2f5a790e28c8ab5b",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/EVENT/525b805a-24d2-4d25-b8cf-3ea9d1869039_%EB%8C%80%EC%A7%80_5.jpg": [
+      "image",
+      200,
+      "image/jpeg",
+      "e07ce7836de91854d2f2bb3c0149f0db93fd418d7064f50c9879e07e165acf1e",
+      null
+    ],
+    "https://cdn.mara1080.com/IMAGE/POPUP/128b655f-3af9-4f20-b7f3-f66998d2612d_2027_%EC%83%88%ED%95%B4_%EB%8F%99%EA%B3%84_%EB%A7%88%EB%9D%BC%ED%86%A4%EB%8C%80%ED%9A%8C_%EA%B8%B0%EB%85%90%ED%92%88_%ED%8C%9D%EC%97%85.png": [
+      "image",
+      200,
+      "image/png",
+      "7fe40436cd5ec15a03107c8a7b354b431963016d1d55b92add8f2b7d603986d6",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/2c881231-b5dd-4ae8-a587-c02d539566af/event-banner?serviceType=MOBILE": [
+      "fetch",
+      200,
+      "application/json",
+      "0b8ec3e5f11b696f55dabd5f42249405ba42e126b23fab17b55e2440364af215",
+      null
+    ],
+    "https://user-api.mara1080.com/api/v1/public/event/3a1225a6-b473-4fb7-8f26-cda304cff617/event-banner?serviceType=MOBILE": [
+      "fetch",
+      200,
+      "application/json",
+      "009a14c43542b7c38d2ee00a9d273a72cdf7d4a87b147fce09ca2d5c442da352",
+      null
+    ]
+  }
+}

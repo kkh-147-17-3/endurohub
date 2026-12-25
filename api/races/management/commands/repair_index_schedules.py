@@ -11,7 +11,6 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.utils import timezone
 
-from races.listing_cache import invalidate_listings
 from races.models import Race, RacePendingChange
 
 
@@ -186,8 +185,6 @@ class Command(BaseCommand):
             if rejected:
                 RacePendingChange.objects.filter(pk__in=rejected, status='pending').update(
                     status='rejected', reviewed_by='repair_index_schedules', reviewed_at=now, updated_at=now)
-            if changes or rejected:
-                transaction.on_commit(invalidate_listings, robust=True)
         self.stdout.write('INDEX_RESULT ' + json.dumps(
             {'fingerprint': digest, 'applied': apply, 'changes': changes, 'reject_ids': rejected,
              'preserved': preserved},

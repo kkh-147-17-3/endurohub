@@ -139,15 +139,19 @@ class MarathonCollectionTests(TestCase):
         race = service.save_detailed_race(row)['race']
         notice = {**row, 'title': '대회취소', 'location': '대회취소', 'organizer': '대회취소',
                   'organizer_contact': '02-0000-0000', 'official_url': None, 'region': '기타'}
-        self.assertEqual(service.save_detailed_race(notice)['status'], 'updated')
+        self.assertEqual(service.save_detailed_race(notice)['status'], 'pending')
         race.refresh_from_db()
-        self.assertEqual(race.status, 'cancelled')
+        self.assertNotEqual(race.computed_status, 'cancelled')
         self.assertEqual(race.title, '청주 마라톤')
         self.assertEqual(race.location, '청주 무심천')
         self.assertEqual(race.organizer_contact, '043-123-4567')
         self.assertEqual(race.official_url, 'https://example.org/')
         self.assertEqual(service.save_race(notice)['status'], 'skipped')
-        self.assertFalse(RacePendingChange.objects.exists())
+        proposal = race.pending_changes.get()
+        self.assertEqual((proposal.field_name, proposal.new_value), ('status', 'cancelled'))
+        self.assertTrue(proposal.approve())
+        race.refresh_from_db()
+        self.assertEqual(race.computed_status, 'cancelled')
 
     def test_missing_identity_never_matches_an_unrelated_race_on_the_same_day(self) -> None:
         service = MarathonCrawlerService()
@@ -259,16 +263,15 @@ class MarathonApprovalTests(TestCase):
                 self.assertIsNone(race.registration_end)
                 self.assertEqual(race.pending_changes.get(status='pending').field_name, 'registration_end')
 
-    def test_source_reversion_and_manual_application_retire_only_the_matching_pending_item(self) -> None:
+    def test_reversion_leaves_review_and_unrelated_images_untouched(self) -> None:
         image = RacePendingChange.objects.create(race=self.race, field_name='image_path', new_value='race.jpg')
         self.save(location='청주 종합운동장')
-        self.assertTrue(self.pending.filter(field_name='location').exists())
+        proposal = self.pending.get(field_name='location')
         self.save()
-        self.assertEqual(self.pending.get(), image)
         self.save(location='청주 시민공원')
-        self.assertTrue(self.pending.filter(field_name='location').exists())
+        self.assertCountEqual(self.pending, [image, proposal])
         Race.objects.filter(pk=self.race.pk).update(location='청주 시민공원')
-        self.save(location='청주 시민공원')
+        self.assertFalse(proposal.approve())
         self.assertEqual(self.pending.get(), image)
 
     def test_missing_or_invalid_source_does_not_withdraw_a_valid_proposal(self) -> None:
@@ -329,18 +332,16 @@ class MarathonApprovalTests(TestCase):
         self.assertIsNone(self.race.registration_start)
         self.assertEqual(self.pending.get().field_name, 'registration_start')
 
-    def test_stale_link_cannot_apply_or_reject_replaced_proposal(self) -> None:
+    def test_later_roadrun_value_does_not_retarget_the_approval_link(self) -> None:
         self.save(registration_end=self.end)
         self.save(registration_end=date(2099, 1, 21))
         previous = self.pending.get()
         self.save(registration_end=date(2099, 1, 22))
-        self.assertFalse(previous.approve())
+        self.assertEqual(self.pending.get(), previous)
+        self.assertTrue(previous.approve())
         self.assertFalse(previous.reject())
-        item = self.pending.get()
-        self.assertEqual(item.new_value, '2099-01-22')
-        self.assertTrue(item.approve())
         self.race.refresh_from_db()
-        self.assertEqual(self.race.registration_end, date(2099, 1, 22))
+        self.assertEqual(self.race.registration_end, date(2099, 1, 21))
         self.assertFalse(self.pending.exists())
 
     def test_approval_cannot_undo_a_newer_admin_edit(self) -> None:
@@ -435,11 +436,12 @@ class RoadrunIdentityAndFeeTests(TestCase):
         self.assertEqual(Race.objects.count(), 1)
         self.assertFalse(self.pending.exists())
 
-    def test_id_only_reversion_retires_pending_schedule_and_stale_link(self) -> None:
+    def test_id_only_reversion_keeps_pending_schedule_until_decision(self) -> None:
         self.save(race_date=date(2099, 1, 2))
         proposal = self.pending.get()
         self.save()
-        self.assertFalse(self.pending.exists())
+        self.assertEqual(self.pending.get(), proposal)
+        self.assertTrue(proposal.reject())
         self.assertFalse(proposal.approve())
         self.race.refresh_from_db()
         self.assertEqual(self.race.race_date, self.row['race_date'])
@@ -454,6 +456,8 @@ class RoadrunIdentityAndFeeTests(TestCase):
         self.race.refresh_from_db()
         self.assertEqual(self.race.distances, [self.course])
         self.save()
+        self.assertEqual(self.pending.get(), proposal)
+        self.assertTrue(proposal.reject())
         self.assertFalse(proposal.approve())
         self.save(distances=[{'name': '22km', 'fee': 0}])
         self.assertTrue(self.pending.get().approve())
@@ -499,27 +503,27 @@ class RoadrunIdentityAndFeeTests(TestCase):
 
     def test_cancellation_suffix_is_safe_only_on_the_same_race_name(self) -> None:
         result = self.save(title='기존 경기 A (대회 취소)')
-        self.assertEqual(result['race'].computed_status, 'cancelled')
+        self.assertNotEqual(result['race'].computed_status, 'cancelled')
+        self.assertEqual(result['race'].title, self.row['title'])
+        self.assertEqual(self.pending.get().new_value, 'cancelled')
         self.assertFalse(result['race'].schedule_under_review)
         result = self.save(title='부산 마라톤 [대회 취소 공지]', region='부산')
         self.assertEqual(result['applied_changes'], {})
         self.assertTrue(result['race'].schedule_under_review)
 
-    def test_cancellation_retires_old_dates_even_if_notice_cannot_be_auto_applied(self) -> None:
-        for i, (title, day) in enumerate((
-            ('대회 취소', 1), ('대회 취소', 2), ('기존 경기 A (대회 취소)', 1),
-        ), 1):
+    def test_unconfirmed_cancellation_preserves_existing_date_reviews(self) -> None:
+        self.save(race_date=date(2099, 1, 2))
+        proposal = self.pending.get(field_name='race_date')
+        for title, day in (('대회 취소', 1), ('대회 취소', 2), ('기존 경기 A (대회 취소)', 1)):
             with self.subTest(title=title, day=day):
-                if i > 1:
-                    Race.objects.filter(pk=self.race.pk).update(status=None, title=self.row['title'])
-                self.save(race_date=date(2099, 1, 2))
-                proposal = self.pending.get(field_name='race_date')
                 self.save(title=title, race_date=date(2099, 1, day))
-                self.assertFalse(proposal.approve())
-                proposal.refresh_from_db()
-                self.assertEqual(proposal.status, 'superseded')
+                self.assertEqual(self.pending.get(field_name='race_date'), proposal)
                 self.race.refresh_from_db()
                 self.assertEqual(self.race.race_date, self.row['race_date'])
+        self.assertTrue(self.pending.get(field_name='status').approve())
+        self.assertFalse(proposal.approve())
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.status, 'superseded')
 
     def test_approval_rechecks_cancellation_even_without_another_scrape(self) -> None:
         self.save(race_date=date(2099, 1, 2))

@@ -7,12 +7,13 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import ChangeList
 from django.core.files.uploadedfile import UploadedFile
+from django.db import DEFAULT_DB_ALIAS, connections
 from django.db.models import IntegerField, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin
 
@@ -20,6 +21,9 @@ from accounts.race_changes import reviewed_race_edit, set_reviewed_status
 
 from . import instagram_review_admin  # noqa: F401
 from .forms import RaceAdminForm
+from .listing_cache import batch_listing_changes
+from .pending_comparison import comparison_table
+from .services.field_sources import remember
 from .models import (
     DeviceToken,
     Race,
@@ -286,17 +290,18 @@ class RaceAdmin(ModelAdmin):
     readonly_fields = [
         'view_count', 'verified_at', 'verified_by', 'created_at', 'updated_at',
         'image_preview', 'course_images_preview', 'giveaway_images_preview',
-        'pending_changes_link',
+        'pending_changes_link', 'collection_details', 'source_details', 'registration_status_checked_at',
     ]
 
     fieldsets = (
+        ('공식 자료 수집', {'fields': ('collection_details', 'source_details', 'registration_status_checked_at')}),
         ('기본 정보', {
             'fields': ('title', 'edition', 'slug', 'sport', 'description'),
         }),
         ('일정', {
             'fields': (
-                'race_date', 'race_end_date', 'start_time',
-                'registration_start', 'registration_end', 'registration_phases',
+                'race_date', 'race_end_date', 'gathering_time', 'start_time',
+                'registration_start', 'registration_end', 'registration_end_time', 'registration_phases',
             ),
         }),
         ('장소', {
@@ -523,6 +528,7 @@ class RaceAdmin(ModelAdmin):
 
         with reviewed_race_edit(obj, form.changed_data if change else ()):
             super().save_model(request, obj, form, change)
+        remember(obj, form.changed_data, 'admin')
 
     def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: RaceAdminForm, change: bool) -> None:
         """편집된 크롤러 추적 필드를 locked_fields 에 자동 추가.
@@ -635,7 +641,104 @@ class RaceAdmin(ModelAdmin):
     def cancel_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         set_reviewed_status(queryset, 'cancelled')
 
-    actions = ['review_schedules', 'verify_races', 'close_registration', 'cancel_races']
+    @admin.display(description='항목별 출처와 충돌 이력')
+    def source_details(self, obj: Race) -> str:
+        if not obj.pk:
+            return '수집 기록 없음'
+        labels = {'roadrun': 'Roadrun', 'official': '공식 요강', 'official_notice': '공식 공지', 'admin': '관리자'}
+        fields = RacePendingChange.FIELD_LABELS
+
+        def link(url: str | None) -> str:
+            if not url or not url.startswith(('https://', 'http://')):
+                return ''
+            return format_html('<a href="{}" target="_blank" rel="noopener noreferrer">근거 보기</a>', url)
+
+        from .services.enrichment import venue_map
+
+        warning = ''
+        if current := venue_map(obj):
+            change = obj.pending_changes.filter(
+                field_name='location', source='organizer', status='approved', reviewed_by='system',
+            ).order_by('-reviewed_at', '-pk').first()
+            if change and change.new_value == obj.location:
+                previous = (change.organizer_data or {}).get('previous_map', {})
+                kept = [f'{name} {value}' for name, value in current.items() if previous.get(name) == value]
+                if kept:
+                    warning = format_html(
+                        '<div class="messagelist"><p class="warning"><strong>지도 정보 확인</strong> '
+                        '공식 장소 변경 · {} → {}. 기존 {} 정보는 계속 공개됩니다.</p></div>',
+                        change.old_value, change.new_value, ' · '.join(kept),
+                    )
+
+        sources = format_html_join(
+            '', '<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
+            ((fields.get(name, name), labels.get(data['source'], data['source']), data.get('verified_at') or '기록 없음',
+              data.get('last_matched_at') or '—', link(data.get('url')))
+             for name, data in sorted((obj.field_sources or {}).items())),
+        )
+        rows = format_html_join(
+            '', '<tr><th>{}</th><td>{} ({})</td><td>{} ({}) {}</td><td>{}회</td><td>{}</td></tr>',
+            ((fields.get(row.field_name, row.field_name), row.kept_value, labels.get(row.kept_source, '미확인'),
+              row.incoming_value, labels.get(row.source, row.source), link(row.source_url), row.count,
+              timezone.localtime(row.last_seen).strftime('%Y-%m-%d %H:%M'))
+             for row in obj.source_conflicts.order_by('-last_seen')[:30]),
+        )
+        return format_html(
+            '{}<table><tr><th>항목</th><th>출처</th><th>확인 시각</th><th>다른 출처 일치</th><th>근거</th></tr>{}</table>'
+            '<h4>최근 충돌 30건</h4><table><tr><th>항목</th><th>유지한 값</th><th>수집한 값</th>'
+            '<th>누적</th><th>마지막 확인</th></tr>{}</table>', warning, sources, rows,
+        )
+
+    @admin.display(description='마지막 수집 결과')
+    def collection_details(self, obj: Race) -> str:
+        report = obj.collection_report or {}
+        if not report:
+            return '수집 기록 없음'
+        links = format_html_join('', '<div><a target="_blank" rel="noopener noreferrer" href="{}">{}</a></div>',
+                                 ((u, u) for u in report.get('sources') or [report['url']]
+                                  if u.startswith(('https://', 'http://'))))
+        reasons = {
+            'VENUE_MISSING': '장소 근거 부족', 'VENUE_MISMATCH': '장소 불일치', 'TITLE_MISMATCH': '대회명 불일치',
+            'PREVIOUS_EDITION': '이전 연도 요강', 'DATE_AMBIGUOUS': '날짜 여러 개', 'DATE_MISSING': '개최일 근거 부족',
+            'DATE_MISMATCH': '개최일 불일치', 'EDITION_MISMATCH': '회차 불일치', 'CANCELLATION_REVIEW': '개최 취소 검토',
+            'RACE_DAY_UNCONFIRMED': '기간 중 출발일 미확인', 'MENU_DISCOVERY_FAILED': '상세 탐색 실패',
+            'PAGE_EMPTY': '빈 페이지', 'PAGE_LOAD_FAILED': '접근 실패', 'OUT_OF_SCOPE': '다른 사이트 또는 회차',
+            'IMAGE_READ_FAILED': '이미지 판독 실패', 'MATCHED': '동일 대회 확인',
+            'EDITION_MISSING': '회차 근거 부족', 'POSTER_UNCONFIRMED': '포스터 근거 부족',
+            'FEE_CONFLICT': '공식 자료 간 참가비 충돌', 'DATE_CONFLICT': '공식 자료 간 개최일 충돌',
+            'VIRTUAL_PERIOD': '비대면 누적형', 'PROVISIONAL_DATE': '개최일 예정', 'NAVIGATION_LIMIT': '탐색 한도 도달',
+            'SAVED': '저장 완료', 'PENDING_REVIEW': '검토 대기', 'LOCKED': '관리자 잠금',
+            'NO_CANDIDATE': '수집 근거 없음', 'NOT_ANNOUNCED': '공개 전', 'UNCHANGED': '변경 없음',
+            'IDENTITY_MISMATCH': '대회 불일치', 'IDENTITY_INSUFFICIENT': '동일 대회 근거 부족',
+        }
+        labels = {**RacePendingChange.FIELD_LABELS, 'schedule': '일정', 'error': '수집 오류'}
+        fields = format_html_join(
+            '', '<tr><th>{}</th><td>{}</td></tr>',
+            ((labels.get(name, name), reasons.get(value, value)) for name, value in sorted(report.get('fields', {}).items())),
+        )
+        attempts = format_html_join(
+            '', '<tr><td>{}</td><td>{}</td><td>{}</td><td>{}자</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
+            ((row['url'], row.get('status', '-'), reasons.get(row['reason'], row['reason']), row['length'],
+              row.get('frames', '-'), row.get('links', '-'), row.get('posters', '-'), row.get('evidence', ''))
+             for row in report.get('trace', [])),
+        )
+        trace = format_html(
+            '<h4>공식 페이지 탐색 기록</h4><table><tr><th>주소</th><th>HTTP</th><th>판정</th><th>본문</th>'
+            '<th>프레임</th><th>후보 링크</th><th>판독 시도</th><th>근거</th></tr>{}</table>', attempts,
+        ) if attempts else ''
+        return format_html('<p>{}</p><table>{}</table><p>{}</p><p>{}</p>{}{}',
+                           report['checked'], fields, report.get('notice') or '',
+                           ' / '.join(report.get('review', [])), links, trace)
+
+    @admin.action(description='선택한 대회 공식 정보 재수집', permissions=['change'])
+    def retry_enrichment(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
+        from celery import current_app
+        ids = list(queryset.filter(auto_update_enabled=True).values_list('pk',flat=True))
+        for start in range(0, len(ids), 100):
+            current_app.send_task('crawler.enrich', kwargs={'race_ids':ids[start:start+100]}, queue='crawler')
+        self.message_user(request, f'{len(ids)}건 재수집을 요청했습니다.')
+
+    actions = ['retry_enrichment', 'review_schedules', 'verify_races', 'close_registration', 'cancel_races']
 
 
 # ---------------------------------------------------------------------------
@@ -646,15 +749,17 @@ class RaceAdmin(ModelAdmin):
 class RacePendingChangeAdmin(ModelAdmin):
     list_display = [
         'race_link', 'field_label_display', 'value_comparison',
-        'status_badge', 'source', 'created_at',
+        'status_badge', 'source', 'registered_at',
     ]
+    list_display_links = ['field_label_display']
+    list_select_related = ['race']
     list_filter = [PendingStatusDefaultFilter, 'field_name']
     search_fields = ['race__title']
     ordering = ['-created_at']
     readonly_fields = [
         'race', 'field_name', 'old_value', 'new_value',
         'source', 'status', 'reviewed_by', 'reviewed_at',
-        'value_comparison_detail',
+        'value_comparison_detail', 'organizer_data',
     ]
 
     fieldsets = (
@@ -662,7 +767,7 @@ class RacePendingChangeAdmin(ModelAdmin):
             'fields': ('race', 'field_name', 'source', 'status'),
         }),
         ('값 비교', {
-            'fields': ('value_comparison_detail',),
+            'fields': ('value_comparison_detail', 'organizer_data'),
         }),
         ('검토 정보', {
             'fields': ('reviewed_by', 'reviewed_at'),
@@ -679,61 +784,45 @@ class RacePendingChangeAdmin(ModelAdmin):
             url = reverse('admin:races_race_change', args=[obj.race_id])
             return format_html(
                 '<a href="{}">{}</a>',
-                url, obj.race.title[:30],
+                url, obj.race.title,
             )
         return '-'
 
+    @admin.display(description='등록일시', ordering='created_at')
+    def registered_at(self, obj: RacePendingChange) -> str:
+        created = obj.created_at
+        if timezone.is_naive(created):
+            # Legacy PostgreSQL timestamps use the database connection's wall time.
+            created = timezone.make_aware(created, connections[obj._state.db or DEFAULT_DB_ALIAS].timezone)
+        return timezone.localtime(created).strftime('%Y-%m-%d %H:%M')
+
     @admin.display(description='필드')
     def field_label_display(self, obj: RacePendingChange) -> str:
+        if (obj.organizer_data or {}).get('urgent') and obj.new_value == 'cancelled':
+            return '긴급 검토 · 대회 개최 취소'
         return obj.field_label
 
     @admin.display(description='변경 내용')
     def value_comparison(self, obj: RacePendingChange) -> str:
-        old_val = (obj.old_value or '-')[:40]
-        new_val = (obj.new_value or '-')[:40]
+        if table := comparison_table(obj):
+            return table
         return format_html(
-            '<span style="color:#ef4444; text-decoration:line-through; font-size:12px;">{}</span>'
-            ' &rarr; '
-            '<span style="color:#22c55e; font-size:12px;">{}</span>',
-            old_val, new_val,
+            '<div class="pending-text"><del>{}</del><span aria-hidden="true">→</span><ins>{}</ins></div>',
+            obj.old_value or '없음', obj.new_value or '없음',
         )
 
     @admin.display(description='값 비교 (상세)')
     def value_comparison_detail(self, obj: RacePendingChange) -> str:
-        old_val = obj.old_value or '(없음)'
-        new_val = obj.new_value or '(없음)'
-        return format_html(
-            '<div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">'
-            '<div>'
-            '<h4 style="margin:0 0 8px 0; color:#6b7280; font-size:13px;">기존 값</h4>'
-            '<div style="padding:12px; background:#fef2f2; border:1px solid #fecaca; '
-            'border-radius:8px; white-space:pre-wrap; font-size:13px; word-break:break-all;">{}</div>'
-            '</div>'
-            '<div>'
-            '<h4 style="margin:0 0 8px 0; color:#6b7280; font-size:13px;">새 값</h4>'
-            '<div style="padding:12px; background:#f0fdf4; border:1px solid #bbf7d0; '
-            'border-radius:8px; white-space:pre-wrap; font-size:13px; word-break:break-all;">{}</div>'
-            '</div>'
-            '</div>',
-            old_val, new_val,
-        )
+        return self.value_comparison(obj)
 
     @admin.display(description='상태')
     def status_badge(self, obj: RacePendingChange) -> str:
-        colors = {
-            'pending': '#f59e0b',
-            'approved': '#22c55e',
-            'rejected': '#ef4444',
-            'superseded': '#64748b',
-        }
-        color = colors.get(obj.status, '#6b7280')
         return format_html(
-            '<span style="background:{}; color:white; padding:2px 8px; '
-            'border-radius:4px; font-size:12px;">{}</span>',
-            color, obj.status_display,
+            '<span class="review-status" data-status="{}">{}</span>', obj.status, obj.status_display,
         )
 
     @admin.action(description='선택된 변경사항 일괄 승인')
+    @batch_listing_changes()
     def bulk_approve(self, request: HttpRequest, queryset: QuerySet[RacePendingChange]) -> None:
         if request.user.is_authenticated:
             user = request.user.get_username() or 'admin'

@@ -1,8 +1,15 @@
+from collections.abc import Collection
 from typing import Any
 
 from django.apps import AppConfig
 from django.conf import settings
-from django.db.models.signals import pre_delete
+from django.db.models.signals import post_delete, post_save, pre_delete
+
+from .listing_cache import listings_changed
+
+
+def race_changed(using: str, update_fields: Collection[str] | None = None, **kwargs: Any) -> None:
+    listings_changed(using, update_fields)
 
 
 def anonymize_member_reviews(instance: Any, using: str, **kwargs: Any) -> None:
@@ -18,3 +25,5 @@ class RacesConfig(AppConfig):
 
     def ready(self) -> None:
         pre_delete.connect(anonymize_member_reviews, sender=settings.AUTH_USER_MODEL)
+        post_save.connect(race_changed, sender='races.Race')
+        post_delete.connect(race_changed, sender='races.Race')

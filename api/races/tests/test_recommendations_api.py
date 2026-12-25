@@ -178,11 +178,13 @@ class RecommendationAPITests(APITestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_home_preview_omits_contacts_and_unneeded_detail(self) -> None:
-        self.race('public', organizer_email='private@example.org', description='long text')
+        self.race('public', organizer_email='private@example.org', description='long text',
+                  distances=[{'name': '10km'}, {'name': '하프', 'distance_meter': 21098}])
         response = self.client.get(reverse('race-recommendations'), {'compact': 1})
         self.assertIn('no-store', response['Cache-Control'])
         row = response.json()['races'][0]
         self.assertEqual(row['sportLabel'], '마라톤')
+        self.assertCountEqual(row['distanceCategoryValues'], ['short', 'half'])
         self.assertTrue({'description', 'organizerEmail', 'verifiedBy', 'weatherForecast'}.isdisjoint(row))
 
     def test_detail_keeps_open_races_visible_when_local_dates_are_unknown(self) -> None:

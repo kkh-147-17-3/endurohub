@@ -29,6 +29,12 @@ class UserProfile(models.Model):
     class Meta:
         db_table = 'user_profiles'
 
+    @classmethod
+    def email_recipients(cls) -> models.QuerySet['UserProfile']:
+        return cls.objects.filter(
+            email_verified=True, email_updates_opt_in=True, user__is_active=True,
+        ).exclude(user__email='').select_related('user')
+
     def __str__(self) -> str:
         return self.nickname or f'user:{self.user_id}'
 

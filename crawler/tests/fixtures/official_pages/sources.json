@@ -1,0 +1,47 @@
+{
+  "capturedAt": "2026-12-24T06:06:45+00:00",
+  "urls": {
+    "trail-index": "http://www.mtrailrun.kr/",
+    "gyeongju": "http://www.mtrailrun.kr/run/1000.asp?T=3&wgu=1&wma=336",
+    "gyeongju-course": "http://www.mtrailrun.kr/run/1001.asp?T=3&wma=336",
+    "busan": "http://www.mtrailrun.kr/run/1000.asp?T=3&wgu=1&wma=342",
+    "busan-course": "http://www.mtrailrun.kr/run/1001.asp?T=3&wma=342",
+    "buan": "http://buan.myrunup.kr/home/main.ubs",
+    "incheon": "https://k-player.or.kr/incheon2027/about",
+    "incheon-apply": "https://k-player.or.kr/incheon2027/apply",
+    "incheon-course": "https://k-player.or.kr/incheon2027/info/course",
+    "incheon-awards": "https://k-player.or.kr/incheon2027/about/awards",
+    "pohang": "http://phsteelrun.com/home/main.ubs",
+    "incheon-home": "https://k-player.or.kr/incheon2027",
+    "incheon-gift": "https://k-player.or.kr/incheon2027/info/souvenir",
+    "pohang-course": "http://phsteelrun.com/home/eventhall/course_total/pageView.ubs",
+    "buan-course": "http://buan.myrunup.kr/home/eventhall/course_total/pageView.ubs",
+    "trail-info": "http://www.mtrailrun.kr/run/9200.asp?T=1",
+    "trail-events": "http://www.mtrailrun.kr/run/daeheread.asp?T=2",
+    "busan-gps": "http://www.mtrailrun.kr/board/1020.asp?SFILENAME=9006&wno=388",
+    "trail-gift": "http://www.mtrailrun.kr/board/1020.asp?SFILENAME=9005&wno=51",
+    "pohang-guide": "http://phsteelrun.com/home/introduce/outline/pageView.ubs",
+    "buan-guide": "http://buan.myrunup.kr/home/introduce/outline/pageView.ubs",
+    "gyeongju-gps": "http://www.mtrailrun.kr/board/1020.asp?SFILENAME=9006&wno=382",
+    "buan-notice": "http://buan.myrunup.kr/home/community/boardList.ubs?fboardcd=notice"
+  },
+  "menuUrl": "http://phsteelrun.com/jsp/home/js/link.js?ver=2.2",
+  "redirects": {
+    "http://buan.myrunup.kr/": {
+      "status": 302,
+      "location": "http://buan.myrunup.kr/home/main.ubs"
+    },
+    "http://phsteelrun.com/": {
+      "status": 302,
+      "location": "http://phsteelrun.com/home/main.ubs"
+    },
+    "http://k-player.or.kr/incheon2027": {
+      "status": 308,
+      "location": "https://k-player.or.kr/incheon2027"
+    },
+    "http://www.mtrailrun.kr/run/1000.asp?T=3&wma=": {
+      "status": 302,
+      "location": "http://www.mtrailrun.kr/run/daeheread.asp?T=2"
+    }
+  }
+}

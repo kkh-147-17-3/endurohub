@@ -24,14 +24,16 @@ def _pending_review_report() -> dict[str, Any]:
     for change in changes:
         race = change.race
         path = reverse('admin:races_racependingchange_change', args=[change.pk])
+        source_url = race.source_url or race.official_url
+        if change.source in {'organizer', 'reg_status'}:
+            source_url = (change.organizer_data or {}).get('url') or race.official_url or race.source_url
         pending.append({
             'pending_id': change.pk,
             'title': race.title,
             'discipline': race.sport,
             'event_date': race.race_date.isoformat(),
             'event_end_date': race.race_end_date.isoformat() if race.race_end_date else None,
-            'source_url': ((race.official_url or race.source_url) if change.source == 'reg_status'
-                           else (race.source_url or race.official_url)),
+            'source_url': source_url,
             'admin_url': settings.APP_URL.rstrip('/') + path,
             'changes': {change.field_name: {'old': change.old_value, 'new': change.new_value}},
             'reason': f'{change.field_label} 변경을 승인하거나 거부해 주세요.',

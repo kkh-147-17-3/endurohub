@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from races.models import Race, RacePendingChange, RaceQuerySet
 from races.services.crawl_policy import SCHEDULE_FIELDS, can_fill_registration
+from races.services.field_sources import is_roadrun, owner, remember, supersede_roadrun
 
 logger = logging.getLogger(__name__)
 
@@ -294,13 +295,19 @@ def _apply(
         else:
             now = timezone.now()
             stale.update(status='superseded', reviewed_by='system', reviewed_at=now, updated_at=now)
-    if pending.exists():
+    if close and previous and close != previous and race.official_url:
+        if owner(race, 'registration_end') in {'admin', 'official_notice'}:
+            return 'skipped_locked'
+        pending = pending.exclude(source='roadrun', field_name='registration_end')
+    if pending.exists() or race.pending_changes.filter(status='pending', field_name='status').exists():
         return 'skipped_locked'
     if close and previous and close != previous:
         pair = {'old_value': previous.isoformat(), 'new_value': close.isoformat()}
         if history.filter(status='rejected', **pair).exists():
             return 'skipped_locked'
         if not dry_run:
+            if race.official_url:
+                supersede_roadrun(race, 'registration_end')
             RacePendingChange.objects.create(
                 race=race, field_name='registration_end', source='reg_status', **pair,
             )
@@ -315,6 +322,8 @@ def _apply(
     if not dry_run:
         race.status = 'registration_closed'
         race.save(update_fields=update_fields)
+        if race.official_url:
+            remember(race, ['status', 'registration_end'] if close else ['status'], 'official', race.official_url)
     logger.info('reg_status: %s', 'would close' if dry_run else 'closed', extra={
         'slug': race.slug, 'evidence': verdict['evidence'][:100], 'registration_end': str(race.registration_end),
     })
@@ -332,6 +341,9 @@ def update_registration_status(dry_run: bool = False, limit: int | None = None) 
     for race in races:
         summary['total'] += 1
         url = race.official_url or race.source_url
+        if is_roadrun(url):
+            summary['skipped_locked'] += 1
+            continue
         if not url:
             summary['errors'] += 1
             continue

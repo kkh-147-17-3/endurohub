@@ -79,6 +79,9 @@ class OfficialRaceImportTests(TestCase):
         self.assertIn('already applied', self.run_command(approval, True))
         race = Race.objects.get()
         self.assertEqual(race.source_url, self.url)
+        assert race.field_sources is not None
+        self.assertEqual(race.field_sources['official_url']['source'], 'official')
+        self.assertEqual(race.field_sources['distances']['url'], self.url)
         self.assertEqual(race.sport, 'swimming')
         self.assertEqual(race.status, 'registration_closed')
         assert race.distances is not None

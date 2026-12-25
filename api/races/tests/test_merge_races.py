@@ -71,6 +71,19 @@ class RaceMergeTests(APITestCase):
         self.assertFalse(RaceAlias.objects.exists())
         self.assertFalse(RaceMergeLog.objects.exists())
 
+    def test_merge_preserves_distinct_conflicts_and_sums_identical_observations(self) -> None:
+        from races.services.field_sources import conflict
+
+        for race in (self.source, self.target):
+            conflict(race, 'location', '다른 장소', 'roadrun', 'https://example.org/event')
+        conflict(self.source, 'location', '공원', 'roadrun', 'https://example.org/event')
+        merge_races(self.source.pk, self.target.pk)
+        self.assertEqual(self.source.source_conflicts.count(), 2)
+        merge_races(self.source.pk, self.target.pk, apply=True)
+        self.assertEqual(dict(self.target.source_conflicts.values_list('incoming_value', 'count')),
+                         {'다른 장소': 2, '공원': 1})
+        self.assertEqual(len(RaceMergeLog.objects.get().snapshot['relations']['races.racesourceconflict']), 3)
+
     def test_merge_preserves_overlapping_reviews_likes_and_results(self) -> None:
         old_review = self.review(self.source, self.user)
         current_review = self.review(self.target, self.user)

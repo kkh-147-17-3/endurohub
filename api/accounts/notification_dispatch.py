@@ -9,16 +9,15 @@ from django.utils import timezone
 from accounts.models import EmailDelivery, RaceEmailChange, RaceRecord, UserProfile
 from accounts.notification_content import build_notification
 from accounts.race_changes import current_changes
-from races.models import Race, RaceFavorite, RaceParticipation
+from races.models import Race, RaceEditionAlert, RaceFavorite, RaceParticipation
+from races.services.race_editions import edition_alert_eligible, next_edition
+from races.services.recommendations import eligible_races
 
 logger = logging.getLogger(__name__)
 
 
 def _subscribers(kind: str) -> QuerySet[UserProfile]:
-    return UserProfile.objects.filter(
-        email_verified=True, email_updates_opt_in=True, user__is_active=True,
-        **{f'email_{kind}': True},
-    ).exclude(user__email='').select_related('user')
+    return UserProfile.email_recipients().filter(**{f'email_{kind}': True})
 
 
 def _audience(kind: str, race: Race, *, as_of: datetime | None = None) -> QuerySet[UserProfile]:
@@ -148,11 +147,33 @@ def _send_recaps(today: date) -> None:
             _deliver(profile, 'season_recap', key, today, count=stats['total'], personal_bests=stats['bests'])
 
 
+def _send_edition_alerts(today: date) -> None:
+    pending = RaceEditionAlert.objects.filter(sent_at__isnull=True)
+    for race in Race.objects.filter(pk__in=pending.values('race_id')).iterator():
+        if not edition_alert_eligible(race) or not (edition := next_edition(race)):
+            continue
+        alerts = pending.filter(race=race)
+        for pk in alerts.values_list('pk', flat=True).iterator(chunk_size=250):
+            # Check both races again without rescanning every candidate for every recipient.
+            source = Race.objects.filter(pk=race.pk, updated_at=race.updated_at).first()
+            if not source or not edition_alert_eligible(source) or not eligible_races(include_closed=True).filter(
+                pk=edition.pk, updated_at=edition.updated_at,
+            ).exists():
+                break
+            profile = UserProfile.email_recipients().filter(
+                user_id__in=alerts.filter(pk=pk).values('user_id'),
+            ).first()
+            if profile and _deliver(profile, 'next_edition', f'next_edition:{pk}', today, edition):
+                pending.filter(pk=pk).update(sent_at=timezone.now())
+
+
 def send_scheduled_notifications() -> None:
     now = timezone.localtime()
     today = now.date()
     tomorrow = today + timedelta(days=1)
     if now.hour == 9:
+        if now.minute == 0:
+            _send_edition_alerts(today)
         yesterday = today - timedelta(days=1)
         groups = {
             'registration_open': Q(registration_start__in=[today, tomorrow]),

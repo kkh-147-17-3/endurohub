@@ -1,0 +1,353 @@
+{
+  "143": {
+    "day": "2027-10-09",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "PREVIOUS_EDITION"
+  },
+  "462": {
+    "day": "2027-01-17",
+    "visit": "wma=338",
+    "outcome": "CANCELLATION_REVIEW"
+  },
+  "559": {
+    "day": "2027-02-14",
+    "visit": "wma=339",
+    "outcome": "MATCHED",
+    "venue": "강당골입구"
+  },
+  "624": {
+    "day": "2026-12-26",
+    "visit": "/",
+    "outcome": "CANCELLATION_REVIEW"
+  },
+  "710": {
+    "day": "2027-01-01",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "MATCHED",
+    "venue": "신정교하부육상트랙구장"
+  },
+  "711": {
+    "day": "2027-01-03",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "MATCHED",
+    "venue": "대구스타디움"
+  },
+  "712": {
+    "day": "2027-01-04",
+    "visit": "/NEVERSTOP/about.html",
+    "outcome": "VIRTUAL_PERIOD"
+  },
+  "713": {
+    "day": "2027-01-10",
+    "visit": "/theme/jcaaf/html/company/01.php",
+    "outcome": "MATCHED",
+    "venue": "의림지역사박물관"
+  },
+  "715": {
+    "day": "2027-01-10",
+    "visit": "/info/summary",
+    "outcome": "PAGE_LOAD_FAILED"
+  },
+  "716": {
+    "day": "2027-01-23",
+    "visit": "/",
+    "outcome": "MATCHED",
+    "venue": "영롱이 억새구장"
+  },
+  "717": {
+    "day": "2027-01-24",
+    "visit": "/30",
+    "outcome": "MATCHED",
+    "venue": "태백 고원체육관"
+  },
+  "719": {
+    "day": "2027-01-30",
+    "visit": "/info/rally",
+    "outcome": "MATCHED",
+    "venue": "궁평항 에코팜 테마파크"
+  },
+  "722": {
+    "day": "2027-02-14",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "MATCHED",
+    "venue": "신정교하부육상트랙구장"
+  },
+  "724": {
+    "day": "2027-02-20",
+    "visit": "/info/summary.php",
+    "outcome": "MATCHED",
+    "venue": "밀양종합운동장"
+  },
+  "727": {
+    "day": "2027-02-21",
+    "visit": "/comp/21523",
+    "outcome": "MATCHED",
+    "venue": "우이천 다목적광장"
+  },
+  "729": {
+    "day": "2027-02-27",
+    "visit": "/competitions/a6d83a00-01d5-44f2-8bca-9449612e5c90",
+    "outcome": "MATCHED",
+    "venue": "세종마루공원 밑 금강변"
+  },
+  "730": {
+    "day": "2027-02-27",
+    "visit": "/page/introduce",
+    "outcome": "MATCHED",
+    "venue": "여의도 한강공원 물빛광장"
+  },
+  "731": {
+    "day": "2027-02-28",
+    "visit": "/home/main.ubs",
+    "outcome": "MATCHED",
+    "venue": "정읍체육트레이닝센터"
+  },
+  "732": {
+    "day": "2027-02-28",
+    "visit": "asno=20261015221303_9356",
+    "outcome": "DATE_CONFLICT"
+  },
+  "734": {
+    "day": "2027-02-28",
+    "visit": "menu_id=00001809",
+    "outcome": "MATCHED",
+    "venue": "국채보상공원 및 시내 일원"
+  },
+  "739": {
+    "day": "2027-03-07",
+    "visit": "/outline.php",
+    "outcome": "MATCHED",
+    "venue": "부천시청"
+  },
+  "741": {
+    "day": "2027-03-13",
+    "visit": "/ko/",
+    "outcome": "MATCHED",
+    "venue": "창녕스포츠파크"
+  },
+  "743": {
+    "day": "2027-03-14",
+    "visit": "opp=20260326180029&csno=20220129141659",
+    "outcome": "MATCHED",
+    "venue": "동국대전철역6번출구"
+  },
+  "744": {
+    "day": "2027-03-14",
+    "visit": "/sub1_1.php",
+    "outcome": "MATCHED",
+    "venue": "성주별고을체육공원"
+  },
+  "745": {
+    "day": "2027-03-14",
+    "visit": "/sub02/sub01_01.php",
+    "outcome": "MATCHED",
+    "venue": "부산 다대포해수욕장 일원"
+  },
+  "750": {
+    "day": "2027-03-21",
+    "visit": "/96",
+    "outcome": "MATCHED",
+    "venue": "풀코스: 광화문광장(예정) / 10km코스: 잠실종합운동장(예정)"
+  },
+  "752": {
+    "day": "2027-03-27",
+    "visit": "/info/overview",
+    "outcome": "MATCHED",
+    "venue": "울산 태화강국가정원 야외공연장"
+  },
+  "753": {
+    "day": "2027-03-27",
+    "visit": "/spring/info.html",
+    "outcome": "MATCHED",
+    "venue": "춘천 소양강댐 하류 주차장"
+  },
+  "754": {
+    "day": "2027-03-28",
+    "visit": "/marathon34/information_synopsis_summary.php",
+    "outcome": "MATCHED",
+    "venue": "마산 3.15 해양누리공원"
+  },
+  "755": {
+    "day": "2027-03-28",
+    "visit": "/ko/index.html",
+    "outcome": "MATCHED",
+    "venue": "합천공설운동장"
+  },
+  "757": {
+    "day": "2027-04-03",
+    "visit": "/JTR",
+    "outcome": "MATCHED",
+    "venue": "장수종합경기장"
+  },
+  "758": {
+    "day": "2027-04-03",
+    "visit": "/",
+    "outcome": "MATCHED",
+    "venue": "여의도 한강공원 너른들판 / 여의도 한강공원 물빛무대 앞 광장"
+  },
+  "762": {
+    "day": "2027-04-10",
+    "visit": "/page/introduce",
+    "outcome": "MATCHED",
+    "venue": "안양천 해마루축구장"
+  },
+  "765": {
+    "day": "2027-04-17",
+    "visit": "link=docview&csno=0317084044",
+    "outcome": "MATCHED",
+    "venue": "수서역 6번 출구"
+  },
+  "768": {
+    "day": "2027-04-18",
+    "visit": "/ko/",
+    "outcome": "MATCHED",
+    "venue": "부산 오시리아 일원"
+  },
+  "769": {
+    "day": "2027-04-24",
+    "visit": "/page/info.php",
+    "outcome": "PREVIOUS_EDITION"
+  },
+  "771": {
+    "day": "2027-05-16",
+    "visit": "opp=20260512131700&csno=20150930092416",
+    "outcome": "TITLE_MISMATCH"
+  },
+  "772": {
+    "day": "2027-05-16",
+    "visit": "/page/introduce",
+    "outcome": "MATCHED",
+    "venue": "여의도 한강공원 물빛광장"
+  },
+  "774": {
+    "day": "2027-05-22",
+    "visit": "/about1",
+    "outcome": "MATCHED",
+    "venue": "금강보행교(이응다리) 남측수변광장"
+  },
+  "776": {
+    "day": "2027-05-23",
+    "visit": "/page/introduce",
+    "outcome": "MATCHED",
+    "venue": "여의도 한강공원 물빛광장"
+  },
+  "777": {
+    "day": "2027-05-30",
+    "visit": "/run/1001.asp?T=3&wma=1",
+    "outcome": "MATCHED",
+    "venue": "부산학생문화교육회관 광장"
+  },
+  "779": {
+    "day": "2027-07-18",
+    "visit": "/coolvalleytrailrace_info",
+    "outcome": "PREVIOUS_EDITION"
+  },
+  "780": {
+    "day": "2027-08-14",
+    "visit": "/jangsunighttrail-info",
+    "outcome": "PREVIOUS_EDITION"
+  },
+  "781": {
+    "day": "2027-08-15",
+    "visit": "opp=20260805124231&csno=20191209143330",
+    "outcome": "TITLE_MISMATCH"
+  },
+  "782": {
+    "day": "2027-09-25",
+    "visit": "/JTR",
+    "outcome": "RACE_DAY_UNCONFIRMED"
+  },
+  "783": {
+    "day": "2027-09-26",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "PREVIOUS_EDITION"
+  },
+  "784": {
+    "day": "2027-10-16",
+    "visit": "/page/info.php",
+    "outcome": "PREVIOUS_EDITION"
+  },
+  "794": {
+    "day": "2027-03-20",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "MATCHED",
+    "venue": "신정교하부육상트랙구장"
+  },
+  "796": {
+    "day": "2027-05-08",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "MATCHED",
+    "venue": "대전 엑스포 시민광장"
+  },
+  "797": {
+    "day": "2027-05-16",
+    "visit": "/대회안내",
+    "outcome": "MATCHED",
+    "venue": "울산 문수국제양궁장"
+  },
+  "800": {
+    "day": "2027-04-18",
+    "visit": "/",
+    "outcome": "MATCHED",
+    "venue": "인천대학교"
+  },
+  "801": {
+    "day": "2027-05-02",
+    "visit": "opp=20260126184956&csno=20191202161310",
+    "outcome": "MATCHED",
+    "venue": "육십령휴게소"
+  },
+  "802": {
+    "day": "2027-04-24",
+    "visit": "/racescheduleinfo",
+    "outcome": "MATCHED",
+    "venue": "보산역 한미우호의광장"
+  },
+  "803": {
+    "day": "2027-03-01",
+    "visit": "/",
+    "outcome": "MATCHED",
+    "venue": "서대문형무소역사관"
+  },
+  "808": {
+    "day": "2027-01-23",
+    "visit": "/info1",
+    "outcome": "MATCHED",
+    "venue": "승일공원 일원"
+  },
+  "810": {
+    "day": "2027-03-06",
+    "visit": "/info",
+    "outcome": "MATCHED",
+    "venue": "대동생태체육공원 축구장"
+  },
+  "811": {
+    "day": "2027-04-03",
+    "visit": "/",
+    "outcome": "MATCHED",
+    "venue": "왕인박사유적지 일원"
+  },
+  "812": {
+    "day": "2027-04-04",
+    "visit": "/run/9000.asp?T=1",
+    "outcome": "EDITION_MISSING"
+  },
+  "813": {
+    "day": "2027-04-04",
+    "visit": "/site/cwnurun",
+    "outcome": "MATCHED",
+    "venue": "국립창원대학교 대운동장"
+  },
+  "814": {
+    "day": "2027-04-10",
+    "visit": "/about",
+    "outcome": "MATCHED",
+    "venue": "탄천종합운동장"
+  },
+  "815": {
+    "day": "2027-04-23",
+    "visit": "/guide/",
+    "outcome": "MATCHED",
+    "venue": "명동성당 가톨릭회관"
+  }
+}

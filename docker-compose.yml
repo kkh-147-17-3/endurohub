@@ -164,8 +164,10 @@ services:
       REDIS_HOST: ${REDIS_HOST:-host.docker.internal}
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      CRAWLER_MODEL: ${CRAWLER_MODEL:-gpt-5.4-nano}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      CRAWLER_MODEL: ${CRAWLER_MODEL:-gpt-6.1-terra}
       CRAWLER_EXTRACTION_MODEL: ${CRAWLER_EXTRACTION_MODEL:-gpt-6.1-terra}
       CRAWLER_EXTRACTION_REASONING_EFFORT: ${CRAWLER_EXTRACTION_REASONING_EFFORT:-high}
       ADMIN_SECRET: ${ADMIN_SECRET:-}
@@ -192,6 +194,7 @@ services:
       # 사이에 푸터 연도(+layout.server.ts)·타임라인 기본 연도가 작년으로 나온다.
       TZ: Asia/Seoul
       API_URL_INTERNAL: http://api:8000
+      FIRST_CARD_MODE: ${FIRST_CARD_MODE-ab}
       PUBLIC_API_URL: /api
       PUBLIC_KAKAO_JAVASCRIPT_KEY: ${KAKAO_JAVASCRIPT_KEY:-}
       PUBLIC_NAVER_MAP_CLIENT_ID: ${NAVER_MAP_CLIENT_ID:-}

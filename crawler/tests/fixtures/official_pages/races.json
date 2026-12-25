@@ -1,0 +1,42 @@
+{
+  "capturedAt": "2026-12-24T05:57:35+00:00",
+  "source": "https://www.endurohub.kr/api/v1/races/{slug}/",
+  "races": {
+    "597": {
+      "id": 597,
+      "slug": "2026-문경새재-트레일런",
+      "title": "경주 통포트레일",
+      "raceDate": "2026-12-27",
+      "location": "경주남산 통일전주차장",
+      "officialUrl": "http://www.mtrailrun.kr/",
+      "sportLabel": "트레일러닝"
+    },
+    "764": {
+      "id": 764,
+      "slug": "2027-인천k-마라톤",
+      "title": "2027 인천k-마라톤",
+      "raceDate": "2027-04-11",
+      "location": "인천아시아드주경기장(예정)",
+      "officialUrl": "http://k-player.or.kr/incheon2027",
+      "sportLabel": "마라톤"
+    },
+    "805": {
+      "id": 805,
+      "slug": "2027-부안해변마라톤",
+      "title": "2027 부안해변마라톤",
+      "raceDate": "2027-04-11",
+      "location": "부안군 변산해수욕장",
+      "officialUrl": "http://buan.myrunup.kr",
+      "sportLabel": "마라톤"
+    },
+    "748": {
+      "id": 748,
+      "slug": "2027-제11회-포항철강마라톤",
+      "title": "2027 제11회 포항철강마라톤",
+      "raceDate": "2027-03-20",
+      "location": "송도해수욕장 일원",
+      "officialUrl": "http://phsteelrun.com",
+      "sportLabel": "마라톤"
+    }
+  }
+}

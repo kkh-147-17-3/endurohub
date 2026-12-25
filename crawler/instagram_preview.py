@@ -440,14 +440,15 @@ def main() -> int:
     credentials = {name: os.environ.get(name, "").strip()
                    for name in ("INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_IG_USER_ID")}
     missing = [name for name, value in credentials.items() if not value]
-    if not os.environ.get("OPENAI_API_KEY", "").strip():
-        missing.append("OPENAI_API_KEY")
+    if not os.environ.get("LLM_API_KEY", "").strip():
+        missing.append("LLM_API_KEY")
     if missing:
         return _publish({"source": "instagram_business_discovery", "status": "blocked",
                          "checked_at": now.isoformat(), "missing_config": missing, "db_write": False,
                          "issues": [{"message": "인스타그램 조회 설정 누락 " + ", ".join(missing)}]},
                         options.notify_admin)
     try:
+        config.require_llm_key()
         client = InstagramClient(credentials["INSTAGRAM_ACCESS_TOKEN"], credentials["INSTAGRAM_IG_USER_ID"])
         links: list[PostLink] = []
         candidates, checks, issues = collect_posts(client, accounts, now - timedelta(days=options.since_days),

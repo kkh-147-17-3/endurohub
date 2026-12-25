@@ -12,6 +12,7 @@ from core.models import AnalyticsEvent
 
 KST = ZoneInfo('Asia/Seoul')
 SURFACES = ('home', 'detail')
+SMOKE_SESSION_PREFIX = 'qa-first-card-'
 
 
 @dataclass
@@ -44,6 +45,7 @@ class Command(BaseCommand):
                 item_type='race', created_at__range=(start, now),
             )
             .exclude(session_id='').exclude(item_id='')
+            .exclude(session_id__startswith=SMOKE_SESSION_PREFIX)
             .order_by('session_id', 'created_at', 'pk')
             .values_list('session_id', 'event_type', 'item_id', 'properties__surface', 'created_at')
             .iterator()

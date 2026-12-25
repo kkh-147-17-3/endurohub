@@ -6,6 +6,8 @@ urlpatterns = [
     # Admin (bearer-token, separate from Django admin UI)
     path('admin/races/', admin_api.RaceAdminListView.as_view(), name='admin-race-list'),
     path('admin/races/enrich-targets/', admin_api.RaceAdminEnrichTargetsView.as_view(), name='admin-race-enrich-targets'),
+    path('admin/races/<str:slug>/enrichment/', admin_api.RaceEnrichmentView.as_view(), name='admin-race-enrichment'),
+    path('admin/races/<str:slug>/course-audit/', admin_api.CourseAuditView.as_view(), name='admin-course-audit'),
     path('admin/races/<str:slug>/', admin_api.RaceAdminDetailView.as_view(), name='admin-race-detail'),
     path('admin/races/<str:slug>/images/', admin_api.RaceAdminImageView.as_view(), name='admin-race-images'),
 
@@ -29,6 +31,7 @@ urlpatterns = [
     path('races/<str:slug>/reviews/', views.ReviewCreateView.as_view(), name='review-create'),
     path('races/<str:slug>/reviews/<int:review_id>/like/', views.ReviewLikeToggleView.as_view(), name='review-like-toggle'),
     path('races/<str:slug>/favorite/', views.RaceFavoriteToggleView.as_view(), name='race-favorite-toggle'),
+    path('races/<str:slug>/edition-alert/', views.RaceEditionAlertView.as_view(), name='race-edition-alert'),
     path('races/<str:slug>/images/', views.RaceImageUploadView.as_view(), name='race-image-upload'),
 
     # Sitemap
