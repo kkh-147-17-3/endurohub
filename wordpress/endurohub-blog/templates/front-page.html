@@ -1,0 +1,50 @@
+<!-- wp:template-part {"slug":"header","tagName":"header"} /-->
+<!-- wp:group {"tagName":"main","className":"eh-home","layout":{"type":"constrained"}} -->
+<main class="wp-block-group eh-home">
+<!-- wp:query {"queryId":11,"query":{"perPage":1,"offset":0,"postType":"post","order":"desc","orderBy":"date","sticky":"ignore","inherit":false},"align":"wide","className":"eh-lead"} -->
+<div class="wp-block-query alignwide eh-lead">
+<!-- wp:post-template -->
+<!-- wp:post-featured-image {"isLink":true,"sizeSlug":"large"} /-->
+<!-- wp:group {"className":"eh-copy","layout":{"type":"default"}} -->
+<div class="wp-block-group eh-copy">
+<!-- wp:post-terms {"term":"category"} /-->
+<!-- wp:post-title {"isLink":true,"level":1} /-->
+<!-- wp:post-excerpt {"excerptLength":18,"fontSize":"normal"} /-->
+<!-- wp:post-date {"format":"Y.m.d"} /-->
+</div>
+<!-- /wp:group -->
+<!-- /wp:post-template -->
+<!-- wp:query-no-results -->
+<!-- wp:paragraph -->
+<p>아직 등록된 글이 없습니다.</p>
+<!-- /wp:paragraph -->
+<!-- /wp:query-no-results -->
+</div>
+<!-- /wp:query -->
+<!-- wp:group {"align":"wide","className":"eh-section","layout":{"type":"flex","justifyContent":"space-between"}} -->
+<div class="wp-block-group alignwide eh-section">
+<!-- wp:heading -->
+<h2 class="wp-block-heading">최신 글</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p><a href="/?s=&amp;post_type=post">전체 보기</a></p>
+<!-- /wp:paragraph -->
+</div>
+<!-- /wp:group -->
+<!-- wp:query {"queryId":12,"query":{"perPage":3,"offset":1,"postType":"post","order":"desc","orderBy":"date","sticky":"ignore","inherit":false},"align":"wide","className":"eh-latest"} -->
+<div class="wp-block-query alignwide eh-latest">
+<!-- wp:post-template -->
+<!-- wp:post-featured-image {"isLink":true,"sizeSlug":"medium_large"} /-->
+<!-- wp:group {"className":"eh-copy","layout":{"type":"default"}} -->
+<div class="wp-block-group eh-copy">
+<!-- wp:post-terms {"term":"category"} /-->
+<!-- wp:post-date {"format":"Y.m.d"} /-->
+<!-- wp:post-title {"isLink":true,"level":3} /-->
+</div>
+<!-- /wp:group -->
+<!-- /wp:post-template -->
+</div>
+<!-- /wp:query -->
+</main>
+<!-- /wp:group -->
+<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

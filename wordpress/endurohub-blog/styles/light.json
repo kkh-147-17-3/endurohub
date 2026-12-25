@@ -1,0 +1,87 @@
+{
+  "version": 3,
+  "title": "라이트",
+  "settings": {
+    "color": {
+      "defaultPalette": false,
+      "palette": [
+        {
+          "name": "제목",
+          "slug": "ink-900",
+          "color": "#202824"
+        },
+        {
+          "name": "본문",
+          "slug": "ink-700",
+          "color": "#303c37"
+        },
+        {
+          "name": "보조",
+          "slug": "ink-500",
+          "color": "#52615b"
+        },
+        {
+          "name": "배경",
+          "slug": "paper-0",
+          "color": "#ffffff"
+        },
+        {
+          "name": "구획",
+          "slug": "paper-50",
+          "color": "#f5f7f6"
+        },
+        {
+          "name": "구분선",
+          "slug": "line",
+          "color": "#dfe7e3"
+        },
+        {
+          "name": "링크",
+          "slug": "signal-700",
+          "color": "#056247"
+        },
+        {
+          "name": "버튼",
+          "slug": "signal-600",
+          "color": "#087856"
+        },
+        {
+          "name": "강조배경",
+          "slug": "signal-100",
+          "color": "#e4f5ed"
+        },
+        {
+          "name": "표시선",
+          "slug": "accent-indicator",
+          "color": "#16a779"
+        },
+        {
+          "name": "러닝",
+          "slug": "sport-run",
+          "color": "#d8492f"
+        },
+        {
+          "name": "트레일",
+          "slug": "sport-trail",
+          "color": "#8c6b2a"
+        },
+        {
+          "name": "사이클",
+          "slug": "sport-ride",
+          "color": "#2a63d4"
+        },
+        {
+          "name": "수영",
+          "slug": "sport-swim",
+          "color": "#1791b4"
+        },
+        {
+          "name": "철인3종",
+          "slug": "sport-tri",
+          "color": "#6a45c9"
+        }
+      ],
+      "defaultGradients": false
+    }
+  }
+}

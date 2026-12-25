@@ -1,0 +1,23 @@
+<!-- wp:template-part {"slug":"header","tagName":"header"} /-->
+<!-- wp:group {"tagName":"main","className":"eh-schedule","layout":{"type":"constrained"}} -->
+<main class="wp-block-group eh-schedule">
+<!-- wp:html -->
+<div class="alignwide eh-finder">
+<h1>대회 일정</h1>
+<p>종목을 선택하면 엔듀로허브에서 대회 목록을 볼 수 있어요.</p>
+<nav aria-label="종목별 대회 찾기">
+<a href="https://www.endurohub.kr/races?sport=running&amp;period=upcoming">마라톤</a>
+<a href="https://www.endurohub.kr/races?sport=trail_running&amp;period=upcoming">트레일러닝</a>
+<a href="https://www.endurohub.kr/races?sport=cycling&amp;period=upcoming">사이클</a>
+<a href="https://www.endurohub.kr/races?sport=swimming&amp;period=upcoming">수영</a>
+<a href="https://www.endurohub.kr/races?sport=triathlon&amp;period=upcoming">철인3종</a>
+<a class="eh-open" href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming">접수 중인 전체 대회</a>
+</nav>
+</div>
+<!-- /wp:html -->
+<!-- wp:shortcode -->
+[eh_schedule]
+<!-- /wp:shortcode -->
+</main>
+<!-- /wp:group -->
+<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->
