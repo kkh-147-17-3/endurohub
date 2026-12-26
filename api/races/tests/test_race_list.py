@@ -153,6 +153,15 @@ class RaceListTests(APITestCase):
         self.assertEqual(page_one.data['count'], 2)
         self.assertEqual(page_two.data['count'], 2)
 
+    def test_closing_soon_includes_last_day_of_multiday_race_and_orders_by_deadline(self) -> None:
+        past = self.today - timedelta(days=2)
+        later = self.race('later', registration_end=self.today + timedelta(days=1))
+        last = self.race('last-day', race_date=past, race_end_date=self.today, registration_end=self.today)
+        self.race('over', race_date=past, race_end_date=self.today - timedelta(days=1), registration_end=self.today)
+        self.race('over-single', race_date=past, registration_end=self.today)
+        self.race('outside', registration_end=self.today + timedelta(days=2))
+        self.assertEqual(list(Race.objects.closing_soon(1)), [last, later])
+
     def test_closing_soon_flag_composes_filters_and_orders_by_deadline(self) -> None:
         later = self.race('match-later', registration_end=self.today + timedelta(days=2))
         today = self.race('match-today', registration_end=self.today)

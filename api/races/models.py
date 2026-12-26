@@ -88,14 +88,10 @@ class RaceQuerySet(models.QuerySet["Race"]):
     def closing_soon(self, days: int = 7) -> "RaceQuerySet":
         today = timezone.localdate()
         end_date = today + timedelta(days=days)
-        # .extra() 가 Self 를 잃고 QuerySet[Any, Any] 를 반환해 경계에서 되돌린다.
-        return cast("RaceQuerySet", self.registration_open().extra(
-            where=["COALESCE(race_end_date, race_date) >= %s"],
-            params=[today],
-        ).filter(
+        return self.registration_open().upcoming().filter(
             registration_end__gte=today,
             registration_end__lte=end_date,
-        ).order_by('registration_end'))
+        ).order_by('registration_end')
 
     def by_month_range(self, month_from: str | None = None, month_to: str | None = None) -> "RaceQuerySet":
         from datetime import datetime
