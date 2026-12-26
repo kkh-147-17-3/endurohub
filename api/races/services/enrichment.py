@@ -17,8 +17,33 @@ from .field_sources import conflict, is_roadrun, owner, remember, supersede_road
 
 
 def identity(race: Race) -> str:
-    key = [race.pk, race.title, str(race.race_date), race.location, race.official_url, race.sport]
+    return _identity_at(race, race.location)
+
+
+def _identity_at(race: Race, location: str) -> str:
+    key = [race.pk, race.title, str(race.race_date), location, race.official_url, race.sport]
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
+
+
+def _fee_history_matches(race: Race, token: Any) -> bool:
+    """Trace only automatic official venue edits. Never authorize writes or confirm a venue here."""
+    current = identity(race)
+    if current == token:
+        return True
+    if not isinstance(token, str) or not token:
+        return False
+    location = race.location
+    for change in race.pending_changes.filter(field_name='location', status='approved').order_by('-pk'):
+        data = change.organizer_data or {}
+        if (change.source != 'organizer' or change.reviewed_by != 'system' or not change.reviewed_at
+                or not isinstance(data, dict) or data.get('source') != 'official' or data.get('identity') != current
+                or change.new_value != location or change.old_value is None):
+            break
+        location = change.old_value
+        current = _identity_at(race, location)
+        if current == token:
+            return True
+    return False
 
 
 def enrichment_url(race: Race) -> str | None:
@@ -168,7 +193,7 @@ def _fee_visibility(race: Race, proof: dict[str, Any]) -> FeeVisibility:
     active = race.pending_changes.filter(status='pending', pk__in=tickets).in_bulk() if tickets else {}
     visible = FeeVisibility({}, set())
     if change := active.get(proof.get('proposal')):
-        pair = _review_rows(race, change)
+        pair = _review_rows(race, change, display=True)
         available = reviewed_prices(pair) if pair else {}
         for key in map(course_key, proof['disputed']):
             if key in available:
@@ -180,10 +205,14 @@ def _fee_visibility(race: Race, proof: dict[str, Any]) -> FeeVisibility:
     return visible
 
 
-def _review_rows(race: Race, change: RacePendingChange, *, approved: bool = False) -> tuple[list[Any], list[Any]] | None:
+def _review_rows(
+    race: Race, change: RacePendingChange, *, approved: bool = False, display: bool = False,
+) -> tuple[list[Any], list[Any]] | None:
     if (change.field_name != 'distances' or change.source != 'organizer'
-            or not isinstance(change.organizer_data, dict) or change.organizer_data.get('check')
-            or change.organizer_data.get('identity') != identity(race)):
+            or not isinstance(change.organizer_data, dict) or change.organizer_data.get('check')):
+        return None
+    token = change.organizer_data.get('identity')
+    if token != identity(race) and not (display and _fee_history_matches(race, token)):
         return None
     try:
         old = json.loads(change.old_value or '')
@@ -249,7 +278,7 @@ def hide_disputed_fees(race: Race, data: dict[str, Any]) -> None:
     proof = race.official_evidence or {}
     if not (proof.get('disputed') or proof.get('fee_review')):
         return
-    if proof.get('identity') != identity(race) or proof.get('snapshot') != race.distances:
+    if proof.get('snapshot') != race.distances or not _fee_history_matches(race, proof.get('identity')):
         return
     disputed = _fee_visibility(race, proof).hidden
     if not disputed:
@@ -608,8 +637,10 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
     # A partial or differently worded reading must not silently drop an active
     # review, especially when the detail page relies on confirmed courses.
     previous = race.official_evidence or {}
-    if previous.get('identity') == proof['identity'] and previous.get('snapshot') == race.distances:
-        if (rejected_offer and rows and previous.get('courses') and previous.get('url') == proof['url']
+    same_identity = previous.get('identity') == proof['identity']
+    if (previous.get('snapshot') == race.distances and
+            (same_identity or _fee_history_matches(race, previous.get('identity')))):
+        if (same_identity and rejected_offer and rows and previous.get('courses') and previous.get('url') == proof['url']
                 and not previous.get('venue_conflict') and not previous.get('provisional_date')):
             observed_keys = {course_key(r['name']) for r in rows}
             proof['courses'] = [r for r in previous['courses'] if course_key(r['name']) in observed_keys]
@@ -617,9 +648,18 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
         if (previous.get('proposal') and 'proposal' not in proof
                 and race.pending_changes.filter(pk=previous['proposal'], status='pending',
                                                 field_name='distances', source='organizer').exists()):
-            for key in ('proposal', 'disputed', 'snapshot', 'courses'):
+            for key in ('proposal', 'disputed', 'snapshot'):
                 if key in previous:
                     proof[key] = previous[key]
+            if same_identity and 'courses' in previous:
+                proof['courses'] = previous['courses']
+            elif rows and previous.get('courses'):
+                # Carry the restriction, not evidence about a course the new guide never listed.
+                seen = {course_key(r['name']) for r in rows}
+                proof['courses'] = [
+                    r if r in rows else {'name': r['name']} for r in previous['courses']
+                    if course_key(r['name']) in seen
+                ]
         notice_review = previous.get('fee_review') or {}
         if (notice_review.get('proposal') and race.pending_changes.filter(
                 pk=notice_review['proposal'], field_name='organizer_notices', status='pending').exists()):

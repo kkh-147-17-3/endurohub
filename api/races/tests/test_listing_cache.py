@@ -44,6 +44,18 @@ class ListingInvalidationTests(APITransactionTestCase):
             self.assertEqual(month['racesGrouped'][self.day.isoformat()][0]['title'], title)
             self.assertEqual(month['regions'], [region])
 
+    def test_rollout_does_not_serve_pre_fix_fee_lists_from_the_previous_worker(self) -> None:
+        # Two API versions can temporarily share Redis during a blue/green switch.
+        url = reverse('race-yearly', args=[self.day.year])
+        legacy = self.client.get(url).json()
+        legacy['races'][str(self.day.month)][0]['entryFee'] = [{'distance': '5km', 'fee': '65000'}]
+        generation = cache.get('public-race-list-version')
+        key = f'published-v3:{generation}:races_yearly_status_v6_{self.day.year}'
+        cache.set(key, legacy, timeout=300)
+        active = self.client.get(url).json()['races'][str(self.day.month)][0]
+        self.assertFalse(active.get('entryFee'))
+        self.assertIsNotNone(cache.get(key))
+
     def test_editor_and_enrichment_refresh_all_variants_without_flushing_other_keys(self) -> None:
         self.assert_listings('original', '서울')
         cache.set('unrelated', 'keep')

@@ -157,6 +157,106 @@ class FeeReviewTests(TransactionTestCase):
                 self.assertNotIn('feeOptions', rows[-1])
             self.submit([course(name='10km'), course(price=55000)])
 
+    def test_official_venue_detail_cannot_release_disputed_products_or_hide_price_only_changes(self) -> None:
+        self.race.distances = [
+            {'name': '21.0975km', 'fee': 40000}, {'name': '10km', 'fee': 50000},
+            {'name': '5km', 'fee': 65000},
+        ]
+        self.race.save()
+        offer = course(price=40000)
+        offer['fee_options'].append({'name': '마니아', 'general': False, 'price': 30000})
+        self.submit([{'name': '21.0975km', 'fee': 60000}, {'name': '10km', 'fee': 50000}, offer])
+        change = self.pending.get()
+        original = (change.old_value, change.new_value, change.organizer_data)
+        for venue in ('광장', '광장 (2번 출구에서 600m)', '한강공원 광장 쪽'):
+            # A follow-up may supply only a location or a different partial reading.
+            self.submit([{'name': '10km', 'fee': 50000}], location=venue)
+            self.assertEqual(self.race.location, venue)
+            change = self.pending.get()
+            self.assertEqual((change.old_value, change.new_value, change.organizer_data), original)
+            public = self.detail()
+            self.assertEqual([r.get('fee') for r in public['distances']], [40000, 50000, None])
+            self.assertEqual([r['distance'] for r in public['entryFee']], ['21.0975km', '10km'])
+            self.assertNotIn('feeOptions', public['distances'][2])
+            assert isinstance(self.race.distances, list)
+            self.assertEqual(self.race.distances[2]['fee'], 65000)
+
+    def test_existing_venue_edit_masks_old_unsupported_offers_on_all_surfaces_without_writes(self) -> None:
+        self.race.distances = [
+            {'name': '21.0975km', 'fee': 40000}, {'name': '10km', 'fee': 50000},
+            {'name': '5km', 'fee': 65000},
+        ]
+        self.race.save()
+        rows = [course(name=name, price=fee) for name, fee in
+                [('21.0975km', 60000), ('10km', 50000), ('5km', 40000)]]
+        for i in (0, 2):
+            rows[i]['fee_options'].append({'name': '마니아', 'general': False, 'price': rows[i]['fee'] - 10000})
+        self.submit(rows)
+        prior = self.race.official_evidence
+        review = self.pending.get()
+        self.submit([{'name': '10km'}], location='광장 (2번 출구)')
+        # The previous worker updated the venue, leaving the old proof on the race.
+        Race.objects.filter(pk=self.race.pk).update(official_evidence=prior)
+        invalidate_listings()
+        listing, = self.client.get('/api/v1/races/', {'name': self.race.title}).json()['results']
+        year, = self.client.get('/api/v1/races/year/2099/').json()['races']['3']
+        for row in [self.detail(), listing, year]:
+            self.assertEqual(row['entryFee'], [{'distance': '10km', 'fee': '50000'}])
+            self.assertEqual([r.get('fee') for r in row['distances']], [None, 50000, None])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.official_evidence, prior)
+        self.assertEqual(self.pending.get(), review)
+        self.assertNotIn('officialConfirmation', self.detail())
+        call_command('repair_fee_reviews', '--apply', stdout=StringIO())
+        self.assertEqual(self.pending.get().organizer_data, review.organizer_data)
+
+    def test_schedule_confirmation_after_venue_edit_does_not_publish_conflicting_prices(self) -> None:
+        self.race.schedule_under_review = True
+        self.race.distances = [course(name='10km'), course()]
+        self.race.save()
+        rows = [course(name='10km'), course()]
+        self.submit(rows, feeConflicts=['5km'], reviewNotices=['5km 50000원 / 55000원'],
+                    sources=['https://run.example/guide'])
+        notice = self.race.pending_changes.get(field_name='organizer_notices')
+        for location in ('광장', '광장 (2번 출구)'):
+            self.submit(rows, location=location)
+            info = self.detail()
+            self.assertEqual(info['entryFee'], [{'distance': '10km', 'fee': '50000'}])
+            for group in (info['distances'], info['officialConfirmation']['courses']):
+                self.assertEqual([r.get('fee') for r in group], [50000, None])
+                self.assertNotIn('feeOptions', group[1])
+        self.assertEqual(self.race.pending_changes.get(field_name='organizer_notices', status='pending'), notice)
+
+    def test_venue_history_never_authorizes_old_approvals_or_evidence_from_another_date(self) -> None:
+        self.submit([course('기념품 미지급', 40000)])
+        ticket = self.pending.get()
+        old = self.race.official_evidence
+        self.submit([{'name': '5km'}], location='광장 1번 출구')
+        Race.objects.filter(pk=self.race.pk).update(official_evidence=old)
+        self.assertFalse(self.detail()['entryFee'])
+        Race.objects.filter(pk=self.race.pk).update(race_date=date(2099, 3, 2))
+        self.assertEqual(self.detail()['entryFee'], [{'distance': '5km', 'fee': '50000'}])
+        Race.objects.filter(pk=self.race.pk).update(race_date=self.race.race_date)
+        self.assertFalse(ticket.approve('late'))
+        self.race.refresh_from_db()
+        assert isinstance(self.race.distances, list)
+        self.assertEqual(self.race.distances[0]['fee'], 50000)
+
+    def test_venue_history_preserves_the_review_without_confirming_an_unseen_course(self) -> None:
+        self.race.schedule_under_review = True
+        self.race.distances = [course(name='10km'), course()]
+        self.race.save()
+        offer = course('기념품 미지급', 40000)
+        self.submit([course(name='10km'), offer])
+        before = self.pending.get()
+        self.submit([course(name='10km')], location='공원 입구')
+        public = self.detail()
+        self.assertEqual([r.get('fee') for r in public['distances']], [50000, None])
+        self.assertEqual(self.pending.get(), before)
+        self.assertEqual([(c['name'], c.get('fee')) for c in public['officialConfirmation']['courses']],
+                         [('10km', 50000)])
+        self.assertEqual((self.race.official_evidence or {})['proposal'], before.pk)
+
     def test_repair_is_dry_by_default_and_only_changes_eligible_history_once(self) -> None:
         change = self.legacy()
         old = self.race.official_evidence

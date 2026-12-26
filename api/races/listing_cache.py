@@ -17,7 +17,7 @@ _batch_dirty: ContextVar[bool | None] = ContextVar('listing_batch_dirty', defaul
 
 def listing_key(key: str) -> str:
     generation = cache.get_or_set(_GENERATION, lambda: uuid4().hex, timeout=None)
-    return f'published-v3:{generation}:{key}'
+    return f'published-v4:{generation}:{key}'
 
 
 def invalidate_listings() -> None:
