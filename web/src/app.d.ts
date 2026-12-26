@@ -23,6 +23,7 @@ declare global {
 			code?: string;
 			/** Client only. Keeps a successfully rendered schedule if hydration fails. */
 			yearSchedule?: HTMLElement;
+			homeSchedule?: HTMLElement;
 			/** Only public race details may survive a failed first client render. */
 			raceDetail?: [hero: HTMLElement, overview: HTMLElement];
 		}

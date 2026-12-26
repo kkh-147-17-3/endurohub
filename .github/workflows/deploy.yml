@@ -136,6 +136,9 @@ jobs:
             # celery-worker/beat 도 api 코드가 바뀌면 반드시 새 이미지로 시작한다.
             if [ "$INFRA" = true ]; then
               docker compose up -d --no-build
+              # Compose can reuse the container when only bind-mounted rules changed.
+              docker compose exec -T nginx nginx -t
+              docker compose exec -T nginx nginx -s reload
             elif [ "${#SERVICES[@]}" -gt 0 ]; then
               docker compose up -d --no-build --no-deps "${SERVICES[@]}"
             fi
@@ -166,6 +169,10 @@ jobs:
               echo "Admin asset OK $asset"
             done <<< "$ADMIN_ASSETS"
             curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-connrefused -A "$UA" http://localhost/ > /dev/null
+            if [ "$INFRA" = true ]; then
+              test "$(curl -sS --max-time 10 -A "$UA" -H 'Host: outside.invalid' -o /dev/null -w '%{http_code}' http://localhost/)" = 421
+              echo "Unknown host rejected"
+            fi
             echo "Web OK"
             # 성공 마커는 migration과 API/Web 검증이 모두 끝난 뒤 원자적으로 갱신한다.
             umask 077

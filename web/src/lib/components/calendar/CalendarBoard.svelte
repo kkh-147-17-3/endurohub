@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -44,6 +45,8 @@
 		initialView?: Exclude<CalendarView, 'map'>;
 	} = $props();
 
+	let pending = $state(true);
+	onMount(() => { pending = false; });
 	const viewId = $props.id();
 	const viewTabs = [
 		{ id: 'cal', label: '캘린더', panelId: viewId + '-cal' },
@@ -173,7 +176,7 @@
 	{/if}
 {/snippet}
 
-<div class="v-container eh-page calendar-page" data-screen-label="월간 캘린더">
+<div class="v-container eh-page calendar-page" data-screen-label="월간 캘린더" data-ssr-home={pending && basePath === '/' ? '' : undefined}>
 	<header class="eh-page-head">
 		<h1 class="eh-h1">전국 지구력 대회 일정</h1>
 		<span class="month-count eh-data" aria-live="polite">{listRaces.length.toLocaleString()}개<span class="sr-only">{' 대회'}</span></span>

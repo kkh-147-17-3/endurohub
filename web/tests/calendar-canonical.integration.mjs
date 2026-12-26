@@ -30,6 +30,36 @@ before(async () => {
 after(async () => { await server?.close(); });
 const get = path => fetch(server.baseUrl + path, { redirect: 'manual' });
 
+test('the home page keeps its public schedule and canonical when the route script returns 502', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async (t) => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const html = await (await get('/')).text();
+    const nodes = html.match(/node_ids:\s*\[([\d,\s]+)\]/);
+    assert.ok(nodes);
+    const chunk = '/nodes/' + nodes[1].split(',').at(-1).trim() + '.';
+    let blocked = 0;
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== server.baseUrl) return route.abort();
+        if (url.pathname.includes(chunk) && url.pathname.endsWith('.js')) {
+            blocked++;
+            return route.fulfill({ status: 502, body: 'Bad Gateway' });
+        }
+        return route.continue();
+    });
+    await page.goto(server.baseUrl + '/', { waitUntil: 'networkidle' });
+    assert.ok(blocked > 0);
+    assert.match(await page.title(), /엔듀로허브 - 국내 지구력 스포츠 대회 캘린더/);
+    assert.equal(await page.locator('head meta[content*="noindex" i]').count(), 0);
+    assert.deepEqual(await page.locator('head link[rel="canonical"]').evaluateAll(els => els.map(el => el.href)), [app + '/']);
+    assert.equal(await page.locator('main h1').innerText(), '전국 지구력 대회 일정');
+    assert.equal(await page.locator('#calendar-list a[href^="/races/event"]').isVisible(), true);
+});
+
 test('retired calendar routes preserve filters and attribution, with no redirect chains', async () => {
     for (const [path, code, target] of [
         ['/calendar', 301, '/'], ['/calendar/map?view=map&day=4', 301, '/?day=4'],

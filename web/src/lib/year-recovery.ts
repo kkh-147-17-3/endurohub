@@ -12,6 +12,17 @@ function initialPublicPage(doc: Document, url: URL, status: number): boolean {
 	return target.pathname === url.pathname && !target.search && !target.hash;
 }
 
+export function pendingHomeSchedule(doc: Document, url: URL, status: number): HTMLElement | undefined {
+	if (url.pathname !== '/' || !initialPublicPage(doc, url, status)) return;
+	// Keep only the public month list. Saved races and account controls stay outside it.
+	const list = doc.querySelector<HTMLDetailsElement>('main > [data-ssr-home] details#calendar-list');
+	if (list?.querySelector('a[href^="/races/"]')) return list;
+}
+
+export function restoreHomeSchedule(host: HTMLElement, list: HTMLElement) {
+	host.replaceChildren(list);
+}
+
 export function pendingYearSchedule(doc: Document, url: URL, status: number): HTMLElement | undefined {
 	const year = /^\/races\/year\/([1-9]\d{3})$/.exec(url.pathname)?.[1];
 	if (!year || !initialPublicPage(doc, url, status)) return;

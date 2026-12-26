@@ -68,6 +68,7 @@ data:
     # ── 관측성: JSON 구조화 access log ──
     log_format json_analytics escape=json '{'
         '"time":"$time_iso8601",'
+        '"host":"$host",'
         '"remote_addr":"$remote_addr",'
         '"x_forwarded_for":"$http_x_forwarded_for",'
         '"method":"$request_method",'
@@ -83,7 +84,14 @@ data:
 
     server {
         listen 80 default_server;
-        server_name www.endurohub.kr endurohub.kr _;
+        server_name _;
+        access_log /var/log/nginx/access.json json_analytics;
+        return 421;
+    }
+
+    server {
+        listen 80;
+        server_name www.endurohub.kr endurohub.kr localhost 127.0.0.1 [::1] nginx;
 
         access_log /var/log/nginx/access.json json_analytics;
         access_log /dev/stdout;

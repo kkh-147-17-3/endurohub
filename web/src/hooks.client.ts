@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/sveltekit';
 import type { HandleClientError } from '@sveltejs/kit';
-import { pendingYearSchedule, pendingRaceDetail } from '$lib/year-recovery';
+import { pendingHomeSchedule, pendingYearSchedule, pendingRaceDetail } from '$lib/year-recovery';
 import { env } from '$env/dynamic/public';
 
 if (env.PUBLIC_SENTRY_DSN) {
@@ -15,6 +15,8 @@ if (env.PUBLIC_SENTRY_DSN) {
 
 const reportClientError: HandleClientError = ({ error, event, status, message }) => {
 	console.error(error);
+	const homeSchedule = pendingHomeSchedule(document, event.url, status);
+	if (homeSchedule) return { message, homeSchedule };
 	const yearSchedule = pendingYearSchedule(document, event.url, status);
 	if (yearSchedule) return { message, yearSchedule };
 	const raceDetail = pendingRaceDetail(document, event.url, status);
