@@ -1,4 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { env } from '$env/dynamic/private';
 import type { RequestHandler } from './$types';
 import { apiFetch } from '$lib/api';
 import { APP_URL } from '$lib/env';
@@ -8,8 +11,23 @@ import { SPORT_LANDINGS } from '$lib/seo/sport-landing';
 import { raceCanonicalPath } from '$lib/seo/race-url';
 import type { SitemapResponse } from '$lib/types';
 
+// The nginx container reads this directory read-only, even when web is offline.
+async function publishSnapshot(directory: string, xml: string): Promise<void> {
+	const temporary = join(directory, `.sitemap-${randomUUID()}.tmp`);
+	try {
+		await writeFile(temporary, xml, { mode: 0o644, flag: 'wx' });
+		await rename(temporary, join(directory, 'sitemap.xml'));
+	} catch (error) {
+		// A storage outage must not take a healthy live sitemap offline.
+		console.error('[sitemap] snapshot write failed', error);
+		await rm(temporary, { force: true }).catch(() => {});
+	}
+}
+
 export const GET: RequestHandler = async () => {
-	const data = await apiFetch<SitemapResponse>('/sitemap/');
+	const data = await apiFetch<SitemapResponse>('/sitemap/', {
+		method: 'GET', signal: AbortSignal.timeout(8000)
+	});
 	const baseUrl = APP_URL.replace(/\/$/, '');
 	const today = kstTodayStr();
 
@@ -86,6 +104,8 @@ export const GET: RequestHandler = async () => {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.join('\n')}
 </urlset>`;
+
+	if (env.SITEMAP_SNAPSHOT_DIR) await publishSnapshot(env.SITEMAP_SNAPSHOT_DIR, xml);
 
 	return new Response(xml, {
 		headers: {

@@ -50,6 +50,7 @@ def summarize(lines, now, ranges):
     start = now - timedelta(days=7)
     oldest = newest = None
     totals, days, targets, failures = Counter(), Counter(), {}, Counter()
+    sitemap_incidents = Counter()
     for line in lines:
         try:
             row = json.loads(line)
@@ -60,13 +61,19 @@ def summarize(lines, now, ranges):
             newest = max(newest or stamp, stamp)
             if stamp < start or row['method'] != 'GET':
                 continue
+            raw, query, _ = row['uri'].partition('?')
+            status = int(row['status'])
+            if not 100 <= status <= 599:
+                continue
+            # Correlate origin errors with deploy times, including non-bot probes.
+            # Only emit fixed labels, never a URL, address or user-agent.
+            if raw == '/sitemap.xml' and (status >= 500 or row.get('sitemap_source') == 'snapshot'):
+                kind = 'error' if status >= 500 else 'snapshot'
+                sitemap_incidents[stamp.strftime('%Y-%m-%dT%H:%M:%S'), status, kind] += 1
             who = group(row['user_agent'].lower(), row.get('x_forwarded_for', ''), ranges)
             if not who:
                 continue
-            raw, query, _ = row['uri'].partition('?')
-            path, status = unquote(raw), int(row['status'])
-            if not 100 <= status <= 599:
-                continue
+            path = unquote(raw)
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             continue
         name = TARGETS.get(path)
@@ -101,6 +108,8 @@ def summarize(lines, now, ranges):
             days[who, stamp.date().isoformat(), status] += 1
 
     print('RANGE_KST', oldest, newest, 'window_start', start, 'network_count', len(ranges))
+    for key, count in sorted(sitemap_incidents.items())[-100:]:
+        print('SITEMAP_KST', *key, count)
     for key, count in sorted(totals.items()):
         print('TOTAL', *key, count)
     for key, count in sorted(failures.items())[:100]:

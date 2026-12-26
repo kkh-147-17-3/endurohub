@@ -17,7 +17,8 @@ FROM node:20-alpine AS production
 WORKDIR /app
 
 RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 sveltekit
+    adduser --system --uid 1001 sveltekit && \
+    mkdir /app/sitemap && chown sveltekit:nodejs /app/sitemap
 
 COPY --from=build --chown=sveltekit:nodejs /app/build ./build
 COPY --from=build --chown=sveltekit:nodejs /app/node_modules ./node_modules

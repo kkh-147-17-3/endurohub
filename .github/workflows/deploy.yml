@@ -174,6 +174,15 @@ jobs:
               echo "Unknown host rejected"
             fi
             echo "Web OK"
+            # Check the live generator directly. A cached recovery response from
+            # nginx must not make a broken rollout look healthy.
+            docker compose exec -T nginx nginx -t
+            SITEMAP=$(mktemp)
+            trap 'rm -f -- "$SITEMAP"' EXIT
+            curl -fsS --max-time 12 --retry 4 --retry-delay 3 --retry-connrefused -A "$UA" http://127.0.0.1:3000/sitemap.xml -o "$SITEMAP"
+            python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]).getroot(); sys.exit(0 if root.tag == "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset" and root.find("{*}url/{*}loc") is not None else 1)' "$SITEMAP"
+            docker compose exec -T nginx cat /var/www/sitemap/sitemap.xml | cmp - "$SITEMAP"
+            echo "Sitemap XML and nginx snapshot OK"
             # 성공 마커는 migration과 API/Web 검증이 모두 끝난 뒤 원자적으로 갱신한다.
             umask 077
             mkdir -p "$PWD/.deploy-backups"

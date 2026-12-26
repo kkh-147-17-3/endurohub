@@ -190,6 +190,7 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-web
+      SITEMAP_SNAPSHOT_DIR: /app/sitemap
       # SSR 의 new Date() 가 컨테이너 TZ 를 따른다. UTC 로 두면 1/1 00:00~09:00 KST
       # 사이에 푸터 연도(+layout.server.ts)·타임라인 기본 연도가 작년으로 나온다.
       TZ: Asia/Seoul
@@ -208,6 +209,15 @@ services:
       PUBLIC_SENTRY_DSN: ${SENTRY_DSN_WEB:-}
       # adapter-node body limit (default 512KB) — admin image uploads up to 20MB; matches nginx client_max_body_size.
       BODY_SIZE_LIMIT: "20971520"
+    volumes:
+      - sitemap_xml:/app/sitemap
+    # Refresh even on quiet days. Bypass nginx so fallback cannot hide an API outage.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 10 -O - http://127.0.0.1:3000/sitemap.xml | cmp - /app/sitemap/sitemap.xml"]
+      interval: 15m
+      timeout: 12s
+      start_period: 60s
+      retries: 2
     ports:
       - "3000:3000"
     depends_on:
@@ -223,6 +233,7 @@ services:
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
       - ./.deploy-assets:/var/www/web-assets:ro
+      - sitemap_xml:/var/www/sitemap:ro
       - api_static:/var/www/static:ro
       - api_media:/var/www/media:ro
       - nginx_logs:/var/log/nginx
@@ -244,6 +255,7 @@ networks:
     name: endurohub_obs
 
 volumes:
+  sitemap_xml:
   crawler_previews:
   api_static:
   api_media:

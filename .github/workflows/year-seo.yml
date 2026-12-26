@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/test_web_assets.sh
       - run: python3 -B scripts/test_nginx_hosts.py
+      - run: python3 -B scripts/test_sitemap_rollout.py
       - run: python3 -B -m unittest discover -s scripts/curation -p test_google_crawl_summary.py
 
   year-schedule:
@@ -33,7 +34,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:seo
-      - run: node --experimental-strip-types --test tests/race-urls.integration.mjs
+      - run: node --experimental-strip-types --test tests/race-urls.integration.mjs tests/sitemap-rollout.integration.mjs
       - name: Check schedule and race content with failed imports, plus sign-in navigation
         run: |
           npm install --prefix "$RUNNER_TEMP/annual" --no-save --ignore-scripts playwright-core@1.58.2

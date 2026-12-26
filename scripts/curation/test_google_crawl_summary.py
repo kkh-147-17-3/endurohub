@@ -10,6 +10,23 @@ from google_crawl_summary import KST, TARGETS, summarize
 
 
 class SummaryTest(unittest.TestCase):
+    def test_sitemap_incidents_can_be_compared_to_rollouts_without_exposing_clients(self):
+        now = datetime(2026, 12, 26, 11, tzinfo=KST)
+        sample = dict(method='GET', time='2026-12-26T10:26:31+09:00',
+                      user_agent='normal', uri='/sitemap.xml?private', status=500)
+        lines = [json.dumps({**sample, **changes}) for changes in (
+            {}, {'status': 200, 'sitemap_source': 'snapshot'},
+            {'uri': '/races/private'}, {'status': 200},
+            {'time': '2026-12-18T10:26:31+09:00'},
+        )]
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            summarize(lines, now, ())
+        self.assertEqual(buf.getvalue().splitlines()[1:], [
+            'SITEMAP_KST 2026-12-26T10:26:31 200 snapshot 1',
+            'SITEMAP_KST 2026-12-26T10:26:31 500 error 1',
+        ])
+
     def test_fixed_labels_and_last_get_only(self):
         now = datetime(2026, 12, 17, 18, tzinfo=KST)
         path = quote(next(key for key, name in TARGETS.items() if name == 'muju'))
