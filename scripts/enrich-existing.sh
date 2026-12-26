@@ -22,6 +22,8 @@ if [ -f "$marker-$scope" ]; then
 fi
 retry=""
 followup=""
+road_control=""
+cohort_since=2026-12-24T15:40:00Z
 if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[recheck-enrichment-sample]"* ]]; then
     # One remaining timeout from run 51567172322. Do not re-bill other official sites.
     retry="811"
@@ -44,6 +46,27 @@ elif [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-images-
     retry="800"
     cohort="$retry"
     followup=images
+elif [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-dialog-20261226]"* ]]; then
+    # The first pass didn't see the collapsed FAQ. Never repeat the paid cohort.
+    previous=$(git log -1 --format=%H --fixed-strings --grep='[enrich-existing-20261224]' HEAD^)
+    [[ "$previous" =~ ^[0-9a-f]{40}$ ]]
+    parent=".deploy-backups/enrichment-$previous"
+    cohort_since=$(cat "$parent-sample")
+    test -n "$cohort_since"
+    if [ ! -f "$parent-remaining" ]; then
+        # Job 160607646367 completed all batches and the Roadrun guard before
+        # failing on timestamp comparison in the final read-only report.
+        test "$previous" = "cae9db52d024877c3f9d4bf2de154189820bfaf2"
+        collected='143 462 559 624 710 711 712 713 715 716 717 719 720 721 722 723 724 726 727 728 729 730 731 732 733 734 735 736 737 738 739 740 741 742 743 744 745 746 747 748 749 750 751 752 753 754 755 756 758 759 760 761 762 763 765 766 767 768 769 770 771 772 773 774 775 776 777 778 779 780 781 782 783 784 788 789 790 794 795 796 797 798 799 800 801 802 803 804 805 806 807 808 809 810 811 812 813 814 815'
+        docker compose exec -T -e REQUIRE_FRESH=1 -e SINCE="$cohort_since" -e COHORT="$collected" \
+            "$ACTIVE_API" python -u - < scripts/report-enrichment.py | sed 's/^REPORT cohort /REPORT recovered /'
+    fi
+    retry="712"
+    cohort="$retry"
+    followup=dialog
+    # A pending team event has no approved fields. Keep the live official-overlap
+    # check by including a known official race in the Roadrun comparison alone.
+    road_control="597"
 fi
 if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[identity-61]"* ]]; then
     cohort="$original"
@@ -115,13 +138,14 @@ for r in Race.objects.filter(pk__in=[597, 714, 725, 764]):
 PY
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/api/v1/races/ > /dev/null
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/ > /dev/null
-docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" -e COHORT="$cohort" "$ACTIVE_API" python -u - < scripts/check-roadrun-refresh.py
+docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry${road_control:+ $road_control}" -e SINCE="$start" \
+    -e COHORT="$cohort${road_control:+ $road_control}" "$ACTIVE_API" python -u - < scripts/check-roadrun-refresh.py
 if [ -n "$cohort" ]; then
     docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" "$ACTIVE_API" python -u - < scripts/report-enrichment.py
 fi
 if [ -n "$followup" ]; then
-    # Re-read the full cohort from the beginning of the first 100-race pass.
-    docker compose exec -T -e SINCE=2026-12-24T15:40:00Z -e COHORT="$original" "$ACTIVE_API" python -u - \
+    # Re-read the full cohort since the original collection, without scheduling it again.
+    docker compose exec -T -e SINCE="$cohort_since" -e COHORT="$original" "$ACTIVE_API" python -u - \
         < scripts/report-enrichment.py | sed 's/^REPORT cohort /REPORT final_cohort /'
 fi
 date -u +%FT%TZ > "$marker-$scope"

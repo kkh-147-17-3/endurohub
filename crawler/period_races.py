@@ -12,6 +12,34 @@ PHASE = re.compile(WINDOW + rf"\s*{NAME}\s*·\s*{FEE}")
 FAQ_PHASE = re.compile(NAME + rf"\s*{WINDOW}\s*\(\s*{FEE}")
 
 
+def dialog_answers(page):
+    """Only read FAQ answers paired to visible questions. Never open a form or click a link."""
+    return page.evaluate(r"""() => {
+        const buttons = [...document.querySelectorAll('button[type=button][data-i]')].filter(b =>
+            !b.matches(':disabled') && !b.closest('[aria-disabled=true], [inert]') &&
+            b.getClientRects().length && getComputedStyle(b).visibility === 'visible' &&
+            b.closest('#faq, [aria-label="FAQ"], [aria-label="자주 묻는 질문"]'));
+        const answers = [...document.querySelectorAll('[role=dialog] [data-i]')];
+        if (!buttons.length || buttons.length > 50 || answers.length > 100) return '';
+        const clean = s => s.replace(/\s+/g, ' ').trim();
+        const lines = [];
+        for (const button of buttons) {
+            const key = button.dataset.i;
+            if (!/^\d+$/.test(key) || buttons.filter(b => b.dataset.i === key).length !== 1) continue;
+            const matching = answers.filter(a => a.dataset.i === key);
+            if (matching.length !== 1) continue;
+            const answer = matching[0];
+            if (answer.getClientRects().length) continue; // Already included in body.innerText.
+            const question = clean(button.innerText.replace(/[+\s]+$/, ''));
+            const heading = answer.querySelector(':scope > b, :scope > strong');
+            const body = answer.querySelector(':scope > p');
+            if (question && heading && body && !body.children.length && clean(heading.textContent) === question)
+                lines.push(clean(body.textContent).slice(0, 1200));
+        }
+        return lines.join(' ').slice(0, 12000);
+    }""")
+
+
 def _window(values, day):
     month, first, other, last = values
     start = date(day.year - int(int(month) > day.month), int(month), int(first))

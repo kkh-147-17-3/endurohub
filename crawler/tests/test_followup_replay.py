@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import requests
+from bs4 import BeautifulSoup
 
 from crawler import enrich
 from crawler.tests.identity_replay import FIXTURES, PAGES, RACES, Replay, replay_browser
@@ -213,9 +214,43 @@ def test_conflicting_starts_and_unlabelled_prices_never_borrow_the_previous_edit
         assert all(u in session.pages and "csno=20191209143330" in u for u in check["sources"])
 
 
-def test_team_challenge_is_one_review_and_no_individual_start_or_price(session, monkeypatch):
+def replay_team_faq(session, monkeypatch, layout):
+    # Restore the live FAQ's indexed buttons and visibility, dropped by DOM normalization.
+    # Keep the archive's original text and navigation from the registered root.
+    read = session.read
+    restored = []
+
+    def restore_dialog(digest):
+        raw = read(digest)
+        if b'id="nsfq-m" role="dialog"' not in raw:
+            return raw
+        page = BeautifulSoup(raw, "html.parser", from_encoding="utf-8")
+        dialog = page.select_one('#nsfq-m[role="dialog"]')
+        buttons, headings = page.select("#faq button"), dialog.select("b")
+        assert len(buttons) == len(headings) == 14
+        for i, (button, heading) in enumerate(zip(buttons, headings)):
+            assert button.span.get_text(strip=True) == heading.get_text(strip=True)
+            button["type"] = "button"
+            button["data-i"] = heading.parent["data-i"] = str(i)
+        if layout != "expanded":
+            dialog["style"] = "display:none"
+        if layout == "disabled":
+            buttons[5]["aria-disabled"] = "true"
+        elif layout == "mismatched":
+            headings[5].string = "지난 대회는 언제 열렸나요"
+        restored.append(digest)
+        return page.encode()
+
+    if layout != "normalized":
+        monkeypatch.setattr(session, "read", restore_dialog)
     assert replay(session, 712) == ({}, {})
+    assert len(restored) == int(layout != "normalized")
     assert any(u.endswith("/NEVERSTOP/about.html") for u in session.pages)
+
+
+@pytest.mark.parametrize("layout", ["normalized", "closed", "expanded"])
+def test_team_challenge_is_one_review_and_no_individual_start_or_price(session, monkeypatch, layout):
+    replay_team_faq(session, monkeypatch, layout)
     sent = []
     monkeypatch.setattr(enrich, "_patch", lambda race, data: sent.append(data))
     enrich.record_result(session.race, {}, session.race["_report"])
@@ -233,6 +268,13 @@ def test_team_challenge_is_one_review_and_no_individual_start_or_price(session, 
     ]
     assert not {"distances", "startTime", "registrationState", "registrationEnd"} & sent[0].keys()
     assert not session.calls and not session.race["_checks"]
+
+
+@pytest.mark.parametrize("layout", ["disabled", "mismatched"])
+def test_counterexample_team_event_cannot_use_unavailable_faq_answers(session, monkeypatch, layout):
+    replay_team_faq(session, monkeypatch, layout)
+    assert not session.race["_period"] and not session.race["_checks"]
+    assert "VIRTUAL_PERIOD" in session.race["_report"].values()
 
 
 def test_counterexample_selectable_days_are_not_one_continuous_run(session):

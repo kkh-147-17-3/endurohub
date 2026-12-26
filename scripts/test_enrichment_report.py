@@ -50,3 +50,69 @@ def test_report_distinguishes_current_review_evidence_from_old_pending_values(mo
     assert missing == {'id': 125, 'missing': True}
     assert Race.objects.get(pk=123).collection_report == report
     assert RacePendingChange.objects.filter(status='pending').count() == 4
+
+
+@pytest.mark.django_db
+def test_existing_verification_holds_are_reported_without_leaking_free_text(monkeypatch, capsys):
+    now = timezone.now()
+    race = Race.objects.create(
+        slug='held', title='PRIVATE', sport='running', region='대전', location='PRIVATE',
+        race_date=now.date() + timedelta(days=5),
+    )
+    for field, source in [('location', 'official_verification'), ('registration_end', 'reg_status'),
+                          ('description', 'PRIVATE')]:
+        race.pending_changes.create(field_name=field, source=source, status='pending', new_value='PRIVATE')
+    race.pending_changes.update(created_at=now - timedelta(days=1))
+    monkeypatch.setenv('COHORT', str(race.pk))
+    monkeypatch.setenv('SINCE', now.isoformat())
+    runpy.run_path(str(Path(__file__).with_name('report-enrichment.py')), run_name='__main__')
+    output = capsys.readouterr().out
+    assert 'PRIVATE' not in output
+    result = json.loads(output.removeprefix('REPORT cohort '))
+    assert result['pending'] == ['official_verification.location', 'reg_status.registration_end']
+    assert result['new_pending'] == []
+
+
+@pytest.mark.django_db
+def test_driver_returning_naive_legacy_timestamps_preserves_the_database_cutoff(monkeypatch, capsys):
+    now = timezone.now().replace(microsecond=0)
+    race = Race.objects.create(slug='legacy', title='legacy', sport='running', race_date=now.date())
+    for field, delta in [('location', -1), ('distances', 0)]:
+        p = race.pending_changes.create(field_name=field, status='pending', source='organizer')
+        race.pending_changes.filter(pk=p.pk).update(created_at=now + timedelta(seconds=delta))
+    from_db = RacePendingChange.from_db
+
+    def legacy_timestamp(cls, db, field_names, values):
+        obj = from_db(db, field_names, values)
+        if 'created_at' in field_names:
+            obj.created_at = obj.created_at.replace(tzinfo=None)
+        return obj
+
+    monkeypatch.setattr(RacePendingChange, 'from_db', classmethod(legacy_timestamp))
+    monkeypatch.setenv('COHORT', str(race.pk))
+    monkeypatch.setenv('SINCE', now.isoformat())
+    runpy.run_path(str(Path(__file__).with_name('report-enrichment.py')), run_name='__main__')
+    result = json.loads(capsys.readouterr().out.removeprefix('REPORT cohort '))
+    assert result['pending'] == ['organizer.distances', 'organizer.location']
+    assert result['new_pending'] == ['organizer.distances']
+
+
+@pytest.mark.django_db
+def test_recovery_requires_a_recent_successful_report_for_every_selected_id(monkeypatch):
+    now = timezone.now()
+    race = Race.objects.create(slug='receipt', title='receipt', sport='running', race_date=now.date())
+    monkeypatch.setenv('COHORT', str(race.pk))
+    monkeypatch.setenv('SINCE', now.isoformat())
+    monkeypatch.setenv('REQUIRE_FRESH', '1')
+    target = str(Path(__file__).with_name('report-enrichment.py'))
+    for checked, fields in [((now - timedelta(seconds=1)).isoformat(), {}), (now.isoformat(), {'error': 'Error'})]:
+        race.collection_report = {'checked': checked, 'fields': fields}
+        race.save(update_fields=['collection_report'])
+        with pytest.raises(RuntimeError, match='Incomplete collection'):
+            runpy.run_path(target, run_name='__main__')
+    race.collection_report = {'checked': now.isoformat(), 'fields': {'schedule': 'PREVIOUS_EDITION'}}
+    race.save(update_fields=['collection_report'])
+    runpy.run_path(target, run_name='__main__')
+    monkeypatch.setenv('COHORT', f'{race.pk} {race.pk + 1}')
+    with pytest.raises(RuntimeError, match='Incomplete collection'):
+        runpy.run_path(target, run_name='__main__')

@@ -1523,6 +1523,8 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
         if location:
             state["payload"]["location"] = location
         if reason == "VIRTUAL_PERIOD":
+            if isinstance(page, Page):
+                page_text += " " + period_races.dialog_answers(page)
             race["_period"].update(period_races.candidate(race, calendar_text, page_text, [landing_url, page.url]))
             return
         if (not matched and depth == 0 and links and len(page_text) <= 1500 and isinstance(page, Page)

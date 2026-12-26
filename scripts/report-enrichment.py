@@ -6,6 +6,7 @@ from datetime import datetime
 import django
 
 django.setup()
+from django.db.models import Prefetch, Q
 from races.models import Race, RacePendingChange
 from races.services.enrichment import confirmed_fields
 from races.services.field_sources import TRACKED
@@ -21,6 +22,7 @@ CODES = set("""
     TimeoutError ReadTimeout HTTPError ConnectionError ValidationError ValueError RuntimeError Error
 """.split())
 FIELDS = TRACKED | set(RacePendingChange.FIELD_LABELS) | {'schedule', 'error'}
+REVIEW_SOURCES = {'organizer', 'crawler', 'roadrun', 'admin', 'official_verification', 'reg_status'}
 SINCE = datetime.fromisoformat(os.environ['SINCE'].replace('Z', '+00:00'))
 
 
@@ -42,8 +44,7 @@ def outcome(race):
     fields = report.get('fields', {}) if fresh else {}
     official = [k for k, v in (race.field_sources or {}).items() if k in FIELDS and
                 v.get('source') in ('official', 'official_notice') and recent(v.get('verified_at'))]
-    pending = [p for p in race.pending_changes.all() if p.status == 'pending'
-               and p.field_name in FIELDS and p.source in ('organizer', 'crawler', 'roadrun', 'admin')]
+    pending = race.report_pending
     proof = race.official_evidence or {}
     return {
         'id': race.pk, 'fresh': fresh, 'enabled': race.auto_update_enabled,
@@ -56,14 +57,23 @@ def outcome(race):
                       (p.organizer_data or {}).get('urgent') for p in pending),
         'checks': list(dict.fromkeys(code(c.get('code')) for c in report.get('checks', []))) if fresh else [],
         'pending': sorted(p.source + '.' + p.field_name for p in pending),
-        'new_pending': sorted(p.source + '.' + p.field_name for p in pending if p.created_at >= SINCE),
+        'new_pending': sorted(p.source + '.' + p.field_name for p in pending if p.in_window),
         'conflicts': sorted(set(race.source_conflicts.filter(
             source='roadrun', last_seen__gte=SINCE).values_list('field_name', flat=True)) & FIELDS),
     }
 
 
 keys = list(dict.fromkeys(map(int, os.environ['COHORT'].split())))
-races = Race.objects.prefetch_related('pending_changes').in_bulk(keys)
+# Use the same database cutoff as the queued totals. Legacy timestamp columns may
+# deserialize without a UTC offset even when the collection clock is UTC-aware.
+reviews = RacePendingChange.objects.filter(
+    status='pending', field_name__in=FIELDS, source__in=REVIEW_SOURCES,
+).annotate(in_window=Q(created_at__gte=SINCE))
+races = Race.objects.prefetch_related(
+    Prefetch('pending_changes', queryset=reviews, to_attr='report_pending'),
+).in_bulk(keys)
 for key in keys:
     row = outcome(races[key]) if key in races else {'id': key, 'missing': True}
+    if os.environ.get('REQUIRE_FRESH') == '1' and (not row.get('fresh') or 'error' in row['fields']):
+        raise RuntimeError(f'Incomplete collection for race {key}')
     print('REPORT cohort', json.dumps(row, separators=(',', ':')))
