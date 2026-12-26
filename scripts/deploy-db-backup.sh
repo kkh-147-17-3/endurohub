@@ -2,6 +2,7 @@
 # Run from the production compose directory before applying pending migrations.
 # Credentials stay in a private temporary file on the server, never in CI output.
 set -euo pipefail
+source scripts/active-service.sh
 umask 077
 
 BACKUP_DIR=${1:?Usage: deploy-db-backup.sh BACKUP_DIR REVISION}
@@ -18,7 +19,7 @@ trap 'rm -f -- "$PG_ENV_FILE"' EXIT
 
 # Read the running application's actual connection settings without exposing them.
 # This command only prints validated env-file lines; do not enable shell tracing.
-docker compose exec -T api python -c '
+docker compose exec -T "$ACTIVE_API" python -c '
 import contextlib
 import io
 from django.conf import settings
@@ -41,7 +42,7 @@ for key, value in values.items():
 ' > "$PG_ENV_FILE"
 chmod 600 -- "$PG_ENV_FILE"
 
-PG_MAJOR=$(docker compose exec -T api python -c '
+PG_MAJOR=$(docker compose exec -T "$ACTIVE_API" python -c '
 from django.db import connection
 print("PG_MAJOR=" + str(connection.pg_version // 10000))
 ' | sed -n 's/^PG_MAJOR=//p')

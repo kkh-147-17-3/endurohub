@@ -45,15 +45,16 @@ jobs:
           script: |
             set -euo pipefail
             cd "$DEPLOY_PATH"
+            source scripts/active-service.sh
             export COMPOSE_REMOVE_ORPHANS=0
             test "$(git rev-parse HEAD)" = "$REVISION"
             test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
             git diff --quiet HEAD -- api crawler scripts/deploy-db-backup.sh
-            docker compose exec -T api python manage.py migrate --check
+            docker compose exec -T "$ACTIVE_API" python manage.py migrate --check
             if [ "$APPLY" = true ]; then
               bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
             fi
-            docker compose exec -T -e APPLY="$APPLY" -e RECHECK="$RECHECK" -e RETRY_ON="${RETRY_ON:-}" api python -u - <<'PY'
+            docker compose exec -T -e APPLY="$APPLY" -e RECHECK="$RECHECK" -e RETRY_ON="${RETRY_ON:-}" "$ACTIVE_API" python -u - <<'PY'
             from datetime import date
             import os, time
             from collections import Counter

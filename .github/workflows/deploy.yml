@@ -23,170 +23,21 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT }}
           envs: DEPLOY_PATH
-          command_timeout: 30m
-          # 원격 서버에서 실행되는 배포 스크립트. self-hosted 시절 각 step 을
-          # 하나의 bash 스크립트로 합친 것(로직은 동일).
+          command_timeout: 40m
           script: |
             set -euo pipefail
             cd "$DEPLOY_PATH"
-
-            # 운영 PostgreSQL/Redis는 이 Compose 프로젝트의 orphan으로 보일 수 있다.
-            # 서버 환경이나 .env에서도 자동 orphan 삭제가 켜지지 않도록 강제한다.
-            export COMPOSE_REMOVE_ORPHANS=0
-
-            # 1) 커밋 상태 그대로 반영 (untracked .env 등은 보존)
-            if ! git diff --quiet || ! git diff --cached --quiet; then
-              echo "Tracked server changes found; deployment stopped without resetting them." >&2
-              git diff --name-only
-              git diff --cached --name-only
-              exit 1
+            mkdir -p .deploy-backups
+            chmod 700 .deploy-backups
+            exec 9>.deploy-backups/rollout.lock
+            flock -n 9 || { echo 'Another rollout is active'; exit 1; }
+            git diff --quiet && git diff --cached --quiet || { echo 'Tracked server changes found'; exit 1; }
+            if [ -f .deploy-backups/pending-switch.json ]; then
+              bash scripts/deploy-release.sh recover
             fi
-            BEFORE=$(git rev-parse HEAD)
             git fetch origin master
-            git reset --hard origin/master
-            AFTER=$(git rev-parse HEAD)
-
-            # 2) 앱↔관측성 공유 네트워크/볼륨 보장
-            docker network create endurohub_obs 2>/dev/null || true
-            docker volume create endurohub_nginx_logs 2>/dev/null || true
-
-            # 3) 마지막 성공 배포를 기준으로 변경 감지한다. 실패한 배포가 checkout만
-            #    갱신했더라도 다음 시도에서 미배포 앱 변경을 빠뜨리지 않는다.
-            SUCCESS_FILE="$PWD/.deploy-backups/last-successful-commit"
-            DIFF_BASE="$BEFORE"
-            if [ -f "$SUCCESS_FILE" ]; then
-              LAST_SUCCESSFUL=$(cat "$SUCCESS_FILE")
-              if ! [[ "$LAST_SUCCESSFUL" =~ ^[0-9a-fA-F]{40}$ ]] ||
-                 ! git cat-file -e "${LAST_SUCCESSFUL}^{commit}" ||
-                 ! git merge-base --is-ancestor "$LAST_SUCCESSFUL" "$AFTER"; then
-                echo "Invalid successful-deployment baseline; refusing an incomplete rollout." >&2
-                exit 1
-              fi
-              DIFF_BASE="$LAST_SUCCESSFUL"
-            fi
-            if [ "$DIFF_BASE" = "$AFTER" ] && [ ! -f "$SUCCESS_FILE" ]; then
-              CHANGED=$(git diff --name-only HEAD~1 HEAD)   # 성공 마커 도입 전 재실행
-            else
-              CHANGED=$(git diff --name-only "$DIFF_BASE" "$AFTER")
-            fi
-            echo "$CHANGED"
-            API=false; WEB=false; CRAWLER=false; INFRA=false; OBS=false
-            echo "$CHANGED" | grep -q "^api/" && API=true || true
-            echo "$CHANGED" | grep -q "^web/" && WEB=true || true
-            echo "$CHANGED" | grep -q "^crawler/" && CRAWLER=true || true
-            echo "$CHANGED" | grep -qE "^(nginx/|docker-compose\.yml)" && INFRA=true || true
-            # 운영 문서만 수정한 경우에는 수집기 컨테이너를 재생성하지 않는다.
-            printf '%s\n' "$CHANGED" | grep -E '^(monitoring/|docker-compose\.observability\.yml$)' | grep -v '^monitoring/README\.md$' > /dev/null && OBS=true || true
-            # 배포 절차 수정 후 재시도는 checkout이 이미 앞섰을 수 있으므로 앱도 교체한다.
-            if printf '%s\n' "$CHANGED" | grep -E '^(\.github/workflows/|scripts/deploy-db-backup\.sh$)' > /dev/null; then
-              API=true
-              WEB=true
-            fi
-
-            # 4) 먼저 이미지만 빌드한다. 실패 시 기존 컨테이너를 그대로 두고 중단한다.
-            SERVICES=()
-            if [ "$API" = true ]; then
-              SERVICES+=(api celery-worker celery-beat)
-            fi
-            if [ "$WEB" = true ]; then
-              SERVICES+=(web)
-            fi
-            if [ "$CRAWLER" = true ]; then
-              SERVICES+=(crawler-worker)
-            fi
-            if [ "$INFRA" = true ]; then
-              docker compose build
-            elif [ "${#SERVICES[@]}" -gt 0 ]; then
-              docker compose build "${SERVICES[@]}"
-            fi
-
-            # 5) 새 API 이미지의 일회성 컨테이너로 마이그레이션한다.
-            # 신규 컬럼/테이블을 쓰는 API·워커를 먼저 시작하지 않는다.
-            if [ "$API" = true ] || [ "$INFRA" = true ]; then
-              # 이미지의 /app/staticfiles는 기존 api_static 볼륨에 가려진다.
-              # 이전 페이지가 참조하는 파일을 남겨 두고 새 이미지의 파일과 매니페스트를 갱신한다.
-              docker compose run --rm --no-deps -T api python manage.py collectstatic --noinput
-              MIGRATION_PLAN=$(docker compose run --rm --no-deps -T api python manage.py showmigrations --plan)
-              printf '%s\n' "$MIGRATION_PLAN"
-              if printf '%s\n' "$MIGRATION_PLAN" | grep '^\[ \]' > /dev/null; then
-                bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$AFTER"
-                umask 077
-                {
-                  printf 'Checkout before rollout: %s\nPrevious successful/base commit: %s\nNext commit: %s\n' "$BEFORE" "$DIFF_BASE" "$AFTER"
-                  # Inspect running containers directly: their image IDs remain available
-                  # even if an old image was removed from the local image store.
-                  CONTAINER_IDS=$(docker compose ps -q)
-                  while IFS= read -r CONTAINER_ID; do
-                    [ -n "$CONTAINER_ID" ] || continue
-                    docker inspect --format '{{.Name}} {{.Image}}' "$CONTAINER_ID"
-                  done <<< "$CONTAINER_IDS"
-                } > "$PWD/.deploy-backups/rollout-${AFTER}.txt"
-              fi
-              docker compose run --rm --no-deps -T -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=300s' api python manage.py migrate --noinput
-            fi
-
-            # The old container still owns the files referenced by already fetched HTML.
-            if [ "$WEB" = true ] || [ "$INFRA" = true ]; then
-              if [ -n "$(docker compose ps -q web)" ]; then
-                python3 -B scripts/publish_web_assets.py
-              fi
-            fi
-
-            # 6) 빌드와 DB 준비가 모두 성공한 뒤 관련 서비스만 교체한다.
-            # celery-worker/beat 도 api 코드가 바뀌면 반드시 새 이미지로 시작한다.
-            if [ "$INFRA" = true ]; then
-              docker compose up -d --no-build
-              # Compose can reuse the container when only bind-mounted rules changed.
-              docker compose exec -T nginx nginx -t
-              docker compose exec -T nginx nginx -s reload
-            elif [ "${#SERVICES[@]}" -gt 0 ]; then
-              docker compose up -d --no-build --no-deps "${SERVICES[@]}"
-            fi
-
-            if [ "$WEB" = true ] || [ "$INFRA" = true ]; then
-              python3 -B scripts/publish_web_assets.py
-            fi
-
-            # 관측성 스택은 앱과 독립 배포 (mounted config 반영 위해 force-recreate)
-            if [ "$OBS" = true ]; then
-              docker compose -f docker-compose.observability.yml up -d --force-recreate
-            fi
-
-            # 7) 검증 — 실패하면 워크플로도 실패해야 한다.
-            # nginx 안티크롤러가 `curl/` UA 를 403 차단하므로(default.conf) 헬스체크는
-            # 블랙리스트에 없는 UA 로 요청해야 실제 200 을 확인할 수 있다.
-            sleep 5
-            docker compose ps
-            docker compose exec -T api python manage.py migrate --check
-            docker compose exec -T api python manage.py showmigrations races accounts
-            UA="Mozilla/5.0 (deploy-healthcheck)"
-            curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-connrefused -A "$UA" http://localhost/api/v1/races/ > /dev/null
-            echo "API OK"
-            ADMIN_ASSETS=$(docker compose exec -T api python -c 'import django; django.setup(); from django.templatetags.static import static; print(static("core/admin.css")); print(static("unfold/js/alpine/alpine.focus.js"))')
-            while IFS= read -r asset; do
-              [[ "$asset" == /static/* ]] || exit 1
-              curl -fsS --max-time 10 --retry 3 -A "$UA" "http://localhost$asset" > /dev/null
-              echo "Admin asset OK $asset"
-            done <<< "$ADMIN_ASSETS"
-            curl -fsS --max-time 10 --retry 5 --retry-delay 3 --retry-connrefused -A "$UA" http://localhost/ > /dev/null
-            if [ "$INFRA" = true ]; then
-              test "$(curl -sS --max-time 10 -A "$UA" -H 'Host: outside.invalid' -o /dev/null -w '%{http_code}' http://localhost/)" = 421
-              echo "Unknown host rejected"
-            fi
-            echo "Web OK"
-            # Check the live generator directly. A cached recovery response from
-            # nginx must not make a broken rollout look healthy.
-            docker compose exec -T nginx nginx -t
-            SITEMAP=$(mktemp)
-            trap 'rm -f -- "$SITEMAP"' EXIT
-            curl -fsS --max-time 12 --retry 4 --retry-delay 3 --retry-connrefused -A "$UA" http://127.0.0.1:3000/sitemap.xml -o "$SITEMAP"
-            python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]).getroot(); sys.exit(0 if root.tag == "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset" and root.find("{*}url/{*}loc") is not None else 1)' "$SITEMAP"
-            docker compose exec -T nginx cat /var/www/sitemap/sitemap.xml | cmp - "$SITEMAP"
-            echo "Sitemap XML and nginx snapshot OK"
-            # 성공 마커는 migration과 API/Web 검증이 모두 끝난 뒤 원자적으로 갱신한다.
-            umask 077
-            mkdir -p "$PWD/.deploy-backups"
-            chmod 700 "$PWD/.deploy-backups"
-            SUCCESS_TMP=$(mktemp "$PWD/.deploy-backups/.last-successful-commit.XXXXXX")
-            printf '%s\n' "$AFTER" > "$SUCCESS_TMP"
-            mv -- "$SUCCESS_TMP" "$SUCCESS_FILE"
+            git merge-base --is-ancestor HEAD origin/master
+            git merge --ff-only origin/master
+            docker network inspect endurohub_obs >/dev/null
+            docker volume inspect endurohub_nginx_logs >/dev/null
+            bash scripts/deploy-release.sh deploy

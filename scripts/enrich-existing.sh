@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run only from a verified deployment. No fee/image proposal is approved here.
 set -euo pipefail
+source scripts/active-service.sh
 umask 077
 export COMPOSE_REMOVE_ORPHANS=0
 revision=${1:?release}
@@ -8,7 +9,7 @@ scope=${2:?scope}
 [[ "$revision" =~ ^[0-9a-f]{40}$ && "$scope" =~ ^(sample|remaining)$ ]]
 test "$(git rev-parse HEAD)" = "$revision"
 test "$(cat .deploy-backups/last-successful-commit)" = "$revision"
-docker compose exec -T api python manage.py migrate --check
+docker compose exec -T "$ACTIVE_API" python manage.py migrate --check
 marker=".deploy-backups/enrichment-${revision}"
 if [ "$scope" = sample ]; then
     bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$revision"
@@ -89,7 +90,7 @@ if cohort and os.environ["RETRY"] and summary["errors"]:
     raise RuntimeError("Review failed targets before retrying")
 PY
 fi
-docker compose exec -T -e SINCE="$start" -e RETRY="$retry" -e FOLLOWUP="$followup" api python -u - <<'PY'
+docker compose exec -T -e SINCE="$start" -e RETRY="$retry" -e FOLLOWUP="$followup" "$ACTIVE_API" python -u - <<'PY'
 import django, os, json
 from collections import Counter
 from datetime import datetime
@@ -114,13 +115,13 @@ for r in Race.objects.filter(pk__in=[597, 714, 725, 764]):
 PY
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/api/v1/races/ > /dev/null
 curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/ > /dev/null
-docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" -e COHORT="$cohort" api python -u - < scripts/check-roadrun-refresh.py
+docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" -e COHORT="$cohort" "$ACTIVE_API" python -u - < scripts/check-roadrun-refresh.py
 if [ -n "$cohort" ]; then
-    docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" api python -u - < scripts/report-enrichment.py
+    docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" "$ACTIVE_API" python -u - < scripts/report-enrichment.py
 fi
 if [ -n "$followup" ]; then
     # Re-read the full cohort from the beginning of the first 100-race pass.
-    docker compose exec -T -e SINCE=2026-12-24T15:40:00Z -e COHORT="$original" api python -u - \
+    docker compose exec -T -e SINCE=2026-12-24T15:40:00Z -e COHORT="$original" "$ACTIVE_API" python -u - \
         < scripts/report-enrichment.py | sed 's/^REPORT cohort /REPORT final_cohort /'
 fi
 date -u +%FT%TZ > "$marker-$scope"

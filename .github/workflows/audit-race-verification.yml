@@ -26,6 +26,7 @@ jobs:
           script: |
             set -euo pipefail
             cd "$DEPLOY_PATH"
+            source scripts/active-service.sh
             test "$(git rev-parse HEAD)" = "$REVISION"
             test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
             git diff --quiet HEAD -- api
@@ -34,7 +35,7 @@ jobs:
             git diff --quiet HEAD -- "$recipient"
             openssl x509 -in "$recipient" -checkend 0 -noout
             read_rows() {
-              docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' api python - <<'PY' 2>/dev/null
+              docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' "$ACTIVE_API" python - <<'PY' 2>/dev/null
             import json
             import django
             django.setup()

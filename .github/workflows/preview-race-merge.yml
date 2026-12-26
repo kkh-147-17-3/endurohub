@@ -55,6 +55,7 @@ jobs:
               exit 1
             fi
             cd "$DEPLOY_PATH"
+            source scripts/active-service.sh
             echo "MERGE_PREVIEW_BEGIN"
-            docker compose exec -T api python manage.py merge_races --source "$SOURCE_ID" --target "$TARGET_ID"
+            docker compose exec -T "$ACTIVE_API" python manage.py merge_races --source "$SOURCE_ID" --target "$TARGET_ID"
             echo "MERGE_PREVIEW_END"

@@ -36,6 +36,7 @@ jobs:
             set -euo pipefail
             umask 077
             cd "$DEPLOY_PATH"
+            source scripts/active-service.sh
             export COMPOSE_REMOVE_ORPHANS=0
             test "$(git rev-parse HEAD)" = "$REVISION"
             test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
@@ -47,4 +48,4 @@ jobs:
               args+=(--apply --expected-preview "$EXPECTED_PREVIEW")
             fi
             docker compose exec -T -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=60s' \
-              api python manage.py "${args[@]}"
+              "$ACTIVE_API" python manage.py "${args[@]}"

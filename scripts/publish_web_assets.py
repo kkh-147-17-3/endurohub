@@ -33,5 +33,5 @@ if __name__ == '__main__':
     os.umask(0o022)  # Only the hashed public tree is mounted into nginx, read-only.
     with tempfile.TemporaryDirectory(dir='.') as staging:
         # Copy the immutable directory itself, not the complete client/server build.
-        subprocess.run(['docker', 'compose', 'cp', 'web:/app/build/client/_app/immutable', staging], check=True)
+        subprocess.run(['docker', 'compose', 'cp', os.environ.get('ASSET_SERVICE', 'web') + ':/app/build/client/_app/immutable', staging], check=True)
         publish(Path(staging) / 'immutable', Path('.deploy-assets'))

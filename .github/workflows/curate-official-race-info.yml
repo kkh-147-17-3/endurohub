@@ -38,6 +38,7 @@ jobs:
             [[ "$CURATION_SHA" =~ ^[0-9a-f]{40}$ ]]
             [[ "$CURATION_RUN_ID" =~ ^[0-9]+-[0-9]+$ ]]
             cd "$DEPLOY_PATH"
+            source scripts/active-service.sh
             export COMPOSE_REMOVE_ORPHANS=0
             git fetch origin "$CURATION_SHA"
             BACKUP_DIR="$PWD/.deploy-backups/official-race-info-2026-11-08/$CURATION_RUN_ID"
@@ -47,10 +48,10 @@ jobs:
             git show "$CURATION_SHA:scripts/curation/official-race-info-2026-11-08.json" > "$BACKUP_DIR/manifest.json"
             MODE=$(git show "$CURATION_SHA:scripts/curation/MODE")
             case "$MODE" in preview|apply) ;; *) echo 'Invalid curation mode'; exit 1;; esac
-            CONTAINER_ID=$(docker compose ps -q api)
+            CONTAINER_ID=$(docker compose ps -q "$ACTIVE_API")
             [ -n "$CONTAINER_ID" ]
             CONTAINER_DIR="/tmp/endurohub-curation-$CURATION_RUN_ID"
-            docker compose exec -T api mkdir -p "$CONTAINER_DIR"
+            docker compose exec -T "$ACTIVE_API" mkdir -p "$CONTAINER_DIR"
             docker cp "$BACKUP_DIR/apply_official_race_info.py" "$CONTAINER_ID:$CONTAINER_DIR/apply_official_race_info.py"
             docker cp "$BACKUP_DIR/manifest.json" "$CONTAINER_ID:$CONTAINER_DIR/manifest.json"
             # Keep the fsynced before-image on the server even if application fails.
@@ -59,4 +60,4 @@ jobs:
             if [ "$MODE" = apply ]; then
               ARGS+=(--apply --backup "$CONTAINER_DIR/before.json")
             fi
-            docker compose exec -T -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=60s' api python "$CONTAINER_DIR/apply_official_race_info.py" --manifest "$CONTAINER_DIR/manifest.json" "${ARGS[@]}" | tee "$BACKUP_DIR/receipt.txt"
+            docker compose exec -T -e PGOPTIONS='-c lock_timeout=10s -c statement_timeout=60s' "$ACTIVE_API" python "$CONTAINER_DIR/apply_official_race_info.py" --manifest "$CONTAINER_DIR/manifest.json" "${ARGS[@]}" | tee "$BACKUP_DIR/receipt.txt"

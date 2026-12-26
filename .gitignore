@@ -56,3 +56,5 @@ endurohub-design/
 !crawler/tests/fixtures/kma/resources.zip
 !crawler/tests/fixtures/identity/resources.zip
 !crawler/tests/fixtures/identity/resources-*.zip
+
+/nginx/conf.d/active-slot.inc

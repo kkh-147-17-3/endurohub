@@ -14,11 +14,12 @@ x-otel-env: &otel-env
 name: endurohub
 
 services:
-  api:
+  api: &api
+    profiles: [legacy]
     build: ./api
     command: opentelemetry-instrument gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4 --threads 2 --timeout 30 --keep-alive 5
     mem_limit: 1536m
-    environment:
+    environment: &api-env
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-api
       DATABASE_HOST: ${DATABASE_HOST:-localhost}
@@ -66,6 +67,7 @@ services:
     restart: unless-stopped
 
   celery-worker:
+    image: endurohub-api:${WORKER_SHA:-local}
     build: ./api
     command: opentelemetry-instrument celery -A config worker -l info
     mem_limit: 1g
@@ -111,6 +113,7 @@ services:
     restart: unless-stopped
 
   celery-beat:
+    image: endurohub-api:${WORKER_SHA:-local}
     build: ./api
     command: opentelemetry-instrument celery -A config beat -l info
     mem_limit: 256m
@@ -150,6 +153,7 @@ services:
   # 크롤러 전용 워커 — beat 가 queue='crawler' 로 발행한 태스크(crawler.enrich)를 받는다.
   # Playwright chromium 포함이라 이미지가 크다. DB 접근은 admin API(HTTP)로만.
   crawler-worker:
+    image: endurohub-crawler:${CRAWLER_SHA:-local}
     build: ./crawler
     # chromium 이 종료할 때 zygote 프로세스 2개를 고아로 남긴다. 컨테이너 PID 1 이
     # celery 라 재부모화된 고아를 아무도 wait() 해주지 않아 enrich 실행마다 좀비가
@@ -171,23 +175,22 @@ services:
       CRAWLER_EXTRACTION_MODEL: ${CRAWLER_EXTRACTION_MODEL:-gpt-6.1-terra}
       CRAWLER_EXTRACTION_REASONING_EFFORT: ${CRAWLER_EXTRACTION_REASONING_EFFORT:-high}
       ADMIN_SECRET: ${ADMIN_SECRET:-}
-      CRAWLER_API_BASE: http://api:8000
+      CRAWLER_API_BASE: http://nginx:8080
       INSTAGRAM_ACCESS_TOKEN: ${INSTAGRAM_ACCESS_TOKEN:-}
       INSTAGRAM_IG_USER_ID: ${INSTAGRAM_IG_USER_ID:-}
       OFFICIAL_RACE_INSTAGRAM_POSTS: ${OFFICIAL_RACE_INSTAGRAM_POSTS:-1}
       OFFICIAL_RACE_REPORT_DIR: /var/lib/endurohub/official
     volumes:
       - crawler_previews:/var/lib/endurohub/official
-    depends_on:
-      - api
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
-  web:
+  web: &web
+    profiles: [legacy]
     build: ./web
     mem_limit: 1g
-    environment:
+    environment: &web-env
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-web
       SITEMAP_SNAPSHOT_DIR: /app/sitemap
@@ -213,19 +216,57 @@ services:
       - sitemap_xml:/app/sitemap
     # Refresh even on quiet days. Bypass nginx so fallback cannot hide an API outage.
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -T 10 -O - http://127.0.0.1:3000/sitemap.xml | cmp - /app/sitemap/sitemap.xml"]
+      test: ["CMD-SHELL", "wget -q -T 10 -O - http://127.0.0.1:3000/sitemap.xml | cmp - $$SITEMAP_SNAPSHOT_DIR/sitemap.xml"]
       interval: 15m
       timeout: 12s
       start_period: 60s
       retries: 2
     ports:
       - "3000:3000"
-    depends_on:
-      - api
     networks:
       - default
       - obs
     restart: unless-stopped
+
+  api-blue:
+    <<: *api
+    profiles: [blue]
+    image: endurohub-api:${RELEASE_SHA:-local}
+    ports: ["127.0.0.1::8000"]
+    environment:
+      <<: *api-env
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,api},api-blue,api"
+
+  web-blue:
+    <<: *web
+    profiles: [blue]
+    command: ["sh", "-ec", "mkdir -p $$SITEMAP_SNAPSHOT_DIR && exec node --import ./otel.mjs build"]
+    image: endurohub-web:${RELEASE_SHA:-local}
+    ports: ["127.0.0.1::3000"]
+    environment:
+      <<: *web-env
+      API_URL_INTERNAL: http://api-blue:8000
+      SITEMAP_SNAPSHOT_DIR: /app/sitemap/blue
+
+  api-green:
+    <<: *api
+    profiles: [green]
+    image: endurohub-api:${RELEASE_SHA:-local}
+    ports: ["127.0.0.1::8000"]
+    environment:
+      <<: *api-env
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,api},api-green,api"
+
+  web-green:
+    <<: *web
+    profiles: [green]
+    command: ["sh", "-ec", "mkdir -p $$SITEMAP_SNAPSHOT_DIR && exec node --import ./otel.mjs build"]
+    image: endurohub-web:${RELEASE_SHA:-local}
+    ports: ["127.0.0.1::3000"]
+    environment:
+      <<: *web-env
+      API_URL_INTERNAL: http://api-green:8000
+      SITEMAP_SNAPSHOT_DIR: /app/sitemap/green
 
   nginx:
     image: nginx:alpine
@@ -241,9 +282,6 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    depends_on:
-      - api
-      - web
     restart: unless-stopped
 
 # 관측성 스택(lgtm/promtail/otelcol)은 docker-compose.observability.yml 로 분리됨.
