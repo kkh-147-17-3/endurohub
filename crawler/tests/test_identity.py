@@ -567,6 +567,7 @@ def test_official_http_403_uses_same_public_https_guide_once_before_giving_up(mo
     (404, "http://race.example/", 1),
     (403, "https://race.example/", 1),
     (403, "http://race.example:8080/", 1),
+    (403, "http://runner@race.example/", 1),
     (403, "http://other.example/", 1),
     (403, "http://race.example/other", 1),
     (403, "http://race.example/", 2),

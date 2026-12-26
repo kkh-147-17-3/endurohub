@@ -248,7 +248,7 @@ GET  /api/v1/sitemap/                   사이트맵 데이터
 
 다음 회차 알림은 관심 대회 저장과 별개로 관리한다. 인증된 활성 회원이 전체 이메일 수신에 동의한 상태에서 `PUT /api/v1/races/<slug>/edition-alert/`로 신청한다. 같은 요청을 반복해도 한 건만 저장한다. 발송 전에는 전체 수신을 꺼도 `DELETE`로 해지할 수 있다. 상세 응답의 `editionAlertSubscribed`는 본인의 미발송 구독 여부이며 `editionAlertAvailable`은 신청 가능한 대회인지 나타낸다. 다음 회차가 이미 확인된 경우에는 해당 회차로 연결한다. [기존 회차 판정 기준](race-recommendations.md)을 적용하며 일정 검토 중이거나 취소된 대회는 발송에서 제외한다. 발송에 실패하면 다음 날 오전 9시에 조건을 다시 확인한다.
 
-배포 시 `accounts.0011_race_email_notifications`와 `races.0021_race_edition_alert` 마이그레이션을 적용하고 API, 웹, Celery Worker와 Beat를 함께 갱신한다. `accounts/notification_dispatch.py`는 발송 직전 회원과 이벤트 조합을 선점한다. 발송에 실패하면 선점을 해제하고 다음 실행에서 조건을 다시 확인한다. 워커가 중단되어 발송 결과를 알 수 없는 경우에는 중복을 피하기 위해 재전송하지 않는다. 오래된 `sent_at IS NULL` 행을 발견하면 메일 서비스의 발송 기록과 대조한다.
+배포 시 `accounts.0011_race_email_notifications`와 `races.0027_race_edition_alert` 마이그레이션을 적용하고 API, 웹, Celery Worker와 Beat를 함께 갱신한다. `accounts/notification_dispatch.py`는 발송 직전 회원과 이벤트 조합을 선점한다. 발송에 실패하면 선점을 해제하고 다음 실행에서 조건을 다시 확인한다. 워커가 중단되어 발송 결과를 알 수 없는 경우에는 중복을 피하기 위해 재전송하지 않는다. 오래된 `sent_at IS NULL` 행을 발견하면 메일 서비스의 발송 기록과 대조한다.
 
 ---
 

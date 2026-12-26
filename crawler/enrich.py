@@ -1474,7 +1474,8 @@ def _open_root(page, url, race, state):
         root = urlparse(url)
         actual = urlparse(page.url)
         if (root.scheme != "http" or root.port is not None or root.username is not None
-                or actual.scheme != "http" or actual.port is not None or not root.hostname or root.hostname != actual.hostname
+                or actual.scheme != "http" or actual.port is not None or actual.username is not None
+                or not root.hostname or root.hostname != actual.hostname
                 or (root.path or "/", root.params, root.query) != (actual.path or "/", actual.params, actual.query)):
             return False
     except (ValueError, UnicodeError):

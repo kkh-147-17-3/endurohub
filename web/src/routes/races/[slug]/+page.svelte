@@ -130,8 +130,7 @@
     const courseStarts = $derived(distanceList.map(course => timeLabel(course.startTime?.trim() || race.startTime || '')));
     const feeLabel = $derived.by(() => {
         const { min, max } = arenaFeeRange({ ...race, distances: distanceList });
-        const free = distanceList.some((distance) => distance.fee === 0);
-        if (free) return max == null ? '무료' : '무료 ~ ' + max.toLocaleString('ko-KR') + '원';
+        if (min === 0) return max ? '무료 ~ ' + max.toLocaleString('ko-KR') + '원' : '무료';
         if (min == null) return '확인 필요';
         const low = min.toLocaleString('ko-KR');
         return max != null && max !== min ? low + ' ~ ' + max.toLocaleString('ko-KR') + '원' : low + '원';
@@ -1619,6 +1618,9 @@
     }
     .rd-tl__boundary { font-size: 12px; font-weight: 500; }
     .rd-tl__event { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px var(--sp-2); }
+    .rd-tl__label small { display: block; margin-top: 4px; }
+    .rd-tl__label small, .rd-tl__label a { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    .rd-tl__label a { display: inline-block; margin-inline-start: 6px; text-decoration: underline; }
     .rd-tl__label { word-break: keep-all; overflow-wrap: anywhere; }
     .rd-tl__item--bold .rd-tl__label { font-weight: 700; }
     .rd-tl__item--done { color: var(--text-muted); font-weight: 500; }
