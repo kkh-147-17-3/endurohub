@@ -43,12 +43,24 @@ def calendar_detail(race: Race) -> str | None:
     return None
 
 
+def same_registration(*urls: str) -> bool:
+    """Shared rulebooks can omit an entry code. Explicit codes must be unique and consistent."""
+    identifiers: dict[str, str] = {}
+    for url in urls:
+        for key, values in parse_qs(urlsplit(url).query, keep_blank_values=True).items():
+            if key not in ('csno', 'opp', 'wma', 'race_id', 'event_id'):
+                continue
+            if len(values) != 1 or not values[0] or identifiers.setdefault(key, values[0]) != values[0]:
+                return False
+    return True
+
+
 def matches_target(race: Race, token: str, url: str) -> bool:
     try:
         detail = urlsplit(url)
         root = urlsplit(enrichment_url(race) or '')
         host = root.hostname
-        if is_roadrun(race.official_url):
+        if is_roadrun(race.official_url) or not same_registration(root.geturl(), url):
             return False
         path = re.match(r'^/(?:comp|competitions)/[^/]+', root.path)
         if path and not (detail.path + '/').startswith(path[0] + '/'):
@@ -69,8 +81,32 @@ def matches_target(race: Race, token: str, url: str) -> bool:
         return False
 
 
+def conditional_event(race: Race, values: dict[str, Any]) -> bool:
+    """Only an independently dated rulebook and its exact registration detail can omit a public price."""
+    sources, rows = values.get('sources', []), values.get('distances', [])
+    if (len(sources) < 2 or sources[0] != values['detail_url'] or not rows
+            or any(not matches_target(race, values['identity'], url) for url in sources)):
+        return False
+    event, *books = [parse_qs(urlsplit(source).query, keep_blank_values=True) for source in sources]
+    if (event.get('link') != ['event'] or event.get('einc') != ['eindex']
+            or any(len(event.get(k, [])) != 1 or not event[k][0] for k in ('csno', 'opp'))
+            or any(book.get('link') != ['docview'] or book.get('csno') != event['csno']
+                   or not book.get('doc') or ('opp' in book and book['opp'] != event['opp']) for book in books)):
+        return False
+    groups = None
+    for row in rows:
+        options = row.get('fee_options', [])
+        labels = {o['name'] for o in options}
+        if ('fee' in row or len(labels) < 2 or len(labels) != len(options) or any(o['general'] for o in options)
+                or any(not re.fullmatch('[가-힣]{1,10}', label) for label in labels)
+                or (groups and groups != labels)):
+            return False
+        groups = labels
+    return len({course_key(r['name']) for r in rows}) == len(rows)
+
+
 def generic_gift(value: str) -> bool:
-    return ''.join(value.split()) in {'완주기념품', '기념품', '사은품', '참가기념품', '완주품', '참가품'}
+    return ''.join(value.split()) in {'완주기념품', '기념품', '사은품', '참가기념품', '완주품', '참가품', '대회기념품'}
 
 
 def course_audit(race: Race) -> dict[str, Any] | None:
@@ -119,6 +155,12 @@ def confirmed_fields(race: Race) -> dict[str, Any] | None:
     if not proof or proof.get('venue_conflict') or proof.get('provisional_date') or proof['identity'] != identity(race):
         return None
     result = {'date': True, 'location': True, 'url': proof['url']}
+    if proof.get('corroborating_url'):
+        result['corroborating_url'] = proof['corroborating_url']
+        if (not race.registration_review and race.registration_end and race.registration_end_time
+                and proof.get('registration_end') == str(race.registration_end)
+                and proof.get('registration_end_time') == race.registration_end_time.strftime('%H:%M')):
+            result.update(registration_end=proof['registration_end'], registration_end_time=proof['registration_end_time'])
     if proof.get('courses') and proof.get('snapshot') == race.distances:
         result['courses'] = proof['courses']
         if proof.get('disputed') and proof.get('proposal'):
@@ -243,15 +285,21 @@ def _alias_only(change: RacePendingChange, current: list[Any], corrected: list[d
 
 def merge_schedule(race: Race, values: dict[str, Any]) -> list[str]:
     from races.models import schedule_errors
-    if race.schedule_under_review or race.verified_at or race.source == 'manual' or race.registration_phases:
+    if race.verified_at or race.source == 'manual' or race.registration_phases:
         return []
+    if race.schedule_under_review:
+        # A second document can confirm a cutoff on the existing date. Never infer an open state.
+        if (not values.get('corroborating_url') or race.registration_review or not race.registration_end
+                or values.get('registration_end') != race.registration_end):
+            return []
+        values = {k: v for k, v in values.items() if k in {'registration_end', 'registration_end_time', 'detail_url'}}
     changed = []
     reviews = dict(race.organizer_review or {})
     locked = set(race.locked_fields or [])
-    for field in ('registration_end', 'registration_end_time', 'start_time', 'gathering_time'):
+    for field in ('registration_end', 'registration_end_time', 'start_time', 'gathering_time', 'race_end_date'):
         incoming = values.get(field)
         current = getattr(race, field)
-        if incoming is None or current == incoming or field in locked:
+        if incoming is None or current == incoming or field in locked or owner(race, field) == 'admin':
             continue
         if field.startswith('registration'):
             if {'registration_end', 'registration_end_time'} & locked:
@@ -389,7 +437,7 @@ def _merge_venue(race: Race, location: str, url: str) -> list[str]:
 def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> list[str]:
     if values.get('cancellation'):
         return _queue_cancellation(race, values)
-    if cancellation_pending(race):
+    if cancellation_pending(race) or race.organizer_event_review or race.period_race:
         return []
     changed = _merge_venue(race, values['location'], values['detail_url']) if values.get('location') else []
     if not values.get('provisional_date'):
@@ -412,7 +460,8 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
             fee_review = history.filter(source='organizer', status='pending', new_value=proposed,
                                         organizer_data__identity=identity(race)).first()
     gifts = [g for g in values.get('giveaways', []) if not generic_gift(g)]
-    if gifts and 'giveaways' in allowed:
+    if (gifts and 'giveaways' in allowed and owner(race, 'giveaways') != 'admin'
+            and not race.pending_changes.filter(field_name='giveaways', status='pending').exclude(source='roadrun').exists()):
         kept = [g for g in (race.giveaways or []) if isinstance(g, str) and not generic_gift(g)]
         cleaned = list(dict.fromkeys(kept + gifts))
         if race.giveaways != cleaned:
@@ -421,6 +470,15 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
 
     rows = values.get('distances')
     proof: dict[str, Any] = {'identity': identity(race), 'url': values['detail_url']}
+    if values.get('conditional_fees'):
+        proof['sources'] = values['sources']
+    if corroborating_url := values.get('corroborating_url'):
+        proof['corroborating_url'] = corroborating_url
+        if (race.registration_end and race.registration_end_time
+                and values.get('registration_end') == race.registration_end
+                and values.get('registration_end_time') == race.registration_end_time):
+            proof.update(registration_end=str(race.registration_end),
+                         registration_end_time=race.registration_end_time.strftime('%H:%M'))
     if rows and 'distances' in allowed:
         if conflicting:
             # An unresolved published price is not a new quote, even if the
@@ -428,6 +486,7 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
             rows = [{'name': r['name']} if course_key(r['name']) in conflicting else r for r in rows]
         existing = race.distances or []
         disputed = set()
+        schedule_disputes = set()
         merged = [dict(d) if isinstance(d, dict) else {'name': d} for d in existing]
         for row in rows:
             row = dict(row)
@@ -437,10 +496,14 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
                 eligible = [o['price'] for o in options if o['general']]
                 if eligible:
                     row['fee'] = min(eligible)
-                else:
+                elif not values.get('conditional_fees'):
                     disputed.add(course_key(row['name']))
             key = course_key(row['name'])
             matching = [d for d in merged if course_key(d.get('name') or '') == key]
+            if values.get('conditional_fees') and any(d.get('fee') for d in matching):
+                disputed.add(key)
+                for d in matching:
+                    d.pop('fee', None)
             if not matching:
                 merged.append(row)
             elif len(matching) > 1:
@@ -454,6 +517,16 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
                             d['fee_options'] = options
             else:
                 current = matching[0]
+                for field in ('start_time', 'waves', 'selectable_days', 'repeat_entry_allowed'):
+                    if field not in row:
+                        continue
+                    if current.get(field) not in (None, row[field]):
+                        schedule_disputes.add(key)
+                    if field == 'waves' and current.pop('start_time', None):
+                        schedule_disputes.add(key)
+                    if field == 'start_time' and current.pop('waves', None):
+                        schedule_disputes.add(key)
+                    current[field] = row[field]
                 for field in ('fee', 'fee_options', 'cutoff'):
                     if field not in row:
                         continue
@@ -465,7 +538,7 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
         proposals = race.pending_changes.filter(field_name='distances')
         outstanding = proposals.select_for_update().filter(status='pending').exclude(source='roadrun')
         pending = outstanding.first()
-        if disputed:
+        if disputed or schedule_disputes:
             old, new = (json.dumps(v, ensure_ascii=False) for v in (existing, merged))
             if pending and _alias_only(pending, existing, merged) and outstanding.count() == 1:
                 now = timezone.now()
@@ -484,7 +557,7 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
             if pending and pending.old_value == old and pending.new_value == new:
                 proof.update(disputed=sorted(disputed), proposal=pending.pk, snapshot=existing)
                 proof['courses'] = [
-                    {'name': r['name']} if course_key(r['name']) in disputed else r for r in rows
+                    {'name': r['name']} if course_key(r['name']) in disputed | schedule_disputes else r for r in rows
                     if any(course_key(d['name']) == course_key(r['name']) for d in merged[:len(existing)])
                 ]
         elif not pending:
@@ -517,12 +590,14 @@ def merge_official(race: Race, values: dict[str, Any], allowed: set[str]) -> lis
         changed.append('official_evidence')
     if changed:
         race.save(update_fields=[*changed, 'updated_at'])
-    guide = {'title', 'race_date', 'location'}
-    if enrichment_url(race) == race.official_url:
+    guide = {'race_date', 'location'}
+    if not values.get('corroborating_url'):
+        guide.add('title')
+    if not values.get('corroborating_url') and enrichment_url(race) == race.official_url:
         guide.add('official_url')
     if not venue_matches:
         guide.discard('location')
-    for field in ('start_time', 'gathering_time'):
+    for field in ('start_time', 'gathering_time', 'race_end_date'):
         if values.get(field) is not None and values[field] == getattr(race, field):
             guide.add(field)
     if gifts and 'giveaways' in allowed and all(g in (race.giveaways or []) for g in gifts):

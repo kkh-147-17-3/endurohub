@@ -92,7 +92,7 @@ export function calendarFilterParams(
 }
 
 export function canRegister(race: Race): boolean {
-	return race.status === 'registration_open' && !race.scheduleUnderReview;
+	return race.status === 'registration_open' && !race.scheduleUnderReview && !race.registrationReview;
 }
 
 function matchesStatus(race: Race, status: string): boolean {
@@ -100,7 +100,7 @@ function matchesStatus(race: Race, status: string): boolean {
 		const days = race.daysUntilRegistrationEnd;
 		return canRegister(race) && days != null && days >= 0 && days <= 7;
 	}
-	if (race.scheduleUnderReview && (status === 'registration_open' || status === 'registration_closed')) return false;
+	if ((race.scheduleUnderReview || race.registrationReview) && (status === 'registration_open' || status === 'registration_closed')) return false;
 	return race.status === status;
 }
 

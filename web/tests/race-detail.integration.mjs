@@ -18,6 +18,43 @@ const archive = {
     giveaways: ['초경량 러닝 조끼', '배번호 안에 동봉되는 기념증지(기록증지)', '메달', '참가 한장 기념품', '모바일기록증'],
 };
 const cases = {
+    selectable: {
+        title: '여름 트레일', status: 'registration_closed', raceDate: '2099-07-18', raceEndDate: null,
+        startTime: '08:00:00', distances: [{ name: '18km', fee: 90000, repeatEntryAllowed: true,
+            selectableDays: ['2099-07-18', '2099-07-19'], waves: [
+                { name: 'A그룹', time: '08:00' }, { name: 'B그룹', time: '08:10' },
+            ] }],
+    },
+    teamPeriod: {
+        title: '새해 팀 챌린지', status: 'registration_closed', raceDate: '2099-01-04', raceEndDate: '2099-01-24',
+        startTime: null, location: '전국', distances: [], entryFee: null, description: '', address: null,
+        registrationStart: '2098-12-08', registrationEnd: '2098-12-30',
+        periodRace: {
+            startDate: '2099-01-04', endDate: '2099-01-24', teamSize: 15, rosterDeadline: '2098-12-30',
+            verification: '러닝 앱 기록과 캡처로 인증합니다.', finale: { day: '2099-01-24', time: '07:00' },
+            phases: [
+                { name: '슈퍼 얼리버드', start: '2098-12-08', end: '2098-12-20', perPerson: 50000 },
+                { name: '본모집', start: '2098-12-28', end: '2098-12-30', perPerson: 60000 },
+            ],
+        },
+    },
+    corroborated: {
+        status: 'upcoming', raceDate: '2099-04-04', scheduleUnderReview: true,
+        officialConfirmation: { date: true, location: true, courses: distances,
+            url: 'https://example.org/guide', corroboratingUrl: 'https://example.org/notice',
+            registrationEnd: '2099-03-15', registrationEndTime: '12:00' },
+    },
+    conditional: {
+        status: 'upcoming', raceDate: '2099-05-16', scheduleUnderReview: true,
+        officialConfirmation: { date: true, location: true, url: 'https://example.org/guide',
+            courses: [{ name: '48km', feeOptions: [
+                { name: '서울', price: 180000, general: false }, { name: '지방', price: 100000, general: false },
+            ] }] },
+    },
+    heldRegistration: {
+        status: 'upcoming', raceDate: '2099-05-16', registrationReview: true,
+        registrationStart: null, registrationEnd: null, description: '', startTime: '17:00:00',
+    },
     archive,
     announced: {},
     narrow: { title: '제23회 한강시민마라톤 서울특별시 동호인 및 일반부 챌린지 대회' },
@@ -317,4 +354,69 @@ test('the first screen identifies a finished race with its date, start, and venu
     assert.doesNotMatch(summary, /지난 대회일/);
     assert.equal(textOf(html).match(/09:00/g)?.length, 1);
     assert.match(html, /id="location".*서울특별시 영등포구 여의서로 62/s);
+});
+
+
+test('기간형 팀전은 피날레와 모집별 1인 참가비를 분리한다', async () => {
+    const html = await render('teamPeriod');
+    const text = textOf(html);
+    assert.match(text, /15명/);
+    assert.match(text, /피날레.{0,35}07:00/);
+    assert.match(text, /슈퍼 얼리버드.{0,70}1인 50,000원/);
+    assert.match(text, /본모집.{0,70}1인 60,000원/);
+    assert.match(text, /명단 마감/);
+    assert.match(text, /러닝 앱 기록/);
+    assert.doesNotMatch(text, /출발 시간|00:00|참가 신청하기|1500km|참가비 확인 필요/);
+});
+
+test('두 공지가 확인한 경우 마감 시각과 근거 링크를 함께 표시한다', async () => {
+    const html = await render('corroborated');
+    assert.match(html, /href="https:\/\/example.org\/notice"/);
+    assert.match(textOf(html), /접수 마감.{0,35}12:00/);
+    assert.doesNotMatch(textOf(html), /참가 신청하기/);
+});
+
+test('지역별 금액은 상세에 개별 표시하고 최저가를 만들지 않는다', async () => {
+    const text = textOf(await render('conditional'));
+    assert.match(text, /서울\s*180,000원/);
+    assert.match(text, /지방\s*100,000원/);
+    assert.doesNotMatch(text, /100,000원\s*(?:~|부터)|무료/);
+});
+
+test('접수 일정만 검토하면 확인된 출발 시각과 장소는 유지한다', async () => {
+    const text = textOf(await render('heldRegistration'));
+    assert.match(text, /접수 확인 필요/);
+    assert.match(text, /17:00/);
+    assert.match(text, /여의도 물빛무대 앞 광장/);
+    assert.doesNotMatch(text, /참가 신청하기|접수 알림 받기|일정 확인 필요/);
+});
+
+
+test('선택 참가일은 연속 경기와 구분하고 그룹별 출발 시각을 표시한다', async () => {
+    const html = await render('selectable');
+    const text = textOf(html);
+    assert.match(text, /참가일 선택/);
+    assert.match(text, /2099\.07\.18.*2099\.07\.19/);
+    assert.match(text, /중복 출전 가능/);
+    assert.match(text, /A그룹\s*08:00.*B그룹\s*08:10/);
+    assert.doesNotMatch(textOf(hero(html)), /출발 시간 08:00/);
+});
+
+
+test('모바일에서 검토 안내와 선택일, 팀 모집, 지역별 금액을 화면 안에 표시한다', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await detailPage(t, 320, 640);
+    for (const [slug, expected] of [
+        ['heldRegistration', '접수 확인 필요'], ['conditional', '180,000원'],
+        ['teamPeriod', '슈퍼 얼리버드'], ['selectable', '중복 출전 가능'],
+        ['corroborated', '접수 공지'],
+    ]) {
+        await page.goto(server.baseUrl + '/races/' + slug, { waitUntil: 'networkidle' });
+        const text = page.getByText(expected).first();
+        await text.scrollIntoViewIfNeeded();
+        const box = await text.boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= 321, slug + ' ' + expected);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), slug);
+    }
 });

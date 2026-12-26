@@ -45,8 +45,9 @@
   },
   "715": {
     "day": "2027-01-10",
-    "visit": "/info/summary",
-    "outcome": "PAGE_LOAD_FAILED"
+    "visit": "/",
+    "outcome": "MATCHED",
+    "venue": "여수 진남경기장"
   },
   "716": {
     "day": "2027-01-23",
@@ -211,7 +212,8 @@
   "771": {
     "day": "2027-05-16",
     "visit": "opp=20260512131700&csno=20150930092416",
-    "outcome": "TITLE_MISMATCH"
+    "outcome": "MATCHED",
+    "venue": "화엄사 주차장"
   },
   "772": {
     "day": "2027-05-16",
@@ -250,12 +252,12 @@
   "781": {
     "day": "2027-08-15",
     "visit": "opp=20260805124231&csno=20191209143330",
-    "outcome": "TITLE_MISMATCH"
+    "outcome": "VENUE_CONFLICT"
   },
   "782": {
     "day": "2027-09-25",
     "visit": "/JTR",
-    "outcome": "RACE_DAY_UNCONFIRMED"
+    "outcome": "SEASON_MISMATCH"
   },
   "783": {
     "day": "2027-09-26",
@@ -330,7 +332,8 @@
   "812": {
     "day": "2027-04-04",
     "visit": "/run/9000.asp?T=1",
-    "outcome": "EDITION_MISSING"
+    "outcome": "MATCHED",
+    "venue": "신정교하부육상트랙구장"
   },
   "813": {
     "day": "2027-04-04",

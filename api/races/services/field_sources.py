@@ -13,7 +13,7 @@ from races.models import Race, RaceSourceConflict
 
 TRACKED = set(Race.CRAWLER_TRACKED_FIELDS) | {
     'giveaways', 'course_images', 'course_image_uploads', 'giveaway_images', 'giveaway_image_uploads',
-    'status', 'registration_phases', 'organizer_notices',
+    'status', 'registration_phases', 'organizer_notices', 'period_race',
 }
 
 PRIORITY = {'roadrun': 1, 'official': 2, 'official_notice': 3, 'admin': 4}

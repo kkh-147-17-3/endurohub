@@ -1,5 +1,6 @@
 """Read a whole organizer table, retaining option and distance associations."""
 import hashlib
+from datetime import date
 import re
 from io import BytesIO
 
@@ -25,6 +26,8 @@ class Guide(BaseModel):
     start: str | None
     gathering: str | None
     entries: list[Entry]
+    deadline: str | None = None
+    deadline_time: str | None = None
 
 
 class RaceStart(BaseModel):
@@ -57,7 +60,7 @@ def timetable(images, cache):
 
 
 def read(image, cache):
-    key = ("guide-v1", config.EXTRACTION_MODEL, hashlib.sha256(image).digest())
+    key = ("guide-v2", config.EXTRACTION_MODEL, hashlib.sha256(image).digest())
     if key not in cache:
         panels = []
         with Image.open(BytesIO(image), formats=("PNG", "JPEG", "WEBP", "GIF")) as im:
@@ -76,7 +79,8 @@ def read(image, cache):
             "general은 일반인이 별도 자격 없이 선택 가능할 때만 true. 주민·마니아·특별할인·단체는 false. "
             "티셔츠와 마라톤화 선택 가능하면 별도 행으로. 참가자·완주자 기념품만, 배번호·기록칩·보급품·추첨·시상은 제외. "
             "개최일은 YYYY-MM-DD, 출발과 집결은 각각 HH:MM. 집결 장소와 대회명을 그대로 읽는다. "
-            "경품·반복 구간·접수 날짜·배송·환불비·추가금 제외. 미상은 null 또는 빈 배열.",
+            "deadline은 명시된 전체 참가 접수 마감일 YYYY-MM-DD, deadline_time은 해당 시각 HH:MM. "
+            "환불·입금·명단 마감은 제외. 경품·반복 구간·배송·환불비·추가금 제외. 미상은 null 또는 빈 배열.",
             Guide, tuple(panels))
     return cache[key]
 
@@ -102,9 +106,9 @@ def participant_gift(value: str) -> bool:
     """Filter generic labels, operational supplies and prizes across OCR and HTML."""
     key = re.sub(r"\s+", "", value)
     return (2 <= len(value.strip()) <= 30
-            and key not in {"기념품", "완주기념품", "사은품", "참가기념품", "완주품", "참가품", "미정", "준비중", "없음"}
+            and key not in {"기념품", "완주기념품", "사은품", "참가기념품", "완주품", "참가품", "대회기념품", "미정", "준비중", "없음"}
             and not re.search(r"추첨|경품|시상|순위|상금|입상자|배번호?|(?:참가)?번호표|기록(?:측정)?칩|"
-                              r"타이밍칩|기록증|생수|간식|보급품|셔틀", key))
+                              r"타이밍칩|기록증|안내(?:책자|서|문)|생수|간식|보급품|셔틀", key))
 
 
 def team_prices(text):
@@ -232,6 +236,15 @@ def add_details(payload, guide, rows, missing):
     for field, t in [("gatheringTime", guide.gathering), ("startTime", guide.start)]:
         if t and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", t):
             payload[field] = t
+    if (deadline := getattr(guide, "deadline", None)) and getattr(guide, "date", None):
+        try:
+            days = (date.fromisoformat(guide.date) - date.fromisoformat(deadline)).days
+        except ValueError:
+            days = -1
+        if 0 <= days <= 365:
+            payload["registrationEnd"] = deadline
+            if (cutoff := getattr(guide, "deadline_time", None)) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", cutoff):
+                payload["registrationEndTime"] = cutoff
     if "distances" in missing and rows:
         payload["distances"] = rows
     if "giveaways" in missing:
@@ -253,3 +266,18 @@ def read_text(text, cache):
             + text[:18000], Guide)
     return cache[key]
 
+
+class NoticeText(BaseModel):
+    text: str | None
+
+
+def notice_text(image, cache):
+    key = ("notice-text-v1", config.EXTRACTION_MODEL, hashlib.sha256(image).digest())
+    if key not in cache:
+        cache[key] = extraction_api._extract(
+            "이미지에 실제 인쇄된 제목과 본문 중 기념품 종류·지급 대상·접수 마감·환불 기한을 "
+            "날짜와 함께 원문 순서대로 옮긴다. 표의 치수, 연락처, 계좌, 배송일은 제외한다. "
+            "보이지 않는 연도나 문구를 보충하지 않는다. 읽을 수 없으면 null.",
+            NoticeText, extraction_api._review_preview(image),
+        ).text or ""
+    return cache[key][:700]

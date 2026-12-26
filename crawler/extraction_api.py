@@ -52,6 +52,10 @@ def _review_preview(data: bytes) -> bytes:
         return out.getvalue()
 
 
+class ImageDecodeError(ValueError):
+    """The input could not be decoded or safely resized before calling the model."""
+
+
 def classify_image(image: bytes, context: str, race_date: str | None = None) -> str:
     prompt = (
         "이미지에 지리적 배경 지도나 코스 약도가 있으면 has_map, 그 위에 경기를 따라갈 수 있는 "
@@ -68,7 +72,11 @@ def classify_image(image: bytes, context: str, race_date: str | None = None) -> 
         "여러 지급품 사진에 배번호가 함께 보이는 경우는 false. "
         "파일명과 주변 문구로 지도 존재를 추측하지 말 것. 참고 자료 " + json.dumps(context, ensure_ascii=False)
     )
-    result = _extract(prompt, _RaceImage, _review_preview(image))
+    try:
+        preview = _review_preview(image)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise ImageDecodeError("이미지 파일을 읽을 수 없습니다.") from exc
+    result = _extract(prompt, _RaceImage, preview)
     if result.is_bib or (result.edition_year and race_date and str(result.edition_year) != race_date[:4]):
         return "other"
     if result.kind in ("course", "course_diagram"):

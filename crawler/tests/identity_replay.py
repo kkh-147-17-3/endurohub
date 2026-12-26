@@ -95,7 +95,10 @@ class Replay:
         kind = event["resourceType"]
         status, headers, body = 204, {}, b""
         if kind == "Document":
-            if self.pages and url not in self.declared and url not in self.links:
+            # A deep-link 404 permits a single same-origin / request. Its menu must be discovered anew.
+            home = (len(self.pages) == 1 and PAGES[self.pages[0]]["status"] == 404
+                    and url == urljoin(self.pages[0], "/"))
+            if self.pages and not home and url not in self.declared and url not in self.links:
                 self.undiscovered.append(url)
             self.pages.append(url)
             doc = PAGES.get(url)
@@ -174,6 +177,16 @@ class Replay:
                     return data
 
                 stack.enter_context(patch.object(extraction_api, "_review_preview", side_effect=track_preview))
+                read_note = guides.notice_text
+
+                def recorded_notice(data, cache):
+                    record = READINGS.get(hashlib.sha256(data).hexdigest(), {})
+                    if "text" in record:
+                        self.calls.append("NoticeText")
+                        return record["text"]
+                    return read_note(data, cache)
+
+                stack.enter_context(patch.object(guides, "notice_text", side_effect=recorded_notice))
                 read_guide = guides.read
                 read_set = guides.timetable
 
@@ -188,7 +201,7 @@ class Replay:
 
                 def recorded(data, cache):
                     record = READINGS.get(hashlib.sha256(data).hexdigest())
-                    if record is not None:
+                    if record is not None and "text" not in record:
                         self.calls.append("Guide")
                         return guides.Guide.model_validate(record)
                     return read_guide(data, cache)
@@ -205,6 +218,8 @@ class Replay:
                         raise
                 if schema is EnrichExtraction:
                     return EnrichExtraction()
+                if schema is guides.NoticeText:
+                    return schema(text=None)
                 if schema is guides.Guide:
                     return guides.Guide(title=None, date=None, venue=None, start=None, gathering=None, entries=[])
                 if schema is extraction_api._RaceImage:

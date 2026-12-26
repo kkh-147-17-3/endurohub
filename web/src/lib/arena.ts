@@ -117,7 +117,7 @@ export function arenaShortDate(date: string | null): string {
 
 /** Open registrations only count down to a known deadline. */
 export function arenaDday(race: Race): { value: number | null; urgent: boolean } {
-    if (race.status === 'cancelled' || race.scheduleUnderReview) return { value: null, urgent: false };
+    if (race.status === 'cancelled' || race.scheduleUnderReview || race.registrationReview) return { value: null, urgent: false };
     const v = race.daysUntilRegistrationEnd ?? (race.status === 'registration_open' ? null : race.daysUntilRace);
     if (v == null) return { value: null, urgent: false };
     return { value: v, urgent: v >= 0 && v <= 7 };

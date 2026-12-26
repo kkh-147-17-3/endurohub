@@ -645,3 +645,15 @@ def test_nationwide_challenge_uses_start_of_the_current_period_and_linked_organi
     assert not period(root.replace("4일 월", "5일 화"), faq, race)
     assert not period(root, faq, dict(race, location="서울역"))
     assert not period(root.replace("기록 인증", "운영 안내"), faq, race)
+
+
+def test_missing_edition_corroboration_cannot_discard_a_different_season():
+    from types import SimpleNamespace
+    from crawler import identity
+
+    race = dict(title="제4회 2027 한빛봄꽃레이스", raceDate="2027-04-04", location="한빛강변공원")
+    guide = SimpleNamespace(title="2027 한빛봄꽃레이스 Spring Flower Race", date=race["raceDate"], venue=race["location"])
+    assert identity.corroborates_edition(guide, race)
+    for subtitle in ("Fall", "Autumn Trail", "SPRING & WINTER", "Summer Run"):
+        guide.title = "2027 한빛봄꽃레이스 " + subtitle
+        assert not identity.corroborates_edition(guide, race)

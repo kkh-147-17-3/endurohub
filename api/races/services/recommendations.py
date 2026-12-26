@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from core.models import AnalyticsEvent
 
-from ..constants import REGIONS, SCHEDULE_FIELDS, SPORT_LABELS
+from ..constants import REGIONS, SCHEDULE_FIELDS, SCHEDULE_REVIEW_FIELDS, SPORT_LABELS
 from ..models import Race, RaceFavorite, RaceParticipation, RacePendingChange
 from ..publication import public_races
 
@@ -109,6 +109,7 @@ def eligible_races(*, include_closed: bool = False) -> QuerySet[Race]:
     candidates = (
         public_races().upcoming().by_status(statuses)
         .filter(schedule_under_review=False)
+        .exclude(organizer_review__has_any_keys=SCHEDULE_REVIEW_FIELDS)
         .exclude(pk__in=RacePendingChange.objects.filter(
             status='pending', field_name__in=SCHEDULE_FIELDS,
         ).values('race_id'))

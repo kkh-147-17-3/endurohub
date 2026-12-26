@@ -306,3 +306,39 @@ class SourcePriorityTests(TestCase):
         self.assertTrue(change.approve('editor'))
         self.race.refresh_from_db()
         self.assertEqual(self.race.status, 'cancelled')
+
+    def test_unnumbered_poster_does_not_resolve_pending_title_or_official_link(self) -> None:
+        for field, value in [('title', '다른 회차'), ('official_url', 'https://club.example/unverified')]:
+            self.race.pending_changes.create(field_name=field, source='roadrun',
+                                            old_value=getattr(self.race, field), new_value=value)
+        self.official(corroborating_url='https://club.example/notice', location=self.race.location)
+        self.assertEqual(set(self.pending.values_list('field_name', flat=True)), {'title', 'official_url'})
+        self.assertEqual(self.sources['race_date']['source'], 'official')
+
+    def test_stale_window_holds_both_ends_against_roadrun(self) -> None:
+        from races.services.organizer_reviews import queue_checks
+
+        self.race.registration_start = date(2098, 2, 1)
+        self.race.registration_end = date(2098, 9, 30)
+        self.race.save()
+        queue_checks(self.race, [{'code': 'STALE_REGISTRATION', 'start': '2098-02-01', 'end': '2098-09-30',
+                                  'summary': '이전 요강과 같은 기간', 'sources': [self.guide]}])
+        check = self.pending.get()
+        self.crawl(registration_start=date(2099, 1, 1), registration_end=date(2099, 2, 14))
+        self.assertEqual(list(self.pending), [check])
+        self.assertEqual(self.race.registration_start, date(2098, 2, 1))
+        self.assertEqual(self.race.registration_end, date(2098, 9, 30))
+        self.assertEqual(set(self.race.source_conflicts.values_list('field_name', flat=True)),
+                         {'registration_start', 'registration_end'})
+
+    def test_admin_or_pending_generic_gift_is_not_replaced(self) -> None:
+        self.race.giveaways = ['대회 기념품']
+        self.race.save()
+        self.race.pending_changes.create(field_name='giveaways', source='organizer', new_value='["완주메달"]')
+        self.official(giveaways=['티셔츠'])
+        self.assertEqual(self.race.giveaways, ['대회 기념품'])
+        self.pending.update(status='rejected')
+        self.race.field_sources = {'giveaways': {'source': 'admin'}}
+        self.race.save()
+        self.official(giveaways=['티셔츠'])
+        self.assertEqual(self.race.giveaways, ['대회 기념품'])

@@ -716,6 +716,12 @@ class RaceAdmin(ModelAdmin):
             'RACE_DAY_UNCONFIRMED': '기간 중 출발일 미확인', 'MENU_DISCOVERY_FAILED': '상세 탐색 실패',
             'PAGE_EMPTY': '빈 페이지', 'PAGE_LOAD_FAILED': '접근 실패', 'OUT_OF_SCOPE': '다른 사이트 또는 회차',
             'IMAGE_READ_FAILED': '이미지 판독 실패', 'MATCHED': '동일 대회 확인',
+            'IMAGE_DOWNLOAD_FAILED': '이미지 다운로드 실패', 'IMAGE_DECODE_FAILED': '이미지 파일 해석 실패',
+            'IMAGE_MODEL_FAILED': 'AI 이미지 판독 오류', 'IMAGE_REJECTED': '관련 없는 이미지',
+            'COLLECTED': '이미지 확인', 'SEASON_MISMATCH': '다른 시즌 요강',
+            'VENUE_CONFLICT': '공식 자료 간 장소 충돌', 'OPTION_CONFLICT': '참가비 조건 불명확',
+            'START_CONFLICT': '출발 시각 충돌', 'REFUND_DEADLINE': '마감 근거 검토',
+            'STALE_REGISTRATION': '이전 회차 접수 기간', 'KIT_SCOPE': '지급 대상 확인 필요',
             'EDITION_MISSING': '회차 근거 부족', 'POSTER_UNCONFIRMED': '포스터 근거 부족',
             'FEE_CONFLICT': '공식 자료 간 참가비 충돌', 'DATE_CONFLICT': '공식 자료 간 개최일 충돌',
             'VIRTUAL_PERIOD': '비대면 누적형', 'PROVISIONAL_DATE': '개최일 예정', 'NAVIGATION_LIMIT': '탐색 한도 도달',
@@ -723,7 +729,9 @@ class RaceAdmin(ModelAdmin):
             'NO_CANDIDATE': '수집 근거 없음', 'NOT_ANNOUNCED': '공개 전', 'UNCHANGED': '변경 없음',
             'IDENTITY_MISMATCH': '대회 불일치', 'IDENTITY_INSUFFICIENT': '동일 대회 근거 부족',
         }
-        labels = {**RacePendingChange.FIELD_LABELS, 'schedule': '일정', 'error': '수집 오류'}
+        labels = {**RacePendingChange.FIELD_LABELS, 'schedule': '일정', 'error': '수집 오류',
+                  'giveaways': '기념품', 'giveaway_images': '기념품 사진', 'course_images': '코스 이미지',
+                  'artwork': '요강 이미지'}
         fields = format_html_join(
             '', '<tr><th>{}</th><td>{}</td></tr>',
             ((labels.get(name, name), reasons.get(value, value)) for name, value in sorted(report.get('fields', {}).items())),
@@ -738,9 +746,27 @@ class RaceAdmin(ModelAdmin):
             '<h4>공식 페이지 탐색 기록</h4><table><tr><th>주소</th><th>HTTP</th><th>판정</th><th>본문</th>'
             '<th>프레임</th><th>후보 링크</th><th>판독 시도</th><th>근거</th></tr>{}</table>', attempts,
         ) if attempts else ''
-        return format_html('<p>{}</p><table>{}</table><p>{}</p><p>{}</p>{}{}',
+        stages = {'download': '다운로드', 'decode': '파일 해석', 'model': 'AI 판독',
+                  'cache': '기존 판정 재사용', 'text': '안내 문구'}
+        media = format_html_join(
+            '', '<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
+            ((labels.get(m['field'], m['field']), stages.get(m['stage'], m['stage']),
+              reasons.get(m['result'], m['result']), m['url']) for m in report.get('media', [])),
+        )
+        pictures = format_html('<h4>이미지별 확인 결과</h4><table>{}</table>', media) if media else ''
+        # A verified race can have useful evidence even when an automated proposal is disallowed.
+        observations = format_html_join(
+            '', '<li><strong>{}</strong> {} {}</li>',
+            ((reasons.get(check['code'], check['code']), check['summary'],
+              format_html_join(' ', '<a href="{}" target="_blank" rel="noopener noreferrer">근거 {}</a>',
+                               ((url, i) for i, url in enumerate(check['sources'], 1)
+                                if url.startswith(('https://', 'http://')))))
+             for check in report.get('checks', [])),
+        )
+        checks = format_html('<h4>추가 확인 근거</h4><ul>{}</ul>', observations) if observations else ''
+        return format_html('<p>{}</p><table>{}</table><p>{}</p><p>{}</p>{}{}{}{}',
                            report['checked'], fields, report.get('notice') or '',
-                           ' / '.join(report.get('review', [])), links, trace)
+                           ' / '.join(report.get('review', [])), checks, links, trace, pictures)
 
     @admin.action(description='선택한 대회 공식 정보 재수집', permissions=['change'])
     def retry_enrichment(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
@@ -865,6 +891,10 @@ class RacePendingChangeAdmin(ModelAdmin):
 
     @admin.display(description='공식 원문 근거')
     def official_evidence(self, obj: RacePendingChange) -> str:
+        if check := (obj.organizer_data or {}).get('check'):
+            links = format_html_join('', '<p><a href="{}" target="_blank" rel="noopener noreferrer">{}</a></p>',
+                                     ((url, url) for url in check['sources'] if url.startswith(('http://', 'https://'))))
+            return format_html('<p>{}</p>{}', check['summary'], links)
         return format_html_join(
             '', '<p><a href="{}" target="_blank" rel="noopener noreferrer">{}</a><br>{}</p>',
             ((row.source, row.source, row.evidence) for row in
@@ -873,6 +903,32 @@ class RacePendingChangeAdmin(ModelAdmin):
 
     @admin.display(description='변경 내용')
     def value_comparison(self, obj: RacePendingChange) -> str:
+        if (obj.organizer_data or {}).get('check') and obj.new_value == obj.old_value:
+            return format_html('<p>{}</p><p>기존 값 유지 확인 · 변경이 필요하면 대회 정보에서 수정해 주세요.</p>',
+                               self.official_evidence(obj))
+        if obj.field_name == 'period_race' and (obj.organizer_data or {}).get('snapshot'):
+            import json
+
+            before = (obj.organizer_data or {})['snapshot']
+            entry = json.loads(obj.new_value or '{}')
+            rows = format_html_join('', '<li>{} ({} ~ {}) 1인 {}원</li>', (
+                (p['name'], p['start'], p['end'], f"{p['per_person']:,}") for p in entry['phases']
+            ))
+            links = format_html_join(' ', '<a href="{}" target="_blank" rel="noopener noreferrer">공식 자료 {}</a>',
+                                     ((url, i) for i, url in enumerate(entry['sources'], 1)
+                                      if url.startswith(('https://', 'http://'))))
+            return format_html(
+                '<p>기존 {} {} 출발, 개인 종목 {}</p>'
+                '<p>기존 접수 {}부터 등록된 마감일 {}까지. 기존 상태 {} 유지</p>'
+                '<p>승인하면 개인 종목과 첫날 출발 시각을 지우고 {} ~ {} 팀전으로 변경합니다.</p>'
+                '<p>팀당 {}명, 피날레 {} {}</p><p>{}</p>'
+                '<ul>{}</ul><p>접수 기간은 첫 모집일부터 마지막 모집일까지 적용합니다. 명단 마감은 {}입니다.</p>{}',
+                before['race_date'], before['start_time'] or '미정',
+                ', '.join(Race.distance_names(before['distances'])) or '없음',
+                before['registration_start'] or '미정', before['registration_end'] or '미정', before['status'] or '날짜 기준',
+                entry['start_date'], entry['end_date'], entry['team_size'], entry['finale']['day'],
+                entry['finale']['time'], entry['verification'], rows, entry['roster_deadline'], links,
+            )
         if table := comparison_table(obj):
             return table
         return format_html(

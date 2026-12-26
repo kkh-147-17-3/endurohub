@@ -129,7 +129,9 @@ def test_only_navigate_the_selected_series_and_season(session, number, own_path)
     else:
         assert not payload and not images
     if number in (757, 782):
-        assert all(urlsplit(u).path in ("", "/", "/JTR") for u in session.pages)
+        allowed = {"", "/", "/JTR", "/JTR_notice"} if number == 782 else {"", "/", "/JTR"}
+        assert all(urlsplit(u).path in allowed for u in session.pages)
+        assert ("/JTR_notice" in {urlsplit(u).path for u in session.pages}) == (number == 782)
     if number in (779, 780):
         assert session.race["_report"]["schedule"] == "PREVIOUS_EDITION"
 
@@ -157,7 +159,7 @@ def test_rendered_widget_supplies_date_and_venue_on_official_root(session, numbe
     (722, "2026112411281.png", {50000}),
     (794, "2026121418511.png", {50000}),
     (797, "TIME%20TABLE.png", {40000, 45000, 50000}),
-    (812, "2026122312511.png", None),
+    (812, "2026122312511.png", {50000}),
 ])
 def test_image_only_guide_is_read_and_verified(session, number, guide, prices):
     payload, images = session.crawl(number, fields=("distances", "schedule"))
@@ -165,16 +167,13 @@ def test_image_only_guide_is_read_and_verified(session, number, guide, prices):
     assert any(u.endswith(guide) for u in session.assets), session.assets
     assert "Guide" in session.calls
     assert not images
-    if prices is None:
+    if number == 812:
         assert any(urlsplit(u).port == 9002 for u in session.browser_only)
-        # The graphic gives the year and day but no proof of the numbered edition.
-        assert payload == {}
-        assert session.race["_report"]["schedule"] == "EDITION_MISSING"
-    else:
-        assert payload["detailUrl"] in session.links
-        assert {row["fee"] for row in payload["distances"]} == prices
-        assert {row["name"] for row in payload["distances"]} >= {"10km", "5km"}
-        assert payload["startTime"] == ("08:00" if number == 797 else "09:00")
+        assert payload["corroboratingUrl"] in session.pages
+    assert payload["detailUrl"] in session.links
+    assert {row["fee"] for row in payload["distances"]} == prices
+    assert {row["name"] for row in payload["distances"]} >= {"10km", "5km"}
+    assert payload["startTime"] == ("08:00" if number == 797 else "09:00")
     assert session.race["_trace"][-1]["posters"] >= 1
 
 
@@ -301,6 +300,9 @@ def test_registered_official_url(session, number):
         assert payload.get("identity") == number
         assert payload["detailUrl"] in session.pages and route(payload["detailUrl"])
         assert "cancellation" not in payload
+        if number == "715":
+            assert attempts[0]["status"] == 404 and attempts[0]["length"] > 1000
+            assert attempts[1]["status"] == 200 and attempts[1]["url"] == payload["detailUrl"]
         if number in {"730", "772", "776", "813"} and not session.live:
             assert session.browser_only
         if number == "814":

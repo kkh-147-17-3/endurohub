@@ -38,10 +38,13 @@ export function raceToEventCard(
 ): EventCardProps {
 	const daysToClose = race.daysUntilRegistrationEnd;
 	const reviewing = race.scheduleUnderReview && race.status !== 'cancelled';
-	const status = reviewing ? 'closing' : dsBadgeStatus(race.status, daysToClose);
+	const pendingEntry = race.registrationReview && race.status !== 'cancelled' && race.status !== 'finished';
+	const status = reviewing || pendingEntry ? 'closing' : dsBadgeStatus(race.status, daysToClose);
 	let statusLabel: string | undefined;
 	if (reviewing) {
 		statusLabel = '일정 확인 필요';
+	} else if (pendingEntry) {
+		statusLabel = '접수 확인 필요';
 	} else if (race.status === 'finished') {
 		statusLabel = '종료';
 	} else if (status === 'closing' && daysToClose != null) {

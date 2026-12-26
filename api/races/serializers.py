@@ -96,9 +96,13 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
                     data['status_label'] = '일정 확인 중'
                 if 'is_verified' in data:
                     data['is_verified'] = False
-        if (instance.schedule_under_review or invalid) and data['status'] != 'cancelled':
+        period_review = 'period_race' in (instance.organizer_review or {})
+        evidence_hold = instance.organizer_event_review
+        if (instance.schedule_under_review or invalid or evidence_hold) and data['status'] != 'cancelled':
             data['schedule_under_review'] = True
-            if not invalid and 'course_image_srcs' in data and (confirmed := confirmed_fields(instance)):
+            if evidence_hold and data['status'] != 'finished':
+                data.update(status='upcoming', status_label='일정 확인 중', is_registration_open=False)
+            if not evidence_hold and not invalid and 'course_image_srcs' in data and (confirmed := confirmed_fields(instance)):
                 if confirmed.get('courses'):
                     confirmed['courses'] = public_course_rows(confirmed['courses'])
                 data['official_confirmation'] = confirmed
@@ -107,13 +111,22 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
                 if CANCELLATION_ONLY.fullmatch(data.get(field) or ''):
                     data[field] = '' if field == 'location' else None
         apply_edition_guide(instance, data)
+        if period_review:
+            for field in ('race_end_date', 'distances', 'entry_fee', 'start_time', 'registration_start',
+                          'registration_end', 'registration_end_time', 'registration_phases',
+                          'days_until_registration_end', 'distance_category_values'):
+                if field in data:
+                    data[field] = None
+        elif 'course_image_srcs' in data and instance.period_race:
+            data['period_race'] = instance.period_race
         review = instance.organizer_review or {}
         for name in ('start_time', 'gathering_time'):
             if name in review:
                 data[name] = None
                 data[name + '_review'] = True
-        if {'registration_end', 'registration_end_time', 'status'} & review.keys():
-            data.update(registration_review=True, registration_end=None, registration_end_time=None,
+        if instance.registration_review:
+            data.update(registration_review=True, registration_start=None, registration_phases=None,
+                        registration_end=None, registration_end_time=None,
                         days_until_registration_end=None, is_registration_open=False)
             if data['status'] not in {'finished','cancelled'}:
                 data.update(status='upcoming', status_label='접수 확인 필요')

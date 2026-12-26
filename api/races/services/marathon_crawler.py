@@ -696,6 +696,16 @@ class MarathonCrawlerService:
 
             for field, change in changes.items():
                 pending = pending_fields.get(field)
+                # A single official review can cover a group of values (both ends of a
+                # registration window, or a period event with phases and team details).
+                if not pending and existing.registration_review and field in {*REGISTRATION_FIELDS, 'registration_end_time', 'status'}:
+                    pending = next((p for name, p in pending_fields.items()
+                                    if name in (existing.organizer_review or {}) and p.source == 'organizer'
+                                    and name in {*REGISTRATION_FIELDS, 'registration_end_time', 'status'}), None)
+                if not pending and 'period_race' in pending_fields:
+                    from .period_races import AFFECTED
+                    if field in (*AFFECTED, 'status', 'race_date', 'title', 'location', 'official_url'):
+                        pending = pending_fields['period_race']
                 source = owner(existing, field)
                 if pending or (not cancelled_notice and source in {'official', 'official_notice', 'admin'}
                                and not existing.is_field_locked(field)):

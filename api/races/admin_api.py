@@ -27,9 +27,11 @@ from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
 from .services.field_sources import is_roadrun, owner, remember
+from .services.period_races import PeriodRace, queue_period
+from .services.organizer_reviews import CHECK_FIELDS, queue_checks
 from .services.enrichment import (
-    calendar_detail, cancellation_pending, course_audit, enrichment_url, generic_gift, identity, matches_target,
-    merge_official, queue_image_review,
+    calendar_detail, cancellation_pending, conditional_event, course_audit, enrichment_url, generic_gift, identity, matches_target,
+    merge_official, queue_image_review, same_registration,
 )
 
 
@@ -208,7 +210,10 @@ class RaceAdminEnrichTargetsView(APIView):
             audit = course_audit(race) if request.query_params.get('version') == '2' else None
             if not missing and not audit:
                 continue
+            report = race.collection_report or {}
+            known_media = report.get('media') if official and report.get('identity') == identity(race) else None
             targets.append({
+                **({'previous_media': known_media} if known_media else {}),
                 **({'course_audit': audit} if audit else {}),
                 **({'calendar_detail': guide} if official and (guide := calendar_detail(race)) else {}),
                 'identity': identity(race) if official else None,
@@ -220,6 +225,10 @@ class RaceAdminEnrichTargetsView(APIView):
                 'race_date': race.race_date.isoformat() if race.race_date else None,
                 'location': race.location,
                 'schedule_under_review': race.schedule_under_review,
+                'registration_start': race.registration_start,
+                'registration_end': race.registration_end,
+                'race_end_date': race.race_end_date,
+                'start_time': race.start_time,
                 'giveaways': race.giveaways,
                 'official_url': enrichment_url(race) if official else race.official_url,
                 'source_url': race.source_url,
@@ -259,11 +268,33 @@ class FeeOption(drf_serializers.Serializer):
     giveaways = drf_serializers.ListField(child=drf_serializers.CharField(max_length=60), max_length=12, required=False)
 
 
+class StartWave(drf_serializers.Serializer):
+    name = drf_serializers.CharField(max_length=30)
+    time = drf_serializers.RegexField(r'^(?:[01]\d|2[0-3]):[0-5]\d$')
+
+
 class ObservedCourse(drf_serializers.Serializer):
+    start_time = drf_serializers.RegexField(r'^(?:[01]\d|2[0-3]):[0-5]\d$', required=False)
+    waves = drf_serializers.ListField(child=StartWave(), required=False, allow_empty=False, max_length=20)
+    selectable_days = drf_serializers.ListField(
+        child=drf_serializers.DateField(), required=False, min_length=2, max_length=31)
+    repeat_entry_allowed = drf_serializers.BooleanField(required=False)
     fee_options = drf_serializers.ListField(child=FeeOption(), max_length=40, allow_empty=False, required=False)
     cutoff = drf_serializers.CharField(max_length=40, required=False)
     name = drf_serializers.CharField(max_length=30)
     fee = drf_serializers.IntegerField(min_value=1000, max_value=2000000, required=False)
+
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if days := attrs.get('selectable_days'):
+            if days != sorted(set(days)):
+                raise drf_serializers.ValidationError('참가일은 중복 없이 날짜순이어야 합니다.')
+            attrs['selectable_days'] = [str(day) for day in days]
+        elif attrs.get('repeat_entry_allowed'):
+            raise drf_serializers.ValidationError('선택할 수 있는 참가일을 확인해 주세요.')
+        if (waves := attrs.get('waves')) and ('start_time' in attrs or len({w['name'] for w in waves}) != len(waves)):
+            raise drf_serializers.ValidationError('그룹별 출발 정보를 확인해 주세요.')
+        return attrs
 
 
 class OrganizerAttempt(drf_serializers.Serializer):
@@ -277,7 +308,34 @@ class OrganizerAttempt(drf_serializers.Serializer):
     evidence = drf_serializers.CharField(max_length=280, required=False)
 
 
+class MediaCheck(drf_serializers.Serializer):
+    field = drf_serializers.ChoiceField(choices=['course_images', 'giveaway_images', 'giveaways', 'schedule', 'artwork'])
+    stage = drf_serializers.ChoiceField(choices=['download', 'decode', 'model', 'cache', 'text'])
+    result = drf_serializers.ChoiceField(choices=[
+        'IMAGE_DOWNLOAD_FAILED', 'IMAGE_DECODE_FAILED', 'IMAGE_MODEL_FAILED', 'IMAGE_REJECTED',
+        'NOT_ANNOUNCED', 'PENDING_REVIEW', 'COLLECTED',
+    ])
+    version = drf_serializers.CharField(max_length=160)
+    digest = drf_serializers.RegexField(r'^[a-f0-9]{64}$', required=False)
+    url = drf_serializers.RegexField(r'^(?:https?://[^/?#@\s]+(?:/[^?#\s]*)?|inline:[a-f0-9]{64})$',
+                                    max_length=900, allow_blank=True)
+
+
+class OrganizerCheck(drf_serializers.Serializer):
+    code = drf_serializers.ChoiceField(choices=list(CHECK_FIELDS))
+    summary = drf_serializers.CharField(max_length=500)
+    sources = drf_serializers.ListField(child=drf_serializers.URLField(max_length=1000), min_length=1, max_length=4)
+    start = drf_serializers.RegexField(r'^\d{4}-\d{2}-\d{2}$', required=False, allow_null=True)
+    end = drf_serializers.RegexField(r'^\d{4}-\d{2}-\d{2}$', required=False, allow_null=True)
+
+
 class OfficialObservation(drf_serializers.Serializer):
+    race_end_date = drf_serializers.DateField(required=False)
+    period_race = PeriodRace(required=False)
+    conditional_fees = drf_serializers.BooleanField(required=False)
+    corroborating_url = drf_serializers.URLField(max_length=500, required=False)
+    checks = drf_serializers.ListField(child=OrganizerCheck(), required=False, max_length=12)
+    media = drf_serializers.ListField(child=MediaCheck(), required=False, max_length=24)
     trace = drf_serializers.ListField(child=OrganizerAttempt(), required=False, max_length=32)
     location = drf_serializers.CharField(max_length=100, required=False)
     provisional_date = drf_serializers.BooleanField(required=False)
@@ -314,16 +372,47 @@ class RaceEnrichmentView(APIView):
         if (not race or not matches_target(race, values['identity'], values['detail_url'])
                 or ('notice_url' in values and not matches_target(race, values['identity'], values['notice_url']))):
             return Response(status=status.HTTP_409_CONFLICT)
+        if any('selectable_days' in row and (str(race.race_date) != row['selectable_days'][0] or 'race_end_date' in values)
+               for row in values.get('distances', [])):
+            return Response(status=status.HTTP_409_CONFLICT)
+        if 'race_end_date' in values and (values['race_end_date'] - race.race_date).days != 1:
+            return Response(status=status.HTTP_409_CONFLICT)
+        if values.get('conditional_fees') and not conditional_event(race, values):
+            return Response(status=status.HTTP_409_CONFLICT)
+        if corroboration := values.get('corroborating_url'):
+            if (not matches_target(race, values['identity'], corroboration)
+                    or not same_registration(values['detail_url'], corroboration)
+                    or values['detail_url'].split('#', 1)[0] == corroboration.split('#', 1)[0]
+                    or values.get('location') != race.location):
+                return Response(status=status.HTTP_409_CONFLICT)
+        checks = values.get('checks', [])
+        evidence = [url for check in checks for url in check['sources']]
+        if checks and ('report' not in values or any(
+            not matches_target(race, values['identity'], url) for url in evidence
+        ) or not same_registration(values['detail_url'], *evidence)):
+            return Response(status=status.HTTP_409_CONFLICT)
+        if entry := values.get('period_race'):
+            if 'report' not in values or checks or not queue_period(race, entry):
+                return Response(status=status.HTTP_409_CONFLICT)
+        queue_checks(race, checks)
         allowed = set(_missing_enrich_fields(race, official=True))
         changed = [] if 'report' in values else merge_official(race, values, allowed)
         saved = [f for f in changed if f not in ('official_evidence','organizer_review','registration_status_checked_at')]
         pending = list(race.pending_changes.filter(status='pending').values_list('field_name',flat=True))
         if 'report' in values:
+            fields = dict(values['report'])
+            for check in checks:
+                field = CHECK_FIELDS[check['code']]
+                if fields.get(field) in (None, 'NO_CANDIDATE', 'UNCHANGED'):
+                    fields[field] = 'PENDING_REVIEW' if field in pending else check['code']
+            if 'period_race' in pending:
+                fields['period_race'] = 'PENDING_REVIEW'
             Race.objects.filter(pk=race.pk).update(collection_report={
-                'checked': timezone.now().isoformat(), 'fields': values['report'],
+                'checked': timezone.now().isoformat(), 'fields': fields,
                 'url': values['detail_url'], 'sources': values.get('sources', []),
                 'notice': values.get('notice'), 'review': values.get('review_notices', []),
                 'pending': pending, 'trace': values.get('trace', []),
+                'identity': identity(race), 'media': values.get('media', []), 'checks': checks,
             })
         confirmed = 'official_evidence' in changed and not values.get('provisional_date', False)
         return Response({'changed': saved, 'pending': pending, 'confirmed': confirmed,
@@ -456,7 +545,7 @@ class RaceAdminImageView(APIView):
         race = Race.objects.select_for_update().get(pk=race.pk)
         if request.headers.get('X-EnduroHub-Enrich') == '2':
             if (not matches_target(race, data.get('identity', ''), data.get('detail_url', ''))
-                    or cancellation_pending(race)
+                    or cancellation_pending(race) or race.organizer_event_review
                     or f'{kind}_images' not in _missing_enrich_fields(race, official=True)):
                 return Response(status=status.HTTP_409_CONFLICT)
         files = request.FILES.getlist('images')

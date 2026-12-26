@@ -76,7 +76,7 @@
 	const recommended = $derived(
 		Array.isArray(recommendations?.races)
 			? recommendations.races.filter(race =>
-				race?.title && race.slug && !race.scheduleUnderReview && (race.status === 'registration_open' || race.status === 'upcoming')
+				race?.title && race.slug && !race.scheduleUnderReview && !race.registrationReview && (race.status === 'registration_open' || race.status === 'upcoming')
 				&& (page.data.user || !$guestFavorites.ids.includes(race.id))
 				&& matchesCalendarFilters(race, filters))
 			: []

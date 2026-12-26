@@ -1,0 +1,680 @@
+{
+  "captured": "2026-12-26",
+  "races": {
+    "143": {
+      "title": "제7회 천안삼거리 흥타령울트라마라톤",
+      "raceDate": "2027-10-09",
+      "officialUrl": "http://www.chultra.kr/",
+      "location": "천안삼거리공원",
+      "raceEndDate": null,
+      "registrationStart": "2026-02-01",
+      "registrationEnd": "2026-09-30",
+      "startTime": "17:00:00",
+      "giveaways": [
+        "기록증",
+        "완주메달"
+      ],
+      "distances": [
+        {
+          "fee": 100000,
+          "name": "100km",
+          "cutoff": "17시간(50km 통과제한 8시간30분)",
+          "startTime": null,
+          "distanceMeter": 100000
+        },
+        {
+          "fee": 80000,
+          "name": "60km",
+          "cutoff": "10시간",
+          "startTime": null,
+          "distanceMeter": 60000
+        }
+      ],
+      "status": "registration_closed",
+      "lockedFields": [
+        "distances"
+      ],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule"
+      ]
+    },
+    "712": {
+      "title": "2027 네버스탑 1500K 돌파 팀 마라톤",
+      "raceDate": "2027-01-04",
+      "officialUrl": "http://comport.kr/sub/NEVERSTOP/index.html",
+      "location": "전국",
+      "raceEndDate": null,
+      "registrationStart": "2026-12-08",
+      "registrationEnd": "2026-12-31",
+      "startTime": "00:00:00",
+      "giveaways": [
+        "양말"
+      ],
+      "distances": [
+        {
+          "name": "1500km",
+          "distanceMeter": 1500000
+        }
+      ],
+      "status": "registration_closed",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "715": {
+      "title": "제21회 여수해양마라톤",
+      "raceDate": "2027-01-10",
+      "officialUrl": "http://ysmarathon.co.kr/info/summary",
+      "location": "여수 진남경기장",
+      "raceEndDate": null,
+      "registrationStart": "2026-11-09",
+      "registrationEnd": "2026-12-18",
+      "startTime": "09:30:00",
+      "giveaways": [
+        "기념품"
+      ],
+      "distances": [
+        {
+          "fee": 20000,
+          "name": "42.195km",
+          "distanceMeter": 42195
+        },
+        {
+          "fee": 20000,
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "fee": 30000,
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "fee": 20000,
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "status": "registration_closed",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "giveaway_images"
+      ]
+    },
+    "732": {
+      "title": "제11회 산불조심한국 서울마라톤",
+      "raceDate": "2027-02-28",
+      "officialUrl": "http://www.nobulrun.com/",
+      "location": "수서 광평교",
+      "raceEndDate": null,
+      "registrationStart": "2026-11-08",
+      "registrationEnd": "2027-01-31",
+      "startTime": "09:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "fee": 60000,
+          "name": "42.195km",
+          "distanceMeter": 42195
+        },
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "fee": 50000,
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "fee": 40000,
+          "name": "6km",
+          "distanceMeter": 6000
+        }
+      ],
+      "status": "registration_open",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "769": {
+      "title": "2027 강릉 옥계헌화로11k RUN",
+      "raceDate": "2027-04-24",
+      "officialUrl": "http://www.강릉헌화로11k.com",
+      "location": "강릉시 옥계면",
+      "raceEndDate": null,
+      "registrationStart": "2027-01-11",
+      "registrationEnd": "2027-02-15",
+      "startTime": null,
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "11km",
+          "distanceMeter": 11000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "771": {
+      "title": "제39회지리산UTMB INDEX/ITRA국제",
+      "raceDate": "2027-05-16",
+      "officialUrl": "http://koreatrail.net",
+      "location": "(사)한국산악마라톤전남광주연맹",
+      "raceEndDate": null,
+      "registrationStart": "2026-11-08",
+      "registrationEnd": "2027-04-30",
+      "startTime": "03:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "48km",
+          "distanceMeter": 48000
+        },
+        {
+          "name": "40km",
+          "distanceMeter": 40000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": true,
+      "missing": [
+        "location",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "779": {
+      "title": "2027 쿨밸리트레일레이스",
+      "raceDate": "2027-07-18",
+      "officialUrl": "http://rocknrun.kr",
+      "location": "장수종합경기장",
+      "raceEndDate": null,
+      "registrationStart": "2027-03-01",
+      "registrationEnd": "2027-05-31",
+      "startTime": "08:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "18km",
+          "distanceMeter": 18000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "780": {
+      "title": "2027 장수 나이트 트레일",
+      "raceDate": "2027-08-14",
+      "officialUrl": "http://rocknrun.kr",
+      "location": "장수종합경기장",
+      "raceEndDate": null,
+      "registrationStart": null,
+      "registrationEnd": null,
+      "startTime": "19:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "38km",
+          "distanceMeter": 38000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "781": {
+      "title": "제40회UTMBINDEX/ITRA 지리산 종주",
+      "raceDate": "2027-08-15",
+      "officialUrl": "http://koreatrail.net",
+      "location": "(사)한국산악마라톤목포연맹",
+      "raceEndDate": null,
+      "registrationStart": "2026-11-29",
+      "registrationEnd": "2027-07-31",
+      "startTime": "03:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "48km",
+          "distanceMeter": 48000
+        },
+        {
+          "name": "40km",
+          "distanceMeter": 40000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": true,
+      "missing": [
+        "location",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "782": {
+      "title": "장수트레일레이스 Fall with 노스페이스",
+      "raceDate": "2027-09-25",
+      "officialUrl": "http://rocknrun.kr",
+      "location": "장수종합경기장",
+      "raceEndDate": null,
+      "registrationStart": "2027-02-10",
+      "registrationEnd": "2027-06-10",
+      "startTime": "14:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "100km",
+          "distanceMeter": 100000
+        },
+        {
+          "name": "JTR"
+        },
+        {
+          "name": "Miler"
+        },
+        {
+          "name": "40J"
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "783": {
+      "title": "2027 제3회 이순신트레일런",
+      "raceDate": "2027-09-26",
+      "officialUrl": "http://www.isunshintrail.com/",
+      "location": "아산시 신정호 공원",
+      "raceEndDate": null,
+      "registrationStart": "2027-07-01",
+      "registrationEnd": "2027-08-31",
+      "startTime": "08:30:00",
+      "giveaways": [
+        "완주메달",
+        "기념품"
+      ],
+      "distances": [
+        {
+          "fee": 80000,
+          "name": "60km",
+          "distanceMeter": 60000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "784": {
+      "title": "2027 경포마라톤대회",
+      "raceDate": "2027-10-16",
+      "officialUrl": "http://www.경포마라톤.com",
+      "location": "강릉 경포해변 중앙광장",
+      "raceEndDate": null,
+      "registrationStart": "2027-06-14",
+      "registrationEnd": "2027-07-21",
+      "startTime": null,
+      "giveaways": [
+        "마라톤 티셔츠",
+        "완주메달"
+      ],
+      "distances": [
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "name": "10km",
+          "distanceMeter": 10000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaway_images"
+      ]
+    },
+    "812": {
+      "title": "제4회 2027 서울봄꽃레이스",
+      "raceDate": "2027-04-04",
+      "officialUrl": "http://www.xn--js0b99nl8d01ed7b48jylb.kr/",
+      "location": "신정교하부육상트랙구장",
+      "raceEndDate": null,
+      "registrationStart": "2026-12-25",
+      "registrationEnd": "2027-03-15",
+      "startTime": "09:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "scheduleUnderReview": true,
+      "missing": [
+        "location",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "734": {
+      "title": "2027 대구마라톤",
+      "raceDate": "2027-02-28",
+      "officialUrl": "https://daegumarathon.daegu.go.kr/kor/index.do?menu_id=00001809",
+      "location": "국채보상운동기념공원",
+      "raceEndDate": null,
+      "registrationStart": "2026-10-12",
+      "registrationEnd": "2026-10-18",
+      "startTime": "08:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "fee": 90000,
+          "name": "42.195km",
+          "distanceMeter": 42195
+        },
+        {
+          "fee": 60000,
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "fee": 30000,
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "status": "registration_closed",
+      "lockedFields": [
+        "distances",
+        "official_url",
+        "organizer"
+      ],
+      "scheduleUnderReview": false,
+      "missing": [
+        "giveaways",
+        "giveaway_images"
+      ]
+    },
+    "762": {
+      "title": "제16회 양천마라톤대회",
+      "raceDate": "2027-04-10",
+      "officialUrl": "http://ycrun.com",
+      "location": "안양천 해마루축구장",
+      "raceEndDate": null,
+      "registrationStart": "2027-01-05",
+      "registrationEnd": "2027-02-01",
+      "startTime": "08:30:00",
+      "giveaways": [
+        "대회 기념품",
+        "완주메달"
+      ],
+      "distances": [
+        {
+          "fee": 40000,
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "fee": 40000,
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "fee": 20000,
+          "name": "5km",
+          "distanceMeter": 5000
+        },
+        {
+          "fee": 20000,
+          "name": "패밀리런"
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [
+        "distances"
+      ],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "giveaway_images",
+        "giveaways"
+      ]
+    },
+    "796": {
+      "title": "제20회 대전한밭 울트라마라톤",
+      "raceDate": "2027-05-08",
+      "officialUrl": "http://dhultra.kr",
+      "location": "대전광역시 서구 둔산대로117",
+      "raceEndDate": null,
+      "registrationStart": "2026-12-22",
+      "registrationEnd": "2027-04-16",
+      "startTime": "16:00:00",
+      "giveaways": [
+        "완주메달",
+        "사우나이용권"
+      ],
+      "distances": [
+        {
+          "fee": 120000,
+          "name": "100km",
+          "distanceMeter": 100000
+        },
+        {
+          "fee": 100000,
+          "name": "50km",
+          "distanceMeter": 50000
+        }
+      ],
+      "status": "registration_open",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaway_images"
+      ]
+    },
+    "808": {
+      "title": "2027 똥바람 알통구보대회",
+      "raceDate": "2027-01-23",
+      "officialUrl": "http://winterrun.co.kr",
+      "location": "강원특별자치도 철원군 갈말읍 내대리 550 승일공원 일원",
+      "raceEndDate": null,
+      "registrationStart": "2026-12-24",
+      "registrationEnd": "2027-01-15",
+      "startTime": null,
+      "giveaways": [
+        "방한용품세트",
+        "완주메달"
+      ],
+      "distances": [
+        {
+          "name": "6.32km",
+          "distanceMeter": 6320
+        }
+      ],
+      "status": "registration_open",
+      "lockedFields": [],
+      "scheduleUnderReview": false,
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaway_images"
+      ]
+    }
+  },
+  "publicState": {
+    "143": {
+      "isVerified": false,
+      "courseImageCount": 1,
+      "giveawayImageCount": 1
+    },
+    "712": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "715": {
+      "isVerified": false,
+      "courseImageCount": 5,
+      "giveawayImageCount": 0
+    },
+    "732": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "769": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "771": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "779": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "780": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "781": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "782": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "783": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "784": {
+      "isVerified": false,
+      "courseImageCount": 1,
+      "giveawayImageCount": 0
+    },
+    "812": {
+      "isVerified": false,
+      "courseImageCount": 0,
+      "giveawayImageCount": 0
+    },
+    "734": {
+      "isVerified": true,
+      "courseImageCount": 1,
+      "giveawayImageCount": 0
+    },
+    "762": {
+      "isVerified": false,
+      "courseImageCount": 1,
+      "giveawayImageCount": 0
+    },
+    "796": {
+      "isVerified": false,
+      "courseImageCount": 1,
+      "giveawayImageCount": 0
+    },
+    "808": {
+      "isVerified": false,
+      "courseImageCount": 1,
+      "giveawayImageCount": 0
+    }
+  }
+}

@@ -16,6 +16,8 @@ CODES = set("""
     MATCHED MENU_DISCOVERY_FAILED NAVIGATION_LIMIT NOT_ANNOUNCED NO_CANDIDATE OUT_OF_SCOPE PAGE_EMPTY
     PAGE_LOAD_FAILED PENDING_REVIEW POSTER_UNCONFIRMED PREVIOUS_EDITION PROVISIONAL_DATE
     RACE_DAY_UNCONFIRMED SAVED TITLE_MISMATCH UNCHANGED VENUE_MISMATCH VENUE_MISSING VIRTUAL_PERIOD
+    STALE_REGISTRATION REFUND_DEADLINE START_CONFLICT KIT_SCOPE VENUE_CONFLICT OPTION_CONFLICT
+    SEASON_MISMATCH IMAGE_DOWNLOAD_FAILED IMAGE_MODEL_FAILED IMAGE_DECODE_FAILED IMAGE_REJECTED COLLECTED
     TimeoutError ReadTimeout HTTPError ConnectionError ValidationError ValueError RuntimeError Error
 """.split())
 FIELDS = TRACKED | set(RacePendingChange.FIELD_LABELS) | {'schedule', 'error'}
@@ -40,7 +42,8 @@ def outcome(race):
     fields = report.get('fields', {}) if fresh else {}
     official = [k for k, v in (race.field_sources or {}).items() if k in FIELDS and
                 v.get('source') in ('official', 'official_notice') and recent(v.get('verified_at'))]
-    pending = [p for p in race.pending_changes.all() if p.status == 'pending']
+    pending = [p for p in race.pending_changes.all() if p.status == 'pending'
+               and p.field_name in FIELDS and p.source in ('organizer', 'crawler', 'roadrun', 'admin')]
     proof = race.official_evidence or {}
     return {
         'id': race.pk, 'fresh': fresh, 'enabled': race.auto_update_enabled,
@@ -51,8 +54,9 @@ def outcome(race):
         'provisional': bool(proof.get('provisional_date')), 'review': race.schedule_under_review,
         'urgent': any(p.field_name == 'status' and p.new_value == 'cancelled' and
                       (p.organizer_data or {}).get('urgent') for p in pending),
-        'pending': sorted(p.source + '.' + p.field_name for p in pending
-                          if p.field_name in FIELDS and p.source in ('organizer', 'crawler', 'roadrun', 'admin')),
+        'checks': list(dict.fromkeys(code(c.get('code')) for c in report.get('checks', []))) if fresh else [],
+        'pending': sorted(p.source + '.' + p.field_name for p in pending),
+        'new_pending': sorted(p.source + '.' + p.field_name for p in pending if p.created_at >= SINCE),
         'conflicts': sorted(set(race.source_conflicts.filter(
             source='roadrun', last_seen__gte=SINCE).values_list('field_name', flat=True)) & FIELDS),
     }

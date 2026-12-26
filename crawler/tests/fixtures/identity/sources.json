@@ -3,7 +3,8 @@
     "resources.zip",
     "resources-2.zip",
     "resources-3.zip",
-    "resources-4.zip"
+    "resources-4.zip",
+    "resources-5.zip"
   ],
   "captured": "2026-12-24",
   "errors": {
@@ -337,6 +338,12 @@
     "http://xn--js0bk9fwvdgzcd5e88r2kcx06a.kr/images/2027_submain.png": {
       "mime": "image/png",
       "sha256": "9f50765cce3080ee90429109ef1b17b2ba1fe81a5f4047e2e5bf044f28625c35",
+      "status": 200
+    },
+    "http://ysmarathon.co.kr/static/media/course5.0a7e3872d4e37dd0b3c7.jpg": {
+      "captured": "2026-12-26",
+      "mime": "image/jpeg",
+      "sha256": "117fb5db7bf95ad96752da013ec53d2f4c709c8336e8a081da63300da335f1c2",
       "status": 200
     },
     "https://amarunsb.com/images/sub/amarunsb-2027-shirt-angle.webp?v=cb92e4b5249dbbb4": {
@@ -961,6 +968,12 @@
       "sha256": "32b36b9eee7824479e1aa0bebe5822d0f72e9f80df1b132eff487f76cf760de3",
       "status": 200
     },
+    "https://daegumarathon.daegu.go.kr/ckUtil/uploads/20261210025429741.png": {
+      "captured": "2026-12-26",
+      "mime": "image/png",
+      "sha256": "b26f3fe0e497e8fa5b93ca6631ca6b76016f82e51116e86f2ce1a555d078bb46",
+      "status": 200
+    },
     "https://daegumarathon.daegu.go.kr/cmsh/daegumarathon.daegu.go.kr/images/content/img_fullcourse_2027.jpg": {
       "mime": "image/jpeg",
       "sha256": "a22ed00b46b70972dbe1a5cc6abbbf46a09dbe4274c854a16b9521e2de660817",
@@ -1225,6 +1238,12 @@
       "sha256": "799fd63e48b90bce677dddb24d3bc49a770b4306b14fcab26201ca9472a0a595",
       "status": 200
     },
+    "https://s3.ap-northeast-2.amazonaws.com/ysmarathon.co.kr/media/%ED%8C%9D%EC%97%85_-_%EB%A7%88%EA%B0%90-01.jpg": {
+      "captured": "2026-12-26",
+      "mime": "image/jpeg",
+      "sha256": "d90e91fb59c2d42ad77ab88d428e82e2e52c348e80bc389e2faaacf9944b342a",
+      "status": 200
+    },
     "https://scrap.kakaocdn.net/dn/JaW52/hyU8Ymh0A0/QEyVU3ndpcspn0f3j9mud0/img.png?width=640&height=480&face=0_0_640_480": {
       "mime": "image/png",
       "sha256": "2d527289befc463b8d2ca68a296512972500d27c0f4ebc8b8293df33b78016b5",
@@ -1379,6 +1398,24 @@
       "sha256": "5216494d58639881da2c370ed7accf4fe6cb49d6135a7cfa352766048b3d9cfb",
       "status": 200
     },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/data/9001/2026122318172690189771op.jpg": {
+      "captured": "2026-12-26",
+      "mime": "image/jpeg",
+      "sha256": "7707bb2d7441020e70966f18a3a8a12e4af28758b6489cdfcab1d2488da6cd2e",
+      "status": 200
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/2026122311403.png": {
+      "captured": "2026-12-26",
+      "mime": "image/png",
+      "sha256": "da4d31fd4aabeb2b8074d7cc3437f4738ca06c37cfd8f08eafbf27f651f85271",
+      "status": 200
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/2026122311407.png": {
+      "captured": "2026-12-26",
+      "mime": "image/png",
+      "sha256": "063cb2314254123b4640925e12f828f52e68a0f8ef8714b31f0011ca9ab32331",
+      "status": 200
+    },
     "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/2026122312511.png": {
       "mime": "image/png",
       "sha256": "bf29bab5715506b793b8b69938e35b21244a7968f627cf9cd593dcd8dd158e8c",
@@ -1404,9 +1441,57 @@
       "sha256": "beab5973ccf38240a724bce2bfbd883bbfbafd5dba878245ad4dd21b52253317",
       "status": 200
     },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/2027_top.png": {
+      "captured": "2026-12-26",
+      "mime": "image/png",
+      "sha256": "5a1498488b6cac69bba536a7cab6072a225c43f1a5dffb113bdc1069aa16f315",
+      "status": 200
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/sub_left1_01.gif": {
+      "captured": "2026-12-26",
+      "mime": "image/gif",
+      "sha256": "a1639cd2bb1d8824e40ac7c662f45662e369f87cd3d15c90018aeae49b15f803",
+      "status": 200
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/sub_left2_01.gif": {
+      "captured": "2026-12-26",
+      "mime": "image/gif",
+      "sha256": "6b302472d8568450c837450624eb7e651a23d800b51a092aa22ffc0e6e28027c",
+      "status": 200
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/images/sub_left6_01.gif": {
+      "captured": "2026-12-26",
+      "mime": "image/gif",
+      "sha256": "d070e1af958a8890a8c468694bfa170b9f1de5ccc34e8eb0f8149cc59e5e05e9",
+      "status": 200
+    },
     "https://wylklwgubweeemglaczr.supabase.co/storage/v1/object/public/competition-images/1795489034777_01k7cc1s46yx.png": {
       "mime": "image/png",
       "sha256": "5baa385a7df5d8d5ce5ee86460eccb909fe0d49a013e688acebba71f12db4713",
+      "status": 200
+    },
+    "https://ycrun.com/images/sub/course-10km-1122.webp?v=18fd3ec07c1d3e3c": {
+      "captured": "2026-12-26",
+      "mime": "image/webp",
+      "sha256": "18fd3ec07c1d3e3c91dfceaf644997b689c3e9efb08353dc68f049859df8a05e",
+      "status": 200
+    },
+    "https://ycrun.com/images/sub/course-5km-1122.webp?v=fee12fffc15138a2": {
+      "captured": "2026-12-26",
+      "mime": "image/webp",
+      "sha256": "fee12fffc15138a219f745052bb56e16e2cf0b463517a3be3995c23061d46523",
+      "status": 200
+    },
+    "https://ycrun.com/images/sub/course-family-1122.webp?v=9bb01a294f660178": {
+      "captured": "2026-12-26",
+      "mime": "image/webp",
+      "sha256": "9bb01a294f660178b64297bdb6751d2f3e7adbf6958ff15c86c07ee4ffc192b4",
+      "status": 200
+    },
+    "https://ycrun.com/images/sub/course-half-1122.webp?v=faa33117bb58d853": {
+      "captured": "2026-12-26",
+      "mime": "image/webp",
+      "sha256": "faa33117bb58d8537d373957b7dbda60f372fedc62ad3a22eea869227e255aec",
       "status": 200
     },
     "https://yeongamrun.kr/media/popups/56bbe44b-973c-4299-9c66-fc2576df12a7.png": {
@@ -2076,6 +2161,12 @@
       "redirect": "https://yeongamrun.kr/",
       "status": 307
     },
+    "http://ysmarathon.co.kr/": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "e3e7773ba319036edc8c3b589a740f7710654e124c303e71d49e49ca4f6e43ed"
+    },
     "http://ysmarathon.co.kr/info/summary": {
       "origin": "dom",
       "sha256": "e75e0fd2b1a55487f1be2351892033e789cd329b326d0e871c67703a08ee286f",
@@ -2356,6 +2447,12 @@
       "sha256": "596edfe6ffe7ca5662975a158a2527e9bf66f8789413cf6bd875835d654a7173",
       "status": 200
     },
+    "https://daegumarathon.daegu.go.kr/kor/index.do?menu_id=00001815": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "217dd3da0cfa4585ea6cf8bf8f4f04aa73bee6c093f2fb886e773e05bfb5c3ab"
+    },
     "https://daegumarathon.daegu.go.kr/kor/index.do?menu_id=00001816": {
       "origin": "dom",
       "sha256": "62c21a59596d856542155c5952cc52d1638e7519ff98504f5a595d42b4adfddd",
@@ -2600,6 +2697,12 @@
       "origin": "redirect",
       "redirect": "https://rocknrun.kr/JTR_70",
       "status": 301
+    },
+    "https://rocknrun.kr/JTR_notice": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "3be1d6104cd69b124d6b213042a535c934040846bc0af7ad36984882286e201b"
     },
     "https://rocknrun.kr/coolvalleytrailrace": {
       "origin": "dom",
@@ -2871,6 +2974,12 @@
       "sha256": "2ca21017ba34dbc8334abfa85c85736a19a6195867aadc8510582779d2a27654",
       "status": 200
     },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/board/1020.asp?SFILENAME=9001&wno=57&wbimil=0": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "55e9549da1bf8472f29a8f9f745276f5f1485e248228b21b91771e11fc94fa90"
+    },
     "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/index.asp": {
       "origin": "dom",
       "sha256": "3ffb16c95681f122802f5314747f0f0120b03bde4e720ec39f98d20b93cfe019",
@@ -2880,6 +2989,18 @@
       "origin": "dom",
       "sha256": "2fdd76bf53ff7aaeb960c894321a99677463e2228daa9810a7b9ff3d94b8c3c3",
       "status": 200
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/run/9002.asp?T=2": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "08694ab94d21c4c0d2384099cecb1da3325fbd7895f6fb74e3e07d4240972b3d"
+    },
+    "https://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/run/9005.asp?T=1": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "fadf27a5526cedc7dce89e6771afde6c0957b0dcb01b7f358bc77aa73488ff95"
     },
     "https://ycrun.com/": {
       "origin": "redirect",
@@ -2895,6 +3016,30 @@
       "origin": "dom",
       "sha256": "58b1408a71e781c18563263294d477fac6921d4d89eff37fe04bd21875921645",
       "status": 200
+    },
+    "https://ycrun.com/page/course_10km": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "c47ca6e78c37dc2c6eed855031fdebf5e4c9b34a9d29159eebfa9811b5154baa"
+    },
+    "https://ycrun.com/page/course_3km": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "178f849a8f9f467bc3e9725e60b41ea0b24ba9039071dca70be6ec819c57af55"
+    },
+    "https://ycrun.com/page/course_5km": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "05b5379d252d810c4938d022aca3f3880562d9a60f0c503fc2dade5e100cab87"
+    },
+    "https://ycrun.com/page/course_half": {
+      "captured": "2026-12-26",
+      "status": 200,
+      "origin": "dom",
+      "sha256": "c627f2eb6603e4a1af959dbc1454af8eefff09100ebe43d9a6cc6e39031c9037"
     },
     "https://ycrun.com/page/gift": {
       "origin": "dom",

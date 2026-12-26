@@ -87,6 +87,7 @@
     const race: Race = $derived(data.race);
     const underReview = $derived(!!race.scheduleUnderReview && race.status !== 'cancelled');
     const confirmed = $derived(underReview ? race.officialConfirmation : undefined);
+    const confirmationUrl = $derived(officialSite(confirmed?.corroboratingUrl ?? null));
     const reviewLabel = $derived(confirmed?.date ? '접수 확인 필요' : '일정 확인 필요');
     const guide: RaceGuide | undefined = $derived(
         data.canonicalSlug || underReview || race.status === 'cancelled' ? undefined : race.entryGuide
@@ -125,7 +126,8 @@
     let pacePlan = $state<ReturnType<typeof RacePacePlan>>();
     const courseNames = $derived([...new Set(distanceList.map((course) => typeof course === 'string'
         ? course : course.name || fmtKm(course.distanceMeter)).filter(Boolean))]);
-    const starts = $derived([...new Set([race.startTime, ...distanceList.map(course => course.startTime)]
+    const selectable = $derived(distanceList.some(course => course.selectableDays?.length));
+    const starts = $derived([...new Set([selectable ? null : race.startTime, ...distanceList.map(course => course.startTime)]
         .filter((value): value is string => !!value).map(timeLabel))].sort());
     const courseStarts = $derived(distanceList.map(course => timeLabel(course.startTime?.trim() || race.startTime || '')));
     const feeLabel = $derived.by(() => {
@@ -141,7 +143,7 @@
     const courseDetails = $derived(!guide && ((courseFees && !commonFee) || distanceList.some(course => course.cutoff?.trim())));
     const showStartTable = $derived(new Set(courseStarts).size > 1
         && (courseNames.length > 1 || courseStarts.includes('') || courseDetails));
-    const showCourseTable = $derived(showStartTable || courseDetails || distanceList.some(c => c.feeOptions?.length));
+    const showCourseTable = $derived(selectable || showStartTable || courseDetails || distanceList.some(c => c.feeOptions?.length));
     const displayCourses = $derived(distanceList.map(course => {
         const row = typeof course === 'string' ? { name: course } : course;
         return { ...row, name: displayCourseName(race.sport, row.name) };
@@ -213,7 +215,7 @@
 
     const archived = $derived(!underReview && race.status === 'finished');
     const registrationClosed = $derived(!underReview && !inProgress && race.status === 'registration_closed');
-    const upcoming = $derived(!underReview && !inProgress && race.status === 'upcoming');
+    const upcoming = $derived(!underReview && !race.registrationReview && !inProgress && race.status === 'upcoming');
     const validOfficialUrl = $derived(officialSite(confirmed?.url ?? null) ?? officialSite(race.officialUrl));
     const actionUrl = $derived(isCancelled || archived ? null : validOfficialUrl);
     const recapUrl = $derived(archived ? officialSite(race.recapUrl) : null);
@@ -571,7 +573,7 @@
     const descBody = $derived(race.description?.trim() || '');
     const descNeedsClamp = $derived(descBody.length > 140);
     const showVenueHint = $derived(!underReview && !isCancelled && !archived && !hasVenue && !race.address && !race.courseImageSrcs?.length);
-    const hasOverview = $derived(underReview || isCancelled || guide || showCourseTable || showVenueHint
+    const hasOverview = $derived(underReview || isCancelled || guide || race.periodRace || showCourseTable || showVenueHint
         || race.registrationStart || race.registrationEnd || race.minimumCondition || race.organizer
         || overviewRows.length || aiSummary || descBody || heroWeather);
 
@@ -765,7 +767,13 @@
 
             {#if !underReview}
                 <dl class="rd-facts rd-summary">
-                    {#if !showStartTable && starts.length}
+                    {#if race.periodRace}
+                        {@const event = race.periodRace}
+                        <div><dt>팀 구성</dt><dd>팀당 {event.teamSize}명</dd></div>
+                        <div><dt>피날레</dt><dd><time datetime={event.finale.day}>{formatDate(event.finale.day)} {event.finale.time}</time></dd></div>
+                    {:else if selectable}
+                        <div><dt>참가일</dt><dd><a class="rd-back" href="#courses">날짜와 출발 그룹 보기</a></dd></div>
+                    {:else if !showStartTable && starts.length}
                         <div id="start-time"><dt>출발 시간</dt><dd>{starts.join(', ')}</dd></div>
                     {:else if showStartTable}
                         <div><dt>출발 시간</dt><dd><a class="rd-back" href="#start-time">종목별 출발 시간 보기</a></dd></div>
@@ -778,7 +786,9 @@
                     {/if}
                     {#if !isCancelled}
                         <div><dt>참가비</dt><dd>
-                            {#if guide}
+                            {#if race.periodRace}
+                                <a class="rd-back" href="#team-recruitment">모집별 1인 참가비 보기</a>
+                            {:else if guide}
                                 <a class="rd-back" href="#courses">참가 유형별 비용 보기</a>
                             {:else if courseFees && !commonFee}
                                 <a class="rd-back" href="#courses">종목별 참가비 보기</a>
@@ -805,7 +815,7 @@
             {:else if underReview}
                 <div class="rd-cancel-notice" role="note" aria-label="대회 정보 확인 필요">
                     {#if confirmed}
-                        <strong>접수 일정과 출발 시간은 주최 측에 확인해 주세요.</strong>
+                        <strong>{confirmed.registrationEnd ? '접수 가능 여부와 출발 시간은 주최 측에 확인해 주세요.' : '접수 일정과 출발 시간은 주최 측에 확인해 주세요.'}</strong>
                         {#if !confirmed.courses?.length}<p>코스와 참가비를 확인하고 있습니다.</p>{/if}
                     {:else}
                         <strong>대회명과 일정, 장소를 확인하고 있습니다.</strong>
@@ -934,9 +944,36 @@
                 {/if}
                 <dl class="rd-facts">
                     {#if confirmed?.location && race.location}<div><dt>대회장</dt><dd>{race.location}</dd></div>{/if}
+                    {#if confirmed?.registrationEnd && !race.registrationReview}
+                        <div><dt>접수 마감</dt><dd>
+                            <time datetime={confirmed.registrationEnd}>{formatDate(confirmed.registrationEnd)}</time>
+                            {confirmed.registrationEndTime ?? ''}
+                            {#if confirmationUrl}<a class="rd-back" href={confirmationUrl} target="_blank" rel="noopener noreferrer">접수 공지 ↗</a>{/if}
+                        </dd></div>
+                    {/if}
                     <div><dt>접수 상태</dt><dd>확인 필요</dd></div>
                 </dl>
             {:else}
+                {#if race.periodRace && !isCancelled}
+                    {@const event = race.periodRace}
+                    <section class="rd-starts" id="team-recruitment" aria-label="팀 모집과 기록 인증">
+                        <h3>팀 모집</h3>
+                        <dl class="rd-facts">
+                            {#each event.phases as phase}
+                                <div>
+                                    <dt>{phase.name}</dt>
+                                    <dd>
+                                        <time datetime={phase.start}>{formatDate(phase.start)}</time> ~
+                                        <time datetime={phase.end}>{formatDate(phase.end)}</time>
+                                        <br />1인 {feeText(phase.perPerson)}
+                                    </dd>
+                                </div>
+                            {/each}
+                            <div><dt>명단 마감</dt><dd><time datetime={event.rosterDeadline}>{formatDate(event.rosterDeadline)}</time></dd></div>
+                            <div><dt>기록 인증</dt><dd>{event.verification}</dd></div>
+                        </dl>
+                    </section>
+                {/if}
                 {#each race.organizerNotices ?? [] as notice}
                     <p class="rd-prose">{notice}</p>
                 {/each}

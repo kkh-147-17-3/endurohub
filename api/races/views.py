@@ -48,7 +48,7 @@ from posts.models import Post
 from posts.serializers import PostListSerializer
 
 from .listing_cache import listing_key
-from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SPORTS
+from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SCHEDULE_REVIEW_FIELDS, SPORTS
 from .models import (
     DeviceToken, Race, RaceEditionAlert, RaceFavorite, RaceParticipation,
     RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors,
@@ -203,7 +203,7 @@ class HomeTodayView(APIView):
             schedule_under_review=False,
             registration_start__lte=F('registration_end'),
             registration_end__gte=today,
-        ).exclude(pk__in=pending).only(
+        ).exclude(pk__in=pending).exclude(organizer_review__has_any_keys=SCHEDULE_REVIEW_FIELDS).only(
             'slug', 'title', 'sport', 'region', 'description', 'status', 'schedule_under_review',
             'race_date', 'race_end_date', 'registration_start', 'registration_end', 'registration_end_time', 'organizer_review',
         ).order_by('race_date', 'pk')

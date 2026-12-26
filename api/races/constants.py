@@ -1,3 +1,7 @@
+REGISTRATION_REVIEW_FIELDS = ('registration_end', 'registration_end_time', 'status')
+EVENT_REVIEW_FIELDS = ('race_date', 'location', 'period_race')
+SCHEDULE_REVIEW_FIELDS = (*REGISTRATION_REVIEW_FIELDS, *EVENT_REVIEW_FIELDS)
+
 SCHEDULE_FIELDS = (
     'race_date', 'race_end_date', 'registration_start', 'registration_end',
     'registration_phases', 'status',

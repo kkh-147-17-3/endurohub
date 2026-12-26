@@ -21,3 +21,13 @@ test('a registration countdown never falls back to the event date', () => {
 	assert.equal(arenaDday({ ...race, daysUntilRegistrationEnd: -1 }).urgent, false);
 	assert.equal(arenaDday({ ...race, daysUntilRegistrationEnd: 4, scheduleUnderReview: true }).value, null);
 });
+
+
+test('접수 검토 중에는 마감 카운트다운을 숨기고 확인한 일반 참가비는 남긴다', () => {
+    const race = {
+        status: 'upcoming', registrationReview: true, daysUntilRace: 20,
+        daysUntilRegistrationEnd: 1, distances: [{ name: '5km', fee: 25000 }],
+    };
+    assert.deepEqual(arenaDday(race), { value: null, urgent: false });
+    assert.equal(raceListFee(race, 'full'), '25,000원');
+});

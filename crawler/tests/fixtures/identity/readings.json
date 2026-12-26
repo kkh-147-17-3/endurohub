@@ -114,7 +114,9 @@
         ],
         "cutoff": null
       }
-    ]
+    ],
+    "deadline": "2027-03-15",
+    "deadline_time": "12:00"
   },
   "f183e8ed5b3386f73ef0911bcdbf679efe2e847f171024d4e88c1af313ca47dd": {
     "title": "제17회 여의도 벚꽃 마라톤대회",
@@ -298,5 +300,23 @@
         "cutoff": null
       }
     ]
+  },
+  "d90e91fb59c2d42ad77ab88d428e82e2e52c348e80bc389e2faaacf9944b342a": {
+    "text": "12/18 참가 접수 및 환불 접수가 마감되었습니다.",
+    "title": null,
+    "date": null
+  },
+  "b26f3fe0e497e8fa5b93ca6631ca6b76016f82e51116e86f2ce1a555d078bb46": {
+    "text": "참가자 기념품 사이즈 가이드 (Size Guide) 기능성 소재 반팔 티셔츠",
+    "title": null,
+    "date": null
+  },
+  "7707bb2d7441020e70966f18a3a8a12e4af28758b6489cdfcab1d2488da6cd2e": {
+    "title": "2027 서울봄꽃레이스",
+    "date": "2027-04-04",
+    "venue": "서울 신정교하부육상트랙구장",
+    "start": null,
+    "gathering": null,
+    "entries": []
   }
 }

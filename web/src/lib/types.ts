@@ -19,6 +19,9 @@ export interface EntryFee {
 }
 
 export interface Distance {
+	selectableDays?: string[];
+	repeatEntryAllowed?: boolean;
+	waves?: { name: string; time: string }[];
 	feeOptions?: { name: string; price: number; general: boolean; giveaways?: string[] }[];
 	name: string;
 	// The API renders the `distances` JSON via CamelCaseJSONRenderer, so these
@@ -49,7 +52,18 @@ export interface RaceGuide {
 	sources: { label: string; url: string }[];
 }
 
+export interface PeriodRace {
+	startDate: string;
+	endDate: string;
+	teamSize: number;
+	finale: { day: string; time: string };
+	rosterDeadline: string;
+	verification: string;
+	phases: { name: string; start: string; end: string; perPerson: number }[];
+}
+
 export interface Race {
+	periodRace?: PeriodRace;
 	organizerNotices?: string[] | null;
 	gatheringTime?: string | null;
 	registrationEndTime?: string | null;
@@ -62,7 +76,10 @@ export interface Race {
 	officialConfirmation?: {
 		date: boolean;
 		location: boolean;
-		courses?: Pick<Distance, 'name' | 'fee'>[];
+		courses?: Distance[];
+		corroboratingUrl?: string;
+		registrationEnd?: string;
+		registrationEndTime?: string;
 		url: string;
 	};
 	slug: string;

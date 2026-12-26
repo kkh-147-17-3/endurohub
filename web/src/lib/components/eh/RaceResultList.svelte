@@ -46,6 +46,8 @@
 				<span class="trow-badge">
 					{#if reviewing}
 						<Badge status="closing">일정 확인 필요</Badge>
+					{:else if race.registrationReview && race.status !== 'finished' && race.status !== 'cancelled'}
+						<Badge status="closing">접수 확인 필요</Badge>
 					{:else if status === 'open'}
 						<Badge status="open"><span class="eh-data">접수 중{dday != null && dday >= 0 ? ` D-${dday}` : ''}</span></Badge>
 					{:else if status === 'closing'}

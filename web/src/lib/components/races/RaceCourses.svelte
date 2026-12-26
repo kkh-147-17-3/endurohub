@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Distance } from '$lib/types';
+	import { formatDate } from '$lib/date';
 	import { courseDistanceDetail, courseLabel, feeText } from '$lib/race-compare';
 
 	let { courses, startTime, showStart, showFee = true }: {
@@ -51,6 +52,24 @@
 						<td class="fee eh-data" class:missing={fee === '미확인'}>{fee}</td>
 					{/if}
 				</tr>
+				{#if course.selectableDays?.length}
+					<tr>
+						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
+							<dl aria-label={label + ' 참가일과 출발 시간'}>
+								<div>
+									<dt>참가일 선택</dt>
+									<dd class="eh-data">
+										{#each course.selectableDays as day}<time datetime={day}>{formatDate(day)}</time>{/each}
+									</dd>
+									{#if course.repeatEntryAllowed}<dd>중복 출전 가능</dd>{/if}
+								</div>
+								{#each course.waves ?? [] as wave}
+									<div><dt>{wave.name}</dt><dd class="eh-data">{wave.time}</dd></div>
+								{/each}
+							</dl>
+						</td>
+					</tr>
+				{/if}
 				{#if course.feeOptions?.length}
 					<tr>
 						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
@@ -73,6 +92,7 @@
 
 <style>
 	dl, dd { margin: 0; }
+	dl time { display: block; }
 	dl > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 6px 0; }
 	dl dd + dd { grid-column: 1 / -1; color: var(--text-muted); }
 	dl .eh-data { font-weight: var(--w-heading); }

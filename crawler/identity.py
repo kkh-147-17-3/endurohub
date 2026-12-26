@@ -402,3 +402,37 @@ def check(text, race, *, allow_update=False, summary="", card="", heading=""):
     if not VENUE.search(text) and venue in compact(text):
         return "MATCHED", ""
     return "VENUE_MISSING", ""
+
+
+def other_season(text, race):
+    """Compare a year + event headline, excluding season names in mixed navigation."""
+    season = SEASON.search(race["title"])
+    if not season:
+        return ""
+    stem = compact("".join(title_parts(race["title"][:season.start()])))
+    if len(stem) < 3:
+        return ""
+    pattern = re.compile(re.escape(race["raceDate"][:4] + stem) + r"(spring|fall|autumn|summer|winter)", re.I)
+    found = {m[1].casefold() for m in pattern.finditer(compact(text))}
+    aliases = {"autumn", "fall"} if season[1].lower() in {"fall", "autumn"} else {season[1].lower()}
+    return sorted(found)[0].title() if found and not found.intersection(aliases) else ""
+
+
+def corroborates_edition(guide, race):
+    """Match a dated Korean title and full venue even when the numbered edition is absent."""
+    expected = race["title"]
+    if (not guide.title or not guide.venue or guide.date != race["raceDate"] or not EDITION.search(expected)
+            or EDITION.search(guide.title) or ORDINAL.search(guide.title)
+            or set(YEAR.findall(guide.title)) - {guide.date[:4]}):
+        return False
+    # Check explicit seasons before removing an optional translated subtitle.
+    seasons = {"spring": "봄", "summer": "여름", "autumn": "가을", "fall": "가을", "winter": "겨울"}
+    if any(seasons[s.casefold()] not in expected for s in SEASON.findall(guide.title)):
+        return False
+    title = compact(re.sub(r"[a-zA-Z\s()]+$", "", YEAR.sub("", guide.title)))
+    if len(title) < 5 or title != compact(YEAR.sub("", EDITION.sub("", expected))):
+        return False
+    venue = compact(race.get("location") or "")
+    actual = compact(guide.venue)
+    return len(venue) >= 5 and (actual == venue or bool(re.fullmatch(
+        r"(?:서울|부산|대구|인천|광주|대전|울산|세종)(?:특별시|광역시|시)?" + re.escape(venue), actual)))

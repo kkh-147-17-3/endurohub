@@ -75,5 +75,54 @@
     "has_route": false,
     "is_bib": false,
     "kind": "giveaway"
+  },
+  "117fb5db7bf95ad96752da013ec53d2f4c709c8336e8a081da63300da335f1c2": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "faa33117bb58d8537d373957b7dbda60f372fedc62ad3a22eea869227e255aec": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "18fd3ec07c1d3e3c91dfceaf644997b689c3e9efb08353dc68f049859df8a05e": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "fee12fffc15138a219f745052bb56e16e2cf0b463517a3be3995c23061d46523": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "9bb01a294f660178b64297bdb6751d2f3e7adbf6958ff15c86c07ee4ffc192b4": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "063cb2314254123b4640925e12f828f52e68a0f8ef8714b31f0011ca9ab32331": {
+    "edition_year": null,
+    "has_map": true,
+    "has_route": true,
+    "is_bib": false,
+    "kind": "course"
+  },
+  "da4d31fd4aabeb2b8074d7cc3437f4738ca06c37cfd8f08eafbf27f651f85271": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "placeholder"
   }
 }

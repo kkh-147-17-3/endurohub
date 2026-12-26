@@ -27,6 +27,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from races.models import Race, RacePendingChange, RaceQuerySet
+from races.constants import SCHEDULE_REVIEW_FIELDS
 from races.services.crawl_policy import SCHEDULE_FIELDS, can_fill_registration
 from races.services.field_sources import is_roadrun, owner, remember, supersede_roadrun
 
@@ -234,7 +235,8 @@ def _target_races() -> RaceQuerySet[Race]:
     )
     return (
         Race.objects.by_status(['upcoming', 'registration_open'])
-        .filter(not_finished, schedule_under_review=False)
+        .filter(not_finished, schedule_under_review=False, period_race__isnull=True)
+        .exclude(organizer_review__has_any_keys=SCHEDULE_REVIEW_FIELDS)
         .filter(has_url)
         .order_by('race_date')
     )
@@ -264,7 +266,8 @@ def _apply(
         registration_start=snapshot.registration_start, registration_end=snapshot.registration_end,
         official_url=snapshot.official_url, source_url=snapshot.source_url,
     ).first()
-    if (race is None or not race.auto_update_enabled or race.schedule_under_review or race.verified_at or race.source == 'manual'
+    if (race is None or not race.auto_update_enabled or race.event_review or race.registration_review
+            or race.period_race or race.verified_at or race.source == 'manual'
             or race.status or race.registration_phases or race.computed_status not in ('upcoming', 'registration_open')
             or SCHEDULE_FIELDS.intersection(race.locked_fields or [])):
         return 'skipped_locked'

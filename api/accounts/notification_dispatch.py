@@ -77,7 +77,7 @@ def _deliver(
 def _due(race: Race, kind: str, today: date) -> date | None:
     """Return the date identifying this event, shared by the D-1 and D-day checks."""
     status = race.computed_status
-    if race.schedule_under_review or status == 'cancelled':
+    if race.event_review or status == 'cancelled':
         return None
     end = race.race_end_date or race.race_date
     tomorrow = today + timedelta(days=1)
@@ -87,6 +87,8 @@ def _due(race: Race, kind: str, today: date) -> date | None:
         return None
     if kind == 'race_eve':
         return race.race_date if race.race_date == tomorrow else None
+    if race.registration_review:
+        return None
     start, close = race.registration_start, race.registration_end
     if status == 'registration_closed' or (close and close < today):
         return None

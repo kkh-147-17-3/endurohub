@@ -273,7 +273,7 @@ def test_preparing_notice_is_distinct_from_failed_image(page,monkeypatch):
     monkeypatch.setattr(enrich,"_download_image",lambda *args: None)
     report={}
     enrich._classify_images(page,{},{"course_images"},{"report":report, "downloads":{}}, {})
-    assert report['course_images'] == 'IMAGE_READ_FAILED'
+    assert report['course_images'] == 'IMAGE_DOWNLOAD_FAILED'
     from crawler import extraction_api
     waiting = extraction_api._RaceImage(
         kind="placeholder", has_map=False, has_route=False, edition_year=None, is_bib=False,
@@ -346,3 +346,13 @@ def test_hover_only_race_guide_discovered_without_clicking_or_entering_a_form(pa
     items = expanded_links(page)
     assert any(item["text"] == "대회요강" and item["href"] == "https://race.example/info/overview" for item in items)
     assert not page.title()
+
+
+def test_related_pages_may_omit_but_never_mix_registration_numbers():
+    base = "https://example.org/event?csno=123&opp=456"
+    shared = "https://example.org/info?csno=123"
+    assert enrich._related_page(base, shared)
+    assert enrich._related_page(shared, base)
+    assert not enrich._related_page(base, shared + "&opp=789")
+    assert not enrich._related_page(shared, base + "&opp=789")
+    assert not enrich._related_page("https://example.org/", base + "&csno=321")

@@ -13,6 +13,9 @@ from django.utils import timezone
 
 from .constants import (
     DISTANCE_CATEGORIES,
+    EVENT_REVIEW_FIELDS,
+    REGISTRATION_REVIEW_FIELDS,
+    SCHEDULE_REVIEW_FIELDS,
     SPORT_LABELS,
     STATUS_LABELS,
     TRAIL_RUNNING_KEYWORDS,
@@ -191,7 +194,7 @@ class RaceQuerySet(models.QuerySet["Race"]):
             elif s == 'registration_closed':
                 auto_q |= elapsed & (Q(status__isnull=True) | Q(status=''))
             matches = status_q | auto_q
-            review = Q(organizer_review__has_any_keys=['registration_end','registration_end_time','status'])
+            review = Q(organizer_review__has_any_keys=SCHEDULE_REVIEW_FIELDS)
             if s in ('registration_open', 'registration_closed'):
                 matches &= Q(schedule_under_review=False) & ~review
             elif s == 'upcoming':
@@ -285,6 +288,7 @@ class Race(models.Model):
     edition = models.CharField(max_length=50, null=True, blank=True)
     race_date = models.DateField()
     race_end_date = models.DateField(null=True, blank=True)
+    period_race = models.JSONField(null=True, blank=True, editable=False)
     start_time = models.TimeField(null=True, blank=True)
     gathering_time = models.TimeField(null=True, blank=True)
     registration_status_checked_at = models.DateTimeField(null=True, blank=True, editable=False)
@@ -474,7 +478,15 @@ class Race(models.Model):
 
     @property
     def registration_review(self) -> bool:
-        return bool({'registration_end', 'registration_end_time', 'status'}.intersection(self.organizer_review or {}))
+        return any(field in (self.organizer_review or {}) for field in REGISTRATION_REVIEW_FIELDS)
+
+    @property
+    def organizer_event_review(self) -> bool:
+        return any(field in (self.organizer_review or {}) for field in EVENT_REVIEW_FIELDS)
+
+    @property
+    def event_review(self) -> bool:
+        return self.schedule_under_review or self.organizer_event_review
 
     @property
     def computed_status(self) -> str:
@@ -487,7 +499,7 @@ class Race(models.Model):
         end_date = self.race_end_date or self.race_date
         if end_date and end_date < today:
             return 'finished'
-        if self.schedule_under_review or self.registration_review:
+        if self.event_review or self.registration_review:
             return 'upcoming'
         if self.status:
             return self.status
@@ -564,7 +576,7 @@ class Race(models.Model):
 
     @property
     def days_until_registration_end(self) -> int | None:
-        if not self.registration_end or self.schedule_under_review or self.computed_status == 'cancelled':
+        if not self.registration_end or self.event_review or self.registration_review or self.computed_status == 'cancelled':
             return None
         return (self.registration_end - timezone.localdate()).days
 
@@ -954,6 +966,7 @@ class RacePendingChange(models.Model):
         'status': '대회 상태',
         'race_date': '대회일',
         'race_end_date': '대회종료일',
+        'period_race': '기간형 팀 대회',
         'start_time': '출발시간',
         'organizer_notices': '주최 측 공지 검토',
         'gathering_time': '집결 시간',
@@ -982,7 +995,7 @@ class RacePendingChange(models.Model):
     }
 
     JSON_FIELDS = [
-        'organizer_notices', 'distances', 'giveaways', 'course_images', 'giveaway_images',
+        'period_race', 'organizer_notices', 'distances', 'giveaways', 'course_images', 'giveaway_images',
         'course_image_uploads', 'giveaway_image_uploads', 'registration_phases',
     ]
 
@@ -1084,6 +1097,13 @@ class RacePendingChange(models.Model):
                        or self.field_name == 'registration_end' and (
                            race.is_field_locked('registration_end_time')
                            or extra.get('previous_time') != str(race.registration_end_time)))
+        if self.source == 'organizer' and extra.get('check'):
+            from .services.organizer_reviews import reviewable
+            unsafe |= (not reviewable(race, self.field_name, extra['check'])
+                       or (race.organizer_review or {}).get(self.field_name) != self.pk)
+        if self.field_name == 'period_race':
+            from .services.period_races import current as current_period
+            unsafe |= self.source != 'organizer' or not current_period(race, self, new_value)
         placeholder = self.field_name in {'title', 'description'} and missing_race_text(new_value)
         if current != old_value or unsafe or locked or disabled or placeholder:
             now = timezone.now()
@@ -1092,6 +1112,14 @@ class RacePendingChange(models.Model):
             )
             self._clear_review(race)
             return False
+        if self.source == 'organizer' and extra.get('check') and current == new_value:
+            # A confirmation has no replacement value. Never clear a deadline time or reopen registration.
+            from .services.field_sources import remember
+            remember(race, [self.field_name], 'admin', extra['url'])
+            self.status, self.reviewed_by, self.reviewed_at = 'approved', reviewed_by, timezone.now()
+            self.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'updated_at'])
+            self._clear_review(race)
+            return True
         if self.field_name in {'race_date', 'race_end_date', 'registration_start', 'registration_end'}:
             if not isinstance(new_value, date):
                 return False
@@ -1103,6 +1131,9 @@ class RacePendingChange(models.Model):
                 return False
         setattr(race, self.field_name, new_value)
         fields = [self.field_name]
+        if self.field_name == 'period_race':
+            from .services.period_races import apply_period
+            fields.extend(apply_period(race, cast(dict[str, Any], new_value)))
         if self.field_name == 'registration_end':
             race.registration_end_time = Race._meta.get_field('registration_end_time').to_python(extra.get('time'))
             fields.append('registration_end_time')

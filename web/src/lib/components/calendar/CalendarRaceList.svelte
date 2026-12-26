@@ -75,6 +75,7 @@
 		if (race.status === 'cancelled') return { status: 'cancelled', label: '대회 취소' };
 		if (race.scheduleUnderReview) return { status: 'closing', label: '정보 확인 필요' };
 		if (race.status === 'finished') return { status: 'closed', label: '종료' };
+		if (race.registrationReview) return { status: 'closing', label: '접수 확인 필요' };
 		if (race.raceDate && race.raceDate < today && race.raceEndDate && race.raceEndDate >= today) {
 			return { status: 'live', label: '대회 진행 중' };
 		}
