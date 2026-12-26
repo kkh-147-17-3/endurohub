@@ -31,12 +31,18 @@
 				{@const start = course.startTime?.trim() || startTime?.trim()}
 				{@const cutoff = course.cutoff?.trim()}
 				{@const fee = feeText(course.fee)}
+				{@const onlyOption = course.feeOptions?.length === 1 ? course.feeOptions[0] : undefined}
+				{@const inlineOption = hasFee && onlyOption?.general && onlyOption.price === course.fee ? onlyOption : undefined}
 				<tr class:paired={showStart && !!start && !!cutoff}>
 					<th scope="row">
 						<div class="course">
 							<span>{label}</span>
-							{#if distance}<span class="distance eh-data">{distance}</span>{/if}
+							{#if distance}<span class="meta eh-data">{distance}</span>{/if}
+							{#if inlineOption}<span class="meta">{inlineOption.name}</span>{/if}
 						</div>
+						{#if inlineOption?.giveaways?.length}
+							<div class="gifts">{inlineOption.giveaways.join(', ')}</div>
+						{/if}
 					</th>
 					{#if showStart}
 						<td class="time start eh-data" class:missing={!start}>
@@ -70,7 +76,7 @@
 						</td>
 					</tr>
 				{/if}
-				{#if course.feeOptions?.length}
+				{#if course.feeOptions?.length && !inlineOption}
 					<tr>
 						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
 							<dl aria-label={label + ' 참가 조건별 요금'}>
@@ -117,7 +123,8 @@
 	tbody tr:last-child > * { padding-bottom: 0; }
 	tbody th, tbody .fee:not(.missing) { color: var(--text-strong); font-weight: var(--w-heading); }
 	.course { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--sp-2); }
-	.distance, td.missing {
+	.gifts { margin-top: var(--sp-1); color: var(--text-body); font-weight: var(--w-body); }
+	.meta, td.missing {
 		color: var(--text-muted); font-size: var(--text-caption); font-weight: var(--w-body);
 	}
 	.time { width: 20%; }
@@ -142,6 +149,7 @@
 		tbody tr + tr > * { border: none; }
 		th, td { min-width: 0; padding: 0; }
 		tbody th { grid-area: 1 / 1 / 2 / 3; }
+		td[colspan] { grid-column: 1 / -1; }
 		.fee { grid-area: 1 / 3; width: auto; padding-left: var(--sp-3); }
 		.time { grid-row: 2; grid-column: 1 / -1; width: auto; font-size: var(--text-caption); white-space: normal; }
 		.time span { display: inline; color: var(--text-muted); margin-right: var(--value-gap); }

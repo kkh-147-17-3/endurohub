@@ -1,0 +1,73 @@
+{
+  "bf6f53071b71a0812349657ca2df1b214f89529a9022f13c9e2a88df0b084000": {
+    "title": null,
+    "date": "2027-02-20",
+    "venue": "청주 무심천 롤러스케이트장",
+    "start": "09:00",
+    "gathering": "08:00",
+    "entries": [
+      {
+        "distance": "5km",
+        "option": "티셔츠",
+        "price": 35000,
+        "general": true,
+        "gifts": [
+          "기능성 긴팔 티셔츠",
+          "완주메달",
+          "(웹)모바일 기록증"
+        ],
+        "cutoff": "1시간"
+      },
+      {
+        "distance": "10km",
+        "option": "티셔츠",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 긴팔 티셔츠",
+          "완주메달",
+          "(웹)모바일 기록증"
+        ],
+        "cutoff": "2시간"
+      },
+      {
+        "distance": "Half",
+        "option": "티셔츠",
+        "price": 50000,
+        "general": true,
+        "gifts": [
+          "기능성 긴팔 티셔츠",
+          "완주메달",
+          "(웹)모바일 기록증"
+        ],
+        "cutoff": "3시간"
+      },
+      {
+        "distance": "10km",
+        "option": "레츠고 마라톤화",
+        "price": 99000,
+        "general": true,
+        "gifts": [
+          "레츠고 마라톤화",
+          "완주메달",
+          "(웹)모바일 기록증"
+        ],
+        "cutoff": null
+      },
+      {
+        "distance": "Half",
+        "option": "레츠고 마라톤화",
+        "price": 99000,
+        "general": true,
+        "gifts": [
+          "레츠고 마라톤화",
+          "완주메달",
+          "(웹)모바일 기록증"
+        ],
+        "cutoff": null
+      }
+    ],
+    "deadline": null,
+    "deadline_time": null
+  }
+}

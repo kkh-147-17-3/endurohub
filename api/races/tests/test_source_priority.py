@@ -67,7 +67,7 @@ class SourcePriorityTests(TestCase):
             assert self.race.distances is not None
             public: dict[str, Any] = {'distances': [self.race.distances[0].copy()]}
             hide_disputed_fees(self.race, public)
-            self.assertNotIn('fee', public['distances'][0])
+            self.assertEqual(public['distances'][0].get('fee'), 40000)
         self.assertEqual(proposal.source, 'organizer')
         self.assertEqual(proposal.organizer_data['url'], self.guide)
         self.assertTrue(proposal.approve('admin'))

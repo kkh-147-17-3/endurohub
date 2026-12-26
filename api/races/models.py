@@ -1152,6 +1152,9 @@ class RacePendingChange(models.Model):
         return True
 
     def _clear_review(self, race: Race) -> None:
+        if self.source == 'organizer' and self.field_name in {'distances', 'organizer_notices'}:
+            from .services.enrichment import finish_fee_review
+            finish_fee_review(race, self)
         review = dict(race.organizer_review or {})
         if review.get(self.field_name) == self.pk:
             review.pop(self.field_name)

@@ -278,7 +278,7 @@ class EnrichmentTests(TestCase):
         current = self.race.pending_changes.get(status='pending')
         self.assertEqual(json.loads(current.new_value or 'null'), [{**original[0], 'fee': 80000}, original[1]])
         race = self.client.get('/api/v1/races/island/').json()['race']
-        self.assertIsNone(race['distances'][0].get('fee'))
+        self.assertEqual(race['distances'][0].get('fee'), 40000)
         self.race.refresh_from_db()
         self.assertEqual(self.race.distances, original)
 
@@ -333,9 +333,9 @@ class EnrichmentTests(TestCase):
         self.race.refresh_from_db()
         self.assertEqual(self.race.distances, [{'name': '10km', 'fee': 35000, 'distance_meter': 10000}])
         self.assertTrue(self.race.pending_changes.filter(status='pending', field_name='distances').exists())
-        self.assertIsNone(self.client.get('/api/v1/races/island/').json()['race']['distances'][0].get('fee'))
+        self.assertEqual(self.client.get('/api/v1/races/island/').json()['race']['distances'][0]['fee'], 35000)
 
-    def test_gift_only_exemption_excludes_changed_labels_amounts_and_eligibility(self) -> None:
+    def test_keep_existing_prices_only_for_unchanged_products_and_eligibility(self) -> None:
         options = [
             {'name': '티셔츠', 'price': 50000, 'general': True, 'giveaways': ['티셔츠']},
             {'name': '운동화', 'price': 99000, 'general': True, 'giveaways': ['운동화']},
@@ -348,9 +348,13 @@ class EnrichmentTests(TestCase):
         self.assertEqual(response.status_code, 200)
         detail = self.client.get('/api/v1/races/island/').json()['race']
         for row in detail['distances'] + detail['officialConfirmation']['courses']:
+            if row['name'] == '3km':
+                self.assertEqual(row.get('fee'), 50000)
+                self.assertEqual(row.get('feeOptions'), options)
+                continue
             self.assertIsNone(row.get('fee'))
             self.assertIsNone(row.get('feeOptions'))
-        self.assertIsNone(detail.get('entryFee'))
+        self.assertEqual(detail['entryFee'], [{'distance': '3km', 'fee': '50000'}])
 
     def test_gift_only_option_change_keeps_verified_fees_while_review_stays_pending(self) -> None:
         self.race.schedule_under_review = False
@@ -374,9 +378,10 @@ class EnrichmentTests(TestCase):
         year = self.client.get(f'/api/v1/races/year/{day.year}/').json()['races'][str(day.month)]
         detailed = self.client.get('/api/v1/races/island/').json()['race']
         for data in [detailed, next(r for r in year if r['slug'] == 'island')]:
-            self.assertEqual(data['entryFee'], [{'distance': '10km', 'fee': '50000'}])
+            self.assertEqual(data['entryFee'], [{'distance': '10km', 'fee': '50000'},
+                                                {'distance': '5km', 'fee': '35000'}])
             self.assertEqual(data['distances'][0]['feeOptions'], options)
-            self.assertIsNone(data['distances'][1].get('fee'))
+            self.assertEqual(data['distances'][1].get('fee'), 35000)
         self.assertTrue(self.race.pending_changes.filter(pk=proposal.pk, status='pending').exists())
 
     def test_gift_only_change_does_not_hide_a_confirmed_price_on_a_reviewed_schedule(self) -> None:
@@ -389,7 +394,7 @@ class EnrichmentTests(TestCase):
         self.assertEqual(detail['distances'][0]['feeOptions'], saved)
         self.assertTrue(self.race.pending_changes.filter(status='pending').exists())
 
-    def test_yearly_listing_hides_the_same_disputed_fee_as_detail(self) -> None:
+    def test_yearly_listing_keeps_previous_price_during_review(self) -> None:
         self.race.schedule_under_review = False
         self.race.distances = [{'name': '42.195km', 'fee': 40000}, {'name': '5km', 'fee': 40000}]
         self.race.save()
@@ -397,10 +402,11 @@ class EnrichmentTests(TestCase):
         day = self.race.race_date
         rows = self.client.get(f'/api/v1/races/year/{day.year}/').json()['races'][str(day.month)]
         data = next(r for r in rows if r['slug'] == self.race.slug)
-        self.assertIsNone(data['distances'][0].get('fee'))
-        self.assertEqual(data['entryFee'], [{'distance': '5km', 'fee': '40000'}])
+        self.assertEqual(data['distances'][0].get('fee'), 40000)
+        self.assertEqual(data['entryFee'], [{'distance': '42.195km', 'fee': '40000'},
+                                            {'distance': '5km', 'fee': '40000'}])
 
-    def test_only_disputed_fee_is_hidden_until_the_editor_decides(self) -> None:
+    def test_price_change_only_takes_effect_after_the_editor_approves(self) -> None:
         self.race.schedule_under_review = False
         self.race.distances = [{'name': '42.195km', 'fee': 40000}, {'name': '5km', 'fee': 40000}]
         self.race.save()
@@ -408,9 +414,10 @@ class EnrichmentTests(TestCase):
         url = '/api/v1/races/island/'
         data = self.client.get(url).json()['race']
         self.assertNotIn('scheduleUnderReview', data)
-        self.assertIsNone(data['distances'][0].get('fee'))
+        self.assertEqual(data['distances'][0].get('fee'), 40000)
         self.assertEqual(data['distances'][1]['fee'], 40000)
-        self.assertEqual(data['entryFee'], [{'distance': '5km', 'fee': '40000'}])
+        self.assertEqual(data['entryFee'], [{'distance': '42.195km', 'fee': '40000'},
+                                            {'distance': '5km', 'fee': '40000'}])
         self.assertTrue(self.race.pending_changes.get().approve('editor'))
         self.assertEqual(self.client.get(url).json()['race']['distances'][0]['fee'], 80000)
 

@@ -1,0 +1,252 @@
+{
+  "checked": "2026-12-27",
+  "races": {
+    "794": {
+      "registered": {
+        "id": 794,
+        "slug": "제17회-여의도-벚꽃-마라톤대회",
+        "title": "제17회 여의도 벚꽃 마라톤대회",
+        "sportLabel": "마라톤",
+        "raceDate": "2027-03-20",
+        "location": "신정교하부육상트랙구장",
+        "officialUrl": "http://xn--js0bk9fwvdgzcd5e88r2kcx06a.kr/",
+        "startTime": "09:00:00",
+        "registrationStart": "2026-12-16",
+        "registrationEnd": "2027-02-22",
+        "registrationEndTime": "12:00:00",
+        "giveaways": [
+          "기능성 티셔츠",
+          "기록칩",
+          "메달",
+          "모바일기록증"
+        ],
+        "scheduleUnderReview": false,
+        "distances": [
+          {
+            "fee": 50000,
+            "name": "21.0975km",
+            "feeOptions": [
+              {
+                "name": "일반",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "리복 기능성 티셔츠",
+                  "메달"
+                ]
+              }
+            ],
+            "distanceMeter": 21098
+          },
+          {
+            "fee": 50000,
+            "name": "10km",
+            "feeOptions": [
+              {
+                "name": "일반",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "리복 기능성 티셔츠",
+                  "메달"
+                ]
+              }
+            ],
+            "distanceMeter": 10000
+          },
+          {
+            "fee": 50000,
+            "name": "5km",
+            "feeOptions": [
+              {
+                "name": "일반",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "리복 기능성 티셔츠",
+                  "메달"
+                ]
+              }
+            ],
+            "distanceMeter": 5000
+          }
+        ]
+      },
+      "courseImages": 1,
+      "giveawayImages": 1,
+      "guideChecksum": "f183e8ed5b3386f73ef0911bcdbf679efe2e847f171024d4e88c1af313ca47dd"
+    },
+    "812": {
+      "registered": {
+        "id": 812,
+        "slug": "제4회-2027-서울봄꽃레이스",
+        "title": "제4회 2027 서울봄꽃레이스",
+        "sportLabel": "마라톤",
+        "raceDate": "2027-04-04",
+        "location": "신정교하부육상트랙구장",
+        "officialUrl": "http://www.xn--js0b99nl8d01ed7b48jylb.kr/",
+        "startTime": "09:00:00",
+        "registrationStart": "2026-12-25",
+        "registrationEnd": "2027-03-15",
+        "registrationEndTime": "12:00:00",
+        "giveaways": [
+          "기능성 티셔츠",
+          "메달"
+        ],
+        "scheduleUnderReview": true,
+        "distances": [
+          {
+            "fee": 50000,
+            "name": "21.0975km",
+            "feeOptions": [
+              {
+                "name": "일반",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "기능성 티셔츠",
+                  "메달"
+                ]
+              }
+            ],
+            "distanceMeter": 21098
+          },
+          {
+            "fee": 50000,
+            "name": "10km",
+            "feeOptions": [
+              {
+                "name": "일반",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "기능성 티셔츠",
+                  "메달"
+                ]
+              }
+            ],
+            "distanceMeter": 10000
+          },
+          {
+            "fee": 50000,
+            "name": "5km",
+            "feeOptions": [
+              {
+                "name": "일반",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "기능성 티셔츠",
+                  "메달"
+                ]
+              }
+            ],
+            "distanceMeter": 5000
+          }
+        ]
+      },
+      "courseImages": 1,
+      "giveawayImages": 0,
+      "guideChecksum": "bf29bab5715506b793b8b69938e35b21244a7968f627cf9cd593dcd8dd158e8c"
+    },
+    "725": {
+      "registered": {
+        "id": 725,
+        "slug": "2027-전마협-청주-무심천-투데이-마라톤",
+        "officialUrl": "http://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617",
+        "raceDate": "2027-02-20",
+        "title": "2027 전마협 청주 무심천 투데이 마라톤",
+        "location": "청주 무심천 롤러스케이트장",
+        "scheduleUnderReview": false,
+        "giveaways": [
+          "완주메달",
+          "(웹)모바일 기록증"
+        ],
+        "registrationEnd": "2026-12-31",
+        "startTime": "09:00:00",
+        "registrationStart": "2026-09-16",
+        "registrationEndTime": "00:00:00",
+        "distances": [
+          {
+            "fee": 50000,
+            "name": "21.0975km",
+            "cutoff": "3시간",
+            "feeOptions": [
+              {
+                "name": "티셔츠",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "기능성 긴팔 티셔츠",
+                  "완주메달",
+                  "(웹)모바일 기록증"
+                ]
+              },
+              {
+                "name": "레츠고 마라톤화",
+                "price": 99000,
+                "general": true,
+                "giveaways": [
+                  "레츠고 마라톤화",
+                  "완주메달",
+                  "(웹)모바일 기록증"
+                ]
+              }
+            ],
+            "distanceMeter": 21098
+          },
+          {
+            "fee": 50000,
+            "name": "10km",
+            "cutoff": "2시간",
+            "feeOptions": [
+              {
+                "name": "티셔츠",
+                "price": 50000,
+                "general": true,
+                "giveaways": [
+                  "기능성 긴팔 티셔츠",
+                  "완주메달",
+                  "(웹)모바일 기록증"
+                ]
+              },
+              {
+                "name": "레츠고 마라톤화",
+                "price": 99000,
+                "general": true,
+                "giveaways": [
+                  "레츠고 마라톤화",
+                  "완주메달",
+                  "(웹)모바일 기록증"
+                ]
+              }
+            ],
+            "distanceMeter": 10000
+          },
+          {
+            "fee": 35000,
+            "name": "5km",
+            "cutoff": "1시간",
+            "feeOptions": [
+              {
+                "name": "티셔츠",
+                "price": 35000,
+                "general": true,
+                "giveaways": [
+                  "기능성 긴팔 티셔츠",
+                  "완주메달",
+                  "(웹)모바일 기록증"
+                ]
+              }
+            ],
+            "distanceMeter": 5000
+          }
+        ],
+        "sportLabel": "마라톤"
+      },
+      "courseImages": 1,
+      "giveawayImages": 1,
+      "guideChecksum": "bf6f53071b71a0812349657ca2df1b214f89529a9022f13c9e2a88df0b084000"
+    }
+  }
+}

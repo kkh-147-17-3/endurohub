@@ -44,6 +44,22 @@ const cases = {
             url: 'https://example.org/guide', corroboratingUrl: 'https://example.org/notice',
             registrationEnd: '2099-03-15', registrationEndTime: '12:00' },
     },
+    reviewedFees: {
+        status: 'upcoming', raceDate: '2099-04-04', scheduleUnderReview: true,
+        distances: [], entryFee: [],
+        officialConfirmation: { date: true, location: true, url: 'https://example.org/guide',
+            courses: distances.map(course => ({ ...course, feeOptions: [
+                { name: '일반', price: 50000, general: true, giveaways: ['기능성 티셔츠', '메달'] },
+            ] })) },
+    },
+    choiceFees: {
+        status: 'upcoming', raceDate: '2099-02-20', scheduleUnderReview: true,
+        officialConfirmation: { date: true, location: true, url: 'https://example.org/guide',
+            courses: [{ name: '10km', cutoff: '2시간', fee: 50000, feeOptions: [
+                { name: '티셔츠', price: 50000, general: true },
+                { name: '레츠고 마라톤화', price: 109000, general: true },
+            ] }, { name: '21.0975km', cutoff: '3시간' }] },
+    },
     conditional: {
         status: 'upcoming', raceDate: '2099-05-16', scheduleUnderReview: true,
         officialConfirmation: { date: true, location: true, url: 'https://example.org/guide',
@@ -376,6 +392,17 @@ test('두 공지가 확인한 경우 마감 시각과 근거 링크를 함께 �
     assert.doesNotMatch(textOf(html), /참가 신청하기/);
 });
 
+test('일정 확인 중에도 공식 확인된 세 종목의 기존 일반 참가비와 지급품을 보여준다', async () => {
+    const html = await render('reviewedFees');
+    const table = textOf(html.split('aria-label="종목별 참가 안내"')[1].split('</table>')[0]);
+    assert.equal(table.match(/50,000원/g)?.length, 3);
+    assert.equal(table.match(/일반/g)?.length, 3);
+    assert.equal(table.match(/기능성 티셔츠, 메달/g)?.length, 3);
+    assert.match(table, /21\.0975km.*50,000원.*10km.*50,000원.*5km.*50,000원/);
+    assert.doesNotMatch(table, /출발|미확인/);
+    assert.match(textOf(html), /접수 상태 확인 필요/);
+});
+
 test('지역별 금액은 상세에 개별 표시하고 최저가를 만들지 않는다', async () => {
     const text = textOf(await render('conditional'));
     assert.match(text, /서울\s*180,000원/);
@@ -410,7 +437,8 @@ test('모바일에서 검토 안내와 선택일, 팀 모집, 지역별 금액�
     for (const [slug, expected] of [
         ['heldRegistration', '접수 확인 필요'], ['conditional', '180,000원'],
         ['teamPeriod', '슈퍼 얼리버드'], ['selectable', '중복 출전 가능'],
-        ['corroborated', '접수 공지'],
+        ['corroborated', '접수 공지'], ['reviewedFees', '기능성 티셔츠, 메달'],
+        ['choiceFees', '109,000원'],
     ]) {
         await page.goto(server.baseUrl + '/races/' + slug, { waitUntil: 'networkidle' });
         const text = page.getByText(expected).first();
@@ -418,5 +446,11 @@ test('모바일에서 검토 안내와 선택일, 팀 모집, 지역별 금액�
         const box = await text.boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= 321, slug + ' ' + expected);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), slug);
+        if (slug === 'choiceFees') {
+            const table = page.getByRole('table', { name: '종목별 참가 안내' });
+            const bounds = await table.boundingBox();
+            assert.ok(bounds && Math.abs(bounds.x + bounds.width - box.x - box.width) < 10);
+            assert.match(await table.innerText(), /미확인/);
+        }
     }
 });

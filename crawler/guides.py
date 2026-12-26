@@ -10,6 +10,14 @@ from pydantic import BaseModel
 from . import extraction_api, config
 
 
+_ENTRY_RULES = (
+    'option은 원문에 있는 선택 상품명이나 참가 조건을 그대로 적는다. '
+    '옵션명이 없는 단일 일반 요금은 option에 빈 문자열("")을 쓰고 일반·기본 등의 이름을 만들지 않는다. '
+    'gifts에는 지급품명과 함께 표기된 브랜드(로고 포함)와 모델명을 빠뜨리지 않는다. '
+    '후원사 목록만 보고 브랜드를 추정하지 않는다. '
+)
+
+
 class Entry(BaseModel):
     distance: str
     option: str
@@ -60,7 +68,7 @@ def timetable(images, cache):
 
 
 def read(image, cache):
-    key = ("guide-v2", config.EXTRACTION_MODEL, hashlib.sha256(image).digest())
+    key = ("guide-v3", config.EXTRACTION_MODEL, hashlib.sha256(image).digest())
     if key not in cache:
         panels = []
         with Image.open(BytesIO(image), formats=("PNG", "JPEG", "WEBP", "GIF")) as im:
@@ -76,7 +84,7 @@ def read(image, cache):
         cache[key] = extraction_api._extract(
             "같은 대회 요강 이미지의 연속 구간이다. 표에서 병합된 셀을 각 행에 적용해 종목별·옵션별로 "
             "참가비(원), 지급품, 제한시간을 추출한다. distance는 5km, 10km, Half, Full 형식. "
-            "general은 일반인이 별도 자격 없이 선택 가능할 때만 true. 주민·마니아·특별할인·단체는 false. "
+            f"{_ENTRY_RULES}general은 일반인이 별도 자격 없이 선택 가능할 때만 true. 주민·마니아·특별할인·단체는 false. "
             "티셔츠와 마라톤화 선택 가능하면 별도 행으로. 참가자·완주자 기념품만, 배번호·기록칩·보급품·추첨·시상은 제외. "
             "개최일은 YYYY-MM-DD, 출발과 집결은 각각 HH:MM. 집결 장소와 대회명을 그대로 읽는다. "
             "deadline은 명시된 전체 참가 접수 마감일 YYYY-MM-DD, deadline_time은 해당 시각 HH:MM. "
@@ -191,7 +199,7 @@ def prices(guide, categories=None):
         ):
             continue
         row = grouped.setdefault(name, {"name": name, "feeOptions": []})
-        option = e.option or "일반"
+        option = e.option.strip() or "일반"
         if couple and "커플" not in option:
             option = "커플 " + option
         opt = {"name": option, "price": e.price,
@@ -256,12 +264,12 @@ def add_details(payload, guide, rows, missing):
 
 
 def read_text(text, cache):
-    key = ("text-guide-v1", config.EXTRACTION_MODEL, hashlib.sha256(text.encode()).digest())
+    key = ("text-guide-v2", config.EXTRACTION_MODEL, hashlib.sha256(text.encode()).digest())
     if key not in cache:
         cache[key] = extraction_api._extract(
             "공식 대회 안내에서 대회명, 개최일 YYYY-MM-DD, 개최 장소, 집결 및 출발 HH:MM, "
             "각 종목별 참가비와 선택 조건, 제한시간, 지급품을 추출한다. "
-            "general은 일반 참가자가 별도 자격 없이 신청할 수 있는 경우만 true. "
+            f"{_ENTRY_RULES}general은 일반 참가자가 별도 자격 없이 신청할 수 있는 경우만 true. "
             "주민 할인, 특별 참가비, 단체는 false. 추첨과 순위 시상 제외. 없는 정보는 null 또는 빈 목록.\n"
             + text[:18000], Guide)
     return cache[key]

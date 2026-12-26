@@ -51,8 +51,14 @@ HTTPS에서도 403이면 새 일반 Chromium으로 해당 HTTPS 주소를 한 �
 
 - 거리 표기가 달라도 10K와 10km, 풀코스와 42.195km는 같은 종목으로 비교한다.
   기존 출발 조와 제한시간을 보존한다. 누락된 종목과 참가비는 추가할 수 있다.
-- 기존 금액과 공식 금액이 다르면 종목 변경안을 관리자 검토로 보낸다.
-  검토 중인 금액은 상세 화면에서 숨긴다. 승인 전에는 저장된 금액을 변경하지 않는다.
+- 공식 요강에 옵션명이 없으면 판독 시 빈 문자열을 유지하고 표시명은 일반으로 채운다.
+  양쪽 모두 일반 참가자가 선택하는 단일 요금이면 일반·기본·일반 참가·기본 참가·일반 참가비·기본 참가비를
+  같은 표기로 본다. 금액, 자격, 지급품 등 나머지 값이 같으면 기존 표기를 유지한다.
+  여러 옵션은 이름별로 모든 조건을 대조한다. 같은 구성에서 순서만 바뀌면 기존 순서를 유지한다.
+- 가격 인상·인하는 검토안으로 보낸다. 자격과 선택 상품이 같으면 승인 전까지 종목별 기존 금액과
+  옵션을 그대로 공개한다. 지급품만 바뀐 경우에도 기존 금액을 유지하고 지급품 차이는 검토한다.
+  참가 자격이나 상품 구성이 바뀌거나 공식 자료끼리 충돌하면 해당 종목의 금액과 모든 옵션을 가린다.
+  별도의 일정 검토는 유지하며 상세에서는 공식 확인된 종목만 표시한다.
 - 종목별 선택 조건과 지급품을 상세 화면에 남긴다. 일반 참가자가 선택할 수 있는 최저가를 목록에 표시한다.
   군민·회원 등 자격 제한이 있는 금액은 대표가에서 제외하고 일반가가 없으면 검토로 보낸다.
 - 참가자 전원 또는 완주자에게 지급하는 기념품을 수집한다. 일반적인 항목명은 구체적인 물품명으로 교체한다.
@@ -94,6 +100,9 @@ HTTPS에서도 403이면 새 일반 Chromium으로 해당 HTTPS 주소를 한 �
   자동 수정 해제와 필드 잠금은 유지한다. 기존 이미지와 변경 제안은 관리자 승인·거절 절차를 따른다.
 
 ## 로컬 검증
+
+[참가비 회귀 검사 10건과 기존 검토안 점검](../crawler/tests/fixtures/identity/FEES.md)은 여의도·서울봄꽃·청주의
+등록 주소에서 시작해 로컬 페이지를 탐색하고 실제 병합과 공개 API, 관리자 처리까지 검사한다.
 
 페이지 복제본과 실제 AI 재생 테스트는 작업용 로컬 사본에만 보관한다. 프로젝트 루트에서 크롤러 의존성과 Playwright Chromium이 있는 Python 환경을 사용한다.
 일반 회귀 검사에는 고정된 모델 응답을 사용한다. 두 번째 명령은 `.env`의 `LLM_API_KEY`로
@@ -137,7 +146,7 @@ python -m pytest -q crawler/tests/test_identity_replay.py -k registered_official
 API의 충돌 회귀 검사는 `api/`에서 실행한다. 테스트 전용 DB를 사용하고 예약 작업은 모의 호출한다.
 
 ```sh
-python -m pytest -q races/tests/test_source_priority.py races/tests/test_marathon_crawler.py races/tests/test_enrichment.py races/tests/test_reg_status.py races/tests/test_merge_races.py
+python -m pytest -q races/tests/test_fee_reviews.py races/tests/test_source_priority.py races/tests/test_marathon_crawler.py races/tests/test_enrichment.py races/tests/test_reg_status.py races/tests/test_merge_races.py
 ```
 
 ## 배포 준비 및 복구

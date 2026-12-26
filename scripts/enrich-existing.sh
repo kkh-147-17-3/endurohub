@@ -20,6 +20,16 @@ if [ -f "$marker-$scope" ]; then
     echo "REPORT already completed $scope"
     exit 0
 fi
+# The 08:00 KST worker runs the full pass. Repair historical labels first and
+# record the cutoff so the follow-up only collects gaps in the worker's report.
+if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[fee-maintenance-20261227]"* ]]; then
+    docker compose exec -T "$ACTIVE_API" python manage.py repair_fee_reviews
+    docker compose exec -T "$ACTIVE_API" python manage.py repair_fee_reviews --apply
+    docker compose exec -T "$ACTIVE_API" python manage.py repair_fee_reviews | tee /dev/stderr | grep -q '^dry-run eligible=0 '
+    date -u +%FT%TZ | tee "$marker-$scope"
+    echo "REPORT fee maintenance complete"
+    exit 0
+fi
 retry=""
 followup=""
 road_control=""
