@@ -25,7 +25,7 @@ IMAGE_REVIEWS = json.loads((FIXTURES / "image_reviews.json").read_text(encoding=
 
 
 @contextmanager
-def replay_browser():
+def replay_browser(*extra_archives):
     with sync_playwright() as pw:
         try:
             browser = pw.chromium.launch()
@@ -35,7 +35,7 @@ def replay_browser():
             browser = pw.chromium.launch(channel="chrome")
         with browser, ExitStack() as stack:
             files = {}
-            for name in SOURCES.get("archives", ["resources.zip"]):
+            for name in [*SOURCES.get("archives", ["resources.zip"]), *extra_archives]:
                 archive = stack.enter_context(zipfile.ZipFile(FIXTURES / name))
                 files.update(dict.fromkeys(archive.namelist(), archive))
             yield browser, files
@@ -60,9 +60,19 @@ class DocumentLinks(HTMLParser):
             self.found.add(target)
 
 
+def fulfill(cdp, event, status, headers, body):
+    cdp.send("Fetch.fulfillRequest", {
+        "requestId": event["requestId"], "responseCode": status,
+        "responseHeaders": [{"name": k, "value": v} for k, v in headers.items()],
+        "body": base64.b64encode(body).decode("ascii"),
+    })
+
+
 class Replay:
-    def __init__(self, browser, files, live=False):
+    def __init__(self, browser, files, live=False, *, sources=SOURCES, races=RACES):
         self.browser, self.files, self.live = browser, files, live
+        self.documents, self.images = sources["pages"], sources["images"]
+        self.races = races
         self.pages = []
         self.assets = []
         self.browser_only = []
@@ -80,28 +90,34 @@ class Replay:
         return data
 
     def asset(self, url, **kwargs):
+        url = urldefrag(url).url
         self.assets.append(url)
-        if url not in IMAGES:
+        if url not in self.images:
             self.missing.append(url)
             raise ValueError("Uncaptured image")
-        image = IMAGES[url]
+        image = self.images[url]
         if urlsplit(url).port not in (None, 80, 443) or image.get("browserOnly"):
             self.browser_only.append(url)
             raise ValueError("Unavailable to the standalone image downloader")
         return Asset(self.read(image["sha256"]), {"Content-Type": image["mime"]})
 
+    def image_review(self, raw):
+        return IMAGE_REVIEWS.get(hashlib.sha256(raw).hexdigest())
+
     def serve(self, event):
         url = urldefrag(event["request"]["url"]).url
-        kind = event["resourceType"]
+        fulfill(self.cdp, event, *self.response(url, event["resourceType"]))
+
+    def response(self, url, kind):
         status, headers, body = 204, {}, b""
         if kind == "Document":
             # A deep-link 404 permits a single same-origin / request. Its menu must be discovered anew.
-            home = (len(self.pages) == 1 and PAGES[self.pages[0]]["status"] == 404
+            home = (len(self.pages) == 1 and self.documents[self.pages[0]]["status"] == 404
                     and url == urljoin(self.pages[0], "/"))
             if self.pages and not home and url not in self.declared and url not in self.links:
                 self.undiscovered.append(url)
             self.pages.append(url)
-            doc = PAGES.get(url)
+            doc = self.documents.get(url)
             if not doc:
                 self.missing.append(url)
                 status = 404
@@ -110,6 +126,7 @@ class Replay:
                 self.declared.add(doc["redirect"])
             else:
                 status = doc["status"]
+                headers.update(doc.get("headers", {}))
                 headers["Content-Type"] = "text/html; charset=utf-8"
                 headers["Content-Security-Policy"] = (
                     "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; form-action 'none'; "
@@ -117,24 +134,26 @@ class Replay:
                 )
                 body = self.read(doc["sha256"])
                 DocumentLinks(url, self.declared).feed(body.decode("utf8"))
-        elif kind == "Image" and url in IMAGES:
-            item = IMAGES[url]
+        elif kind == "Image" and url in self.images:
+            item = self.images[url]
             status = item["status"]
             headers["Content-Type"] = item["mime"]
             body = self.read(item["sha256"])
-            headers["Content-Length"] = str(len(body))
-        self.cdp.send("Fetch.fulfillRequest", {
-            "requestId": event["requestId"], "responseCode": status,
-            "responseHeaders": [{"name": k, "value": v} for k, v in headers.items()],
-            "body": base64.b64encode(body).decode("ascii"),
-        })
+            if not item.get("noLength"):
+                headers["Content-Length"] = str(len(body))
+        return status, headers, body
+
+    def prepare(self, page):
+        self.cdp = page.context.new_cdp_session(page)
+        self.cdp.on("Fetch.requestPaused", self.serve)
+        self.cdp.send("Fetch.enable", {})
 
     def crawl(self, number, fields=("schedule",), **changes):
-        row = RACES[str(number)]
+        row = self.races[str(number)]
         race = {**row, "identity": str(number), "missing": list(fields), **changes}
         assert race["officialUrl"] == row["officialUrl"]
         self.race = race
-        self.origins = sorted({urlsplit(u).scheme + "://" + urlsplit(u).netloc for u in IMAGES})
+        self.origins = sorted({urlsplit(u).scheme + "://" + urlsplit(u).netloc for u in self.images})
         with ExitStack() as stack:
             ctx = stack.enter_context(self.browser.new_context(offline=True, service_workers="block"))
             if urlsplit(row["officialUrl"]).hostname == "runable.me":
@@ -150,9 +169,7 @@ class Replay:
                     if (html) event.target.insertAdjacentHTML('afterend', html);
                 })""" % json.dumps(results))
             page = ctx.new_page()
-            self.cdp = ctx.new_cdp_session(page)
-            self.cdp.on("Fetch.requestPaused", self.serve)
-            self.cdp.send("Fetch.enable", {})
+            self.prepare(page)
             stack.enter_context(patch.object(page, "wait_for_timeout"))
             stack.enter_context(patch.object(enrich, "read_public", side_effect=self.asset))
             blocked = stack.enter_context(patch("requests.sessions.Session.request", side_effect=AssertionError))
@@ -172,7 +189,7 @@ class Replay:
 
                 def track_preview(raw):
                     data = preview(raw)
-                    if item := IMAGE_REVIEWS.get(hashlib.sha256(raw).hexdigest()):
+                    if item := self.image_review(raw):
                         previews[hashlib.sha256(data).digest()] = item
                     return data
 

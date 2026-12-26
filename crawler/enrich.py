@@ -3,6 +3,8 @@
 공식 사이트가 없는 경우 기존 누락 필드만 보강한다. 공식 관측값은 저장 직전에
 서버에서 잠금과 기존 값을 다시 대조한다. 기존 이미지의 제외는 승인 후에만 반영한다.
 """
+import base64
+from contextlib import ExitStack
 import hashlib
 import json
 import logging
@@ -18,6 +20,7 @@ from playwright.sync_api import (
 from . import config, course_schedules, guides, identity, kma, organizer_checks, organizer_media, period_races, series_events
 from . import notices as registration_notices
 from .navigation import calendar_candidate, event_id, expanded_links, search_calendar, series_links
+from .organizer_browser import ordinary_page as _ordinary_page, plain_denial, retry_url
 from .public_assets import read_public, protect_browser
 from urllib3.exceptions import HTTPError, ReadTimeoutError
 from .extraction_api import ImageDecodeError, classify_image, extract_poster, extract_text
@@ -206,19 +209,41 @@ def _page_text(page: Page) -> str:
 
 _COLLECT_IMGS_JS = """els => els.map(e => {
     const r = e.getBoundingClientRect();
+    const vector = e.localName === 'svg';
+    const label = vector ? (e.getAttribute('aria-label') || e.querySelector(':scope > title')?.textContent)
+                         : (e.alt || e.title);
     const block = e.closest('figure,li,td,section,article') || e.parentElement;
     const card = e.closest('figure,article,li,td,a[href],.card');
+    let caption = card?.querySelector('h1,h2,h3,h4,figcaption')?.innerText || card?.innerText || '';
+    // In table layouts a nested notice has its own cells. It is not the
+    // caption of the image next to the table, even on a shared kit page.
+    if (card?.localName === 'td' && card.querySelector('table')) {
+        const nodes = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        caption = '';
+        while (caption.length < 160 && nodes.nextNode()) {
+            const n = nodes.currentNode;
+            if (n.data.trim() && n.parentElement.closest('td') === card && n.parentElement.getClientRects().length)
+                caption += ' ' + n.data.trim();
+        }
+    }
     return {
-        label: e.alt || e.title,
-        card: (card?.querySelector('h1,h2,h3,h4,figcaption')?.innerText || card?.innerText || '').slice(0,160),
+        label,
+        card: caption.slice(0,160),
         context: [block?.previousElementSibling?.innerText?.slice(-60),
                   block?.innerText?.slice(0, 120)].filter(Boolean).join(' '),
-        meta: [e.getAttribute('alt'), e.getAttribute('src'), e.getAttribute('class')]
+        meta: [label, e.getAttribute('src'), e.getAttribute('class')]
             .filter(Boolean).join(' ').toLowerCase(),
+        visible: r.width > 0 && r.height > 0 &&
+            e.checkVisibility({opacityProperty:true, visibilityProperty:true}),
         oversize: e.naturalWidth * e.naturalHeight > 64000000,
         src: (() => {
+            if (vector) return '';
             const lazy = e.dataset.src || e.dataset.original || e.dataset.lazySrc;
-            const src = lazy || e.currentSrc || e.getAttribute('src');
+            // Chromium shares currentSrc across SVG fragment views of one response.
+            // Retain the element's own fragment without overriding a responsive source.
+            const own = !e.srcset && !e.closest('picture') && e.src &&
+                e.src.split('#')[0] === e.currentSrc.split('#')[0];
+            const src = lazy || (own && e.src) || e.currentSrc || e.getAttribute('src');
             try { return src ? new URL(src, e.baseURI).href : ''; } catch { return ''; }
         })(),
         w: r.width || e.naturalWidth, h: r.height || e.naturalHeight,
@@ -609,6 +634,7 @@ def _goto(page: Page, url: str, slug: str) -> int:
             raise TimeoutError("대회 탐색 한도 초과")
         budget["visits"] += 1
         _watch_images(page)
+        page._race_plain_denial = False
     previous = page.url
     response = None
     try:
@@ -625,6 +651,11 @@ def _goto(page: Page, url: str, slug: str) -> int:
             except PlaywrightError:
                 page.wait_for_url(target, wait_until="domcontentloaded", timeout=4000)
         if isinstance(response and response.status, int) and response.status >= 400:
+            if isinstance(page, Page) and response.status == 403:
+                page._race_plain_denial = (
+                    plain_denial(response.headers, _page_text(page))
+                    and not page.locator("form, input, button, iframe, frame, object, script, [data-sitekey]").count()
+                )
             return response.status
         page.wait_for_load_state("load", timeout=10_000)
     except PlaywrightTimeout:
@@ -695,11 +726,28 @@ def _attempt(page, race, state, reason, text, *, evidence="", links=0):
     trace.append(entry)
 
 
+def _loaded_svg_urls(page):
+    """An <img> keeps its original URL after redirects. Only trust the final image response."""
+    urls = set()
+    for url, response in getattr(page, "_race_images", {}).items():
+        if response.headers.get("content-type", "").partition(";")[0].strip().lower() != "image/svg+xml":
+            continue
+        urls.add(url)
+        request = response.request
+        for _ in range(5):
+            request = request.redirected_from
+            if not request:
+                break
+            urls.add(urldefrag(request.url).url)
+    return urls
+
+
 def image_candidates(page):
     """Keep source-document URL resolution even for srcdoc and external styles."""
     if not isinstance(page, Page):
         return page.eval_on_selector_all("img", _COLLECT_IMGS_JS)
     found = []
+    svg_urls = _loaded_svg_urls(page)
     for frame in page.frames[:10]:
         if frame != page.main_frame and frame.url != "about:srcdoc" and not _related_page(page.url, frame.url):
             continue
@@ -707,6 +755,12 @@ def image_candidates(page):
             images = frame.eval_on_selector_all("img", _COLLECT_IMGS_JS)
             for idx, img in enumerate(images):
                 src = img["src"]
+                if src.partition("#")[0] in svg_urls:
+                    if not img["visible"]:
+                        continue
+                    img["svg"] = frame.locator("img").nth(idx)
+                    found.append(img)
+                    continue
                 if not src.startswith(("blob:", "data:image/")) and not img.get("oversize"):
                     found.append(img)
                     continue
@@ -729,7 +783,8 @@ def image_candidates(page):
                 const background=getComputedStyle(el).backgroundImage;
                 const matches=background.matchAll(/url\(["']?(https?:[^"')]+)["']?\)/gi);
                 for (const m of matches)
-                    result.push({w,h,src:m[1],meta:(el.className||"")+" "+m[1],context:(el.innerText||"").slice(0,120)});
+                    result.push({w,h,src:m[1],background:true,meta:(el.className||"")+" "+m[1],
+                                 context:(el.innerText||"").slice(0,120)});
               }
               return result
             }"""))
@@ -747,10 +802,64 @@ def image_candidates(page):
 
 
 # Shared page artwork can be larger than the actual route map.
-_SITE_ART = re.compile(
-    r"\.svg$|^(?:logo|sponsor(?:ed)?\d*\.|icon[_-]|app[_-]btn|sub[_-]hero|(?:20\d\d[-_])?sub[_-]?main\d*\.|main[_-]bg)|"
+_DECORATION = re.compile(
+    r"^(?:cloud|background|decoration|ornament)(?:[-_]\w+)?\.svg$|"
+    r"^(?:logo|sponsor(?:ed)?\d*\.|icon[_-]|app[_-]btn|sub[_-]hero|(?:20\d\d[-_])?sub[_-]?main\d*\.|main[_-]bg)|"
     r"^(?:20\d\d[-_])?top\.|[-_](?:headline|slogan[-_]background)\.", re.I,
 )
+_SITE_ART = re.compile(r"\.svg$|" + _DECORATION.pattern, re.I)
+_BACKGROUND_ART = re.compile(r"(?:^|[-_])(?:bg|back(?:ground)?)(?:[-_](?:dots?|pattern|\d+))*\.", re.I)
+
+
+def _course_svg_png(element, url):
+    """Read only rendered pixels. Never upload or send SVG markup to the model."""
+    try:
+        max_encoded = 4 * ((IMG_MAX_BYTES + 2) // 3)
+        encoded = element.evaluate("""(img, [url, maxLength]) => {
+            if (!img.checkVisibility({opacityProperty:true, visibilityProperty:true})) return;
+            const r = img.getBoundingClientRect();
+            const screenshot = Math.min(r.width, r.height) >= 80 && r.width * r.height <= 12000000;
+            if (img.localName === 'svg') return screenshot ? 'screenshot' : null;
+            // An unloaded data-src or a reordered carousel can still display another image.
+            const own = !img.srcset && !img.closest('picture') && img.src &&
+                img.src.split('#')[0] === img.currentSrc.split('#')[0];
+            if ((own ? img.src : img.currentSrc) !== url) return;
+            const w = img.naturalWidth, h = img.naturalHeight;
+            if (!img.complete || Math.min(w,h) < 80 || w*h > 12000000) return;
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            try {
+                const png = canvas.toDataURL('image/png').split(',')[1];
+                return png?.length <= maxLength ? png : null;
+            } catch (e) {
+                // A CDN need not allow canvas export. Capture just its displayed element.
+                if (e.name === 'SecurityError' && screenshot) return 'screenshot';
+            }
+        }""", [url, max_encoded], timeout=3200)
+        if encoded == "screenshot":
+            return _image_file("image/png", element.screenshot(animations="disabled", scale="css", timeout=3500))
+        if encoded and len(encoded) <= max_encoded:
+            data = base64.b64decode(encoded, validate=True)
+            if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                return _image_file("image/png", data)
+    except (PlaywrightError, ValueError):
+        return None
+
+
+def _embedded_course_maps(page):
+    """Only explicitly labelled top-level SVGs, not icons elsewhere in a course section."""
+    selector = "svg:not(svg svg):not([aria-hidden=true])"
+    for doc in _documents(page):
+        try:
+            for index, item in enumerate(doc.eval_on_selector_all(selector, _COLLECT_IMGS_JS)):
+                if not item["visible"] or organizer_media.image_field(item.get("label") or "") != "course_images":
+                    continue
+                item["src"] = f"{urldefrag(doc.url).url}#svg-{index}"
+                item["svg"] = doc.locator(selector).nth(index)
+                yield item
+        except PlaywrightError:
+            continue
 
 
 # Only an image's own description can supply a kit clue. Surrounding menus
@@ -767,15 +876,34 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
     keywords = {k for field in fields for k in LINK_KEYWORDS_BY_FIELD[field]}
     ranked = []
     inline = {}
-    for img in image_candidates(page):
+    svgs = {}
+    items = image_candidates(page)
+    if isinstance(page, Page) and "course_images" in fields:
+        items.extend(_embedded_course_maps(page))
+    for img in items:
         if not img["src"] or min(img["w"], img["h"]) < ICON_MIN_SIDE:
             continue
-        if "course_images" in fields and identity.image_card_conflicts(img, race):
+        if identity.image_card_conflicts(img, race):
             continue
         url = urljoin(page.url, img["src"])
-        if not img.get("inline") and _SITE_ART.search(urlparse(url).path.rsplit("/", 1)[-1]):
+        filename = urlparse(url).path.rsplit("/", 1)[-1]
+        if (img.get("background") and _BACKGROUND_ART.search(filename)
+                and not organizer_media.image_field(img["meta"])):
+            continue
+        role = organizer_media.image_field(img["meta"], state.get("section"))
+        if "svg" in img:
+            if "course_images" not in fields or role != "course_images" or _DECORATION.search(filename):
+                continue
+            svgs[url] = img["svg"]
+        elif not img.get("inline") and _SITE_ART.search(filename):
             continue
         if re.search(r"추첨|순위\s*시상|시상품|경품|사이즈\s*(?:안내|표|가이드)", img["meta"]):
+            continue
+        # A shared "기념품 이미지" alt can also be used on raffle and snack cards.
+        # Read just the individual card, never the entire section or a route's aid stations.
+        if role != "course_images" and re.search(
+            r"추첨|경품|순위\s*시상|시상품|간식|보급품|생수", f"{img.get('label', '')} {img.get('card', '')}",
+        ):
             continue
         if content := img.get("inline"):
             inline[url] = ("preview.png", content, "image/png")
@@ -792,7 +920,6 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
             priority = 2 if direct else int(relevant)
             if re.search("주차장|오시는 길|찾아오는 길|추첨|시상", context):
                 priority = 0
-            role = organizer_media.image_field(img["meta"], state.get("section"))
             ranked.append((priority, img["w"] * img["h"], url, context, role or ""))
     # Repeated cards share one slot. Keep the best context for each URL.
     candidates = {}
@@ -806,7 +933,7 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
         if len(seen) >= 18 or url in seen:
             continue
         seen.add(url)
-        image = inline.get(url) or _page_image(page, url)
+        image = _course_svg_png(svgs[url], url) if url in svgs else inline.get(url) or _page_image(page, url)
         if not image:
             if _below_image_minimum(page, url):
                 continue
@@ -834,7 +961,7 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
             logger.warning("이미지 분류 실패: %s", type(exc).__name__)
             continue
         kind = cache[key]
-        if kind in ("course", "giveaway") and f"{kind}_images" in fields:
+        if kind in ("course", "giveaway") and f"{kind}_images" in fields and (url not in svgs or kind == "course"):
             state["downloads"].setdefault(kind, []).append(image)
             organizer_media.observe(race, state, f"{kind}_images", url, "model", "COLLECTED", digest=digest)
         else:
@@ -1730,14 +1857,14 @@ def _open_root(page, url, race, state):
         except (UnicodeError, ValueError):
             return False
     # Only an HTTP denial at the registered origin permits an HTTPS retry.
-    if state.get("status") != 403:
+    if state.get("status") != 403 or getattr(page, "_race_plain_denial", None) is False:
         return False
     try:
         root = urlparse(url)
         actual = urlparse(page.url)
         if (root.scheme != "http" or root.port is not None or root.username is not None
                 or actual.scheme != "http" or actual.port is not None or actual.username is not None
-                or not root.hostname or root.hostname != actual.hostname
+                or not root.hostname or root.hostname != actual.hostname or root.fragment != actual.fragment
                 or (root.path or "/", root.params, root.query) != (actual.path or "/", actual.params, actual.query)):
             return False
     except (ValueError, UnicodeError):
@@ -1771,10 +1898,37 @@ def enrich_race(page: Page, race: dict, cache: dict) -> tuple[dict, dict]:
 
     if isinstance(page, Page):
         page._race_budget = {"until": time.monotonic() + NAVIGATION_SECONDS, "visits": 0, "actions": 0}
-    if not _open_root(page, url, race, state):
-        for field in remaining:
-            state["report"].setdefault(field, "PAGE_LOAD_FAILED")
-        return {}, {}
+    with ExitStack() as stack:
+        if not _open_root(page, url, race, state):
+            page = _retry_denied_root(page, race, state, stack)
+            if page is None:
+                for field in remaining:
+                    state["report"].setdefault(field, "PAGE_LOAD_FAILED")
+                return {}, {}
+        return _collect_loaded(page, url, race, remaining, locked, state, cache)
+
+
+def _retry_denied_root(page, race, state, stack):
+    if (not isinstance(page, Page) or not race.get("identity") or not race.get("officialUrl")
+            or state.get("status") != 403 or not getattr(page, "_race_plain_denial", False)
+            or any(entry["status"] != 403 for entry in race["_trace"])):
+        return None
+    secure = retry_url(race["officialUrl"], page.url)
+    if not secure or time.monotonic() >= page._race_budget["until"]:
+        return None
+    try:
+        fresh = stack.enter_context(_ordinary_page(page))
+    except (ImportError, OSError, RuntimeError, PlaywrightError) as exc:
+        logger.warning("  [%s] 일반 브라우저 실행 실패 (%s)", race["slug"], type(exc).__name__)
+        return None
+    fresh._race_budget = page._race_budget
+    if (_visit(fresh, secure, race, state) and state["status"] == 200
+            and retry_url(secure, fresh.url) == secure):
+        return fresh
+    return None
+
+
+def _collect_loaded(page, url, race, remaining, locked, state, cache):
     if race.get("identity") and event_id(url):
         pages = kma.collect(page, race, _goto, read_public, _download_image, state, cache, _classify_images)
         if not pages or not state["payload"].get("identity"):

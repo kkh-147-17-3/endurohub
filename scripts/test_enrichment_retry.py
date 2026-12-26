@@ -13,7 +13,7 @@ PARENT = "b" * 40
 SAMPLE_DONE = "2026-12-26T12:16:37Z"
 
 
-def invoke(subject, completed=True, parent=PARENT, collection=None):
+def invoke(subject, completed=True, parent=PARENT, collection=None, scope="sample"):
     bash = shutil.which("bash")
     if os.name == "nt":
         bash = str(Path(shutil.which("git")).resolve().parents[1] / "bin" / "bash.exe")
@@ -37,16 +37,20 @@ curl() { :; }
         (scripts / "active-service.sh").write_text("ACTIVE_API=fake-api\n")
         for name in ("deploy-db-backup.sh", "report-enrichment.py", "check-roadrun-refresh.py"):
             (scripts / name).touch()
+        (scripts / "curation").mkdir()
+        (scripts / "curation" / "check_finished_notice.py").touch()
         state = root / ".deploy-backups"
         state.mkdir()
         (state / "last-successful-commit").write_text(REVISION)
         collection = collection or parent
         (state / f"enrichment-{collection}-sample").write_text(SAMPLE_DONE)
+        if scope == "remaining":
+            (state / f"enrichment-{REVISION}-sample").write_text(SAMPLE_DONE)
         if completed:
             (state / f"enrichment-{collection}-remaining").touch()
         (root / "test-wrapper.sh").write_bytes((stubs + WRAPPER).encode())
         result = subprocess.run(
-            [bash, "--noprofile", "--norc", "test-wrapper.sh", REVISION, "sample"],
+            [bash, "--noprofile", "--norc", "test-wrapper.sh", REVISION, scope],
             cwd=tmp, capture_output=True, text=True, timeout=20,
             env={**os.environ, "TEST_PARENT": parent, "TEST_COLLECTION": collection,
                  "TEST_SUBJECT": subject, "TEST_REVISION": REVISION},
@@ -57,6 +61,25 @@ curl() { :; }
 
 class Retry(unittest.TestCase):
     subject = "[recheck-enrichment-sample] [identity-dialog-20261226]"
+
+    def test_browser_rollout_keeps_normal_batches_and_a_separate_read_only_check(self):
+        subject = "[enrich-existing-20261224] [verify-browser]"
+        for scope in ("sample", "remaining"):
+            result, calls = invoke(subject, scope=scope)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            workers = [row for row in calls if "crawler-worker" in row]
+            normal = [row for row in workers if "SCOPE=" + scope in row]
+            self.assertEqual(len(normal), 1)
+            self.assertIn("RETRY=", normal[0])
+            if scope == "remaining":
+                self.assertIn("COHORT=716 804 624", normal[0])
+                checks = [row for row in workers if "624" in row]
+                self.assertEqual(len(checks), 1)
+                self.assertEqual(checks[0][-1], "2026-코리아-시즌-레이스")
+                self.assertTrue(any("COHORT=716 804 624" in row and "fake-api" in row
+                                    and "SCOPE=remaining" not in row for row in calls))
+            else:
+                self.assertEqual(workers, normal)
 
     def test_limit_organizer_retry_and_recheck_the_original_cohort_read_only(self):
         result, calls = invoke(self.subject)

@@ -1,0 +1,376 @@
+{
+  "captured": "2026-12-26",
+  "races": {
+    "624": {
+      "id": 624,
+      "title": "2026 코리아 시즌 레이스",
+      "slug": "2026-코리아-시즌-레이스",
+      "sportLabel": "마라톤",
+      "raceDate": "2026-12-26",
+      "officialUrl": "http://k-run.kr",
+      "location": "상암월드컵공원 평화광장",
+      "raceEndDate": null,
+      "registrationStart": null,
+      "registrationEnd": null,
+      "startTime": "08:00:00",
+      "giveaways": null,
+      "distances": [
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "status": "upcoming",
+      "lockedFields": [],
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "giveaways",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "716": {
+      "id": 716,
+      "title": "2027 북극곰 마라톤",
+      "slug": "2027-북극곰-마라톤",
+      "sportLabel": "마라톤",
+      "raceDate": "2027-01-23",
+      "officialUrl": "http://polarbearrun.kr",
+      "location": "신정교 하부 영롱이 억새구장",
+      "raceEndDate": null,
+      "registrationStart": "2026-11-04",
+      "registrationEnd": "2027-01-17",
+      "startTime": "09:00:00",
+      "giveaways": [
+        "기념 티셔츠(색상랜덤 발송)",
+        "완주 메달"
+      ],
+      "distances": [
+        {
+          "fee": 50000,
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "fee": 50000,
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "fee": 50000,
+          "name": "5km",
+          "distanceMeter": 5000
+        }
+      ],
+      "status": "registration_open",
+      "lockedFields": [
+        "distances"
+      ],
+      "missing": [
+        "location",
+        "schedule",
+        "course_images",
+        "giveaway_images"
+      ]
+    },
+    "804": {
+      "id": 804,
+      "title": "제5회 코리아오픈 레이스",
+      "slug": "제5회-코리아오픈-레이스",
+      "sportLabel": "마라톤",
+      "raceDate": "2027-03-13",
+      "officialUrl": "http://www.koreaopenrace.com",
+      "location": "서울 뚝섬한강공원 수변광장",
+      "raceEndDate": null,
+      "registrationStart": "2026-12-18",
+      "registrationEnd": "2027-01-31",
+      "startTime": "09:00:00",
+      "giveaways": [
+        "완주 메달"
+      ],
+      "distances": [
+        {
+          "name": "21.0975km",
+          "distanceMeter": 21098
+        },
+        {
+          "name": "10km",
+          "distanceMeter": 10000
+        },
+        {
+          "name": "5km",
+          "distanceMeter": 5000
+        },
+        {
+          "name": "마니아"
+        }
+      ],
+      "status": "registration_open",
+      "lockedFields": [],
+      "missing": [
+        "location",
+        "schedule",
+        "distances",
+        "course_images",
+        "giveaway_images"
+      ]
+    }
+  },
+  "denied": {
+    "http://k-run.kr/": {
+      "status": 403,
+      "sha256": "bff376535386041486d9b8c811cd5080fdcae10e8466b776d479ef339823c6e7"
+    },
+    "https://k-run.kr/": {
+      "status": 403,
+      "sha256": "bff376535386041486d9b8c811cd5080fdcae10e8466b776d479ef339823c6e7"
+    },
+    "http://polarbearrun.kr/": {
+      "status": 403,
+      "sha256": "bff376535386041486d9b8c811cd5080fdcae10e8466b776d479ef339823c6e7"
+    },
+    "https://polarbearrun.kr/": {
+      "status": 403,
+      "sha256": "bff376535386041486d9b8c811cd5080fdcae10e8466b776d479ef339823c6e7"
+    }
+  },
+  "pages": {
+    "https://k-run.kr/": {
+      "status": 200,
+      "sha256": "10ba23a0f3f46e1f347d04ef4ff9c4475d22a9189dbb5fef2839ed83b8ef7bdd"
+    },
+    "https://polarbearrun.kr/": {
+      "status": 200,
+      "sha256": "48c002c9069d3ba8fa091608ea1f55d47f36cb565bb586e3b7a0887868769802"
+    },
+    "https://polarbearrun.kr/info/": {
+      "status": 200,
+      "sha256": "cf00c90213e70fedf8c5343de944311dbed9ea681bf7c5510efba19c3aee43d7"
+    },
+    "https://polarbearrun.kr/awarding/souvenir.asp": {
+      "status": 200,
+      "sha256": "24498c741e5e45d5de24e8019361516b9281434c89280e4991734d88d3155322"
+    },
+    "https://polarbearrun.kr/info/course.asp": {
+      "status": 200,
+      "sha256": "71e828e4bda544972867d52afeffe5b73fa3d88f874b262512a328d850c1a100"
+    },
+    "https://polarbearrun.kr/awarding/": {
+      "status": 200,
+      "sha256": "13eddc21bb124d65d238ac26ba523d7c2616c8a59e9fe56dc68ef0105438e3b3"
+    },
+    "https://polarbearrun.kr/join/": {
+      "status": 200,
+      "sha256": "4cf942f082b94188cb1b8808e70c51daea88e7c2442c9a902263da0b0b1fc21c"
+    },
+    "http://www.koreaopenrace.com/": {
+      "status": 307,
+      "redirect": "https://www.koreaopenrace.com/"
+    },
+    "https://www.koreaopenrace.com/": {
+      "status": 302,
+      "redirect": "https://www.koreaopenrace.com/diorun/index.html"
+    },
+    "https://www.koreaopenrace.com/diorun/index.html": {
+      "status": 200,
+      "sha256": "f9e10d6fcd04b84c9702062f3e519b6b0b0529fffc604f7a63fa1f4db776d8e1"
+    },
+    "https://www.koreaopenrace.com/diorun/info.php?page=guide": {
+      "status": 200,
+      "sha256": "8fe67a9cde6f19adf59fa3becddde42df2e38bc1f4a1995a4696071d06232ac8"
+    },
+    "https://www.koreaopenrace.com/diorun/info.php?page=courses": {
+      "status": 200,
+      "sha256": "7c30b16a8387b3648b02d4c943c2fe1bbc367aa51c1622781b328c98a8ea7e99"
+    },
+    "https://www.koreaopenrace.com/diorun/info.php?page=gifts": {
+      "status": 200,
+      "sha256": "ddf72eedf37b54e8f4864aa3f1ce8a75ea4cf58372e192144c723ada0bc25c8e"
+    },
+    "https://www.koreaopenrace.com/diorun/info.php": {
+      "status": 200,
+      "sha256": "6b5dc6ea97eb661683bb6da3e433318739fe2c732da62ee3a5fffaf70a803ecf"
+    },
+    "https://www.koreaopenrace.com/diorun/info.php?page=overview": {
+      "status": 200,
+      "sha256": "6b5dc6ea97eb661683bb6da3e433318739fe2c732da62ee3a5fffaf70a803ecf"
+    },
+    "https://www.koreaopenrace.com/diorun/apply.php": {
+      "status": 200,
+      "sha256": "a86366ab9fcdfad261dc86fdbe66f5f33fc1f9cc617b10c325b8fe618ee21975"
+    }
+  },
+  "images": {
+    "https://akcdn-okimghosting.cafe24img.com/roserun/back_dot.png": {
+      "status": 200,
+      "mime": "image/png",
+      "sha256": "9ccf8c1c019d5b30f58a579480c57e88741f9d468f328bbf99b9c8c078d0f268"
+    },
+    "https://akcdn-okimghosting.cafe24img.com/sihwa/home_bottom_bg_01.png": {
+      "status": 200,
+      "mime": "image/png",
+      "sha256": "451307139c7992529bc452be4d17ef32f6e4038420cd458f5b0b456cb5f619ad"
+    },
+    "https://aychalf.kr/img/2025/course_10k_01.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "983a32720211f058bd593c08af4f796588b8b31ace18e7f86dff4ecd2858ea4e",
+      "browserOnly": true
+    },
+    "https://aychalf.kr/img/2025/course_5k_01.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "e7a037d0360c73c7560996eb747297149f6e90ea33f398b5cb8a6ed5601552e7",
+      "browserOnly": true
+    },
+    "https://aychalf.kr/img/2025/course_half_01.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "df90a74dc19649b7e5ed855928182bd945a9c708ddb68dfbb795ff9a71b80135",
+      "browserOnly": true
+    },
+    "https://k-run.kr/pds/banner/20251203_113522_0822399.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "ed240dc940f7b258074d8dc65d4a8ba1ed0c0926539e739eb33278ecc0bbfe25",
+      "browserOnly": true
+    },
+    "https://k-run.kr/pds/banner/20251203_113529_0200618.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "bf5acad6978d615e784ff35da2dfa5a7b77736f54369218d7f28181228c44e54",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/img/bmain_01.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "74983409e9c534306d6c11a6671fa4746777ae4bac46e5aa5b9ef30395dfe5a2",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/img/bmain_02.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "677dcd533e97895f14bd42232f98ee21461892f9fea3854765f37e481d5efb68",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/img/bmain_03.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "889ffe03574fb1a506b3001a38899d3c9f37d19b163f4946f390937ffc68294e",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/banner/20251202_115901_0563472.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "e9c8ac6b2acdce90c02eb1c4ebea639d427bd58bf84d4ef013a68cd799aa30f8",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/banner/20251202_115952_0878322.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "cba01c59eff652a8f513032a1171cf993bf5585ed088a9b67d254539e95b5859",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/banner/20261020_100334_0639522.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "a16d7f1e0cb9165af23c66fb61cfd27b3c00c17364241a5cb5290c828a209586",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/banner/20261215_154827_0073116.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "3a7dd30af640fe5a111d95099a6b8186a29baa6851374850b1b32e23f12b6d8c",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/banner/20261215_155057_0111171.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "fce443cdfb14d6dca4391a20b0b1f0bd3cb0dafdb1261da0d502d42c347ef74b",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/banner/20261215_155638_0699642.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "3a24b9595be5bd5fb8b2cde9840ed33eed8f07d824d9471ce65d80748560bc01",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/board/upload20261215_155733_0442592.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "fce443cdfb14d6dca4391a20b0b1f0bd3cb0dafdb1261da0d502d42c347ef74b",
+      "browserOnly": true
+    },
+    "https://polarbearrun.kr/pds/board/upload20261215_155742_0121746.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "3a7dd30af640fe5a111d95099a6b8186a29baa6851374850b1b32e23f12b6d8c",
+      "browserOnly": true
+    },
+    "https://www.koreaopenrace.com/data/editor/2612/9cccdcdf2d7e4e0b039d471ada373fda_1797575489_4618.jpg": {
+      "status": 200,
+      "mime": "image/jpeg",
+      "sha256": "0f8b07e6fbc3ca8d6789ff2ec644f4c72ab4056c6a1704a9e9756d65ce607b4b"
+    },
+    "https://www.koreaopenrace.com/diorun/info.php?page=courses&map=1&v=1797838549": {
+      "status": 200,
+      "mime": "image/svg+xml; charset=UTF-8",
+      "sha256": "6d2c1a3e6b3c2a393f6a6bfd258c607ed949e5e226161c7305013faf7c709eab",
+      "noLength": true
+    }
+  },
+  "reviews": {
+    "983a32720211f058bd593c08af4f796588b8b31ace18e7f86dff4ecd2858ea4e": {
+      "kind": "course",
+      "has_map": true,
+      "has_route": true,
+      "edition_year": null,
+      "is_bib": false
+    },
+    "e7a037d0360c73c7560996eb747297149f6e90ea33f398b5cb8a6ed5601552e7": {
+      "kind": "course",
+      "has_map": true,
+      "has_route": true,
+      "edition_year": null,
+      "is_bib": false
+    },
+    "df90a74dc19649b7e5ed855928182bd945a9c708ddb68dfbb795ff9a71b80135": {
+      "kind": "course",
+      "has_map": true,
+      "has_route": true,
+      "edition_year": null,
+      "is_bib": false
+    },
+    "3a7dd30af640fe5a111d95099a6b8186a29baa6851374850b1b32e23f12b6d8c": {
+      "kind": "giveaway",
+      "has_map": false,
+      "has_route": false,
+      "edition_year": null,
+      "is_bib": false
+    },
+    "fce443cdfb14d6dca4391a20b0b1f0bd3cb0dafdb1261da0d502d42c347ef74b": {
+      "kind": "giveaway",
+      "has_map": false,
+      "has_route": false,
+      "edition_year": null,
+      "is_bib": false
+    },
+    "0f8b07e6fbc3ca8d6789ff2ec644f4c72ab4056c6a1704a9e9756d65ce607b4b": {
+      "kind": "placeholder",
+      "has_map": false,
+      "has_route": false,
+      "edition_year": null,
+      "is_bib": false
+    }
+  }
+}

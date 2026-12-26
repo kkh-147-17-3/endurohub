@@ -71,6 +71,12 @@ fi
 if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[identity-61]"* ]]; then
     cohort="$original"
 fi
+if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[verify-browser]"* ]]; then
+    # Prioritize eligible targets only. An event that has ended is never passed to the write path.
+    cohort="716 804 624"
+    docker compose exec -T crawler-worker python -u - 624 '2026-코리아-시즌-레이스' \
+        < scripts/curation/check_finished_notice.py
+fi
 start=$(date -u +%FT%TZ)
 if [ "$followup" = browser ]; then
     docker compose exec -T crawler-worker python -u - < scripts/curation/identity_followup.py

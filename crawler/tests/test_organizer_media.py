@@ -145,3 +145,30 @@ def test_published_photos_do_not_depend_on_other_unfinished_sections():
 def test_entry_instructions_are_not_souvenirs_even_when_the_model_lists_them():
     items = ["기능성 티셔츠", "안내책자", "참가자 안내 책자", "대회 안내서", "완주메달", "기록증"]
     assert enrich._validate_giveaways(items, " ".join(items)) == ["기능성 티셔츠", "완주메달"]
+
+
+def test_gift_only_refresh_excludes_a_different_race_even_without_a_course_request(monkeypatch):
+    race = dict(identity="event", title="2027 북극곰 마라톤", raceDate="2027-01-23")
+    label = "제2회 청춘 릴레이 마라톤 기념 티셔츠"
+    image = dict(src="https://img.example/gift.jpg", label=label, meta=label, w=400, h=500)
+    monkeypatch.setattr(enrich, "image_candidates", lambda _: [image])
+    read = MagicMock(return_value=("gift.jpg", b"photo", "image/jpeg"))
+    monkeypatch.setattr(enrich, "_page_image", read)
+    monkeypatch.setattr(enrich, "classify_image", lambda *_: "giveaway")
+    state = {"downloads": {}}
+    enrich._classify_images(MagicMock(url="https://guide.example/"), race, {"giveaway_images"}, state, {})
+    assert not state["downloads"]
+    read.assert_not_called()
+
+
+@pytest.mark.parametrize("printed, expected", [
+    ("제2회 청춘 릴레이 마라톤", "other"), ("2027 북극곰마라톤", "giveaway"), (None, "giveaway"),
+])
+def test_printed_gift_edition_is_checked_independently_of_the_host_page(monkeypatch, printed, expected):
+    from crawler import extraction_api
+
+    monkeypatch.setattr(extraction_api, "_review_preview", lambda b: b)
+    monkeypatch.setattr(extraction_api, "_extract", lambda prompt, schema, image: schema(
+        kind="giveaway", has_map=False, has_route=False, is_bib=False, edition_year=None, event_title=printed,
+    ))
+    assert extraction_api.classify_image(b"item", "2027 북극곰 마라톤\n기념품", "2027-01-23") == expected

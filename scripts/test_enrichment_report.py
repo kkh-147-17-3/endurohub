@@ -19,7 +19,8 @@ def test_report_distinguishes_current_review_evidence_from_old_pending_values(mo
         'fields': {'giveaways': 'KIT_SCOPE', 'course_images': 'IMAGE_MODEL_FAILED',
                    'giveaway_images': 'NOT_ANNOUNCED', 'schedule': 'SEASON_MISMATCH',
                    'PRIVATE_FIELD': 'SAVED'},
-        'trace': [{'reason': 'VENUE_CONFLICT', 'evidence': 'PRIVATE'}],
+        'trace': [{'reason': 'VENUE_CONFLICT', 'evidence': 'PRIVATE', 'status': 403},
+                  {'reason': 'VENUE_CONFLICT', 'status': 200}, {'reason': 'VENUE_CONFLICT', 'status': 'PRIVATE'}],
         'checks': [{'code': 'OPTION_CONFLICT', 'summary': 'PRIVATE'},
                    {'code': 'STALE_REGISTRATION'}, {'code': 'PRIVATE_CODE'}],
     }
@@ -43,6 +44,7 @@ def test_report_distinguishes_current_review_evidence_from_old_pending_values(mo
                                if line.startswith('REPORT cohort ')]
     assert current['fields'] == {k: v for k, v in report['fields'].items() if k != 'PRIVATE_FIELD'}
     assert current['reasons'] == ['VENUE_CONFLICT']
+    assert current['http'] == [403, 200] and stale['http'] == []
     assert current['checks'] == ['OPTION_CONFLICT', 'STALE_REGISTRATION', 'OTHER']
     assert current['pending'] == ['organizer.distances', 'roadrun.title']
     assert current['new_pending'] == ['organizer.distances']

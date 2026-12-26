@@ -84,7 +84,10 @@ def image_card_conflicts(image, race):
             if iso_day(day) != race["raceDate"]:
                 return True
             text = text[:day.start()] + " " + text[day.end():]
-        if re.search(r"마라톤|트레일런|페스티벌|레이스|marathon|\brace\b|대회명", text, re.I):
+        # A relay name may omit "marathon". A generic relay category on its
+        # own, without a year or edition, is not an event title.
+        named_relay = re.search(r"릴레이|\brelay\b", text, re.I) and (EDITION.search(text) or YEAR.search(text))
+        if named_relay or re.search(r"마라톤|트레일런|페스티벌|레이스|marathon|\brace\b|대회명", text, re.I):
             if not image_title_matches(text, race):
                 return True
         elif re.match(r"^\s*20\d\d(?!\d)", text) and not text.strip().startswith(race["raceDate"][:4]):

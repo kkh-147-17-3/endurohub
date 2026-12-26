@@ -60,6 +60,25 @@ def test_course_maps_use_their_own_event_card_before_download(page, monkeypatch)
     assert enrich._course_image_urls(page, race) == reads
 
 
+def test_gift_card_keeps_its_own_label_and_cell_but_not_a_nested_organizer_notice(page, monkeypatch):
+    page.set_content("""
+        <base href="https://club.example/photos/">
+        <table><tr><td>
+          <table><tr><td>우리 트레일런 공통 완주품 안내</td></tr></table>
+          <img src="gift.jpg" alt="완주기념품" width="440" height="400">
+          <img src="other.jpg" alt="다른 마라톤 기념품" width="440" height="400">
+        </td><td>
+          <table><tr><td>기념품 안내</td></tr></table>
+          <span>지난 마라톤</span><img src="past.jpg" alt="완주기념품" width="440" height="400">
+        </td></tr></table>""")
+    race = dict(title="2027 한강 트레일", raceDate="2027-04-12", identity="spring")
+    reads = []
+    monkeypatch.setattr(enrich, "_page_image", lambda p, url: reads.append(url) or ("gift.jpg", b"photo", "image/jpeg"))
+    monkeypatch.setattr(enrich, "classify_image", lambda *_: "giveaway")
+    enrich._classify_images(page, race, {"giveaway_images"}, {"downloads": {}}, {})
+    assert reads == ["https://club.example/photos/gift.jpg"]
+
+
 def test_block_private_destinations_on_every_hop(monkeypatch):
     from crawler import public_assets
     from types import SimpleNamespace

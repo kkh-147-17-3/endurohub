@@ -3,6 +3,7 @@ requests>=2.32.4,<3
 urllib3>=2.2,<3
 beautifulsoup4>=4.12
 playwright>=1.47
+PyVirtualDisplay>=3,<4; sys_platform == "linux"
 pydantic>=2.8
 python-dotenv>=1.0
 langchain-openai>=0.3.26

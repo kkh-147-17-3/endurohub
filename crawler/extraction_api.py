@@ -79,10 +79,11 @@ def classify_image(image: bytes, context: str, race_date: str | None = None) -> 
     result = _extract(prompt, _RaceImage, preview)
     if result.is_bib or (result.edition_year and race_date and str(result.edition_year) != race_date[:4]):
         return "other"
-    if result.kind in ("course", "course_diagram"):
+    if result.kind in ("course", "course_diagram", "giveaway"):
         if result.event_title and race_date and not image_title_matches(
                 result.event_title, {"title": context.split("\n", 1)[0], "raceDate": race_date}):
             return "other"
+    if result.kind in ("course", "course_diagram"):
         return "course" if result.has_map and result.has_route else "other"
     return result.kind
 

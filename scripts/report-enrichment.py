@@ -50,6 +50,7 @@ def outcome(race):
         'id': race.pk, 'fresh': fresh, 'enabled': race.auto_update_enabled,
         'locked': sorted(FIELDS.intersection(race.locked_fields or [])),
         'fields': {k: code(v) for k, v in fields.items() if k in FIELDS},
+        'http': [t['status'] for t in trace if isinstance(t.get('status'), int) and 100 <= t['status'] <= 599],
         'reasons': list(dict.fromkeys(code(t.get('reason')) for t in trace)),
         'official': sorted(official), 'confirmed': bool(confirmed_fields(race)),
         'provisional': bool(proof.get('provisional_date')), 'review': race.schedule_under_review,
