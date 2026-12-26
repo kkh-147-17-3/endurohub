@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('races', '0021_race_edition_alert'),
+        ('races', '0023_race_official_evidence'),
     ]
 
     operations = [

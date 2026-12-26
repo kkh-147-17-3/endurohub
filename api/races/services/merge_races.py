@@ -12,7 +12,7 @@ from core.models import AnalyticsEvent
 from posts.models import PostRace
 from races.models import (
     Race, RaceAlias, RaceEditionAlert, RaceFavorite, RaceMergeLog, RaceParticipation,
-    RacePendingChange, RaceSourceConflict, Review,
+    RacePendingChange, RaceSourceConflict, Review, RaceTimelineEvent, RaceVerification,
 )
 
 
@@ -22,7 +22,7 @@ class MergeConflict(ValueError):
 
 RELATION_MODELS: tuple[type[Model], ...] = (
     Review, RaceRecord, RaceFavorite, RaceParticipation, RacePendingChange,
-    PostRace, RaceAlias, RaceEmailChange, RaceEditionAlert, RaceSourceConflict,
+    PostRace, RaceAlias, RaceEmailChange, RaceEditionAlert, RaceTimelineEvent, RaceVerification, RaceSourceConflict,
 )
 
 
@@ -126,6 +126,13 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
             model._meta.label_lower: _rows(model, [source_id, target_id])
             for model in RELATION_MODELS
         }
+        active = RaceTimelineEvent.objects.filter(state='approved')
+        slots = ('kind', 'course', 'phase')
+        # A migration-only copy has no additional detail. The target general dates win.
+        source_live = active.filter(race=source).exclude(reviewer='migration', source='')
+        if set(source_live.values_list(*slots)).intersection(
+                active.filter(race=target).values_list(*slots)):
+            raise MergeConflict('두 대회의 승인 일정이 겹칩니다. 먼저 일정을 검토해 주세요.')
         source_parts = list(RaceParticipation.objects.filter(race=source))
         target_parts = {
             row.user_id: row for row in RaceParticipation.objects.filter(race=target)
@@ -188,6 +195,9 @@ def merge_races(source_id: int, target_id: int, *, apply: bool = False) -> dict[
 
         # Preserve all reviews, including two existing member reviews of the
         # same event. Imported overlaps are excluded from normal-write UNIQUE.
+        active.filter(race=source, reviewer='migration', source='').update(state='superseded')
+        RaceTimelineEvent.objects.filter(race=source).update(race=target)
+        RaceVerification.objects.filter(race=source).update(race=target)
         Review.objects.filter(race=source, merge_source_race_id__isnull=True).update(
             merge_source_race_id=source_id,
         )

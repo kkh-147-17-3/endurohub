@@ -1,0 +1,54 @@
+name: Enrich existing races
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [sample, remaining]
+        required: true
+        description: Run the selected enrichment pass against the verified production release
+permissions:
+  contents: read
+concurrency:
+  group: existing-race-enrichment
+  cancel-in-progress: false
+jobs:
+  enrich:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (contains(github.event.workflow_run.head_commit.message, '[enrich-existing-20261224]') ||
+        contains(github.event.workflow_run.head_commit.message, '[recheck-enrichment-sample]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        scope: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.scope) || contains(github.event.workflow_run.head_commit.message, '[recheck-enrichment-sample]') && '["sample"]' || '["sample","remaining"]') }}
+    steps:
+      - name: Verify production and collect official race details
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SCOPE: ${{ matrix.scope }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION,SCOPE
+          command_timeout: 310m
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- api crawler scripts
+            bash scripts/enrich-existing.sh "$REVISION" "$SCOPE"

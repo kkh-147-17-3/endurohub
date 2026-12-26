@@ -1,0 +1,73 @@
+name: Audit HTTP recheck 20261224
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read fixed verification sample into a sealed report
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- api
+            # Pin a single short-lived public recipient. Never accept a dispatch key.
+            recipient=.github/race-audit-20261224.crt
+            git diff --quiet HEAD -- "$recipient"
+            openssl x509 -in "$recipient" -checkend 0 -noout
+            read_rows() {
+              docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' api python - <<'PY' 2>/dev/null
+            import json
+            import django
+            django.setup()
+            from django.db import connection, transaction
+            from races.models import RaceObservation, RaceVerification
+
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    cursor.execute("SET LOCAL statement_timeout = '15s'")
+                from datetime import datetime, timezone
+                originals = RaceVerification.objects.filter(
+                    scheduled_on='2026-12-24', completed=True, pages=0).values('race_id')
+                # Only the run window of verify-official-races run 51530726245 (UTC).
+                runs = RaceVerification.objects.filter(
+                    race_id__in=originals, scheduled_on=None, completed=True,
+                    checked_at__range=(datetime(2026, 12, 24, 6, 54, 26, tzinfo=timezone.utc),
+                                       datetime(2026, 12, 24, 6, 54, 49, tzinfo=timezone.utc)))
+                failures = [[r.race_id, r.race.title, r.race.official_url, r.race.race_date.isoformat(),
+                             (r.issues or [{}])[-1].get('message', '')[:100]]
+                            for r in runs.filter(pages=0).select_related('race').order_by('race_id')]
+                changes = {}
+                for o in RaceObservation.objects.filter(run__in=runs, change__isnull=False).select_related(
+                        'change', 'run__race').order_by('change_id', 'pk'):
+                    row = changes.setdefault(o.change_id, dict(
+                        id=o.change_id, race=o.run.race_id, title=o.run.race.title, field=o.field,
+                        old=o.change.old_value, new=o.change.new_value, evidence=[]))
+                    row['evidence'].append([o.source, o.evidence])
+                if (runs.count() != 31 or runs.values('race_id').distinct().count() != 31
+                        or len(failures) != 5 or len(changes) != 27):
+                    raise SystemExit('Unexpected HTTP recheck totals')
+                print(json.dumps(dict(failures=failures, changes=list(changes.values())), ensure_ascii=False))
+            PY
+            }
+            sealed=$(read_rows | openssl cms -encrypt -binary -aes-256-cbc -outform DER -recip "$recipient" -keyopt rsa_padding_mode:oaep | base64 -w 72)
+            printf '%s\n' "$sealed" | sed 's/^/SEALED /'

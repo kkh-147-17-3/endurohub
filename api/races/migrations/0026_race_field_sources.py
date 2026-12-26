@@ -13,6 +13,11 @@ def backfill(apps, schema_editor):
     alias = schema_editor.connection.alias
     races = apps.get_model('races', 'Race').objects.using(alias)
     changes = apps.get_model('races', 'RacePendingChange').objects.using(alias)
+    observations = apps.get_model('races', 'RaceObservation').objects.using(alias)
+    verified = {}
+    for pk, field, url, checked in observations.filter(verified_at__isnull=False).order_by(
+            'verified_at', 'pk').values_list('run__race_id', 'field', 'source', 'verified_at').iterator():
+        verified.setdefault(pk, {})[field] = dict(source='official', url=url, verified_at=checked.isoformat())
     for race in races.filter(field_sources__isnull=True).iterator(chunk_size=250):
         key = [race.pk, race.title, str(race.race_date), race.location, race.official_url, race.sport]
         token = hashlib.sha256(json.dumps(key).encode()).hexdigest()
@@ -33,6 +38,7 @@ def backfill(apps, schema_editor):
                 changes.filter(pk=proof['proposal'], race_id=race.pk, source='crawler',
                                status='pending', field_name='distances').update(
                     source='organizer', organizer_data={'identity': token, 'url': proof['url'], 'legacy_source': 'crawler'})
+        sources.update(verified.get(race.pk, {}))
         for field in race.locked_fields or []:
             sources[field] = dict(source='admin', url=None, verified_at=None)
         if sources:
@@ -60,7 +66,7 @@ def reverse_sources(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('races', '0023_organizer_observations'),
+        ('races', '0025_organizer_observations'),
     ]
 
     operations = [

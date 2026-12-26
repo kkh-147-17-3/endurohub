@@ -85,7 +85,7 @@
 
 ## 로컬 검증
 
-프로젝트 루트에서 크롤러 의존성과 Playwright Chromium이 있는 Python 환경을 사용한다.
+페이지 복제본과 실제 AI 재생 테스트는 작업용 로컬 사본에만 보관한다. 프로젝트 루트에서 크롤러 의존성과 Playwright Chromium이 있는 Python 환경을 사용한다.
 일반 회귀 검사에는 고정된 모델 응답을 사용한다. 두 번째 명령은 `.env`의 `LLM_API_KEY`로
 실제 텍스트·이미지 모델을 호출해 비용이 발생한다. 키가 없거나 호출이 실패하면 검사가 실패한다.
 
@@ -133,12 +133,12 @@ python -m pytest -q races/tests/test_source_priority.py races/tests/test_maratho
 ## 배포 준비 및 복구
 
 1. 배포 후보에 API, 웹, 크롤러 변경과 마이그레이션이 모두 포함됐는지 검토한다. 다른 기능의
-   변경 사항과 분리하고 `0021_race_edition_alert`까지 의존 관계를 확인한다. 복제본 ZIP은 테스트에
+   변경 사항과 분리하고 `0023_race_official_evidence`까지 의존 관계를 확인한다. 복제본 ZIP은 테스트에
    포함하고 워커 이미지에서는 제외한다.
 2. 먼저 별도의 PostgreSQL 복제 환경에서 백업과 복구, `python manage.py migrate --plan`을 확인한다.
-   Roadrun·접수 상태·보강 예약 실행을 잠시 멈추고 실행 중인 작업이 끝나면 API 디렉터리에서 `python manage.py migrate races 0024`를 실행한다.
-   `0022_organizer_observations`는 마감 시각, `0023_organizer_observations`는 집결 시각과 수집 결과,
-   공지·검토 데이터를 위한 선택 필드를 추가한다. `0024_race_field_sources`는 항목별 출처와 충돌 이력을 추가하고 기존 근거로 식별 가능한 검토안을 구분한다.
+   Roadrun·접수 상태·보강 예약 실행을 잠시 멈추고 실행 중인 작업이 끝나면 API 디렉터리에서 `python manage.py migrate races 0026`를 실행한다.
+   `0024_organizer_observations`는 마감 시각, `0025_organizer_observations`는 집결 시각과 수집 결과,
+   공지·검토 데이터를 위한 선택 필드를 추가한다. `0026_race_field_sources`는 항목별 출처와 충돌 이력을 추가하고 기존 근거로 식별 가능한 검토안을 구분한다.
 3. API와 API용 Celery 워커, 웹, 크롤러 워커를 함께 교체한다. 이전 Roadrun 워커를 혼용하지 않는다. 워커는 `CRAWLER_API_BASE`, `ADMIN_SECRET`, `LLM_API_KEY`를
    사용한다. API의 `APP_URL`은 워커가 기존 이미지에 접근 가능한 공개 주소로 설정한다.
    신규 워커는 보강 대상 조회에 `version=2`와 `schedule=1`을 사용한다.
@@ -154,7 +154,7 @@ python -c "from crawler.enrich import run; print(run(race_ids=[597, 764, 714, 72
    상세 화면과 신청 버튼을 확인한다. 동일 건을 재실행해 중복 제안과 잠금 변경이 없는지도 점검한다.
    공식 제안 등록 후 Roadrun 갱신, Roadrun 검토 후 공식 공지 수집 두 순서 모두 검증한 뒤 예약 실행을 재개한다.
 6. 문제가 있으면 워커를 먼저 중지하고 웹과 API를 이전 버전으로 복구한다. 신규 열에 값이 기록됐다면
-   데이터를 보존한 채 호환성을 확인한다. `0024`를 역적용하면 출처와 충돌 이력이 삭제된다. 새 검토 출처는 구버전과 호환되지 않으므로 작업을 중지한 채 별도 복구한다. `migrate races 0021`은 신규 열과 기록을 삭제하므로
+   데이터를 보존한 채 호환성을 확인한다. `0026`을 역적용하면 출처와 충돌 이력이 삭제된다. 새 검토 출처는 구버전과 호환되지 않으므로 작업을 중지한 채 별도 복구한다. `migrate races 0023`은 신규 열과 기록을 삭제하므로
    백업·복구를 검증한 격리 환경에서만 역순 적용을 점검한다.
 
 ## 제한 사항

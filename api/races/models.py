@@ -1066,7 +1066,7 @@ class RacePendingChange(models.Model):
         # Old approval links can outlive a cancellation or an incomplete
         # scrape. Removing a course (including one of several starts sharing
         # the same name) requires a manual edit, never a crawler approval.
-        unsafe = self.source in {'crawler', 'roadrun'} and (
+        unsafe = self.source in {'crawler', 'roadrun', 'official_verification'} and (
             (self.field_name in self.CRAWLER_SCHEDULE_FIELDS and race.computed_status == 'cancelled')
             or (self.field_name == 'distances' and (
                 not isinstance(new_value, list)
@@ -1080,7 +1080,7 @@ class RacePendingChange(models.Model):
         )
         if self.field_name in {'course_images', 'course_image_uploads'}:
             locked = locked or race.is_field_locked('course_images') or race.is_field_locked('course_image_uploads')
-        disabled = self.source in {'crawler', 'roadrun', 'reg_status', 'organizer'} and not race.auto_update_enabled
+        disabled = self.source in {'crawler', 'roadrun', 'reg_status', 'organizer', 'official_verification'} and not race.auto_update_enabled
         extra = self.organizer_data or {}
         if self.source == 'organizer':
             from .services.enrichment import identity
@@ -1118,6 +1118,9 @@ class RacePendingChange(models.Model):
         self.reviewed_by = reviewed_by
         self.reviewed_at = timezone.now()
         self.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'updated_at'])
+        if self.observations.exists():
+            from races.services.verification import confirm
+            confirm(race, self)
         self._clear_review(race)
         return True
 
@@ -1294,3 +1297,68 @@ class ReviewLike(models.Model):
 
     def __str__(self) -> str:
         return f'Like on Review#{self.review_id} by {self.ip_hash[:8]}...'
+
+
+class RaceTimelineEvent(models.Model):
+    """One milestone revision. A pending revision never hides the published one."""
+    class State(models.TextChoices):
+        PENDING = 'pending', '검토 대기'
+        LIVE = 'approved', '승인'
+        REJECTED = 'rejected', '제외'
+        OLD = 'superseded', '이전 버전'
+
+    race = models.ForeignKey(Race, on_delete=models.CASCADE, related_name='timeline_events')
+    kind = models.CharField('유형', max_length=32)
+    course = models.CharField('코스', max_length=80, blank=True)
+    phase = models.CharField('차수', max_length=60, blank=True)
+    day = models.DateField('날짜')
+    at = models.TimeField('시각', null=True, blank=True)
+    detail = models.CharField('조건', max_length=180, blank=True)
+    source = models.URLField('출처', max_length=1000, blank=True)
+    evidence = models.TextField('근거')
+    state = models.CharField('상태', choices=State.choices, max_length=16, default=State.PENDING)
+    baseline = models.JSONField(default=dict)
+    checked_at = models.DateTimeField('마지막 확인', default=timezone.now)
+    reviewed_at = models.DateTimeField('처리 시각', null=True)
+    reviewer = models.CharField('처리자', max_length=160, blank=True)
+
+    class Meta:
+        verbose_name = '대회 일정 검토'
+        verbose_name_plural = '대회 일정 검토'
+        indexes = [models.Index(fields=['race', 'state', 'day'])]
+        constraints = [models.UniqueConstraint(
+            fields=['race', 'kind', 'course', 'phase'], condition=models.Q(state='approved'),
+            name='unique_live_race_milestone',
+        )]
+
+    def __str__(self) -> str:
+        return f'{self.race} {self.day} {self.course} {self.phase} {self.kind}'
+
+
+class RaceVerification(models.Model):
+    scheduled_on = models.DateField('수집 예정일', null=True)
+    deferred_events = models.JSONField(default=list, blank=True)
+    completed = models.BooleanField('처리 완료', default=False)
+    race = models.ForeignKey(Race, on_delete=models.CASCADE, related_name='verifications')
+    checked_at = models.DateTimeField('확인 시각', default=timezone.now)
+    pages = models.PositiveIntegerField('문서 수')
+    issues = models.JSONField('수집 및 검증 오류', default=list, blank=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = '공식 홈페이지 수집 이력'
+        indexes = [models.Index(fields=['race', '-checked_at'], name='verification_latest')]
+
+
+class RaceObservation(models.Model):
+    change = models.ForeignKey(RacePendingChange, on_delete=models.SET_NULL, null=True, related_name='observations')
+    run = models.ForeignKey(RaceVerification, on_delete=models.CASCADE, related_name='observations')
+    field = models.CharField('항목', max_length=40)
+    previous = models.JSONField('기존 값', null=True)
+    value = models.JSONField('공식 안내')
+    source = models.URLField('출처', max_length=1000)
+    evidence = models.TextField('원문 근거')
+    verified_at = models.DateTimeField('검증 시각', null=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = '대회 항목별 검증'
+        indexes = [models.Index(fields=['field', '-verified_at'], name='verified_field_time')]

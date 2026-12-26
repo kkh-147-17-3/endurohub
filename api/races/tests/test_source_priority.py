@@ -162,7 +162,7 @@ class SourcePriorityTests(TestCase):
         pending = self.pending.get()
         self.pending.update(source='crawler', organizer_data=None)
         Race.objects.filter(pk=self.race.pk).update(field_sources=None, start_time=time(10))
-        migration = import_module('races.migrations.0024_race_field_sources')
+        migration = import_module('races.migrations.0026_race_field_sources')
         migration.backfill(apps, connection.schema_editor())
         self.crawl(start_time=time(9), official_url='https://other.example/',
                    distances=self.service.parse_distances('5km'))

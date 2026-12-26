@@ -3,9 +3,12 @@
 </script>
 
 <script lang="ts">
+    import { listReturnHref } from '$lib/list-return.svelte';
     import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { shareImageUrl } from '$lib/og/urls';
     import { page } from '$app/stores';
+    import { onDestroy } from 'svelte';
+    import { SvelteSet } from 'svelte/reactivity';
     import { goto } from '$app/navigation';
     import CommentList from '$lib/components/CommentList.svelte';
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
@@ -15,12 +18,13 @@
     import SportTag from '$lib/components/eh/SportTag.svelte';
     import { menuButton } from '$lib/components/eh/menuButton';
     import { copyWithNotice, notify } from '$lib/notify';
-    import { clientApiFetch, isApiError } from '$lib/api.client';
+    import { ClientApiError, clientApiFetch, isApiError } from '$lib/api.client';
     import { formatPostContent } from '$lib/utils';
     import { dsSport } from '$lib/components/eh/meta';
     import type { Post, LikeToggleResponse, VerifyPasswordResponse, PostDeleteResponse, ApiErrors } from '$lib/types';
 
     let { data } = $props();
+    const listHref = listReturnHref('/community');
 
     let post = $derived(data.post as Post);
     let prevPost = $derived(data.prevPost as { id: number; title: string } | null);
@@ -68,7 +72,10 @@
         hasLiked  = data.hasLiked;
         likeCount = data.post.likeCount;
     });
-    let isLiking = $state(false);
+    const pendingLikes = new SvelteSet<number>();
+    const isLiking = $derived(pendingLikes.has(post.id));
+    let destroyed = false;
+    onDestroy(() => { destroyed = true; });
 
     const contentText = $derived(post.contentText || '');
     const shareSummary = $derived(contentText.replace(/\s+/g, ' ').trim().slice(0, 160) || '엔듀로허브 커뮤니티 게시글');
@@ -199,12 +206,23 @@
     // ── Like ─────────────────────────────────────────────────────────
     async function handleLike() {
         if (isLiking) return;
-        isLiking = true;
+        const id = post.id;
+        pendingLikes.add(id);
+        const fallback = '추천 상태를 확인하지 못했습니다. 새로고침해 확인해 주세요.';
         try {
-            const result = await clientApiFetch<LikeToggleResponse>(`/posts/${post.id}/like/`, { method: 'POST' });
-            if (result.success) { hasLiked = result.liked; likeCount = result.likeCount; }
-        } catch (err) { console.error('Like error:', err); }
-        finally { isLiking = false; }
+            const result = await clientApiFetch<LikeToggleResponse>(`/posts/${id}/like/`, { method: 'POST' });
+            if (destroyed || post.id !== id) return;
+            if (result.success) {
+                hasLiked = result.liked;
+                likeCount = result.likeCount;
+            } else {
+                notify(fallback, 'error');
+            }
+        } catch (err) {
+            if (!destroyed && post.id === id) notify(err instanceof ClientApiError ? err.message : fallback, 'error');
+        } finally {
+            pendingLikes.delete(id);
+        }
     }
 </script>
 
@@ -230,7 +248,7 @@
     <!-- ── Breadcrumb ──────────────────────────────────────── -->
     <div class="layout">
         <nav class="crumb" aria-label="이동 경로">
-            <a href="/community">‹ 커뮤니티</a>
+            <a href={listHref()}>‹ 커뮤니티</a>
             {#if categoryLabel}<a href={'/community?category=' + post.category}>{categoryLabel}</a>{/if}
         </nav>
         <article class="eh-panel reading">
@@ -325,12 +343,12 @@
                     aria-pressed={hasLiked}
                     aria-label="추천 {likeCount}"
                 >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill={hasLiked ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill={hasLiked ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                     <span>추천</span>
                     <strong class="eh-data">{likeCount}</strong>
                 </button>
-                <button type="button" class="action-btn" onclick={() => (showShareModal = true)} aria-label="공유하기" aria-haspopup="dialog">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                <button type="button" class="action-btn" onclick={() => (showShareModal = true)} aria-haspopup="dialog">
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                     <span>공유</span>
                 </button>
             </div>

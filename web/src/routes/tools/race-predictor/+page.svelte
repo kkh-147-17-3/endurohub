@@ -44,8 +44,9 @@
 					<thead><tr><th scope="col">거리</th><th scope="col">예상 기록</th><th scope="col">페이스/km</th><th scope="col">구간표</th></tr></thead>
 					<tbody>
 						{#each rows as row (row.code)}
-							<tr>
-								<th scope="row">{row.label}{#if Math.abs(row.km - km) < 0.01}<span class="tool-row-note">기준 거리</span>{/if}</th>
+							{@const basis = Math.abs(row.km - km) < 0.01}
+							<tr class:basis>
+								<th scope="row">{row.label}{#if basis}<span class="tool-row-note">기준 거리</span>{/if}</th>
 								<td class="eh-data">{fmtTime(row.target.seconds)}</td>
 								<td class="eh-data">{fmtPace(row.target.seconds / row.km)}</td>
 								<td><button class="splits" type="button" aria-label={row.label + ' 구간표 보기'}
@@ -54,7 +55,7 @@
 						{/each}
 					</tbody>
 				</table>
-				<p class="tool-note">장거리 훈련량, 코스, 날씨에 따라 실제 결과는 달라질 수 있습니다. <a href="/tools/training-plan">공개 훈련 예제 보기</a></p>
+				<p class="tool-note">장거리 훈련량, 코스, 날씨에 따라 실제 결과는 달라질 수 있습니다. <a href="/tools/training-plan">훈련 플랜 보기</a></p>
 			{:else}
 				<p class="tool-empty">완주 기록을 입력하면 거리별 예상 기록을 볼 수 있습니다.</p>
 			{/if}

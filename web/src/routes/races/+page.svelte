@@ -106,9 +106,14 @@
     });
 
     // ── Pagination (DS) ───────────────────────────────────────────────────────
-    let info = $derived(getPaginationInfo(data, currentPageFromUrl($page.url)));
+    // The loader drops both an invalid range and its page number.
+    let info = $derived(getPaginationInfo(data, data.invalidMonth ? 1 : currentPageFromUrl($page.url)));
     function pageHref(n: number): string {
         const sp = new URLSearchParams($page.url.search);
+        if (data.invalidMonth) {
+            sp.delete('month_from');
+            sp.delete('month_to');
+        }
         if (n <= 1) sp.delete('page');
         else sp.set('page', String(n));
         const qs = sp.toString();

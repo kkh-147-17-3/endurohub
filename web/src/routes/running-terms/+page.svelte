@@ -83,6 +83,7 @@
         jump = key;
         const el = groupRefs[key];
         if (el) {
+            el.focus({ preventScroll: true });
             el.scrollIntoView({ block: 'start' });
         }
     }
@@ -133,14 +134,17 @@
 <ToolsShell currentPath="/running-terms">
 <div class="v-container tool-page glossary">
     <section class="eh-panel tool-panel" aria-label="용어 검색과 필터">
-        <SearchBar bind:value={q} placeholder="러닝 용어를 입력하세요" ariaLabel="러닝 용어 검색" />
+        <SearchBar bind:value={q} placeholder="러닝 용어를 입력하세요" ariaLabel="러닝 용어 검색" oninput={() => (jump = null)} />
 
         <div class="catrow" role="group" aria-label="용어 분류">
             {#each glossaryCats as c (c.id)}
                 <FilterChip
                     selected={activeCat === c.id}
                     count={counts[c.id]}
-                    onclick={() => (activeCat = c.id)}
+                    onclick={() => {
+                        activeCat = c.id;
+                        jump = null;
+                    }}
                 >
                     {c.ko}
                 </FilterChip>
@@ -152,6 +156,7 @@
                 <button
                     class="ai eh-data {jump === k ? 'on' : ''}"
                     type="button"
+                    aria-current={jump === k ? 'location' : undefined}
                     disabled={!availKeys.has(k)}
                     onclick={() => jumpTo(k)}
                 >
@@ -175,7 +180,7 @@
     {:else}
         <div class="grouplist">
             {#each groups as g (g.key)}
-                <section class="eh-panel tool-panel grp" bind:this={groupRefs[g.key]}>
+                <section class="eh-panel tool-panel grp" bind:this={groupRefs[g.key]} tabindex="-1" aria-label={g.key + ' 용어'}>
                     <div class="grp-hd">
                         <h3 class="eh-h3 eh-data">{g.key}</h3>
                         <span class="gc">{g.terms.length}개</span>

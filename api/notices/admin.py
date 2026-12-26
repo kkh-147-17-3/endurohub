@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from django.contrib import admin
 from django.db import models
@@ -40,7 +40,8 @@ class NoticeAdmin(ModelAdmin):
         }),
     )
 
-    def save_model(self, request: HttpRequest, obj: Notice, form: Any, change: bool) -> None:
+    def save_model(self, request: HttpRequest, obj: models.Model, form: Any, change: bool) -> None:
+        obj = cast(Notice, obj)
         obj.content = sanitize_notice_html(obj.content or '')
         super().save_model(request, obj, form, change)
 

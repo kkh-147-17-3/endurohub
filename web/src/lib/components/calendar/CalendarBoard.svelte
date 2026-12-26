@@ -143,15 +143,18 @@
 		const params = new URLSearchParams(page.url.searchParams);
 		params.set('day', String(day));
 		await goto(calendarUrl(params), { noScroll: true, keepFocus: true });
-		if (window.matchMedia('(max-width: 899px)').matches) {
-			dayHeading?.scrollIntoView({ block: 'nearest' });
+		if (!dayHeading || !window.matchMedia('(max-width: 899px)').matches) return;
+		// A fixed tab bar can cover a heading the browser already considers visible.
+		const clearance = parseFloat(getComputedStyle(dayHeading).scrollMarginBottom);
+		if (dayHeading.getBoundingClientRect().bottom + clearance > window.innerHeight) {
+			dayHeading.scrollIntoView({ block: 'end' });
 		}
 	}
 
-	function openRace(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+	function openRace(event: MouseEvent & { currentTarget: HTMLAnchorElement }, fromMonthList = false) {
 		if (!isCalendarNavigation(event)) return;
 		event.preventDefault();
-		void goto(event.currentTarget.href, { state: { calendarReturn: basePath + page.url.search } });
+		void goto(event.currentTarget.href, { state: { calendarReturn: basePath + page.url.search, fromMonthList } });
 	}
 </script>
 
@@ -275,7 +278,7 @@
 					{#key `${year}-${month}`}
 						<details class="month-list" id="calendar-list" open>
 							<summary class="eh-row eh-row--wide">{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-							<CalendarRaceList rows={listRaces} {showSport} separateDays onraceclick={openRace} />
+							<CalendarRaceList rows={listRaces} {showSport} separateDays onraceclick={(event) => openRace(event, true)} />
 						</details>
 					{/key}
 				{/if}
@@ -286,7 +289,7 @@
 			{#if filters.view === 'list'}
 				<section id="calendar-list" bind:this={monthList} in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }} aria-label={month + '월 대회 목록'} tabindex="-1">
 					{#if listRaces.length}
-						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear separateDays onraceclick={openRace} />
+						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear separateDays onraceclick={(event) => openRace(event, true)} />
 					{:else if !hasFilters}
 						<p class="eh-panel empty">이번 달에 등록된 대회가 없습니다.</p>
 					{/if}
@@ -378,7 +381,7 @@
 		display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--caption-gap);
 		padding-bottom: var(--sp-2);
 		scroll-margin-top: calc(var(--header-height) + 8px);
-		scroll-margin-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + 24px);
+		scroll-margin-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + 96px);
 	}
 	.today-link { padding-block: 10px; margin-block: -10px; color: var(--text-accent); font-size: 13px; font-weight: 700; }
 	.today-link:hover { text-decoration: underline; }

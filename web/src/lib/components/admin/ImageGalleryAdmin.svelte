@@ -1,7 +1,7 @@
 <script lang="ts">
     import { tick, untrack } from 'svelte';
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
-    import { dndzone } from 'svelte-dnd-action';
+    import { dndzone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
     import { flip } from 'svelte/animate';
 
     type Kind = 'course' | 'giveaway';
@@ -25,15 +25,20 @@
         return paths.map((p, i) => ({ id: p, path: p, url: urls[i] || '' }));
     }
 
-    let items = $state<Item[]>(untrack(() => toItems(initialPaths, initialUrls)));
+    let savedItems = $state<Item[]>(untrack(() => toItems(initialPaths, initialUrls)));
+    let preview = $state<Item[] | null>(null);
+    const items = $derived(preview ?? savedItems);
     let uploading = $state(false);
+    let ordering = $state(false);
+    let deleting = $state(false);
+    const busy = $derived(uploading || ordering || deleting);
     let error = $state('');
     let fileInput = $state<HTMLInputElement | null>(null);
     let dragging = $state(false);
     let pasteFocused = $state(false);
 
     async function uploadFiles(files: File[]) {
-        if (files.length === 0) return;
+        if (!files.length || busy || dragging) return;
         const fd = new FormData();
         fd.append('kind', kind);
         for (const f of files) fd.append('images', f);
@@ -50,9 +55,11 @@
                 error = data?.errors?.images?.[0] || data?.detail || '업로드 실패';
                 return;
             }
-            items = (data.images as { path: string; url: string }[]).map(
+            savedItems = (data.images as { path: string; url: string }[]).map(
                 (x) => ({ id: x.path, ...x })
             );
+        } catch {
+            error = '업로드 결과를 확인하지 못했습니다. 다시 올리기 전에 새로고침해 확인해 주세요.';
         } finally {
             uploading = false;
         }
@@ -94,7 +101,7 @@
     }
 
     async function handlePaste(e: ClipboardEvent) {
-        if (uploading) return;
+        if (busy || dragging) return;
         const cd = e.clipboardData;
         if (!cd) return;
         const files = imageFilesFromClipboard(cd);
@@ -106,11 +113,10 @@
     let deleteOpen = $state(false);
     let deleteTarget = $state<Item>();
     let deleteError = $state('');
-    let deleting = $state(false);
     let uploadButton: HTMLButtonElement;
 
     async function deleteImage() {
-        if (!deleteTarget || deleting) return;
+        if (!deleteTarget || busy || dragging) return;
         deleting = true;
         deleteError = '';
         try {
@@ -121,7 +127,8 @@
                 deleteError = data?.detail || '이미지를 삭제하지 못했습니다.';
                 return;
             }
-            items = data.images.map((x: { path: string; url: string }) => ({ id: x.path, ...x }));
+            savedItems = data.images.map((x: { path: string; url: string }) => ({ id: x.path, ...x }));
+            error = '';
             deleteOpen = false;
             await tick();
             uploadButton.focus({ preventScroll: true });
@@ -132,27 +139,41 @@
         }
     }
 
-    async function persistOrder(orderedPaths: string[]) {
-        const res = await fetch(`/admin/api/races/${slug}/images`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ kind, paths: orderedPaths }),
-        });
-        if (!res.ok) {
-            const data = await res.json().catch(() => ({}));
-            error = data?.errors?.paths?.[0] || data?.detail || '순서 저장 실패';
-        }
+    function onConsider(e: CustomEvent<DndEvent<Item>>) {
+        if (busy) return;
+        dragging = e.detail.info.trigger !== TRIGGERS.DRAG_STOPPED;
+        preview = dragging ? e.detail.items : null;
     }
 
-    function onConsider(e: CustomEvent<{ items: Item[] }>) {
-        items = e.detail.items;
-        dragging = true;
-    }
-
-    function onFinalize(e: CustomEvent<{ items: Item[] }>) {
-        items = e.detail.items;
+    async function onFinalize(e: CustomEvent<DndEvent<Item>>) {
+        if (busy) return;
         dragging = false;
-        persistOrder(items.map((x) => x.path));
+        const paths = e.detail.items.map((x) => x.path);
+        if (paths.length === savedItems.length && paths.every((path, i) => path === savedItems[i].path)) {
+            preview = null;
+            return;
+        }
+        preview = e.detail.items;
+        ordering = true;
+        error = '';
+        try {
+            const res = await fetch(`/admin/api/races/${slug}/images`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ kind, paths }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                error = '이미지 순서를 저장하지 못했습니다. 새로고침해 현재 순서를 확인해 주세요.';
+                return;
+            }
+            savedItems = data.images.map((x: { path: string; url: string }) => ({ id: x.path, ...x }));
+        } catch {
+            error = '순서 저장 결과를 확인하지 못했습니다. 새로고침해 현재 순서를 확인해 주세요.';
+        } finally {
+            preview = null;
+            ordering = false;
+        }
     }
 </script>
 
@@ -178,7 +199,7 @@
             class="upload-btn"
             bind:this={uploadButton}
             onclick={() => fileInput?.click()}
-            disabled={uploading}
+            disabled={uploading || ordering || dragging}
         >
             {uploading ? '업로드중…' : '+ 이미지 추가'}
         </button>
@@ -193,7 +214,7 @@
     </header>
 
     {#if error}
-        <div class="error">{error}</div>
+        <div class="error" role="alert">{error}</div>
     {/if}
 
     {#if items.length === 0}
@@ -204,7 +225,7 @@
         <div
             class="grid"
             class:dragging
-            use:dndzone={{ items, flipDurationMs: 180, dropTargetStyle: {} }}
+            use:dndzone={{ items, type: kind, dragDisabled: busy, flipDurationMs: 180, dropTargetStyle: {} }}
             onconsider={onConsider as any}
             onfinalize={onFinalize as any}
         >
@@ -215,6 +236,7 @@
                     <button
                         type="button"
                         class="del"
+                        disabled={busy || dragging}
                         onpointerdown={(event) => event.stopPropagation()}
                         onmousedown={(event) => event.stopPropagation()}
                         ontouchstart={(event) => event.stopPropagation()}
@@ -241,7 +263,7 @@
 
 <style>
     .gallery {
-        background: #fff;
+        background: var(--arena-paper, #fff);
         border: 1px solid var(--arena-line, #ddd);
         padding: 16px;
         outline: none;
@@ -249,13 +271,13 @@
     }
     .gallery.paste-focused {
         border-color: var(--arena-accent, #22c55e);
-        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.15);
+        box-shadow: var(--focus-ring);
     }
     .paste-hint {
         font-family: var(--arena-f-mono, ui-monospace);
         font-size: 10px;
         letter-spacing: 0.5px;
-        color: var(--arena-accent-deep, #16a34a);
+        color: var(--text-accent);
     }
     kbd {
         display: inline-block;
@@ -268,6 +290,7 @@
         color: var(--arena-ink, #111);
     }
     header {
+        flex-wrap: wrap;
         display: flex;
         align-items: baseline;
         gap: 12px;
@@ -288,7 +311,7 @@
     .upload-btn {
         padding: 6px 12px;
         background: var(--arena-ink, #111);
-        color: #fff;
+        color: var(--arena-paper, #fff);
         border: 0;
         cursor: pointer;
         font-size: 11px;

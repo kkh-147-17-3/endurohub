@@ -105,6 +105,23 @@ class InstagramReviewAdminTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.data).status_code, 403)
         self.assertEqual(Race.objects.count(), 1)
 
+    def test_additional_dates_not_prefilled_and_closure_requires_explicit_selection(self) -> None:
+        self.review.payload['event'] = {
+            'title': '서울 듀애슬론', 'discipline': 'duathlon', 'registration_phase': 'additional',
+            'registration_start': '2027-04-07', 'registration_end': '2027-04-09', 'registration_status': 'closed',
+        }
+        self.review.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, '추가 접수')
+        self.assertContains(response, '2027-04-07 ~ 2027-04-09')
+        self.assertNotContains(response, 'value="2027-04-07"')
+        self.assertNotContains(response, 'value="2027-04-09"')
+        self.assertContains(response, 'value="triathlon" selected')
+        self.assertNotContains(response, 'value="registration_closed" selected')
+        data = {**self.data, 'title': '서울 듀애슬론', 'sport': 'triathlon', 'status': 'registration_closed'}
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        self.assertEqual(Race.objects.get().status, 'registration_closed')
+
     def test_existing_race_uses_live_values_and_rejects_stale_or_unrelated_targets(self) -> None:
         race = self._match()
         response = self.client.get(self.url)
@@ -249,3 +266,14 @@ class InstagramReviewAdminTests(TestCase):
         self.assertRedirects(self.client.post(self.url, data), self.url)
         race.refresh_from_db()
         self.assertEqual(race.distances, ['10K', '5K'])
+
+    def test_updated_review_requires_refresh_before_decision(self) -> None:
+        self.review.payload['revision'] = 'updated'
+        self.review.save()
+        self.assertContains(self.client.get(self.url), 'name="review_revision" value="updated"')
+        for action in ('exclude', 'approve'):
+            response = self.client.post(self.url, {**self.data, 'action': action, 'review_revision': 'old'})
+            self.assertEqual(response.status_code, 409)
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, self.review.STATUS_PENDING)
+        self.assertFalse(Race.objects.exists())

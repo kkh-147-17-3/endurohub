@@ -2,7 +2,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [('races', '0019_instagram_race_review')]
+    dependencies = [('races', '0022_correct_goseong_organizer')]
     operations = [
         migrations.AddField(
             model_name='race', name='official_evidence',

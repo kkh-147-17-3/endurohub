@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { listReturnHref } from '$lib/list-return.svelte';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import { stripHtml } from '$lib/utils';
 	import type { NoticeDetail, NoticeCategory } from '../notices';
@@ -7,6 +8,7 @@
 	import EventBanner from '$lib/components/EventBanner.svelte';
 
 	let { data } = $props();
+	const listHref = listReturnHref('/notice');
 
 	const notice = $derived<NoticeDetail>(data.notice);
 	const excerpt = $derived(stripHtml((notice.content || '').replace(/<br\s*\/?>|<\/(p|li|div|h[1-6])>/gi, ' '))
@@ -37,7 +39,7 @@
 
 		<!-- Breadcrumb -->
 		<nav class="crumb" aria-label="이동 경로">
-			<a href="/notice">‹ 공지사항</a>
+			<a href={listHref()}>‹ 공지사항</a>
 		</nav>
 
 		<div class="eh-panel reading">
@@ -79,7 +81,6 @@
 						<span class="att-icon" aria-hidden="true">◫</span>
 						<span class="att-name">{filename}</span>
 						<span class="att-size eh-data">{size}</span>
-						<span class="att-dl" aria-label="다운로드">↓</span>
 					</div>
 				{/each}
 			</div>
@@ -117,7 +118,7 @@
 
 		<!-- Back to list -->
 		<div class="back-row">
-			<a href="/notice" class="btn-outline">목록으로</a>
+			<a href={listHref()} class="btn-outline">목록으로</a>
 		</div>
 
 	</div>
@@ -311,10 +312,8 @@
 		margin-top: 8px;
 	}
 	.att-icon { color: var(--accent); }
-	.att-name { flex: 1; color: var(--text-body); }
+	.att-name { flex: 1; color: var(--text-body); overflow-wrap: anywhere; }
 	.att-size { color: var(--text-faint); }
-	.att-dl { color: var(--text-muted); cursor: pointer; }
-		.att-dl:hover { color: var(--accent); }
 
 		.notice-comments {
 			margin-top: 44px;

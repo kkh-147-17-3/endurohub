@@ -36,6 +36,7 @@
     <form class="search" onsubmit={submitSearch}>
         <input
             type="search"
+            aria-label="대회 이름 검색"
             placeholder="대회 이름 검색"
             bind:value={q}
         />
@@ -46,7 +47,7 @@
         <table>
             <thead>
                 <tr>
-                    <th class="thumb-col"></th>
+                    <th class="thumb-col"><span class="sr-only">대회 이미지</span></th>
                     <th>제목</th>
                     <th class="date-col">대회일</th>
                     <th>지역</th>
@@ -64,7 +65,7 @@
                                 <div class="thumb-empty"></div>
                             {/if}
                         </td>
-                        <td>
+                        <td class="race-info">
                             <a class="title" href={`/admin/races/${r.slug}`}>{r.title}</a>
                             {#if r.location}<div class="loc">{r.location}</div>{/if}
                         </td>
@@ -120,6 +121,7 @@
         margin-bottom: 16px;
     }
     .search input {
+        min-width: 0;
         flex: 1;
         max-width: 360px;
         padding: 8px 12px;
@@ -130,7 +132,7 @@
     .search button {
         padding: 8px 16px;
         background: var(--arena-ink, #111);
-        color: #fff;
+        color: var(--arena-paper, #fff);
         border: 0;
         cursor: pointer;
         font-size: 12px;
@@ -143,6 +145,7 @@
         overflow-x: auto;
     }
     table {
+        min-width: 600px;
         width: 100%;
         border-collapse: collapse;
         font-size: 13px;
@@ -180,7 +183,7 @@
         .race:hover .title { color: var(--text-accent); }
     }
     .thumb-col { width: 60px; }
-    .date-col { width: 110px; }
+    .date-col { width: 110px; white-space: nowrap; }
     .sport-col { width: 100px; }
     .status-col { width: 80px; text-align: center; white-space: nowrap; }
     .thumb-col img {
@@ -223,7 +226,7 @@
     }
     .pagination button {
         padding: 6px 12px;
-        background: #fff;
+        background: var(--arena-paper, #fff);
         border: 1px solid var(--arena-line, #ddd);
         cursor: pointer;
         font-size: 12px;
@@ -231,5 +234,28 @@
     .pagination button:disabled {
         opacity: 0.4;
         cursor: not-allowed;
+    }
+    @media (max-width: 660px) {
+        table, tbody { display: block; min-width: 0; }
+        thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+        tbody tr {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            gap: 4px 12px;
+            padding: 14px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        tbody tr + tr { border-top: 1px solid var(--arena-line); }
+        tbody td { padding: 0; border: none; min-width: 0; overflow-wrap: anywhere; }
+        tbody .thumb-col { display: none; }
+        tbody .thumb-col:has(img) { display: block; grid-area: 1 / 1; width: 44px; }
+        tbody .thumb-col:has(img) + .race-info { padding-left: 56px; }
+        tbody .race-info { grid-area: 1 / 1 / 2 / 3; }
+        tbody .title { font-size: 15px; color: var(--text-strong); }
+        tbody .status-col { grid-column: 3; grid-row: 1; text-align: right; }
+        tbody .sport-col { text-align: right; }
+        tbody .date-col, tbody .sport-col, tbody .status-col { width: auto; }
+        tbody .empty { grid-column: 1 / -1; }
     }
 </style>

@@ -36,10 +36,13 @@ class OfficialPage:
     attachments: tuple[OfficialAttachment, ...] = ()
 
 
-def allowed_url(url: str, hosts: Iterable[str]) -> bool:
+def allowed_url(url: str, hosts: Iterable[str], *, http_host: str | None = None) -> bool:
     try:
         parts = urlsplit(url)
-        return (parts.scheme == "https" and parts.hostname in hosts and parts.port in (None, 443)
+        secure = parts.scheme == "https" and parts.port in (None, 443)
+        registered_http = (http_host is not None and parts.scheme == "http"
+                           and parts.hostname == http_host and parts.port in (None, 80))
+        return ((secure or registered_http) and parts.hostname in hosts
                 and parts.username is None and "\\" not in url and not any(c.isspace() for c in url))
     except ValueError:
         return False
@@ -63,13 +66,19 @@ class OfficialFetcher:
 
     def __init__(self, session: requests.Session, hosts: set[str], issues: list[dict], *,
                  allowed_urls: set[str] | None = None,
-                 link_policy: Callable[[str], str | None] | None = None):
+                 link_policy: Callable[[str], str | None] | None = None,
+                 http_host: str | None = None):
+        self.http_host = http_host
         self.link_policy = link_policy
         self.allowed_urls = frozenset(allowed_urls) if allowed_urls is not None else None
         self.session = session
         self.hosts = hosts
         self.issues = issues
         self._cache: dict[str, bytes] = {}
+        self._destinations: dict[str, str] = {}
+
+    def destination(self, url: str) -> str:
+        return self._destinations.get(url, url)
 
     def _read(self, url: str, *, image: bool,
               attachment: OfficialAttachment | None = None,
@@ -93,14 +102,18 @@ class OfficialFetcher:
                 if not safe_url:
                     raise ValueError("공식 링크 경로 또는 리다이렉트 거부")
                 target = safe_url
-            if (not allowed_url(target, self.hosts)
+            http_host = self.http_host if self.link_policy and not image else None
+            if (not allowed_url(target, self.hosts, http_host=http_host)
                     or (self.allowed_urls is not None and target not in self.allowed_urls)):
                 raise ValueError("공식 출처 범위를 벗어난 주소")
             request_headers = {"headers": headers} if headers else {}
             with self.session.get(target, stream=True, timeout=(5, 15), allow_redirects=False,
                                   **request_headers) as response:
                 if response.is_redirect:
-                    target = urljoin(target, response.headers["Location"])
+                    destination = urljoin(target, response.headers["Location"])
+                    if urlsplit(target).scheme == "https" and urlsplit(destination).scheme != "https":
+                        raise ValueError("공식 링크 경로 또는 리다이렉트 거부")
+                    target = destination
                     continue
                 if response.status_code != 200:
                     raise ValueError(f"HTTP {response.status_code}")
@@ -121,6 +134,7 @@ class OfficialFetcher:
                     buffer.extend(chunk)
                 if not buffer:
                     raise ValueError("빈 응답")
+                self._destinations[url] = target
                 return bytes(buffer)
         raise ValueError("공식 페이지 리다이렉트 한도 초과")
 
@@ -129,6 +143,14 @@ class OfficialFetcher:
             return self._read(url, image=image)
         except (ValueError, requests.RequestException) as exc:
             detail = type(exc).__name__ if isinstance(exc, requests.RequestException) else str(exc)
+            if isinstance(exc, requests.exceptions.SSLError):
+                # Keep diagnostics actionable without logging the raw request/exception.
+                for marker, reason in (("hostname mismatch", "인증서 호스트 불일치"),
+                                       ("self-signed certificate", "자체 서명 인증서"),
+                                       ("dh_key_too_small", "서버 TLS 설정 오류")):
+                    if marker in str(exc).lower():
+                        detail += ": " + reason
+                        break
             self.issues.append({"source_url": url, "message": detail})
             return b""
 

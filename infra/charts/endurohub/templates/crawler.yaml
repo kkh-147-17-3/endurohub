@@ -39,18 +39,28 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: REDIS_PASSWORD
-            - name: OPENAI_API_KEY
+            - name: LLM_PROVIDER
+              valueFrom:
+                configMapKeyRef:
+                  name: app-env
+                  key: LLM_PROVIDER
+            - name: LLM_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
-                  key: OPENAI_API_KEY
+                  key: LLM_API_KEY
+            - name: LLM_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-env
+                  key: LLM_BASE_URL
             - name: ADMIN_SECRET
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
                   key: ADMIN_SECRET
             - name: CRAWLER_MODEL
-              value: "gpt-5.4-nano"
+              value: {{ .Values.crawler.model | quote }}
             - name: CRAWLER_EXTRACTION_MODEL
               value: {{ .Values.crawler.extractionModel | quote }}
             - name: CRAWLER_EXTRACTION_REASONING_EFFORT

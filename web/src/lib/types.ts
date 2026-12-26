@@ -451,7 +451,18 @@ export interface SeasonRecord {
 	me: boolean;
 }
 
+export interface TimelineEvent {
+	kind: string;
+	label: string;
+	day: string;
+	at: string | null;
+	detail: string;
+	source: string;
+	general: boolean;
+}
+
 export interface RaceDetailResponse {
+	timelineEvents?: TimelineEvent[];
 	race: Race;
 	canonicalSlug?: string;
 	nextEdition?: Race | null;

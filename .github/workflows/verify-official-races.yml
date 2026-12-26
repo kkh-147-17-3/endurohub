@@ -1,0 +1,150 @@
+name: Verify official races
+on:
+  workflow_dispatch:
+    inputs:
+      retry_on:
+        description: Optional original collection day (YYYY-MM-DD). Only retry completed failures once.
+        required: false
+        type: string
+      recheck_retry:
+        description: Recheck the 31 original failures of 2026-12-24 once after their first retry
+        type: boolean
+        default: false
+      apply:
+        description: Queue the selected eligible races after a verified backup
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Check rollout and run the daily HTML verification
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+          APPLY: ${{ inputs.apply }}
+          RETRY_ON: ${{ inputs.retry_on }}
+          RECHECK: ${{ inputs.recheck_retry }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION,APPLY,RETRY_ON,RECHECK
+          command_timeout: 50m
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            export COMPOSE_REMOVE_ORPHANS=0
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- api crawler scripts/deploy-db-backup.sh
+            docker compose exec -T api python manage.py migrate --check
+            if [ "$APPLY" = true ]; then
+              bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
+            fi
+            docker compose exec -T -e APPLY="$APPLY" -e RECHECK="$RECHECK" -e RETRY_ON="${RETRY_ON:-}" api python -u - <<'PY'
+            from datetime import date
+            import os, time
+            from collections import Counter
+            import django
+            django.setup()
+            from django.utils import timezone
+            from races.models import RaceObservation, RaceTimelineEvent, RaceVerification
+            from races.services.verification_schedule import dispatch
+
+            today = timezone.localdate()
+            apply = os.environ['APPLY'] == 'true'
+            retry = date.fromisoformat(os.environ['RETRY_ON']) if os.environ.get('RETRY_ON') else None
+            recheck = os.environ['RECHECK'] == 'true'
+            if recheck and retry != date(2026, 12, 24):
+                raise SystemExit('Recheck requires the original verification day')
+            originals = {}
+            if retry:
+                originals = dict(RaceVerification.objects.filter(
+                    scheduled_on=retry, pages=0, completed=True).values_list('race_id', 'pk'))
+                print('Original failures', len(originals), retry)
+            if recheck and len(originals) != 31:
+                raise SystemExit('Unexpected original failure cohort')
+            eligible = dispatch(preview=True, retry_on=retry, recheck_retry=recheck)
+            print('Verification date', today, 'eligible', eligible)
+            if apply:
+                print('Requested', dispatch(retry_on=retry, recheck_retry=recheck))
+            runs = RaceVerification.objects.filter(scheduled_on=today)
+            if retry:
+                attempts = [list(RaceVerification.objects.filter(race_id=pk, scheduled_on=None, pk__gt=old)
+                                 .order_by('pk').values_list('pk', flat=True)[:2]) for pk, old in originals.items()]
+                index = int(recheck)
+                ids = [row[index] for row in attempts if len(row) > index]
+                runs = RaceVerification.objects.filter(pk__in=ids)
+                print('Not retried', len(originals) - len(ids))
+            if apply:
+                for _ in range(240):
+                    pending = runs.filter(completed=False).count()
+                    print('Remaining', pending, 'of', runs.count())
+                    if not pending:
+                        break
+                    time.sleep(10)
+
+            done = runs.filter(completed=True)
+            results = RaceObservation.objects.filter(run__in=done)
+            if recheck:
+                previous = RaceVerification.objects.filter(pk__in=[row[0] for row in attempts if row])
+                tls = [r.race_id for r in previous.filter(pages=0)
+                       if any(i.get('message', '').startswith('SSLError') for i in r.issues)]
+                fetched = done.filter(pages__gt=0)
+                print('REPORT previous_success', previous.filter(pages__gt=0).count(),
+                      'recovered', fetched.filter(race_id__in=previous.filter(pages=0).values('race_id')).count(),
+                      'lost', done.filter(pages=0, race_id__in=previous.filter(pages__gt=0).values('race_id')).count())
+                print('REPORT previous_tls', len(tls), 'fetched', fetched.filter(race_id__in=tls).count(),
+                      'with_fields', results.filter(run__race_id__in=tls).values('run_id').distinct().count())
+            changes = results.filter(change__status='pending')
+            filled = results.filter(change=None, verified_at__isnull=False)
+            filled = [(o.run_id, o.field) for o in filled if o.previous != o.value]
+            print('REPORT completed', done.count(), 'fetched', done.filter(pages__gt=0).count(),
+                  'documents', sum(done.values_list('pages', flat=True)),
+                  'with_fields', results.values('run_id').distinct().count(),
+                  'observations', results.count(), 'verified', results.filter(verified_at__isnull=False).count())
+            print('REPORT auto_filled', len(set(filled)), Counter(k for _, k in set(filled)))
+            print('REPORT pending_changes', Counter(k for k, _ in changes.values_list('field','change_id').distinct()))
+            print('REPORT pending_unique', changes.values('change_id').distinct().count())
+            events = RaceTimelineEvent.objects.filter(race__in=done.values('race_id'), state='pending', checked_at__date=today)
+            print('REPORT timeline_pending', events.count(), Counter(events.values_list('kind', flat=True)))
+            failures = Counter()
+            for run in done.filter(pages=0):
+                reason = (run.issues or [{}])[-1 if retry else 0].get('message', '')
+                failures[reason.split(':')[0][:50]] += 1
+            print('REPORT no_documents', sum(failures.values()), failures)
+            if retry:
+                methods = Counter()
+                for run in done.filter(pages__gt=0):
+                    http = any(i.get('message', '').startswith('등록 HTTP') for i in run.issues)
+                    methods['http' if http else 'https'] += 1
+                print('REPORT recovered', methods)
+                print('REPORT http_observations', results.filter(source__startswith='http://').count(),
+                      'http_verified', results.filter(source__startswith='http://', verified_at__isnull=False).count())
+                print('REPORT needs_cancellation_review', sum(any('개최 취소' in i.get('message', '')
+                      for i in run.issues) for run in done))
+            for run in done.select_related('race') if not retry else []:
+                sample = next((n for n in ('태화강','춘천소양강','서대문독립민주') if n in run.race.title.replace(' ', '')), None)
+                if sample:
+                    print('REPORT date_check', sample, run.race_id, run.pages, run.race.registration_start,
+                          run.race.registration_end, list(run.observations.filter(
+                              field__in=['registration_start','registration_end']).values_list('field','value')))
+            if apply and (runs.filter(completed=False).exists() or not done.filter(pages__gt=0).exists()):
+                raise SystemExit('Verification incomplete or no documents fetched')
+            PY
+            UA="Mozilla/5.0 (deploy-healthcheck)"
+            curl -fsS --max-time 15 -A "$UA" http://localhost/api/v1/races/ > /dev/null
+            curl -fsS --max-time 15 -A "$UA" http://localhost/ > /dev/null
+            echo "API and Web OK"

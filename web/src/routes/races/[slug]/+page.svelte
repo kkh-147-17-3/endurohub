@@ -38,6 +38,7 @@
     import { raceCanonicalUrl } from '$lib/seo/race-url';
     import { track, trackOutboundClick, trackRaceAction } from '$lib/analytics';
     import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
+    import { raceTimeline } from '$lib/race-timeline';
     import { raceCanonicalPath } from '$lib/seo/race-url';
     import { clientApiFetch } from '$lib/api.client';
 
@@ -159,10 +160,11 @@
     // the switch may still include a calendar query parameter.
     const calendarReturn = $derived(readCalendarReturn(page.state.calendarReturn ?? page.url.searchParams.get('calendar')));
     const listReturn = $derived(raceListReturn(page.state.raceListReturn));
-    const calendarView = $derived(new URLSearchParams(calendarReturn?.split('?')[1]).get('view'));
+    const fromMonthList = $derived(page.state.fromMonthList || underReview || !race.raceDate
+        || new URLSearchParams(calendarReturn?.split('?')[1]).get('view') === 'list');
     const returnLabel = $derived.by(() => {
         if (page.state.fromRecommendations) return '추천 대회로';
-        if (calendarView === 'list' || underReview || !race.raceDate) return '월간 대회 목록으로';
+        if (fromMonthList || !race.raceDate) return '월간 대회 목록으로';
         const params = new URLSearchParams(calendarReturn?.split('?')[1]);
         const [, dateMonth, dateDay] = race.raceDate.split('-');
         const month = Number(params.get('month') ?? dateMonth);
@@ -357,13 +359,16 @@
 
     async function toggleReviewLike(review: Review) {
         if (likingId !== null) return;
+        const raceId = race.id;
         const prev = likeOverrides[review.id];
         const current = reviewLike(review);
         const restore = () => {
+            if (race.id !== raceId) return;
             const next = { ...likeOverrides };
             if (prev === undefined) delete next[review.id];
             else next[review.id] = prev;
             likeOverrides = next;
+            notify('리뷰 공감을 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
         };
 
         likeOverrides = {
@@ -379,6 +384,7 @@
                 `/races/${race.slug}/reviews/${review.id}/like/`,
                 { method: 'POST' },
             );
+            if (race.id !== raceId) return;
             if (res.success) {
                 likeOverrides = {
                     ...likeOverrides,
@@ -533,32 +539,7 @@
         };
     });
 
-    // Compare published calendar days with the same KST date as the race header.
-    const timelineItems = $derived.by(() => {
-        const raw: { date: string; label: string; phase?: RegistrationPhase; bold?: boolean }[] = [];
-        for (const phase of race.registrationPhases ?? []) {
-            const date = phase.start || phase.end;
-            if (date) raw.push({ date, label: phase.label, phase });
-        }
-        // Standard registration and race dates are already visible in the header and basic information.
-        if (!raw.length) return [];
-        if (race.registrationStart) raw.unshift({ date: race.registrationStart, label: '접수 시작' });
-        if (race.registrationEnd) raw.push({ date: race.registrationEnd, label: '접수 마감' });
-        if (race.raceDate) raw.push({ date: race.raceDate, label: multiDay ? '대회 시작' : '대회일', bold: true });
-        if (multiDay && race.raceEndDate) raw.push({ date: race.raceEndDate, label: '대회 종료', bold: true });
-
-        // Keep same-day entries in their original order and highlight the first unfinished day.
-        raw.sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
-        let currentAssigned = isCancelled || archived;
-        return raw.map(({ date, phase, label, bold }) => {
-            const day = date.slice(0, 10);
-            const done = (phase?.end || date).slice(0, 10) < today;
-            const current = !done && !currentAssigned;
-            if (current) currentAssigned = true;
-            const hint = day > today ? '다음 일정' : day === today ? '오늘' : '진행 중';
-            return { date, phase, label, bold, done, hint: current ? hint : '' };
-        });
-    });
+    const timelineItems = $derived(raceTimeline(race, data.timelineEvents ?? []));
 
     const scheduleDate = $derived.by(() => {
         const years = new Set<string>();
@@ -740,7 +721,7 @@
                 {#if listReturn}
                     <a class="rd-back" href={listReturn} onclick={returnToList}>‹ {raceListLabel(listReturn)}</a>
                 {:else if calendarReturn}
-                    <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : calendarView === 'list' || underReview ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
+                    <a class="rd-back" href={calendarReturn + (page.state.fromRecommendations ? '#recommendations' : fromMonthList ? '#calendar-list' : '#calendar-day')} onclick={returnToList}>‹ {returnLabel}</a>
                 {:else}
                     <a class="rd-back" href="/races">‹ 대회 검색</a>
                 {/if}
@@ -1081,7 +1062,8 @@
                     {@render sechead('타임라인', isCancelled ? '취소 전 일정' : undefined)}
                     <ol class="rd-tl">
                         {#each timelineItems as t, i (i)}
-                            <li class="rd-tl__item" aria-current={t.hint ? 'step' : undefined}
+                            {@const hint = isCancelled || archived ? '' : t.hint}
+                            <li class="rd-tl__item" aria-current={hint ? 'step' : undefined}
                                 class:rd-tl__item--done={t.done} class:rd-tl__item--bold={t.bold}>
                                 <div class="rd-tl__dates">
                                     {#if t.phase}
@@ -1089,11 +1071,18 @@
                                         {#if t.phase.end}{@render timelineDate(t.phase.end, '마감')}{/if}
                                     {:else}
                                         {@render timelineDate(t.date)}
+                                        {#if t.at}<time datetime={t.date + 'T' + t.at + '+09:00'}>{t.at} (한국 시간)</time>{/if}
                                     {/if}
                                 </div>
                                 <div class="rd-tl__event">
-                                    <span class="rd-tl__label">{t.label}</span>
-                                    {#if t.hint}<span class="rd-tl__hint">{t.hint}</span>{/if}
+                                    <span class="rd-tl__label">
+                                        {t.label}
+                                        {#if t.detail}<small>{t.detail}</small>{/if}
+                                        {#if t.source}
+                                            <a href={t.source} target="_blank" rel="noopener noreferrer" aria-label={t.label + ' 공식 안내 열기'}>공식 안내 ↗</a>
+                                        {/if}
+                                    </span>
+                                    {#if hint}<span class="rd-tl__hint">{hint}</span>{/if}
                                 </div>
                             </li>
                         {/each}
@@ -1347,7 +1336,7 @@
 <ReviewForm
     raceSlug={race.slug}
     raceTitle={race.title}
-    raceMeta={underReview ? '일정 확인 필요' : [race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
+    raceMeta={underReview ? reviewLabel : [race.raceDate?.replaceAll('-', '.'), race.region, race.sportLabel].filter(Boolean).join('  ')}
     {hasReviewed}
     {canLog}
     distances={race.distances}

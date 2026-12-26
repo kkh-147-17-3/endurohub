@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -6,13 +7,19 @@ from typing import Any, cast
 from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import ChangeList
+from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import UploadedFile
-from django.db import DEFAULT_DB_ALIAS, connections
-from django.db.models import IntegerField, OuterRef, Q, QuerySet, Subquery, Value
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import DEFAULT_DB_ALIAS, connections, transaction
+from django.forms import BaseForm, Form
+from django.db.models import Model, IntegerField, OuterRef, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin
@@ -20,10 +27,13 @@ from unfold.admin import ModelAdmin
 from accounts.race_changes import reviewed_race_edit, set_reviewed_status
 
 from . import instagram_review_admin  # noqa: F401
-from .forms import RaceAdminForm
+from . import timeline_admin  # noqa: F401
+from . import verification_admin  # noqa: F401
+from .forms import SOURCE_CHOICES, RaceAdminForm
 from .listing_cache import batch_listing_changes
 from .pending_comparison import comparison_table
 from .services.field_sources import remember
+from .services.merge_races import RELATION_MODELS, MergeConflict, merge_races
 from .models import (
     DeviceToken,
     Race,
@@ -490,7 +500,8 @@ class RaceAdmin(ModelAdmin):
 
     # --- File upload / delete / reorder handling ---
 
-    def save_model(self, request: HttpRequest, obj: Race, form: RaceAdminForm, change: bool) -> None:
+    def save_model(self, request: HttpRequest, obj: Model, form: BaseForm, change: bool) -> None:
+        obj = cast(Race, obj)
         # Main image: delete / upload
         if request.POST.get('_delete_image'):
             obj.image_path = None
@@ -527,10 +538,11 @@ class RaceAdmin(ModelAdmin):
         self._auto_lock_edited_fields(request, obj, form, change)
 
         with reviewed_race_edit(obj, form.changed_data if change else ()):
-            super().save_model(request, obj, form, change)
+            # Unfold annotates the hook as Form even for Django ModelForm instances.
+            super().save_model(request, obj, cast(Form, form), change)
         remember(obj, form.changed_data, 'admin')
 
-    def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: RaceAdminForm, change: bool) -> None:
+    def _auto_lock_edited_fields(self, request: HttpRequest, obj: Race, form: BaseForm, change: bool) -> None:
         """편집된 크롤러 추적 필드를 locked_fields 에 자동 추가.
 
         - 신규 생성(change=False)에는 적용하지 않는다 (어차피 처음 만드는 값).
@@ -594,7 +606,7 @@ class RaceAdmin(ModelAdmin):
 
     @admin.display(description='출처')
     def source_badge(self, obj: Race) -> str:
-        label = '크롤링' if obj.source == 'crawl' else '수동'
+        label = dict(SOURCE_CHOICES).get(obj.source, obj.source or '미확인')
         return format_html(
             '<span style="padding:2px 6px; border-radius:4px; '
             'font-size:11px; border:1px solid #d1d5db;">{}</span>',
@@ -738,7 +750,56 @@ class RaceAdmin(ModelAdmin):
             current_app.send_task('crawler.enrich', kwargs={'race_ids':ids[start:start+100]}, queue='crawler')
         self.message_user(request, f'{len(ids)}건 재수집을 요청했습니다.')
 
-    actions = ['retry_enrichment', 'review_schedules', 'verify_races', 'close_registration', 'cancel_races']
+    def has_merge_permission(self, request: HttpRequest) -> bool:
+        return bool(request.user.is_superuser and self.has_change_permission(request)
+                    and self.has_delete_permission(request))
+
+    @admin.action(description='중복 대회 병합 미리보기', permissions=['merge'])
+    def merge_duplicates(self, request: HttpRequest, queryset: QuerySet[Race]) -> HttpResponse | None:
+        if not self.has_merge_permission(request) or request.method != 'POST':
+            raise PermissionDenied
+        races = list(queryset.order_by('pk')[:3])
+        if len(races) != 2 or request.POST.get('select_across') == '1':
+            self.message_user(request, '병합할 대회 두 건만 선택하세요.', messages.ERROR)
+            return None
+        context = {
+            **self.admin_site.each_context(request), 'opts': self.model._meta,
+            'title': '중복 대회 병합', 'races': races,
+        }
+        template = 'admin/races/race/merge.html'
+        if 'target' not in request.POST:
+            context['race_choices'] = [(race, self.source_badge(race)) for race in races]
+            return TemplateResponse(request, template, context)
+        source, target = races
+        if str(source.pk) == request.POST['target']:
+            source, target = target, source
+        if str(target.pk) != request.POST['target']:
+            raise PermissionDenied
+        try:
+            # Retain the preview's row locks through the final validation and write.
+            with transaction.atomic():
+                preview = merge_races(source.pk, target.pk)
+                payload = json.dumps([request.user.pk, preview], cls=DjangoJSONEncoder, sort_keys=True)
+                token = signing.Signer(salt='races.admin.merge').signature(payload)
+                if 'confirmation' in request.POST:
+                    if not constant_time_compare(request.POST['confirmation'], token):
+                        raise MergeConflict('미리보기와 현재 정보가 다릅니다. 다시 확인하세요.')
+                    result = merge_races(source.pk, target.pk, apply=True)
+                    note = f"#{source.pk} 기록을 #{target.pk}로 병합했습니다. 병합 로그 #{result['merge_log_id']}"
+                    self.log_change(request, target, note)
+                    self.message_user(request, note)
+                    return HttpResponseRedirect(request.get_full_path())
+        except MergeConflict as exc:
+            self.message_user(request, str(exc), messages.ERROR)
+            return None
+        return TemplateResponse(request, template, {
+            **context, 'preview': preview, 'confirmation': token,
+            'relations': [(m._meta.verbose_name, preview['relations'][m._meta.label_lower])
+                          for m in RELATION_MODELS],
+        })
+
+    actions = ['retry_enrichment', 'review_schedules', 'verify_races', 'close_registration', 'cancel_races',
+               'merge_duplicates']
 
 
 # ---------------------------------------------------------------------------
@@ -759,7 +820,7 @@ class RacePendingChangeAdmin(ModelAdmin):
     readonly_fields = [
         'race', 'field_name', 'old_value', 'new_value',
         'source', 'status', 'reviewed_by', 'reviewed_at',
-        'value_comparison_detail', 'organizer_data',
+        'value_comparison_detail', 'official_evidence', 'organizer_data',
     ]
 
     fieldsets = (
@@ -767,7 +828,7 @@ class RacePendingChangeAdmin(ModelAdmin):
             'fields': ('race', 'field_name', 'source', 'status'),
         }),
         ('값 비교', {
-            'fields': ('value_comparison_detail', 'organizer_data'),
+            'fields': ('value_comparison_detail', 'official_evidence', 'organizer_data'),
         }),
         ('검토 정보', {
             'fields': ('reviewed_by', 'reviewed_at'),
@@ -801,6 +862,14 @@ class RacePendingChangeAdmin(ModelAdmin):
         if (obj.organizer_data or {}).get('urgent') and obj.new_value == 'cancelled':
             return '긴급 검토 · 대회 개최 취소'
         return obj.field_label
+
+    @admin.display(description='공식 원문 근거')
+    def official_evidence(self, obj: RacePendingChange) -> str:
+        return format_html_join(
+            '', '<p><a href="{}" target="_blank" rel="noopener noreferrer">{}</a><br>{}</p>',
+            ((row.source, row.source, row.evidence) for row in
+             obj.observations.order_by('-run__checked_at')[:5]),
+        ) or '—'
 
     @admin.display(description='변경 내용')
     def value_comparison(self, obj: RacePendingChange) -> str:

@@ -4,8 +4,7 @@
 	import { formatDate, formatDateDay, formatDateShort, kstTodayStr } from '$lib/date';
 	import { canRegister, isRegion } from '$lib/calendar-filters';
 	import { sportLabels } from '$lib/race';
-	import { arenaFeeRange, arenaFeeShort } from '$lib/arena';
-	import { feeText } from '$lib/race-compare';
+	import { raceListFee } from '$lib/arena';
 	import { dsBadgeStatus, type DsBadgeStatus } from '$lib/components/eh/meta';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import Badge from '$lib/components/eh/Badge.svelte';
@@ -71,15 +70,6 @@
 		return [...new Set(labels)].join(' · ');
 	}
 
-	function feeLabel(race: Race, full: boolean): string {
-		const { min, max } = arenaFeeRange(race);
-		const format = full ? feeText : arenaFeeShort;
-		if (race.distances?.some((distance) => distance.fee === 0)) {
-			return max != null ? '무료~' + format(max) : '무료';
-		}
-		if (min == null) return '';
-		return format(min) + (max != null && max > min ? (full ? '부터' : '~') : '');
-	}
 
 	function badge(race: Race): { status: DsBadgeStatus; label: string } {
 		if (race.status === 'cancelled') return { status: 'cancelled', label: '대회 취소' };
@@ -113,7 +103,7 @@
 				showSport ? sportLabels[race.sport] ?? race.sportLabel : '',
 				race.scheduleUnderReview ? '' : distanceLabel(race)
 			].filter(Boolean)}
-			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : feeLabel(race, fullDate)}
+			{@const fee = race.scheduleUnderReview || race.status === 'cancelled' ? '' : raceListFee(race, fullDate ? 'full' : 'short')}
 			{@const deadline = canRegister(race) ? race.daysUntilRegistrationEnd : null}
 			<li class:selectable={!!action} class:with-trailing={!!trailingAction}>
 				{@render action?.(race)}

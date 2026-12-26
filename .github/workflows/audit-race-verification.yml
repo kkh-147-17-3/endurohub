@@ -1,0 +1,66 @@
+name: Audit race verification 20261224
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read fixed verification sample into a sealed report
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
+            git diff --quiet HEAD -- api
+            # Pin a single short-lived public recipient. Never accept a dispatch key.
+            recipient=.github/race-audit-20261224.crt
+            git diff --quiet HEAD -- "$recipient"
+            openssl x509 -in "$recipient" -checkend 0 -noout
+            read_rows() {
+              docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' api python - <<'PY' 2>/dev/null
+            import json
+            import django
+            django.setup()
+            from django.db import connection, transaction
+            from races.models import RaceObservation, RaceVerification
+
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    cursor.execute("SET LOCAL statement_timeout = '15s'")
+                runs = RaceVerification.objects.filter(scheduled_on='2026-12-24', completed=True)
+                failures = [
+                    [r.race_id, (r.issues or [{}])[0].get('message', '')[:80]]
+                    for r in runs.filter(pages=0).only('race_id', 'issues').order_by('race_id')
+                ]
+                # A proposal can have more than one supporting observation.
+                observations = RaceObservation.objects.filter(
+                    run__in=runs, field='location', change__isnull=False,
+                ).order_by('change_id', 'pk').values_list('change_id', 'run__race_id', 'value', 'source')
+                places = {}
+                for change, race, value, url in observations:
+                    places.setdefault(change, [race, value, url])
+                if runs.count() != 105 or len(failures) != 31 or len(places) != 59:
+                    raise SystemExit('Unexpected verification totals')
+                print(json.dumps(dict(failures=failures, places=list(places.values())), ensure_ascii=False))
+            PY
+            }
+            sealed=$(read_rows | openssl cms -encrypt -binary -aes-256-cbc -outform DER -recip "$recipient" -keyopt rsa_padding_mode:oaep | base64 -w 72)
+            printf '%s\n' "$sealed" | sed 's/^/SEALED /'

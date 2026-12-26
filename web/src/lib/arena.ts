@@ -52,7 +52,7 @@ export function arenaMinFee(race: Race): number | null {
             }
             continue;
         }
-        if (typeof d.fee === 'number' && d.fee > 0) fees.push(d.fee);
+        if (typeof d.fee === 'number' && d.fee >= 0) fees.push(d.fee);
     }
     for (const ef of race.entryFee ?? []) {
         if (withOptions.has(ef.distance)) continue;
@@ -74,7 +74,7 @@ export function arenaFeeRange(race: Race): { min: number | null; max: number | n
             }
             continue;
         }
-        if (typeof d.fee === 'number' && d.fee > 0) fees.push(d.fee);
+        if (typeof d.fee === 'number' && d.fee >= 0) fees.push(d.fee);
     }
     for (const ef of race.entryFee ?? []) {
         if (withOptions.has(ef.distance)) continue;
@@ -87,9 +87,20 @@ export function arenaFeeRange(race: Race): { min: number | null; max: number | n
 
 export function arenaFeeShort(fee: number | null): string {
     if (fee == null) return '—';
+    if (fee === 0) return '무료';
     if (fee >= 10000) return `₩${M(fee / 10000)}만`;
     if (fee >= 1000) return `₩${M(fee / 1000)}천`;
     return `₩${fee}`;
+}
+
+/** Price shown on race lists. A missing fee and a free course are distinct. */
+export function raceListFee(race: Race, style: 'short' | 'full' = 'short'): string {
+    if (race.scheduleUnderReview || race.status === 'cancelled') return '';
+    const { min, max } = arenaFeeRange(race);
+    if (min == null) return '';
+    const format = style === 'full' ? (v: number) => v.toLocaleString('ko-KR') + '원' : arenaFeeShort;
+    if (min === 0) return max ? '무료~' + format(max) : '무료';
+    return format(min) + (max != null && max > min ? (style === 'full' ? '부터' : '~') : '');
 }
 
 export function arenaFeeFull(fee: number | null): string {
@@ -104,10 +115,10 @@ export function arenaShortDate(date: string | null): string {
     return `${parts[1]}.${parts[2]}`;
 }
 
-/** D-day padding: race.daysUntilRegistrationEnd preferred, fallback to daysUntilRace */
+/** Open registrations only count down to a known deadline. */
 export function arenaDday(race: Race): { value: number | null; urgent: boolean } {
-    if (race.status === 'cancelled') return { value: null, urgent: false };
-    const v = race.daysUntilRegistrationEnd ?? race.daysUntilRace ?? null;
+    if (race.status === 'cancelled' || race.scheduleUnderReview) return { value: null, urgent: false };
+    const v = race.daysUntilRegistrationEnd ?? (race.status === 'registration_open' ? null : race.daysUntilRace);
     if (v == null) return { value: null, urgent: false };
     return { value: v, urgent: v >= 0 && v <= 7 };
 }

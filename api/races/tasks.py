@@ -18,6 +18,20 @@ from races.services.instagram_review_intake import link_instagram_reviews, pendi
 logger = logging.getLogger(__name__)
 
 
+@shared_task(ignore_result=True, autoretry_for=(OperationalError, OSError), retry_backoff=60, retry_kwargs={'max_retries': 4})
+def schedule_verifications() -> None:
+    from races.services.verification_schedule import dispatch
+
+    dispatch()
+
+
+@shared_task(ignore_result=True, autoretry_for=(OperationalError,), retry_backoff=60, retry_kwargs={'max_retries': 4})
+def receive_verification(snapshot: dict[str, Any], report: dict[str, Any]) -> None:
+    from races.services.verification import record
+
+    record(snapshot, report)
+
+
 def _pending_review_report() -> dict[str, Any]:
     changes = RacePendingChange.objects.filter(status='pending').select_related('race')
     pending = []

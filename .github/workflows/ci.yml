@@ -94,6 +94,12 @@ jobs:
       - name: Collect versioned assets for admin tests with production settings
         run: python manage.py collectstatic --noinput
 
+      - name: Verify timeline decisions and date synchronization
+        run: python manage.py test races.tests.test_timeline --noinput
+
+      - name: Verify Instagram review intake and decisions on PostgreSQL
+        run: python manage.py test races.tests.test_instagram_review_intake races.tests.test_instagram_review_admin races.tests.test_instagram_review_decision --noinput
+
       - name: Verify race URL ownership, imports and repairs on PostgreSQL
         run: python manage.py test races.tests.test_slug_aliases races.tests.test_slug_alias_concurrency races.tests.test_merge_races races.tests.test_import_official_race races.tests.test_audited_races races.tests.test_race_updated_at races.tests.test_repair_index_schedules races.tests.test_sitemap races.tests.test_curated_race_protection --noinput
 

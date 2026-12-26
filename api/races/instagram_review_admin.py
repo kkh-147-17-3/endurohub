@@ -6,6 +6,7 @@ from typing import Any
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -48,13 +49,13 @@ def _event(payload: dict[str, Any]) -> dict[str, Any]:
 def _initial(payload: dict[str, Any]) -> dict[str, Any]:
     event = _event(payload)
     sport = str(event.get('discipline') or event.get('sport') or '')
-    url = _public_link(event.get('official_url') or payload.get('source_url'))
+    url = _public_link(event.get('official_url') or payload.get('source_url') or event.get('source_url'))
     if re.match(r'https?://(?:[\w-]+\.)*instagram\.com(?:/|$)', url):
         url = _public_link(payload.get('verification_url'))
     title = event.get('title', '')
     additional = event.get('registration_phase') == 'additional'
     return {
-        'title': '' if str(title).startswith('공식 대회 링크 확인') else title,
+        'title': '' if str(title).startswith(('공식 대회 링크 확인', '공식 링크 대회명 확인')) else title,
         'sport': {'marathon': 'running', 'duathlon': 'triathlon', 'aquathlon': 'triathlon'}.get(sport, sport),
         'race_date': event.get('event_date') or event.get('race_date'),
         'race_end_date': event.get('event_end_date') or event.get('race_end_date'),
@@ -209,9 +210,10 @@ def _comparison(payload: dict[str, Any], races: list[Race], initial: dict[str, A
         ('amateur_evidence', '일반 참가 자격'), ('event_evidence', '개최 근거'),
         ('registration_status_evidence', '접수 상태 근거'),
     ) if event.get(key)]
+    reason = payload.get('reason') or payload.get('message')
     return {
         'rows': rows, 'changes': changes, 'updates': updates, 'evidence': evidence,
-        'reason': _text(payload.get('reason') or payload.get('message')) if payload.get('reason') or payload.get('message') else '',
+        'reason': _text(reason) if reason else '',
         'links': list(dict.fromkeys(safe for url in urls if (safe := _public_link(url)))),
         'reporters': [_text(name).lstrip('@') for name in payload.get('reporters', [])],
     }
@@ -239,6 +241,7 @@ class InstagramReviewAdmin(ModelAdmin):
     def category(self, obj: InstagramRaceReview) -> str:
         return _BUCKETS.get(obj.bucket, obj.bucket)
 
+    @transaction.atomic
     def change_view(self, request: HttpRequest, object_id: str, form_url: str = '',
                     extra_context: dict[str, Any] | None = None) -> HttpResponse:
         review = self.get_object(request, object_id)
@@ -250,6 +253,10 @@ class InstagramReviewAdmin(ModelAdmin):
         if request.method == 'POST' and not can_decide:
             raise PermissionDenied
 
+        if request.method == 'POST':
+            review = InstagramRaceReview.objects.select_for_update().get(pk=review.pk)
+            if review.payload.get('revision', '') != request.POST.get('review_revision', ''):
+                return HttpResponse('수집 정보가 변경됐습니다. 새로고침 후 다시 검토해 주세요.', status=409)
         payload = review.payload
         races = _matches(payload)
         targets = races if request.user.has_perm('races.change_race') else []

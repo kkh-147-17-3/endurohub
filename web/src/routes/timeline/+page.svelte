@@ -490,7 +490,9 @@
 
 {#snippet actions(r: SeasonRace)}
     {#if !r.scheduleIssue && !r.past && !r.ongoing && r.userStatus !== 'logged'}
-        {#if r.userStatus === 'confirmed_going'}
+        {#if partBusy === r.slug}
+            <Button variant="ghost" size="sm" disabled>저장 중…</Button>
+        {:else if r.userStatus === 'confirmed_going'}
             <Button variant="ghost" size="sm" disabled={!!partBusy} onclick={() => setParticipation(r, 'maybe')}>관심으로</Button>
         {:else}
             {#if r.unsavedInterest}

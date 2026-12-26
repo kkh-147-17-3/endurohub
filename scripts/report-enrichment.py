@@ -1,0 +1,65 @@
+"""Read-only confirmation of one enrichment pass. Never log page text, URLs or proposed values."""
+import json
+import os
+from datetime import datetime
+
+import django
+
+django.setup()
+from races.models import Race, RacePendingChange
+from races.services.enrichment import confirmed_fields
+from races.services.field_sources import TRACKED
+
+CODES = set("""
+    CANCELLATION_REVIEW DATE_AMBIGUOUS DATE_CONFLICT DATE_MISMATCH DATE_MISSING EDITION_MISMATCH
+    EDITION_MISSING FEE_CONFLICT IDENTITY_INSUFFICIENT IDENTITY_MISMATCH IMAGE_READ_FAILED LOCKED
+    MATCHED MENU_DISCOVERY_FAILED NAVIGATION_LIMIT NOT_ANNOUNCED NO_CANDIDATE OUT_OF_SCOPE PAGE_EMPTY
+    PAGE_LOAD_FAILED PENDING_REVIEW POSTER_UNCONFIRMED PREVIOUS_EDITION PROVISIONAL_DATE
+    RACE_DAY_UNCONFIRMED SAVED TITLE_MISMATCH UNCHANGED VENUE_MISMATCH VENUE_MISSING VIRTUAL_PERIOD
+    TimeoutError ReadTimeout HTTPError ConnectionError ValidationError ValueError RuntimeError Error
+""".split())
+FIELDS = TRACKED | set(RacePendingChange.FIELD_LABELS) | {'schedule', 'error'}
+SINCE = datetime.fromisoformat(os.environ['SINCE'].replace('Z', '+00:00'))
+
+
+def recent(value):
+    try:
+        return datetime.fromisoformat(value) >= SINCE
+    except (ValueError, TypeError):
+        return False
+
+
+def code(value):
+    return value if value in CODES else 'OTHER'
+
+
+def outcome(race):
+    report = race.collection_report or {}
+    fresh = recent(report.get('checked'))
+    trace = report.get('trace', []) if fresh else []
+    fields = report.get('fields', {}) if fresh else {}
+    official = [k for k, v in (race.field_sources or {}).items() if k in FIELDS and
+                v.get('source') in ('official', 'official_notice') and recent(v.get('verified_at'))]
+    pending = [p for p in race.pending_changes.all() if p.status == 'pending']
+    proof = race.official_evidence or {}
+    return {
+        'id': race.pk, 'fresh': fresh, 'enabled': race.auto_update_enabled,
+        'locked': sorted(FIELDS.intersection(race.locked_fields or [])),
+        'fields': {k: code(v) for k, v in fields.items() if k in FIELDS},
+        'reasons': list(dict.fromkeys(code(t.get('reason')) for t in trace)),
+        'official': sorted(official), 'confirmed': bool(confirmed_fields(race)),
+        'provisional': bool(proof.get('provisional_date')), 'review': race.schedule_under_review,
+        'urgent': any(p.field_name == 'status' and p.new_value == 'cancelled' and
+                      (p.organizer_data or {}).get('urgent') for p in pending),
+        'pending': sorted(p.source + '.' + p.field_name for p in pending
+                          if p.field_name in FIELDS and p.source in ('organizer', 'crawler', 'roadrun', 'admin')),
+        'conflicts': sorted(set(race.source_conflicts.filter(
+            source='roadrun', last_seen__gte=SINCE).values_list('field_name', flat=True)) & FIELDS),
+    }
+
+
+keys = list(dict.fromkeys(map(int, os.environ['COHORT'].split())))
+races = Race.objects.prefetch_related('pending_changes').in_bulk(keys)
+for key in keys:
+    row = outcome(races[key]) if key in races else {'id': key, 'missing': True}
+    print('REPORT cohort', json.dumps(row, separators=(',', ':')))
