@@ -1,0 +1,31 @@
+name: SEO server publiccert
+on:
+  push:
+    branches: [codex/seo-publiccert-20261226]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            umask 077
+            test "$(git rev-parse HEAD)" = "$(cat .deploy-backups/last-successful-commit)"
+            cd .deploy-backups/seo
+            test ! -e search-console.json
+            test ! -e seo-signing.pem
+            openssl req -newkey rsa:2048 -nodes -x509 -sha256 -days 365 -subj '/CN=service-account' -keyout seo-signing.pem -out seo-public.crt 2>/dev/null
+            openssl x509 -in seo-public.crt -noout -enddate -fingerprint -sha256
+            openssl x509 -in seo-public.crt -outform PEM
+            python3 -c 'import jwt; assert "RS256" in jwt.algorithms.get_default_algorithms(); print("signer OK")'
