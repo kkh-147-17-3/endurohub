@@ -1,0 +1,70 @@
+name: SEO server testdelivery
+on:
+  push:
+    branches: [codex/seo-testdelivery-20261226]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            umask 077
+            test "$(git rev-parse HEAD)" = "$(cat .deploy-backups/last-successful-commit)"
+            git diff --quiet HEAD -- scripts/curation scripts/active-service.sh
+            export PYTHONPATH="$PWD/scripts/curation"
+            exec 8>.deploy-backups/seo/daily.lock
+            flock -n 8
+            source scripts/active-service.sh
+            python3 -B - <<'PY'
+            import seo_daily as s
+            import subprocess,json
+            from datetime import datetime,timedelta
+            from pathlib import Path
+            import google_crawl_summary as c
+            sent=s.STATE/'gsc-verification-20261226.sent'
+            if sent.exists():
+                raise SystemExit('Test already sent')
+            now=datetime.now(c.KST)
+            assert now.date().isoformat()=='2026-12-26'
+            msg="""[연동 테스트] 엔듀로허브 검색 현황
+            2026.12.26 21:15 KST · 서치콘솔 직접 조회
+            
+            주요 URL 9개 중 1개 색인
+            • 색인됨 1개 — 홈
+            • 크롤링 후 미색인 7개 — 대회 목록, 2026년·2027년 일정, 러닝, 트레일러닝, 수영, 철인3종
+            • Google에 아직 알려지지 않음 1개 — 사이클
+            홈 표준 URL은 https://www.endurohub.kr/ 로 확인됐습니다.
+            
+            페이지 보고서 · 12/21 기준
+            사이트맵 기준 색인 0개, 미색인 834개
+            전체 기준 색인 0개, 미색인 900개
+            집계 날짜가 달라 오늘의 개별 URL 검사와 차이가 있습니다.
+            
+            서버 인증은 성공했으나 Google이 새 서비스 계정 이메일을 인식하지 못해 자동 색인 조회는 권한 대기 중입니다. 이번 색인 수치는 인앱 브라우저로 확인한 결과입니다."""
+            ranges=c.networks()
+            with subprocess.Popen(['docker','compose','exec','-T','nginx','tail','-c','268435456','/var/log/nginx/access.json'],stdout=subprocess.PIPE) as proc:
+                logs=c.previous_day(proc.stdout,now,ranges)
+                assert proc.wait()==0
+            if logs['ranges']:
+                desc="12/25 Google IP 대역 일치 GET {}건 · 5xx {}건".format(logs['bots'],logs['errors'])
+                if logs['partial']:
+                    desc+=' (일부 시간대)'
+                msg+='\n\n'+desc
+                print("LOGS",desc)
+            print('CRON',sum(x.endswith('# endurohub-seo-daily') for x in subprocess.check_output(['crontab','-l'],text=True).splitlines()))
+            s.deliver(msg)
+            s.save(sent,{'delivered':datetime.now(c.KST).isoformat()})
+            print('TELEGRAM API confirmed',datetime.now(c.KST).isoformat())
+            PY
