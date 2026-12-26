@@ -46,6 +46,49 @@ def group(ua, forwarded, ranges):
     return 'bot-ua-only'
 
 
+PAGES = {'/': '홈', '/races': '대회 목록', '/races/year/2026': '2026년',
+         '/races/year/2027': '2027년', '/running': '러닝', '/trail-running': '트레일',
+         '/cycling': '사이클', '/swimming': '수영', '/triathlon': '철인3종'}
+
+
+def previous_day(lines, now, ranges):
+    end = now.astimezone(KST).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=1)
+    before = after = False
+    result = dict(bots=0, inspection=0, ua_only=0, errors=0, fallback=0, static_errors=0,
+                  sitemap_errors=0, sitemap_hits=0, targets=Counter(), statuses=Counter())
+    for line in lines:
+        try:
+            row = json.loads(line)
+            stamp = datetime.fromisoformat(row['time']).astimezone(KST)
+            before |= stamp <= start
+            after |= stamp >= end
+            if not start <= stamp < end or row['method'] != 'GET':
+                continue
+            status = int(row['status'])
+            raw = row['uri'].partition('?')[0]
+            who = group(row['user_agent'].lower(), row.get('x_forwarded_for', ''), ranges)
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if raw == '/sitemap.xml':
+            result['sitemap_errors'] += int(status >= 500)
+            result['fallback'] += int(row.get('sitemap_source') == 'snapshot')
+        if who == 'bot-in-range':
+            result['bots'] += 1
+            result['statuses'][str(status)] += 1
+            result['errors'] += int(status >= 500)
+            result['sitemap_hits'] += int(raw == '/sitemap.xml')
+            result['static_errors'] += int(raw.startswith('/_app/immutable/') and status >= 400)
+            if row['uri'] in PAGES:
+                result['targets'][raw] += 1
+        elif who == 'inspection-ua':
+            result['inspection'] += 1
+        elif who == 'bot-ua-only':
+            result['ua_only'] += 1
+    result.update(partial=not (before and after), ranges=bool(ranges))
+    return result
+
+
 def summarize(lines, now, ranges):
     start = now - timedelta(days=7)
     oldest = newest = None

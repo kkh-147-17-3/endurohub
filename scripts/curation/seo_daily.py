@@ -1,0 +1,291 @@
+"""Server-side SEO digest. Store credentials and daily state outside version control."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from google_crawl_summary import KST, PAGES, networks, previous_day
+
+BASE = 'https://www.endurohub.kr'
+SITE = 'sc-domain:endurohub.kr'
+STATE = Path('.deploy-backups/seo')
+TOKEN = 'https://oauth2.googleapis.com/token'
+
+
+def scan(urls, inspect, within_budget):
+    unique = set(urls)
+    priority = [BASE + path for path in PAGES if BASE + path in unique]
+    rest = sorted(unique.difference(priority))
+    pages, reasons = {}, Counter()
+    indexed = excluded = failures = 0
+    for url in (priority + rest)[:1500]:
+        if not within_budget():
+            break
+        try:
+            raw = inspect(url)
+            verdict = raw['verdict']
+            if verdict not in ('PASS','NEUTRAL','FAIL'):
+                continue
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            failures += 1
+            if getattr(exc,'code',0) in (401,403,429) or failures >= 4:
+                break
+            continue
+        failures = 0
+        if verdict == 'PASS':
+            indexed += 1
+        else:
+            excluded += 1
+            reasons[raw.get('coverageState','기타')[:70]] += 1
+        if url in priority:
+            pages[url[len(BASE):]] = {k:raw.get(k) for k in (
+                'verdict','lastCrawlTime','googleCanonical','coverageState')}
+    return dict(indexed=indexed, excluded=excluded, total=len(unique),
+                unknown=len(unique)-indexed-excluded, pages=pages, reasons=reasons)
+
+def render(data, prior):
+    date = datetime.fromisoformat(data['day'])
+    lines = [f'엔듀로허브 검색 보고 · {date:%m/%d} KST',
+             f'\nGooglebot · {date-timedelta(days=1):%m/%d} 하루, 원본 서버 GET']
+    logs = data.get('logs')
+    if logs:
+        if logs['partial']:
+            lines.append('⚠ 로그가 일부 시간대만 포함될 수 있습니다.')
+        if logs['ranges']:
+            change = ''
+            prev = prior.get('logs') or {}
+            if prev.get('ranges') and not (prev['partial'] or logs['partial']):
+                change = f" (전일 대비 {logs['bots']-prev['bots']:+d})"
+            lines.append(f"Google IP 대역 일치 {logs['bots']}건{change}")
+            lines.append('HTTP ' + (' · '.join(f'{s} {n}건' for s,n in sorted(logs['statuses'].items())) or '방문 없음'))
+            hits = [f'{v} {logs["targets"][k]}' for k,v in PAGES.items() if logs['targets'].get(k)]
+            if hits:
+                lines.append('주요 페이지 방문 · ' + ', '.join(hits))
+            lines.append(f"사이트맵 방문 {logs['sitemap_hits']} · 정적 파일 오류 {logs['static_errors']}")
+        else:
+            lines.append('⚠ Google IP 대역 확인 불가')
+        lines.extend([f"UA만 일치 {logs['ua_only']} · 수동 검사 {logs['inspection']}",
+                      f"전체 사이트맵 요청 중 5xx {logs['sitemap_errors']} · 백업 응답 {logs['fallback']}"])
+    else:
+        lines.append('⚠ 원본 로그 조회 실패')
+    lines.append('\nGoogle 색인 · 오늘 사이트맵 URL 검사')
+    index = data.get('index')
+    if index:
+        prev = prior.get('index') or {}
+        delta = ''
+        if prev and not (prev['unknown'] or index['unknown']):
+            delta = f" (전일 대비 {index['indexed']-prev['indexed']:+d})"
+        lines.append(f"색인 {index['indexed']}/{index['total']}{delta} · 미색인 {index['excluded']} · 미확인 {index['unknown']}")
+        for reason,count in Counter(index['reasons']).most_common(3):
+            lines.append(f'• {reason} {count}개')
+        for key,label in [('PASS','색인됨'),('NEUTRAL','제외됨'),('FAIL','오류'),(None,'미확인')]:
+            names = [name for path,name in PAGES.items() if index['pages'].get(path,{}).get('verdict') == key]
+            if names:
+                lines.append(label + ' · ' + ', '.join(names))
+        canonical = index['pages'].get('/',{}).get('googleCanonical')
+        if canonical and canonical != BASE+'/':
+            lines.append('⚠ Google이 다른 홈페이지 표준 URL을 선택했습니다.')
+    if data.get('index_error'):
+        lines.append('⚠ 색인 조회 ' + data['index_error'])
+    if data.get('search'):
+        lines.append('\n검색 실적 · ' + data['search'])
+    return '\n'.join(lines)[:3900]
+
+
+def request_json(url, payload, token):
+    req = Request(url, data=json.dumps(payload).encode(), headers={
+        'Authorization':'Bearer ' + token, 'Content-Type':'application/json'})
+    with urlopen(req,timeout=12) as resp:
+        return json.load(resp)
+
+
+def access_token():
+    from urllib.parse import urlencode
+    import jwt
+    creds = json.loads((STATE/'search-console.json').read_text())
+    if creds.get('type') != 'service_account':
+        raise ValueError('Expected service account')
+    now = int(time.time())
+    claims = dict(iss=creds['client_email'], scope='https://www.googleapis.com/auth/webmasters.readonly',
+                  aud=TOKEN, iat=now, exp=now+3600)
+    assertion = jwt.encode(claims, creds['private_key'], algorithm='RS256')
+    form = dict(grant_type='urn:ietf:params:oauth:grant-type:jwt-bearer', assertion=assertion)
+    with urlopen(TOKEN, data=urlencode(form).encode(), timeout=12) as resp:
+        return json.load(resp)['access_token']
+
+
+def search_summary(token, now):
+    result = request_json('https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aendurohub.kr/searchAnalytics/query',
+                          dict(startDate=str(now.date()-timedelta(days=14)),endDate=str(now.date()-timedelta(days=1)),
+                               dimensions=['date'],dataState='final'),token)
+    rows = sorted(result.get('rows',[]),key=lambda r:r['keys'][0])
+    if not rows:
+        return '최근 14일 확정 데이터 없음'
+    last = rows[-1]
+    return f"{last['keys'][0]} PT · 노출 {int(last['impressions'])}회 · 클릭 {int(last['clicks'])}회"
+
+
+def collect_index(data, urls, within_budget):
+    try:
+        token = access_token()
+    except Exception as exc:
+        data['index_error'] = '인증 설정 확인 필요' + (' HTTP ' + str(exc.code) if isinstance(exc, HTTPError) else '')
+        return
+
+    def inspect(url):
+        time.sleep(.15)
+        try:
+            reply = request_json('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
+                                 dict(siteUrl=SITE,inspectionUrl=url,languageCode='ko-KR'),token)
+            return reply['inspectionResult']['indexStatusResult']
+        except HTTPError as exc:
+            data['index_error'] = f'HTTP {exc.code} · API 권한 또는 할당량 확인 필요'
+            raise
+
+    data['index'] = scan(urls,inspect,within_budget)
+    if data['index']['unknown']:
+        data.setdefault('index_error','일부 결과 미확인 · 응답, 검사 시간 또는 일일 검사 한도 확인 필요')
+    if data['index']['indexed'] + data['index']['excluded']:
+        try:
+            data['search'] = search_summary(token,datetime.now(KST))
+        except Exception:
+            data['search'] = '확정 실적 조회 실패'
+
+
+def sitemap():
+    req = Request(BASE+'/sitemap.xml', headers={'User-Agent':'EnduroHub SEO report'})
+    with urlopen(req,timeout=15) as resp:
+        if resp.headers.get('X-Sitemap-Source') == 'snapshot':
+            raise ValueError('snapshot')
+        doc = ET.fromstring(resp.read(16*1024*1024))
+    urls = [el.text for el in doc.findall('{*}url/{*}loc') if el.text and el.text.startswith(BASE+'/')]
+    if BASE+'/' not in urls:
+        raise ValueError('invalid sitemap')
+    return urls
+
+
+def build_report(now):
+    data = {'day':now.date().isoformat()}
+    deadline = time.monotonic() + 1450
+    try:
+        ranges = networks()
+        with subprocess.Popen(['docker','compose','exec','-T','nginx','tail','-c','268435456',
+                               '/var/log/nginx/access.json'], stdout=subprocess.PIPE) as proc:
+            logs = previous_day(proc.stdout, now, ranges)
+            if proc.wait() == 0:
+                data['logs'] = logs
+    except Exception:
+        data['log_error'] = True
+    try:
+        urls = sitemap()
+    except Exception:
+        data['index_error'] = '실시간 사이트맵 가져오기 실패'
+        return data
+    try:
+        collect_index(data,urls,lambda:time.monotonic()<deadline)
+    except Exception:
+        data['index_error'] = 'API 응답 처리 실패'
+    return data
+
+
+# Read bot credentials inside the running service. Never expose them in host
+# command lines, CI logs, the report cache or a traceback.
+TELEGRAM = """
+import sys, os, json, urllib.request
+try:
+    url = 'https://api.telegram.org/bot' + os.environ['TELEGRAM_BOT_TOKEN'] + '/sendMessage'
+    body = dict(chat_id=os.environ['TELEGRAM_CHAT_ID'], text=sys.stdin.read(), disable_web_page_preview=True)
+    req = urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+    with urllib.request.urlopen(req,timeout=20) as reply:
+        out = json.load(reply)
+        if out.get('ok') is not True or not out.get('result',{}).get('message_id'):
+            raise ValueError()
+except Exception:
+    sys.exit(1)
+"""
+
+
+def deliver(message):
+    subprocess.run(['docker','compose','exec','-T',os.environ['ACTIVE_API'],'python','-c',TELEGRAM],
+                   input=message.encode(), check=True, timeout=40)
+
+
+def save(path, obj):
+    with tempfile.NamedTemporaryFile('w',dir=STATE,delete=False) as f:
+        json.dump(obj,f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+
+
+def tick(now):
+    day = now.date().isoformat()
+    sent = STATE/(day+'.sent')
+    ready = STATE/(day+'.json')
+    if sent.exists() or (now.hour,now.minute) < (11,30):
+        return
+    if not ready.exists():
+        data = build_report(now)
+        save(ready,data)
+        print('SEO prepared',day,'logs',bool(data.get('logs')),'index',data.get('index',{}).get('indexed'),
+              'reason',data.get('index_error','OK'),flush=True)
+    if now.hour < 12:
+        return
+    data = json.loads(ready.read_text())
+    previous = STATE/((now.date()-timedelta(days=1)).isoformat()+'.json')
+    prior = json.loads(previous.read_text()) if previous.exists() else {}
+    deliver(render(data,prior))
+    save(sent,{'delivered':datetime.now(KST).isoformat()})
+    print('SEO Telegram confirmed',day,flush=True)
+
+
+def cron_config(existing, path):
+    import shlex
+    if any(c in path for c in '\n\r%'):
+        raise ValueError('Unsupported path')
+    tag = '# endurohub-seo-daily'
+    keep = ''.join(line for line in existing.splitlines(True) if not line.rstrip().endswith(tag))
+    if keep and not keep.endswith('\n'):
+        keep += '\n'
+    cmd = f'cd {shlex.quote(path)} && /bin/bash scripts/curation/seo_daily.sh >>.deploy-backups/seo/run.log 2>&1'
+    return keep + ''.join(f'{schedule} {cmd} {tag}\n' for schedule in
+                          ('30 2 * * *','0,10,20,30,40,50 3,4 * * *'))
+
+
+def install():
+    if subprocess.check_output(['date','+%z']).strip() != b'+0000':
+        raise RuntimeError('Expected a UTC cron host')
+    old = subprocess.run(['crontab','-l'],capture_output=True,text=True,env={**os.environ,'LC_ALL':'C'})
+    if old.returncode and not (old.returncode == 1 and old.stderr.startswith('no crontab for ')):
+        raise RuntimeError('Cannot read existing schedule')
+    new = cron_config(old.stdout,str(Path.cwd()))
+    if new != old.stdout:
+        save(STATE/'prior-crontab.json',old.stdout)
+        subprocess.run(['crontab','-'],input=new,text=True,check=True)
+    if subprocess.check_output(['crontab','-l'],text=True) != new:
+        raise RuntimeError('Crontab verification failed')
+    print('SEO cron verified · 11:30 prepare, 12:00 KST deliver')
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if sys.argv[1:] == ['install']:
+        install()
+    elif sys.argv[1:] == ['tick']:
+        tick(datetime.now(KST))
+    elif sys.argv[1:] == ['check']:
+        report = build_report(datetime.now(KST))
+        print(render(report,{}))
+        if not report.get('logs'):
+            sys.exit(1)
+    else:
+        sys.exit('Expected install, tick or check')

@@ -1,0 +1,53 @@
+name: Daily SEO report
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Server report task
+        required: true
+        type: choice
+        options:
+          - check
+          - install
+          - tick
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash -n scripts/curation/seo_daily.sh
+          python3 -B -m unittest discover -s scripts/curation -p test_google_crawl_summary.py
+          python3 -B -m unittest discover -s scripts/curation -p test_seo_daily.py
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          REVISION: ${{ github.sha }}
+          TASK: ${{ inputs.action }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          envs: DEPLOY_PATH,REVISION,TASK
+          command_timeout: 31m
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            git diff --quiet HEAD -- scripts/curation scripts/active-service.sh
+            case "$TASK" in
+              install)
+                systemctl is-active --quiet cron
+                bash scripts/curation/seo_daily.sh install
+                bash scripts/curation/seo_daily.sh tick ;;
+              check) bash scripts/curation/seo_daily.sh check ;;
+              tick) bash scripts/curation/seo_daily.sh tick ;;
+              *) exit 2 ;;
+            esac
