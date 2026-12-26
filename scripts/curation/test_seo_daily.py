@@ -8,6 +8,50 @@ import google_crawl_summary as crawl
 
 
 class DailyTest(unittest.TestCase):
+    def test_inspection_window_stops_on_quota_and_deadline(self):
+        import seo_daily as seo
+        from urllib.error import HTTPError
+        from threading import Event
+        urls = [seo.BASE+'/races/'+str(i) for i in range(20)]
+        started = []
+        six = Event()
+
+        def limited(url):
+            started.append(url)
+            if len(started) == 6:
+                six.set()
+            self.assertTrue(six.wait(3))
+            with HTTPError('test', 429, 'limited', {}, io.BytesIO()) as error:
+                raise error
+
+        result = seo.scan(urls, limited, lambda: True)
+        self.assertEqual(len(started), 6)
+        self.assertEqual(result['unknown'], 20)
+        self.assertEqual(result['excluded'], 0)
+        started.clear()
+
+        def success(url):
+            started.append(url)
+            return {'verdict':'PASS'}
+
+        partial = seo.scan(urls, success, lambda: not started)
+        self.assertEqual(partial['indexed'], 1)
+        self.assertEqual(partial['unknown'], 19)
+
+    def test_slow_inspections_overlap_in_priority_order(self):
+        from threading import Event
+        import seo_daily as seo
+        second = Event()
+        def inspect(url):
+            if url == seo.BASE+'/':
+                self.assertTrue(second.wait(2), 'next inspection must start before the slow one returns')
+            else:
+                second.set()
+            return {'verdict': 'PASS'}
+        result = seo.scan([seo.BASE+'/cycling', seo.BASE+'/'], inspect, lambda: True)
+        self.assertEqual(result['indexed'], 2)
+        self.assertEqual(list(result['pages']), ['/', '/cycling'])
+
     def test_revoked_consent_reports_reauthorization(self):
         import seo_daily as seo
         from urllib.error import HTTPError

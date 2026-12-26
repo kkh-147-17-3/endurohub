@@ -6,7 +6,8 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
-from collections import Counter
+from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
@@ -20,17 +21,35 @@ STATE = Path('.deploy-backups/seo')
 TOKEN = 'https://oauth2.googleapis.com/token'
 
 
+def inspections(urls, inspect, within_budget):
+    # Keep only a small window in flight. Consume in priority order even
+    # when Google replies out of order, and stop scheduling at the deadline.
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for url in urls:
+            if not within_budget():
+                break
+            if pending:
+                time.sleep(.16)
+            if pending and pending[0][1].done():
+                yield pending.popleft()
+            if not within_budget():
+                break
+            pending.append((url, pool.submit(inspect, url)))
+            if len(pending) == 6:
+                yield pending.popleft()
+        yield from pending
+
+
 def scan(urls, inspect, within_budget):
     unique = set(urls)
     priority = [BASE + path for path in PAGES if BASE + path in unique]
     rest = sorted(unique.difference(priority))
     pages, reasons = {}, Counter()
     indexed = excluded = failures = 0
-    for url in (priority + rest)[:1500]:
-        if not within_budget():
-            break
+    for url, future in inspections((priority + rest)[:1500], inspect, within_budget):
         try:
-            raw = inspect(url)
+            raw = future.result()
             verdict = raw['verdict']
             if verdict not in ('PASS','NEUTRAL','FAIL'):
                 continue
@@ -140,19 +159,20 @@ def collect_index(data, urls, within_budget):
         data['index_error'] = '인증 설정 확인 필요' + (' HTTP ' + str(exc.code) if isinstance(exc, HTTPError) else '')
         if isinstance(exc, HTTPError) and exc.code == 400:
             try:
-                if json.load(exc).get('error') == 'invalid_grant':
-                    data['index_error'] = 'Google 계정 재인증 필요 · OAuth 동의 만료 또는 철회'
+                with exc:
+                    if json.load(exc).get('error') == 'invalid_grant':
+                        data['index_error'] = 'Google 계정 재인증 필요 · OAuth 동의 만료 또는 철회'
             except (ValueError, OSError, AttributeError):
                 pass
         return
 
     def inspect(url):
-        time.sleep(.15)
         try:
             reply = request_json('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
                                  dict(siteUrl=SITE,inspectionUrl=url,languageCode='ko-KR'),token)
             return reply['inspectionResult']['indexStatusResult']
         except HTTPError as exc:
+            exc.close()
             data['index_error'] = f'HTTP {exc.code} · API 권한 또는 할당량 확인 필요'
             raise
 
