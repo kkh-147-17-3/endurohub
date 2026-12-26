@@ -11,6 +11,44 @@ from races.models import Race, RacePendingChange
 
 
 @pytest.mark.django_db
+def test_fee_audit_confirms_retained_history_without_printing_review_values(monkeypatch, capsys):
+    now = timezone.now()
+    race = Race.objects.create(slug='fee-check', title='PRIVATE', sport='running', race_date=now.date())
+    row = race.pending_changes.create(field_name='distances', source='organizer', status='superseded',
+                                      reviewed_by='system', reviewed_at=now,
+                                      old_value='PRIVATE_OLD', new_value='PRIVATE_NEW')
+    race.pending_changes.create(field_name='title', source='roadrun', status='pending', new_value='PRIVATE')
+    monkeypatch.setenv('COHORT', str(race.pk))
+    monkeypatch.setenv('SINCE', (now - timedelta(minutes=1)).isoformat())
+    monkeypatch.setenv('FEE_REVIEWS', str(row.pk))
+    runpy.run_path(str(Path(__file__).with_name('report-enrichment.py')), run_name='__main__')
+    line = capsys.readouterr().out
+    assert 'PRIVATE' not in line
+    result = json.loads(line.removeprefix('REPORT cohort '))
+    assert result['fee_history'] == [[row.pk, 'superseded', True, True]]
+    assert result['pending'] == ['roadrun.title']
+
+
+@pytest.mark.django_db
+def test_only_completed_official_visits_after_maintenance_prevent_a_second_pass(monkeypatch, capsys):
+    now = timezone.now().replace(microsecond=0)
+    for pk, stamp, fields in [
+        (122, now, {'distances': 'PENDING_REVIEW'}),
+        (123, now - timedelta(seconds=1), {'distances': 'SAVED'}),
+        (124, now, {'error': 'TimeoutError'}),
+        (125, now, {'schedule': 'IDENTITY_INSUFFICIENT'}),
+        (126, now, {}),
+    ]:
+        Race.objects.create(pk=pk, slug=f'race-{pk}', title='PRIVATE', race_date=now.date(),
+                            sport='running', collection_report={'checked': stamp.isoformat(), 'fields': fields})
+    monkeypatch.setenv('COHORT', '122 123 124 125 126')
+    monkeypatch.setenv('COMPLETED_IDS', '1')
+    monkeypatch.setenv('SINCE', now.isoformat())
+    runpy.run_path(str(Path(__file__).with_name('report-enrichment.py')), run_name='__main__')
+    assert capsys.readouterr().out.strip() == '122 125'
+
+
+@pytest.mark.django_db
 def test_report_distinguishes_current_review_evidence_from_old_pending_values(monkeypatch, capsys):
     now = timezone.now()
     old = now - timedelta(days=2)

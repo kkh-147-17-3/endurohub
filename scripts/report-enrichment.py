@@ -65,16 +65,36 @@ def outcome(race):
 
 
 keys = list(dict.fromkeys(map(int, os.environ['COHORT'].split())))
-# Use the same database cutoff as the queued totals. Legacy timestamp columns may
-# deserialize without a UTC offset even when the collection clock is UTC-aware.
-reviews = RacePendingChange.objects.filter(
-    status='pending', field_name__in=FIELDS, source__in=REVIEW_SOURCES,
-).annotate(in_window=Q(created_at__gte=SINCE))
-races = Race.objects.prefetch_related(
-    Prefetch('pending_changes', queryset=reviews, to_attr='report_pending'),
-).in_bulk(keys)
-for key in keys:
-    row = outcome(races[key]) if key in races else {'id': key, 'missing': True}
-    if os.environ.get('REQUIRE_FRESH') == '1' and (not row.get('fresh') or 'error' in row['fields']):
-        raise RuntimeError(f'Incomplete collection for race {key}')
-    print('REPORT cohort', json.dumps(row, separators=(',', ':')))
+if os.environ.get('COMPLETED_IDS') == '1':
+    # An explicit review or a failed identity match is still a completed visit.
+    rows = Race.objects.only('pk', 'collection_report').filter(pk__in=keys).order_by('pk')
+    completed = []
+    for race in rows.iterator():
+        report = race.collection_report or {}
+        fields = report.get('fields')
+        if recent(report.get('checked')) and fields and 'error' not in fields:
+            completed.append(race.pk)
+    print(*completed)
+else:
+    # Use the same database cutoff as the queued totals. Legacy timestamp columns may
+    # deserialize without a UTC offset even when the collection clock is UTC-aware.
+    reviews = RacePendingChange.objects.filter(
+        status='pending', field_name__in=FIELDS, source__in=REVIEW_SOURCES,
+    ).annotate(in_window=Q(created_at__gte=SINCE))
+    races = Race.objects.prefetch_related(
+        Prefetch('pending_changes', queryset=reviews, to_attr='report_pending'),
+    ).in_bulk(keys)
+    for key in keys:
+        row = outcome(races[key]) if key in races else {'id': key, 'missing': True}
+        if os.environ.get('FEE_REVIEWS'):
+            history = RacePendingChange.objects.filter(
+                race_id=key, field_name='distances', source='organizer',
+                pk__in=os.environ['FEE_REVIEWS'].split(),
+            ).order_by('pk')
+            row['fee_history'] = [
+                [c.pk, c.status, c.reviewed_by == 'system' and c.reviewed_at is not None,
+                 bool(c.old_value and c.new_value)] for c in history
+            ]
+        if os.environ.get('REQUIRE_FRESH') == '1' and (not row.get('fresh') or 'error' in row['fields']):
+            raise RuntimeError(f'Incomplete collection for race {key}')
+        print('REPORT cohort', json.dumps(row, separators=(',', ':')))

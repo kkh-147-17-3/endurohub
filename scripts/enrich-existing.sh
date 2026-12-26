@@ -88,10 +88,52 @@ if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[verify-browser]
         < scripts/curation/check_finished_notice.py
 fi
 start=$(date -u +%FT%TZ)
+completed=""
+fee_reviews=""
+if [[ "$(git log -1 --format=%s)" == *"[fee-audit-20261227]"* ]]; then
+    # The parent ran the backed-up repair just before the regular 08:00 pass.
+    parent=$(git rev-parse HEAD^)
+    [[ "$parent" =~ ^[0-9a-f]{40}$ ]]
+    start=$(cat ".deploy-backups/enrichment-$parent-sample")
+    [[ "$start" =~ ^[0-9T:Z-]+$ ]]
+    # Never start a second paid pass alongside a running or reserved daily task.
+    targets=$(docker compose exec -T -e WAIT_FOR_DAILY=1 crawler-worker python -u - <<'PY'
+import socket, time
+from crawler.celery_app import app
+from crawler import enrich
+
+worker = 'celery@' + socket.gethostname()
+inspect = app.control.inspect(destination=[worker], timeout=8)
+for _ in range(240):
+    reserved = inspect.reserved() or {}
+    active = inspect.active() or {}
+    if worker not in active or worker not in reserved:
+        raise RuntimeError("Crawler worker did not confirm its state")
+    if not any(t["name"] == "crawler.enrich" for t in active[worker] + reserved[worker]):
+        break
+    time.sleep(30)
+else:
+    raise RuntimeError("Daily worker is still running")
+targets = enrich.fetch_targets(1000)
+if not 0 < len(targets) < 1000:
+    raise RuntimeError("Unexpected enrichment target count")
+print(*(r["id"] for r in targets))
+PY
+)
+    [[ "$targets" =~ ^[0-9]+(\ [0-9]+)*$ ]]
+    completed=$(docker compose exec -T -e SINCE="$start" -e COHORT="$targets" -e COMPLETED_IDS=1 \
+        "$ACTIVE_API" python -u - < scripts/report-enrichment.py)
+    [[ -z "$completed" || "$completed" =~ ^[0-9]+(\ [0-9]+)*$ ]]
+    echo "REPORT completed after repair $start: $completed"
+    if [ "$scope" = remaining ]; then
+        cohort="794 812"
+        fee_reviews="2501 2502"
+    fi
+fi
 if [ "$followup" = browser ]; then
     docker compose exec -T crawler-worker python -u - < scripts/curation/identity_followup.py
 else
-docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e COHORT="$cohort" crawler-worker python -u - <<'PY'
+docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e COHORT="$cohort" -e COMPLETED="$completed" crawler-worker python -u - <<'PY'
 import logging, os, time
 from collections import Counter
 from crawler import config, enrich
@@ -107,6 +149,10 @@ if len(targets) >= 1000:
     raise SystemExit("Target list may be incomplete")
 probe = os.environ['SCOPE'] == 'sample'
 selected = [] if os.environ['RETRY'] else [r for r in targets if (r['id'] in sample) == probe]
+completed = set(map(int, os.environ['COMPLETED'].split()))
+if completed:
+    print('REPORT scheduled', [r['id'] for r in selected if r['id'] in completed])
+    selected = [r for r in selected if r['id'] not in completed]
 cohort = set(map(int, os.environ['COHORT'].split()))
 for item in os.environ['RETRY'].split():
     race = next((r for r in targets if r['id'] == int(item)), None)
@@ -116,7 +162,7 @@ for item in os.environ['RETRY'].split():
         print("REPORT no longer eligible", item)
 if cohort:
     selected.sort(key=lambda race: race['id'] not in cohort)
-    print("REPORT ineligible cohort", sorted(cohort.difference(r['id'] for r in selected)))
+    print("REPORT ineligible cohort", sorted(cohort.difference(completed).difference(r['id'] for r in selected)))
 print("REPORT eligible", len(targets), "selected", len(selected), "sample", probe)
 summary = Counter()
 size = 1 if os.environ['RETRY'] else 8
@@ -157,7 +203,8 @@ curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/ 
 docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry${road_control:+ $road_control}" -e SINCE="$start" \
     -e COHORT="$cohort${road_control:+ $road_control}" "$ACTIVE_API" python -u - < scripts/check-roadrun-refresh.py
 if [ -n "$cohort" ]; then
-    docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" "$ACTIVE_API" python -u - < scripts/report-enrichment.py
+    docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" -e FEE_REVIEWS="$fee_reviews" \
+        "$ACTIVE_API" python -u - < scripts/report-enrichment.py
 fi
 if [ -n "$followup" ]; then
     # Re-read the full cohort since the original collection, without scheduling it again.

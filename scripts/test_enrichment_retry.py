@@ -1,10 +1,15 @@
 """Run the production wrapper with fake commands, files and release markers only."""
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import MagicMock, patch
 
 
 WRAPPER = Path(__file__).with_name("enrich-existing.sh").read_text(encoding="utf-8")
@@ -27,7 +32,13 @@ git() {
         *) return 1 ;;
     esac
 }
-docker() { printf 'DOCKER'; printf '\\t%s' "$@"; printf '\\n'; }
+docker() {
+    case "$*" in
+        *"COMPLETED_IDS=1"*) echo "794 812" ;;
+        *"WAIT_FOR_DAILY=1"*) echo "597 794 812" ;;
+        *) printf 'DOCKER'; printf '\\t%s' "$@"; printf '\\n' ;;
+    esac
+}
 curl() { :; }
 """
     with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +72,57 @@ curl() { :; }
 
 class Retry(unittest.TestCase):
     subject = "[recheck-enrichment-sample] [identity-dialog-20261226]"
+
+    def test_fee_pass_checks_the_worker_and_reuses_only_the_post_repair_receipts(self):
+        for scope in ("sample", "remaining"):
+            result, calls = invoke("[enrich-existing-20261224] [fee-audit-20261227]", scope=scope)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            worker, = [row for row in calls if "crawler-worker" in row]
+            self.assertIn("COMPLETED=794 812", worker)
+            self.assertIn("RETRY=", worker)
+            road, = [row for row in calls if "fake-api" in row and "SCOPE=" + scope in row]
+            self.assertIn("SINCE=" + SAMPLE_DONE, road)
+            if scope == "remaining":
+                self.assertIn("COHORT=794 812", road)
+                self.assertTrue(any("COHORT=794 812" in row and "FEE_REVIEWS=2501 2502" in row
+                                    and "SINCE=" + SAMPLE_DONE in row
+                                    and "SCOPE=remaining" not in row for row in calls))
+
+    def test_worker_runs_only_the_missing_receipts_in_each_scope(self):
+        program = WRAPPER.split(' -e COMPLETED="$completed" crawler-worker python -u - <<\'PY\'\n')[1]
+        program = program.split('\nPY\n')[0]
+        crawler = SimpleNamespace(config=MagicMock(), enrich=MagicMock())
+        crawler.enrich.fetch_targets.return_value = [{'id': k} for k in [597, 714, 794, 812, 815]]
+        crawler.enrich.run_targets.return_value = {'total': 1, 'errors': 0}
+        with patch.dict(sys.modules, {'crawler': crawler}), redirect_stdout(StringIO()):
+            for scope, expected in [('sample', 714), ('remaining', 815)]:
+                env = dict(SCOPE=scope, RETRY='', COHORT='794 812', COMPLETED='597 794 812')
+                with patch.dict(os.environ, env), patch('logging.basicConfig'):
+                    exec(program, {})
+                crawler.enrich.run_targets.assert_called_once_with([{'id': expected}], dry_run=False)
+                crawler.enrich.run_targets.reset_mock()
+            with patch.dict(os.environ, {**env, 'COMPLETED': '794 812 815'}), patch('logging.basicConfig'):
+                exec(program, {})
+            crawler.enrich.run_targets.assert_not_called()
+
+    def test_worker_must_confirm_it_is_idle_before_collecting_gaps(self):
+        program = WRAPPER.split("WAIT_FOR_DAILY=1 crawler-worker python -u - <<'PY'\n")[1].split('\nPY\n')[0]
+        app, enrich = MagicMock(), MagicMock()
+        inspector = app.control.inspect.return_value
+        empty = {'celery@worker': []}
+        busy = {'celery@worker': [{'name': 'crawler.enrich'}]}
+        inspector.reserved.side_effect = [busy, empty, empty, empty]
+        inspector.active.side_effect = [empty, busy, empty, None]
+        enrich.fetch_targets.return_value = [{'id': 794}, {'id': 812}]
+        modules = {'crawler': SimpleNamespace(enrich=enrich), 'crawler.celery_app': SimpleNamespace(app=app)}
+        with patch.dict(sys.modules, modules), patch('socket.gethostname', return_value='worker'), \
+                patch('time.sleep') as sleep, redirect_stdout(StringIO()) as output:
+            exec(program, {})
+            self.assertEqual(output.getvalue().strip(), '794 812')
+            self.assertEqual(sleep.call_count, 2)
+            with self.assertRaisesRegex(RuntimeError, 'did not confirm'):
+                exec(program, {})
+        enrich.fetch_targets.assert_called_once_with(1000)
 
     def test_browser_rollout_keeps_normal_batches_and_a_separate_read_only_check(self):
         subject = "[enrich-existing-20261224] [verify-browser]"
