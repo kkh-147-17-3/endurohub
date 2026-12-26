@@ -456,11 +456,21 @@ class MarathonCrawlerService:
             parts.append(f"연락처: {data['phone']}")
         return '\n'.join(parts)
 
+    @staticmethod
+    def _merged_listing(data: dict[str, Any]) -> Race | None:
+        external_id = data.get('external_id') or data.get('race_no')
+        return merged_source_race(
+            source_url=data.get('source_url'),
+            external_id=str(external_id) if external_id else None,
+            source='crawl',
+            race_date=data.get('race_date'),
+        )
+
     @transaction.atomic
     def save_race(self, data: dict[str, Any]) -> dict[str, Any]:
         existing = Race.objects.select_for_update().filter(source_url=data['source_url']).first()
         if not existing:
-            merged = merged_source_race(source_url=data['source_url'], race_date=data.get('race_date'))
+            merged = self._merged_listing(data)
             if merged:
                 return {'status': 'skipped', 'race': merged, 'reason': 'merged_duplicate_source'}
         if not existing:
@@ -490,12 +500,7 @@ class MarathonCrawlerService:
         if not existing and data.get('source_url'):
             existing = Race.objects.select_for_update().filter(source_url=data['source_url']).first()
         if not existing:
-            merged = merged_source_race(
-                source_url=data.get('source_url'),
-                external_id=str(external_id) if external_id else None,
-                source='crawl',
-                race_date=data.get('race_date'),
-            )
+            merged = self._merged_listing(data)
             if merged:
                 return {'status': 'skipped', 'race': merged, 'reason': 'merged_duplicate_source'}
         if not existing:
@@ -561,6 +566,16 @@ class MarathonCrawlerService:
     def _save_race_record(self, existing: Race | None, race_data: dict[str, Any], detailed: bool) -> dict[str, Any]:
         if existing and not existing.auto_update_enabled:
             return {'status': 'skipped', 'race': existing, 'reason': 'auto_update_disabled'}
+
+        # The surviving listing can also replay the old programme. Do not
+        # mix its venue, courses or registration window into the final race.
+        incoming_day = race_data.get('race_date')
+        if existing and incoming_day and incoming_day < existing.race_date and (
+            owner(existing, 'race_date') in {'admin', 'official', 'official_notice'}
+            or existing.legacy_aliases.exclude(source_race_id=existing.pk).exists()
+        ):
+            log_conflict(existing, 'race_date', incoming_day, 'roadrun', race_data.get('source_url'))
+            return {'status': 'skipped', 'race': existing, 'reason': 'superseded_schedule'}
 
         title = (race_data['title'] or '').strip()
         if missing_race_text(race_data.get('description')):

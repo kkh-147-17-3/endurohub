@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from io import StringIO
 from typing import Any
 from types import SimpleNamespace
@@ -317,6 +317,61 @@ class RaceMergeTests(APITestCase):
         self.assertIsNone(merged_source_race(
             external_id='old-123', source='crawl', race_date=self.target.race_date + timedelta(days=365),
         ))
+
+    def test_postponed_race_skips_old_listing_even_across_year_boundary(self) -> None:
+        crawler = MarathonCrawlerService()
+        self.source.external_id = '41678'
+        self.source.source_url = crawler.DETAIL_URL + '41678'
+        self.source.race_date = self.target.race_date = date(2026, 10, 31)
+        self.source.save()
+        self.target.registration_end = date(2026, 10, 30)
+        self.target.save()
+        merge_races(self.source.pk, self.target.pk, apply=True)
+        before = Race.objects.values().get()
+        row = {
+            'title': self.target.title, 'race_date': date(2026, 8, 15),
+            'location': '인천', 'region': '인천', 'distances': [], 'official_url': None,
+            'registration_end': date(2026, 8, 8), 'source_url': self.source.source_url,
+        }
+        for save, data in (
+            (crawler.save_detailed_race, {**row, 'external_id': '41678', 'source_url': None}),
+            (crawler.save_race, row),
+            (crawler.save_race, {**row, 'race_no': '41678',
+                                 'source_url': self.source.source_url.replace('http:', 'https:')}),
+            (crawler.save_detailed_race, {**row, 'race_date': date(2025, 12, 31)}),
+        ):
+            with self.subTest(data=data):
+                result = save(data)
+                self.assertEqual(result['status'], 'skipped')
+                self.assertEqual(result['reason'], 'merged_duplicate_source')
+                self.assertEqual(result['race'], self.target)
+                self.assertEqual(Race.objects.values().get(), before)
+                self.assertFalse(RacePendingChange.objects.exists())
+
+    def test_old_schedule_from_live_feed_cannot_reopen_a_merged_race(self) -> None:
+        self.target.registration_end = self.target.race_date - timedelta(days=1)
+        self.target.save()
+        merge_races(self.source.pk, self.target.pk, apply=True)
+        before = Race.objects.values().get()
+        crawler = MarathonCrawlerService()
+        row: dict[str, Any] = {
+            'title': self.target.title, 'source_url': self.target.source_url,
+            'race_date': self.target.race_date - timedelta(days=77),
+            'registration_end': self.target.race_date - timedelta(days=84),
+            'region': '서울', 'location': '서울 이전 장소', 'address': '옛 주소',
+            'distances': [], 'official_url': None, 'description': '이전 일정',
+        }
+        for save in (crawler.save_race, crawler.save_detailed_race):
+            result = save(row)
+            self.assertEqual(result['status'], 'skipped')
+            self.assertEqual(Race.objects.values().get(), before)
+            self.assertFalse(RacePendingChange.objects.exists())
+
+        # A later postponement on the live source still needs review.
+        later = self.target.race_date + timedelta(days=1)
+        crawler.save_detailed_race({'source_url': self.target.source_url,
+                                    'title': self.target.title, 'race_date': later})
+        self.assertEqual(RacePendingChange.objects.get().new_value, later.isoformat())
 
     def test_command_apply_requires_explicit_flag_and_records_log(self) -> None:
         output = StringIO()

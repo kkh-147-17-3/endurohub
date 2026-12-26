@@ -35,6 +35,20 @@ class SourcePriorityTests(TestCase):
         self.race.refresh_from_db()
         return result
 
+    def test_approved_postponement_blocks_whole_old_listing(self) -> None:
+        self.crawl(race_date=date(2099, 4, 1))
+        self.assertTrue(self.pending.get(field_name='race_date').approve('admin'))
+        self.race.refresh_from_db()
+        before = Race.objects.values().get()
+        result = self.crawl(
+            registration_start=date(2099, 1, 1), registration_end=date(2099, 2, 28),
+            address='옛 출발지', start_time=time(7), description='연기 전 접수 안내',
+        )
+        self.assertEqual(result['status'], 'skipped')
+        self.assertEqual(Race.objects.values().get(), before)
+        self.assertFalse(self.pending.exists())
+        self.assertTrue(self.race.source_conflicts.filter(field_name='race_date').exists())
+
     def test_official_start_survives_hourly_refresh(self) -> None:
         self.official(start_time=time(10))
         self.crawl(start_time=time(9))

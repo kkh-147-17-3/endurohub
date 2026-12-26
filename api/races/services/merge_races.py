@@ -302,7 +302,9 @@ def merged_source_race(
         return None
     aliases = RaceAlias.objects.filter(query)
     if race_date is not None:
-        aliases = aliases.filter(race__race_date=race_date)
+        # A postponed event can still be listed under its original date.
+        # A later edition may reuse the listing, so do not reserve it forever.
+        aliases = aliases.filter(race__race_date__gte=race_date)
     targets = list(aliases.values_list('race_id', flat=True).distinct()[:2])
     if len(targets) > 1:
         raise MergeConflict('Crawler source identity maps to multiple canonical races; review aliases.')
