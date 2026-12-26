@@ -51,7 +51,7 @@ PAGES = {'/': '홈', '/races': '대회 목록', '/races/year/2026': '2026년',
          '/cycling': '사이클', '/swimming': '수영', '/triathlon': '철인3종'}
 
 
-def previous_day(lines, now, ranges):
+def previous_day(lines, now, ranges, cohort=None):
     end = now.astimezone(KST).replace(hour=0, minute=0, second=0, microsecond=0)
     start = end - timedelta(days=1)
     before = after = False
@@ -63,11 +63,19 @@ def previous_day(lines, now, ranges):
             stamp = datetime.fromisoformat(row['time']).astimezone(KST)
             before |= stamp <= start
             after |= stamp >= end
-            if not start <= stamp < end or row['method'] != 'GET':
+            if cohort is not None and stamp <= cohort.through:
+                cohort.overlap = True
+            daily = start <= stamp < end
+            track = cohort is not None and cohort.start <= stamp < now
+            if row['method'] != 'GET' or not (daily or track):
                 continue
             status = int(row['status'])
             raw = row['uri'].partition('?')[0]
             who = group(row['user_agent'].lower(), row.get('x_forwarded_for', ''), ranges)
+            if track and who == 'bot-in-range':
+                cohort.visit(row, stamp)
+            if not daily:
+                continue
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             continue
         if raw == '/sitemap.xml':

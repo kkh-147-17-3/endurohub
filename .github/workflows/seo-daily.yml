@@ -7,6 +7,7 @@ on:
         required: true
         type: choice
         options:
+          - status
           - check
           - install
           - tick
@@ -24,7 +25,7 @@ jobs:
       - run: |
           bash -n scripts/curation/seo_daily.sh
           python3 -B -m unittest discover -s scripts/curation -p test_google_crawl_summary.py
-          python3 -B -m unittest discover -s scripts/curation -p test_seo_daily.py
+          python3 -B -m unittest discover -s scripts/curation -p 'test_seo_*.py'
       - uses: appleboy/ssh-action@v1.2.0
         env:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
@@ -47,6 +48,9 @@ jobs:
                 systemctl is-active --quiet cron
                 bash scripts/curation/seo_daily.sh install
                 bash scripts/curation/seo_daily.sh tick ;;
+              status)
+                systemctl is-active --quiet cron
+                bash scripts/curation/seo_daily.sh status ;;
               check) bash scripts/curation/seo_daily.sh check ;;
               tick) bash scripts/curation/seo_daily.sh tick ;;
               *) exit 2 ;;

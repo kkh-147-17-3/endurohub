@@ -14,10 +14,13 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from google_crawl_summary import KST, PAGES, networks, previous_day
+from seo_cohort import PastRaces, summary as cohort_summary
 
 BASE = 'https://www.endurohub.kr'
 SITE = 'sc-domain:endurohub.kr'
 STATE = Path('.deploy-backups/seo')
+COHORT_FILE = Path(__file__).with_name('past_races_20261226.json')
+COHORT_STATE = 'past-races-20261226.json'
 TOKEN = 'https://oauth2.googleapis.com/token'
 
 
@@ -41,10 +44,14 @@ def inspections(urls, inspect, within_budget):
         yield from pending
 
 
-def scan(urls, inspect, within_budget):
+def scan(urls, inspect, within_budget, cohort=None):
     unique = set(urls)
     priority = [BASE + path for path in PAGES if BASE + path in unique]
     rest = sorted(unique.difference(priority))
+    tracked = cohort.in_sitemap(rest, BASE) if cohort else {}
+    # Use the same inspection for both summaries, after the nine key pages.
+    if tracked:
+        rest.sort(key=lambda url: url not in tracked)
     pages, reasons = {}, Counter()
     indexed = excluded = failures = 0
     for url, future in inspections((priority + rest)[:1500], inspect, within_budget):
@@ -59,6 +66,8 @@ def scan(urls, inspect, within_budget):
                 break
             continue
         failures = 0
+        if url in tracked:
+            cohort.inspect(tracked[url], verdict)
         if verdict == 'PASS':
             indexed += 1
         else:
@@ -114,6 +123,11 @@ def render(data, prior):
             lines.append('⚠ Google이 다른 홈페이지 표준 URL을 선택했습니다.')
     if data.get('index_error'):
         lines.append('⚠ 색인 조회 ' + data['index_error'])
+    if data.get('cohort'):
+        lines.append('')
+        lines.extend(cohort_summary(data['cohort']))
+    if data.get('cohort_error'):
+        lines.append('⚠ 지난 대회 링크 집계 확인 필요 · ' + data['cohort_error'])
     if data.get('search'):
         lines.append('\n검색 실적 · ' + data['search'])
     return '\n'.join(lines)[:3900]
@@ -152,7 +166,7 @@ def search_summary(token, now):
     return f"{last['keys'][0]} PT · 노출 {int(last['impressions'])}회 · 클릭 {int(last['clicks'])}회"
 
 
-def collect_index(data, urls, within_budget):
+def collect_index(data, urls, within_budget, cohort=None):
     try:
         token = access_token()
     except Exception as exc:
@@ -176,7 +190,7 @@ def collect_index(data, urls, within_budget):
             data['index_error'] = f'HTTP {exc.code} · API 권한 또는 할당량 확인 필요'
             raise
 
-    data['index'] = scan(urls,inspect,within_budget)
+    data['index'] = scan(urls,inspect,within_budget,cohort)
     if data['index']['unknown']:
         data.setdefault('index_error','일부 결과 미확인 · 응답, 검사 시간 또는 일일 검사 한도 확인 필요')
     if data['index']['indexed'] + data['index']['excluded']:
@@ -198,27 +212,54 @@ def sitemap():
     return urls
 
 
-def build_report(now):
-    data = {'day':now.date().isoformat()}
-    deadline = time.monotonic() + 1450
+def load_cohort(now):
+    history = STATE / COHORT_STATE
+    cohort = PastRaces(COHORT_FILE, now, json.loads(history.read_text()) if history.exists() else None)
+    # Missing history is valid on first install. A later reset would turn repeat
+    # visits and returning PASS results into false firsts.
+    for path in sorted(STATE.glob('????-??-??.json'), reverse=True):
+        if path.stem < cohort.start.date().isoformat():
+            break
+        previous = json.loads(path.read_text()).get('cohort')
+        if previous and previous['started'] == cohort.start.isoformat():
+            if previous['visits'] > cohort.visited_before or previous['converted'] > cohort.indexed_before:
+                raise ValueError('Past-race history behind last report')
+            break
+    return cohort
+
+
+def collect_logs(data, now, cohort):
     try:
         ranges = networks()
         with subprocess.Popen(['docker','compose','exec','-T','nginx','tail','-c','268435456',
                                '/var/log/nginx/access.json'], stdout=subprocess.PIPE) as proc:
-            logs = previous_day(proc.stdout, now, ranges)
+            logs = previous_day(proc.stdout, now, ranges, cohort)
             if proc.wait() == 0:
                 data['logs'] = logs
     except Exception:
         data['log_error'] = True
+
+
+def build_report(now):
+    data = {'day':now.date().isoformat()}
+    deadline = time.monotonic() + 1450
+    try:
+        cohort = load_cohort(now)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        cohort = None
+        data['cohort_error'] = '대상 목록 또는 누적 기록 읽기 실패'
+    collect_logs(data, now, cohort)
     try:
         urls = sitemap()
     except Exception:
         data['index_error'] = '실시간 사이트맵 가져오기 실패'
-        return data
-    try:
-        collect_index(data,urls,lambda:time.monotonic()<deadline)
-    except Exception:
-        data['index_error'] = 'API 응답 처리 실패'
+    else:
+        try:
+            collect_index(data,urls,lambda:time.monotonic()<deadline,cohort)
+        except Exception:
+            data['index_error'] = 'API 응답 처리 실패'
+    if cohort:
+        cohort.finish(data)
     return data
 
 
@@ -260,6 +301,11 @@ def tick(now):
         return
     if not ready.exists():
         data = build_report(now)
+        if '_cohort_state' in data:
+            try:
+                save(STATE / COHORT_STATE, data.pop('_cohort_state'))
+            except OSError:
+                data['cohort_error'] = '누적 기록 저장 실패 · 다음 집계에서 중복 또는 누락 가능'
         save(ready,data)
         print('SEO prepared',day,'logs',bool(data.get('logs')),'index',data.get('index',{}).get('indexed'),
               'reason',data.get('index_error','OK'),flush=True)
@@ -286,6 +332,44 @@ def cron_config(existing, path):
                           ('30 2 * * *','0,10,20,30,40,50 3,4 * * *'))
 
 
+def status(now):
+    """Read-only production verification without spending inspection quota or sending messages."""
+    day = now.date().isoformat()
+    schedule = subprocess.check_output(['crontab', '-l'], timeout=10).decode()
+    expected = cron_config('', str(Path.cwd())).splitlines()
+    configured = [s for s in schedule.splitlines() if s.rstrip().endswith('# endurohub-seo-daily')]
+    ready = STATE / (day+'.json')
+    sent = STATE / (day+'.sent')
+    print('SEO status', day, 'cron', sorted(expected) == sorted(configured),
+          'prepared', ready.exists(), 'telegram', sent.exists(),
+          'history', (STATE / COHORT_STATE).is_file(), 'service', os.environ.get('ACTIVE_API'))
+    if ready.exists():
+        data = json.loads(ready.read_text())
+        index = data.get('index')
+        if index:
+            print('SEO index', f"{index['indexed']}/{index['total']}", 'excluded', index['excluded'],
+                  'unknown', index['unknown'])
+        if data.get('index_error'):
+            print('SEO index warning', data['index_error'])
+        if data.get('cohort_error'):
+            print('SEO cohort warning', data['cohort_error'])
+        if data.get('cohort'):
+            print('\n'.join(cohort_summary(data['cohort'])))
+        else:
+            print('SEO cohort unavailable')
+        if sent.exists():
+            print('Telegram confirmed', datetime.fromisoformat(json.loads(sent.read_text())['delivered']).isoformat())
+        return
+    cohort = load_cohort(now)
+    tracked = cohort.in_sitemap(sitemap(), BASE)
+    data = {}
+    collect_logs(data, now, cohort)
+    cohort.finish(data)
+    print('SEO targets', f'{len(set(tracked.values()))}/{len(cohort.targets)}',
+          'first GET', data['cohort']['visits'], 'log_ok', data['cohort']['log_ok'],
+          'log_gap', data['cohort']['log_gap'])
+
+
 def install():
     if subprocess.check_output(['date','+%z']).strip() != b'+0000':
         raise RuntimeError('Expected a UTC cron host')
@@ -308,10 +392,12 @@ if __name__ == '__main__':
         install()
     elif sys.argv[1:] == ['tick']:
         tick(datetime.now(KST))
+    elif sys.argv[1:] == ['status']:
+        status(datetime.now(KST))
     elif sys.argv[1:] == ['check']:
         report = build_report(datetime.now(KST))
         print(render(report,{}))
         if not report.get('logs'):
             sys.exit(1)
     else:
-        sys.exit('Expected install, tick or check')
+        sys.exit('Expected install, tick, status or check')
