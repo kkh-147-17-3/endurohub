@@ -217,7 +217,7 @@ def series_title(summary, guide, race):
             and any(re.search(rf"(?<!\d){n}\s*km?", title[1], re.I) for n in distances))
 
 
-def competition_match(text, race, *, listing=False):
+def competition_match(text, race):
     """Cross-check bilingual event names, the city and the advertised distance."""
     parts = re.fullmatch(r"(?:20\d\d\s*)?(런텐|run10)\s*([가-힣]{2,8})\s*(?:전국\s*)?(\d+)km?\s*대회", race["title"], re.I)
     if not parts:
@@ -227,8 +227,7 @@ def competition_match(text, race, *, listing=False):
     dates = {tuple(map(int, d.groups())) for d in DATE.finditer(text)}
     name = compact(text)
     return bool(dates == {day} and f"run10{city}" in name
-                and re.search(rf"(?<![\d.]){distance}\s*km", text, re.I)
-                and (not listing or (race.get("location") and compact(race["location"]) in name)))
+                and re.search(rf"(?<![\d.]){distance}\s*km", text, re.I))
 
 
 def dated_entry(summary, card, text, race):
@@ -258,6 +257,19 @@ def regional_edition(heading, text, race):
     return bool(region and re.search(rf"\b{region[2]}\b", heading)
                 and compact(region[1]) in compact(text)
                 and re.search(rf"{region[3]}\s*\|\s*{region[2]}(?:\b|(?=[가-힣]{{2,12}}\s*\|))", text))
+
+
+def linked_virtual_period(root, faq, race):
+    """Recognize a multiweek team challenge when only the sign-up dates include a year."""
+    if compact(race.get("location") or "") != "전국" or not re.search(r"트레드밀\s*기록(?:도|을)?\s*인정", faq):
+        return False
+    team = re.search(r"(\d+\s*k\s*돌파\s*팀\s*마라톤)", race["title"], re.I)
+    if not team or compact(team[1]) not in compact(faq):
+        return False
+    year, month, day = map(int, race["raceDate"].split("-"))
+    months = "JANUARY FEBRUARY MARCH APRIL MAY JUNE JULY AUGUST SEPTEMBER OCTOBER NOVEMBER DECEMBER".split()
+    return bool(re.search(rf"\b{months[month-1]}\s+{year}\s+\d+주.{{0,30}}?(?<!\d)0?{month}월\s*0?{day}일.{{0,16}}시작", root, re.I)
+                and re.search(r"전국\s*동시\s*출발", root) and re.search(r"기록\s*인증", root))
 
 
 def check(text, race, *, allow_update=False, summary="", card="", heading=""):
@@ -297,14 +309,17 @@ def check(text, race, *, allow_update=False, summary="", card="", heading=""):
     if edition and EDITION.search(edition_text) and edition[1] not in EDITION.findall(edition_text):
         return "EDITION_MISMATCH", ""
     widget = widget_venue(text)
+    venue = compact(race.get("location") or "")
+    place = widget or meeting_point(text)
+    # After enrichment the stored venue can be the precise meeting point
+    # on the guide rather than the short label still used on the calendar.
     linked = bool(labelled and (series_title(summary, text, race) or
                   dated_entry(summary, card, text, race) or
                   (widget and regional_edition(heading, text, race)) or
-                  (card and competition_match(card, race, listing=True) and competition_match(text, race))))
+                  (card and venue and (venue in compact(card) or venue == compact(place or ""))
+                   and competition_match(card, race) and competition_match(text, race))))
     if not linked and not title_matches(text, race):
         return "TITLE_MISMATCH", ""
-    venue = compact(race.get("location") or "")
-    place = widget or meeting_point(text)
     if period and (match := re.search(r"\bVENUE\s*(.{2,100}?)\s*REGISTRATION", text, re.I)):
         place = match[1].strip()
     if allow_update and place and compact(place) != venue and (linked or dated_heading(text, race, heading)):
@@ -313,6 +328,11 @@ def check(text, race, *, allow_update=False, summary="", card="", heading=""):
         return "VENUE_MISSING", ""
     if place:
         if venue in compact(place):
+            return "MATCHED", ""
+        campus = re.fullmatch(r"([가-힣]{2,}대학교)([가-힣]{2,10})캠퍼스", venue)
+        if (not allow_update and campus and compact(place) == campus[1]
+                and campus[2] in title_parts(race["title"]) and title_matches(text, race)
+                and dated_heading(text, race, heading) and "캠퍼스" not in text):
             return "MATCHED", ""
         return "VENUE_MISMATCH", ""
     if not VENUE.search(text) and venue in compact(text):

@@ -608,3 +608,40 @@ def test_adjacent_city_menus_do_not_hide_the_exact_labeled_edition():
     assert match(guide.replace("DDC춘천", "DDCX춘천"))[0] != "MATCHED"
     assert match(guide.replace("동두천", "강릉"))[0] != "MATCHED"
     assert match(guide.replace("2027. 4. 24", "2026. 4. 24"))[0] != "MATCHED"
+
+
+def test_shared_competition_needs_an_existing_place_on_the_listing_or_detail():
+    race = {"title": "런텐 세종 전국 10K 대회", "raceDate": "2027-02-27", "location": "세종마루공원 밑 금강변 인근"}
+    guide = "JUST RUN10 세종 상반기 일시 2027년 2월 27일 장소 세종마루공원 밑 금강변 인근 참가 종목 10km"
+    card = "JUST RUN10 세종 상반기 종목 10km 일정 2027. 2. 27 장소 금강 러닝성지"
+    check = enrich.identity.check
+    assert check(guide, race, card=card, allow_update=True) == ("MATCHED", "")
+    assert check(guide, dict(race, location="순천역"), card=card, allow_update=True)[0] != "MATCHED"
+    for other in [card.replace("세종", "공주"), card.replace("10km", "15km"), card.replace("27 장소", "28 장소")]:
+        assert check(guide, race, card=other, allow_update=True)[0] != "MATCHED"
+
+
+def test_campus_short_name_is_limited_to_the_same_named_region_and_institution():
+    data = dict(title="2027 송도 이봉주마라톤", raceDate="2027-04-18", location="인천대학교 송도캠퍼스")
+    guide = "대회명 2027 송도 이봉주마라톤 대회일시 2027.4.18(일) 08:00 대회장소 인천대학교 대회종목 HALF, 10KM"
+    check = enrich.identity.check
+    assert check(guide, data) == ("MATCHED", "")
+    for name in ["인천대학교 제물포캠퍼스", "인천대학교 송도캠퍼스 정문", "인하대학교 송도캠퍼스"]:
+        assert check(guide, dict(data, location=name))[0] != "MATCHED"
+    for variant in [guide.replace("인천대학교", "인천대학교 제물포캠퍼스"),
+                    guide.replace("송도", "강릉"), guide.replace("4.18", "4.17")]:
+        assert check(variant, data)[0] != "MATCHED"
+
+
+def test_nationwide_challenge_uses_start_of_the_current_period_and_linked_organizer_faq():
+    root = ("모집일 2026. 12. 8(화) JANUARY 2027 3주, 한눈에 1월 4일 월요일에 시작해 24일 일요일 "
+            "07시 전국 동시 출발로 끝납니다. 1주차 마감 자정까지 기록 인증")
+    faq = "1500K 돌파 팀 마라톤 FAQ 트레드밀 기록도 인정되나요"
+    race = {"location": "전국", "raceDate": "2027-01-04", "title": "2027 네버스탑 1500K 돌파 팀 마라톤"}
+    period = enrich.identity.linked_virtual_period
+    assert period(root, faq, race)
+    assert not period(root, faq.replace("1500", "1000"), race)
+    assert not period(root.replace("2027", "2026"), faq, race)
+    assert not period(root.replace("4일 월", "5일 화"), faq, race)
+    assert not period(root, faq, dict(race, location="서울역"))
+    assert not period(root.replace("기록 인증", "운영 안내"), faq, race)

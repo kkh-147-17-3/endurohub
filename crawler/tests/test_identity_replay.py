@@ -471,3 +471,22 @@ def test_course_page_keeps_route_but_rejects_old_artwork_and_a_bib(session, numb
                for kind, group in images.items()}
     assert digests.get("course") == {keep_course}
     assert digests.get("giveaway") == {keep_item}
+
+
+def test_second_run_still_reaches_the_same_card_after_the_detail_updated_the_location(session):
+    venue = "세종마루공원 밑 금강변 인근"
+    data, _ = session.crawl(729, fields=("distances",), location=venue)
+    assert_local(session)
+    assert data["detailUrl"] in session.links
+    assert data["detailUrl"].endswith("/competitions/a6d83a00-01d5-44f2-8bca-9449612e5c90")
+    assert not data.get("location")
+    assert {row["name"]: row.get("fee") for row in data["distances"]} == {"5km": 45000, "10km": 50000}
+
+
+def test_verified_campus_does_not_block_rechecking_only_images(session):
+    data, _ = session.crawl(800, fields=("course_images", "giveaway_images"))
+    assert_local(session)
+    assert data["detailUrl"] == RACES["800"]["officialUrl"]
+    assert not data.get("location")
+    assert "MATCHED" in [row["reason"] for row in session.race["_trace"]]
+    assert any("songdo-jacket" in url for url in session.assets)

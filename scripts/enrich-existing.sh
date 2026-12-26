@@ -32,13 +32,18 @@ original='143 462 559 624 710 711 712 713 715 716 717 719 722 724 727 729 730 73
 if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-followup-20261226]"* ]]; then
     retry="624 716 727 752 802"
     cohort="$retry"
-    followup=1
+    followup=browser
+elif [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-repeat-20261226]"* ]]; then
+    # Verify repeat navigation on already enriched rows without replaying browser evidence.
+    retry="712 729 800"
+    cohort="$retry"
+    followup=repeat
 fi
 if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[identity-61]"* ]]; then
     cohort="$original"
 fi
 start=$(date -u +%FT%TZ)
-if [ -n "$followup" ]; then
+if [ "$followup" = browser ]; then
     docker compose exec -T crawler-worker python -u - < scripts/curation/identity_followup.py
 else
 docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e COHORT="$cohort" crawler-worker python -u - <<'PY'
@@ -58,15 +63,15 @@ if len(targets) >= 1000:
 probe = os.environ['SCOPE'] == 'sample'
 selected = [] if os.environ['RETRY'] else [r for r in targets if (r['id'] in sample) == probe]
 cohort = set(map(int, os.environ['COHORT'].split()))
-if cohort:
-    selected.sort(key=lambda race: race['id'] not in cohort)
-    print("REPORT ineligible cohort", sorted(cohort.difference(r['id'] for r in selected)))
 for item in os.environ['RETRY'].split():
     race = next((r for r in targets if r['id'] == int(item)), None)
     if race:
         selected.append(race)
     else:
         print("REPORT no longer eligible", item)
+if cohort:
+    selected.sort(key=lambda race: race['id'] not in cohort)
+    print("REPORT ineligible cohort", sorted(cohort.difference(r['id'] for r in selected)))
 print("REPORT eligible", len(targets), "selected", len(selected), "sample", probe)
 summary = Counter()
 size = 1 if os.environ['RETRY'] else 8
@@ -75,6 +80,8 @@ for start in range(0, len(selected), size):
     print('REPORT batch', [r['id'] for r in batch], int(time.time()))
     summary.update(enrich.run_targets(batch, dry_run=False))
     print('REPORT processed', dict(summary))
+if cohort and os.environ["RETRY"] and summary["errors"]:
+    raise RuntimeError("Review failed targets before retrying")
 PY
 fi
 docker compose exec -T -e SINCE="$start" -e RETRY="$retry" -e FOLLOWUP="$followup" api python -u - <<'PY'

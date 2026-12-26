@@ -530,7 +530,7 @@ def _candidate_links(page: Page, remaining: set[str], base_url: str, race: dict,
                 cards[href] = label
                 score += 32
             if (cards is not None and re.fullmatch(r"/competitions/[\w-]+", urlparse(href).path)
-                    and identity.competition_match(label, race, listing=True)):
+                    and identity.competition_match(label, race)):
                 cards[href] = label
                 score += 100
             if normalized == race["raceDate"][:4] + "race":
@@ -1282,6 +1282,7 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                if "giveaway_images" in remaining else [])
     queue = [(None, 0), *((u, 1) for u in links)]
     series = {}
+    calendar_text = ""
     scheduled = set(links) | {page.url}
     for url, depth in queue:
         if url and urlparse(url).path.lower().endswith(".pdf"):
@@ -1305,6 +1306,10 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
         reason, location = identity.check(page_text, race, allow_update=observe_location, card=cards.get(page.url, ""),
                                           heading=page.title() if isinstance(page, Page) else "",
                                           summary=series.get(key, "") if params.get("link") in (["docview"], ["event"]) else "")
+        if depth == 0:
+            calendar_text = page_text
+        elif depth == 1 and reason != "MATCHED" and identity.linked_virtual_period(calendar_text, page_text, race):
+            reason, location = "VIRTUAL_PERIOD", ""
         matched = reason == "MATCHED"
         proof = ""
         if matched:
