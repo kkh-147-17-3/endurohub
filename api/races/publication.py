@@ -106,6 +106,34 @@ _WINTER_WAVES = (
 )
 
 
+def public_course_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ignore empty imported labels without changing record codes or distinct divisions."""
+    def label(row: dict[str, Any]) -> str:
+        return ''.join(str(row.get('name') or '').lower().split())
+
+    plain: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if re.fullmatch(r'\d+(?:\.\d+)?km?', name := label(row)):
+            plain.setdefault(name, []).append(row)
+    priced = any(row.get('fee') for group in plain.values() for row in group)
+
+    visible = []
+    for row in rows:
+        fields = {k for k, value in row.items() if value is not None}
+        name = label(row)
+        if name == '추후안내' and fields == {'name'} and priced:
+            continue
+        if name.endswith('코스') and fields <= {'name', 'distance_meter'}:
+            key = name.removesuffix('코스')
+            originals = plain.get(key, [])
+            if len(originals) == 1:
+                meters = float(key.rstrip('km')) * 1000
+                if all(item.get('distance_meter') in (None, meters) for item in (row, originals[0])):
+                    continue
+        visible.append(dict(row))
+    return visible
+
+
 def review_public_copy(data: dict[str, Any]) -> None:
     if data.get('description'):
         data['description'] = public_description(data['description']) or None

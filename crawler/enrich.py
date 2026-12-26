@@ -16,7 +16,7 @@ from playwright.sync_api import (
 )
 
 from . import config, kma, guides, identity, notices as registration_notices
-from .navigation import event_id, expanded_links, search_calendar, series_links
+from .navigation import calendar_candidate, event_id, expanded_links, search_calendar, series_links
 from .public_assets import read_public, protect_browser
 from urllib3.exceptions import HTTPError
 from .extraction_api import classify_image, extract_poster, extract_text
@@ -778,7 +778,7 @@ def _fee_pairs(text: str) -> list[tuple[str, str]]:
     """Only pair a price with the course directly beside it in the entry fee section."""
     course = r"(?:\d+(?:\.\d+)?\s*km?|풀(?:코스|마라톤)?|하프(?:코스)?|full|half)"
     separator = r"\s*(?:코스|건강달리기|마라톤)?\s*(?:->|[:：-])?\s*\(?\s*"
-    amount = r"(\d[\d,]*(?:\.\d+)?\s*만?)\s*원(?!\s*[~～])"
+    amount = r"(\d[\d,]*(?:\.\d+)?\s*만?)\s*원(?!\s*(?:[~～∼]|부터|이상))"
     # Some trail series publish codes rather than measured distances. Only
     # accept entries inside a labelled race table, preserving the official code.
     if header := re.search(r"종목\s*참가비\s*(?:출발|제한\s*시간)", text):
@@ -848,6 +848,9 @@ def _guide_courses(text: str, rows: list[dict]) -> list[dict]:
         rows = [{**supplied.get(_course_key(n.removesuffix("코스")), {}), "name": n}
                 for n in dict.fromkeys(re.findall(course, named[1], re.I))]
     cash = r"(\d[\d,]*(?:\.\d+)?\s*(?:만(?:\s*\d천)?)?)\s*원"
+    # A card showing a starting price is not a fee table. Drop just this
+    # quote, preserving any separately itemized course fees on the same page.
+    text = re.sub(rf"(?:최저|최소)\s*{cash}|{cash}\s*(?:[~～∼]\s*(?:{cash})?|부터|이상)", " 미확정 ", text)
     base_prices = re.sub(r"[+＋]\s*" + cash, "", text)
     amounts = {_parse_fee(v) for v in re.findall(cash, base_prices)}
     common = re.findall(r"참가비\s*[:：]?\s*" + cash, text)
@@ -1334,6 +1337,8 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                          or urlparse(page.url).path.rstrip("/") in {"/race", "/competitions"}
                          or not re.search(r"대회명|대회일시|20\d\d[.년/-]", page_text))):
                 candidates = _candidate_links(page, remaining, page.url, race, cards=cards)
+                if not candidates and (prior := calendar_candidate(page.url, race)):
+                    candidates.append(prior)
                 race["_trace"][-1]["links"] = len(candidates)
                 for link in candidates:
                     if link not in scheduled and len(scheduled) < 1 + MAX_SUBPAGES:

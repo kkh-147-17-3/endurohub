@@ -27,6 +27,22 @@ def enrichment_url(race: Race) -> str | None:
     return url
 
 
+def calendar_detail(race: Race) -> str | None:
+    """A previous verified page is only a navigation hint. Read the current edition again."""
+    if not re.fullmatch(r'https?://(?:www\.)?runable\.me/?', race.official_url or ''):
+        return None
+    report = race.collection_report or {}
+    url = report.get('url')
+    if not isinstance(url, str) or not re.fullmatch(r'https://(?:www\.)?runable\.me/comp/[0-9]+', url):
+        return None
+    edition = f'{race.title} · {race.race_date} · '
+    for step in report.get('trace') or []:
+        if (isinstance(step, dict) and step.get('reason') == 'MATCHED' and step.get('url') == url
+                and str(step.get('evidence')).startswith(edition)):
+            return url
+    return None
+
+
 def matches_target(race: Race, token: str, url: str) -> bool:
     try:
         detail = urlsplit(url)
@@ -95,7 +111,7 @@ def course_key(name: str) -> str:
         return '21.0975km'
     if value in {'풀', '풀코스', '풀마라톤', 'full', 'fullcourse'}:
         return '42.195km'
-    return re.sub(r'^(\d+(?:\.\d+)?)km?$', r'\1km', value)
+    return re.sub(r'^(\d+(?:\.\d+)?)km?(?:코스)?$', r'\1km', value)
 
 
 def confirmed_fields(race: Race) -> dict[str, Any] | None:
@@ -105,7 +121,75 @@ def confirmed_fields(race: Race) -> dict[str, Any] | None:
     result = {'date': True, 'location': True, 'url': proof['url']}
     if proof.get('courses') and proof.get('snapshot') == race.distances:
         result['courses'] = proof['courses']
+        if proof.get('disputed') and proof.get('proposal'):
+            pending = race.pending_changes.filter(pk=proof['proposal'], status='pending').first()
+            unchanged = _gift_only_courses(race, pending) if pending else {}
+            blocked = {course_key(k) for k in (proof.get('fee_review') or {}).get('disputed', [])}
+            known = {}
+            for key in {course_key(k) for k in proof['disputed']}.difference(blocked):
+                if key in unchanged:
+                    row = unchanged[key]
+                    known[key] = {'fee': row['fee'], 'fee_options': row['fee_options']}
+            if known:
+                result['courses'] = [
+                    {**r, **known.get(course_key(r['name']), {})} for r in proof['courses']
+                ]
     return result
+
+
+def _price_signature(row: dict[str, Any]) -> list[tuple[str, int, bool]]:
+    """Only a complete set of choices with a verified public minimum can be compared."""
+    options = row.get('fee_options')
+    if not isinstance(options, list) or not options:
+        return []
+    signature = []
+    for option in options:
+        if not isinstance(option, dict) or set(option) - {'name', 'price', 'general', 'giveaways'}:
+            return []
+        name, price, general = option.get('name'), option.get('price'), option.get('general')
+        if (not isinstance(name, str) or not name.strip() or type(price) is not int or price <= 0
+                or not isinstance(general, bool)):
+            return []
+        signature.append((name, price, general))
+    prices = [price for _, price, general in signature if general]
+    if (not prices or row.get('fee') != min(prices)
+            or len({label for label, _, _ in signature}) != len(signature)):
+        return []
+    return sorted(signature)
+
+
+def _gift_only_courses(race: Race, change: RacePendingChange) -> dict[str, dict[str, Any]]:
+    """Keep the outstanding proposal intact. Its gift details do not set a new price."""
+    if (change.field_name != 'distances' or change.source != 'organizer'
+            or (change.organizer_data or {}).get('identity') != identity(race)):
+        return {}
+    try:
+        old = json.loads(change.old_value or '')
+        new = json.loads(change.new_value or '')
+    except (ValueError, TypeError):
+        return {}
+    if old != race.distances or not isinstance(old, list) or not isinstance(new, list):
+        return {}
+
+    def by_course(rows: list[Any]) -> dict[str, list[dict[str, Any]]]:
+        result: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            if isinstance(row, dict) and isinstance(row.get('name'), str):
+                result.setdefault(course_key(row['name']), []).append(row)
+        return result
+
+    current, proposed = by_course(old), by_course(new)
+    kept = {}
+    for key, records in current.items():
+        updates = proposed.get(key, [])
+        if len(records) != 1 or len(updates) != 1:
+            continue
+        existing, wanted = records[0], updates[0]
+        signature = _price_signature(existing)
+        if (signature and signature == _price_signature(wanted)
+                and existing['fee_options'] != wanted['fee_options']):
+            kept[key] = existing
+    return kept
 
 
 def hide_disputed_fees(race: Race, data: dict[str, Any]) -> None:
@@ -116,8 +200,12 @@ def hide_disputed_fees(race: Race, data: dict[str, Any]) -> None:
         return
     disputed: set[str] = set()
     for review in (proof, proof.get('fee_review') or {}):
-        if review.get('disputed') and race.pending_changes.filter(pk=review['proposal'], status='pending').exists():
-            disputed.update(review['disputed'])
+        if not review.get('disputed'):
+            continue
+        pending = race.pending_changes.filter(pk=review['proposal'], status='pending').first()
+        if pending:
+            unchanged = _gift_only_courses(race, pending) if review is proof else {}
+            disputed.update({course_key(k) for k in review['disputed']}.difference(unchanged))
     if not disputed:
         return
     for row in data.get('distances') or []:

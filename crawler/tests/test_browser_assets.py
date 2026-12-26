@@ -258,3 +258,19 @@ def test_selectable_item_uses_organizer_souvenir_name_without_product_allowlist(
     assert row["fee"] == 50000
     assert [item["general"] for item in row["feeOptions"]] == [True, True, False, False]
 
+
+def test_hover_only_race_guide_discovered_without_clicking_or_entering_a_form(page):
+    from crawler.navigation import expanded_links
+
+    page.set_content("""
+        <base href="https://race.example/">
+        <header><ul>
+          <li id="guide" onmouseenter="this.querySelector('div').innerHTML='<a href=/info/overview>대회요강</a>'"
+              onclick="document.title='clicked'"><span>대회안내</span><div></div></li>
+          <li><form><span onmouseenter="document.title='form'">대회정보</span></form></li>
+        </ul></header>
+        <a href="/info/overview">더보기</a>
+        <a href="/community/faq">FAQ</a>""")
+    items = expanded_links(page)
+    assert any(item["text"] == "대회요강" and item["href"] == "https://race.example/info/overview" for item in items)
+    assert not page.title()

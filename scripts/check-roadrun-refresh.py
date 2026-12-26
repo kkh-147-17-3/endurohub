@@ -22,7 +22,7 @@ probe = os.environ['SCOPE'] == 'sample'
 since = datetime.fromisoformat(os.environ['SINCE'].replace('Z', '+00:00'))
 retry = set(map(int, os.environ.get('RETRY', '').split()))
 # This targeted retry is part of the run that started with the first four races.
-window = datetime.fromtimestamp(1798106353, tz=since.tzinfo) if retry else since
+window = datetime.fromtimestamp(1798106353, tz=since.tzinfo) if retry and not os.environ.get("COHORT") else since
 service = MarathonCrawlerService()
 totals = Counter()
 outcomes = Counter()
@@ -80,6 +80,8 @@ races = Race.objects.filter(auto_update_enabled=True).filter(
     Q(race_end_date__isnull=True, race_date__gte=timezone.localdate()))
 selected = {}
 for race in races:
+    if retry and cohort and race.pk not in retry.intersection(cohort):
+        continue
     if (not retry and (race.pk in sample) != probe) or race.computed_status in ('finished', 'cancelled'):
         continue
     report = race.collection_report or {}
@@ -119,7 +121,10 @@ for number, key in selected.items():
         missed.append(key)
         continue
     check(key, {**index[number], **detail})
-for record in RaceSourceConflict.objects.filter(source='roadrun', last_seen__gte=window).values_list(
+conflicts = RaceSourceConflict.objects.filter(source='roadrun', last_seen__gte=window)
+if retry and cohort:
+    conflicts = conflicts.filter(race_id__in=retry.intersection(cohort))
+for record in conflicts.values_list(
         'race_id', 'field_name', 'kept_source', 'review_id', 'count')[:20]:
     print('REPORT conflict', *record)
 if cohort:

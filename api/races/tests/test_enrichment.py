@@ -8,12 +8,16 @@ from django.http.response import HttpResponse, HttpResponseBase
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from races.listing_cache import invalidate_listings
 from races.models import Race
 
 
 @override_settings(ADMIN_SECRET='test')
 class EnrichmentTests(TestCase):
     def setUp(self) -> None:
+        # TestCase rolls back on_commit callbacks, including the yearly listing refresh.
+        invalidate_listings()
+        self.addCleanup(invalidate_listings)
         self.client.defaults['HTTP_AUTHORIZATION'] = 'Bearer test'
         self.race = Race.objects.create(
             slug='island', title='섬 트레일', sport='trail_running', region='제주',
@@ -268,6 +272,113 @@ class EnrichmentTests(TestCase):
         self.assertIsNone(race['distances'][0].get('fee'))
         self.race.refresh_from_db()
         self.assertEqual(self.race.distances, original)
+
+    def test_calendar_detail_candidate_requires_a_match_for_this_day_and_title(self) -> None:
+        self.race.official_url = 'http://runable.me'
+        detail = 'https://runable.me/comp/21523'
+        evidence = f'{self.race.title} · {self.race.race_date} · {self.race.location}'
+        step = {'url': detail, 'reason': 'MATCHED', 'evidence': evidence}
+        self.race.collection_report = {'url': detail, 'trace': [step]}
+        self.race.save()
+        self.assertEqual(self.target()['calendarDetail'], detail)
+        for delta in [{'reason': 'TITLE_MISMATCH'}, {'url': 'https://runable.me/comp/21524'},
+                      {'evidence': '다른 연도 · 2026-01-01 · 다른 장소'}]:
+            self.race.collection_report = {'url': detail, 'trace': [{**step, **delta}]}
+            self.race.save()
+            self.assertFalse(self.target().get('calendarDetail'))
+        for url in ['https://other.example/comp/21523', 'https://runable.me/comp/21523?another',
+                    'https://runable.me/account/login', 'http://runable.me/comp/21523']:
+            self.race.collection_report = {'url': url, 'trace': [dict(step, url=url)]}
+            self.race.save()
+            self.assertFalse(self.target().get('calendarDetail'))
+
+    def test_public_courses_suppress_only_bare_placeholders_and_empty_course_suffixes(self) -> None:
+        self.race.schedule_under_review = False
+        self.race.distances = [
+            {'name': '추후안내'}, {'name': '10km', 'fee': 35000, 'distance_meter': 10000},
+            {'name': '10km코스', 'distance_meter': 10000}, {'name': '5km', 'distance_meter': 5000},
+            {'name': '5km코스', 'distance_meter': 5000}, {'name': '5km 걷기'},
+            {'name': '3km'}, {'name': '3km코스', 'start_time': '09:20'},
+            {'name': '1km'}, {'name': '1km코스', 'fee': 5000},
+            {'name': '8km'}, {'name': '8km코스', 'distance_meter': 8300},
+        ]
+        self.race.save()
+        original = self.race.distances
+        day = self.race.race_date
+        year = self.client.get(f'/api/v1/races/year/{day.year}/').json()['races'][str(day.month)]
+        detail = self.client.get('/api/v1/races/island/').json()['race']
+        for data in [detail, next(r for r in year if r['slug'] == 'island')]:
+            self.assertEqual([r['name'] for r in data['distances']],
+                             ['10km', '5km', '5km 걷기', '3km', '3km코스', '1km', '1km코스', '8km', '8km코스'])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, original)
+
+    def test_course_suffix_is_not_added_twice_and_conflicting_fee_stays_pending(self) -> None:
+        self.race.schedule_under_review = False
+        self.race.distances = [{'name': '10km', 'fee': 35000, 'distance_meter': 10000}]
+        self.race.save()
+        self.submit(distances=[{'name': '10km코스', 'fee': 35000}])
+        self.race.refresh_from_db()
+        self.assertEqual(len(self.race.distances or []), 1)
+        self.submit(distances=[{'name': '10km코스', 'fee': 45000}])
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, [{'name': '10km', 'fee': 35000, 'distance_meter': 10000}])
+        self.assertTrue(self.race.pending_changes.filter(status='pending', field_name='distances').exists())
+        self.assertIsNone(self.client.get('/api/v1/races/island/').json()['race']['distances'][0].get('fee'))
+
+    def test_gift_only_exemption_excludes_changed_labels_amounts_and_eligibility(self) -> None:
+        options = [
+            {'name': '티셔츠', 'price': 50000, 'general': True, 'giveaways': ['티셔츠']},
+            {'name': '운동화', 'price': 99000, 'general': True, 'giveaways': ['운동화']},
+        ]
+        changes: list[dict[str, Any]] = [{'general': False}, {'name': '일반'}, {'price': 110000}]
+        self.race.distances = [{'name': f'{i}km', 'fee': 50000, 'fee_options': options} for i in range(1, 4)]
+        self.race.save()
+        response = self.submit(distances=[{'name': f'{i}km', 'feeOptions': [options[0], dict(options[1], **delta)]}
+                                          for i, delta in enumerate(changes, 1)])
+        self.assertEqual(response.status_code, 200)
+        detail = self.client.get('/api/v1/races/island/').json()['race']
+        for row in detail['distances'] + detail['officialConfirmation']['courses']:
+            self.assertIsNone(row.get('fee'))
+            self.assertIsNone(row.get('feeOptions'))
+        self.assertIsNone(detail.get('entryFee'))
+
+    def test_gift_only_option_change_keeps_verified_fees_while_review_stays_pending(self) -> None:
+        self.race.schedule_under_review = False
+        options = [
+            {'name': '티셔츠', 'price': 50000, 'general': True, 'giveaways': ['티셔츠', '모바일 기록증']},
+            {'name': '마라톤화', 'price': 99000, 'general': True, 'giveaways': ['마라톤화', '모바일 기록증']},
+        ]
+        self.race.distances = [{'name': '10km', 'fee': 50000, 'fee_options': options},
+                               {'name': '5km', 'fee': 35000}]
+        self.race.save()
+        observed = [dict(o, giveaways=[o['name']]) for o in options]
+        for _ in range(2):
+            self.assertEqual(self.submit(distances=[{'name': '10K', 'feeOptions': observed},
+                                                     {'name': '5km', 'fee': 40000}]).status_code, 200)
+        original = self.race.distances
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, original)
+        proposal = self.race.pending_changes.get(status='pending', field_name='distances')
+        self.assertEqual(json.loads(proposal.new_value or '[]')[0]['fee_options'], observed)
+        day = self.race.race_date
+        year = self.client.get(f'/api/v1/races/year/{day.year}/').json()['races'][str(day.month)]
+        detailed = self.client.get('/api/v1/races/island/').json()['race']
+        for data in [detailed, next(r for r in year if r['slug'] == 'island')]:
+            self.assertEqual(data['entryFee'], [{'distance': '10km', 'fee': '50000'}])
+            self.assertEqual(data['distances'][0]['feeOptions'], options)
+            self.assertIsNone(data['distances'][1].get('fee'))
+        self.assertTrue(self.race.pending_changes.filter(pk=proposal.pk, status='pending').exists())
+
+    def test_gift_only_change_does_not_hide_a_confirmed_price_on_a_reviewed_schedule(self) -> None:
+        saved = [{'name': '일반', 'price': 35000, 'general': True, 'giveaways': ['기록증', '메달']}]
+        self.race.distances = [{'name': '5km', 'fee': 35000, 'fee_options': saved}]
+        self.race.save()
+        self.submit(distances=[{'name': '5km', 'feeOptions': [dict(saved[0], giveaways=['메달'])]}])
+        detail = self.client.get('/api/v1/races/island/').json()['race']
+        self.assertEqual(detail['officialConfirmation']['courses'][0]['fee'], 35000)
+        self.assertEqual(detail['distances'][0]['feeOptions'], saved)
+        self.assertTrue(self.race.pending_changes.filter(status='pending').exists())
 
     def test_yearly_listing_hides_the_same_disputed_fee_as_detail(self) -> None:
         self.race.schedule_under_review = False

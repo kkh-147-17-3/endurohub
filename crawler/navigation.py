@@ -32,6 +32,17 @@ def search_calendar(page: Page, race: dict) -> None:
         return
 
 
+def calendar_candidate(url: str, race: dict) -> str | None:
+    """A prior link may be retried after the public search. It is never proof of identity."""
+    if (not re.fullmatch(r"https?://(?:www\.)?runable\.me/?", race.get("officialUrl") or "")
+            or not re.fullmatch(r"https://(?:www\.)?runable\.me/race/?", url)):
+        return None
+    candidate = race.get("calendarDetail")
+    if isinstance(candidate, str) and re.fullmatch(r"https://(?:www\.)?runable\.me/comp/[0-9]+", candidate):
+        return candidate
+    return None
+
+
 def series_links(links, title):
     """Keep the matching nested menu on multi-event sites, never sibling races.
 
@@ -68,7 +79,7 @@ def expanded_links(page: Page):
     def collect():
         for item in page.eval_on_selector_all("a[href]", """links=>links.map(a=>({
              text:a.innerText.trim().slice(0,60),href:a.href}))"""):
-            links[item["href"]] = item
+            links[(item["href"], item["text"])] = item
 
     collect()
     # Only disclosures / navigation. Never participate in, or submit, forms.
@@ -94,6 +105,22 @@ def expanded_links(page: Page):
         except Error:
             pass
         collect()
+    # Some desktop menus create their anchors only on pointer entry. Never
+    # click the parent or interact with application controls to expose them.
+    menus = page.locator("header, nav, [role=navigation]").get_by_text(
+        re.compile(r"^대회\s*(?:안내|정보)$"))
+    for item in menus.all()[:3]:
+        if budget["actions"] >= 30:
+            break
+        try:
+            if (not item.is_visible() or item.evaluate(
+                    "e=>!!e.closest('form,button,input,select,textarea') || !e.closest('li,[role=menuitem]')")):
+                continue
+            budget["actions"] += 1
+            item.hover(timeout=2400)
+            collect()
+        except Error:
+            continue
     tabs = page.get_by_role("tab", name=re.compile(
         r"^(대회\s*(?:안내|개요|요강|정보)|참가\s*(?:안내|비|부문)|코스\s*(?:도|안내)|기념품(?:\s*안내)?)$"))
     for tab in tabs.all()[:8]:

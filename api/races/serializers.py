@@ -11,7 +11,7 @@ from accounts.serializers import RaceResultInputSerializer
 
 from .models import DeviceToken, Race, RaceParticipation, Review, schedule_errors
 from .edition_guides import apply_edition_guide, public_distances
-from .publication import review_public_copy
+from .publication import public_course_rows, review_public_copy
 from .services.enrichment import confirmed_fields, hide_disputed_fees
 from .status import CANCELLATION_ONLY, PLACEHOLDER_PHONE
 
@@ -69,7 +69,7 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
         if self.context.get('calendar_filters'):
             data['distance_category_values'] = list(dict.fromkeys(instance.matching_distance_categories()))
         if isinstance(data.get('distances'), list):
-            data['distances'] = course_rows(public_distances(instance))
+            data['distances'] = public_course_rows(course_rows(public_distances(instance)))
         review_public_copy(data)
         if CANCELLATION_ONLY.fullmatch(instance.title):
             hint = instance.slug.replace('-', ' ').strip()
@@ -99,6 +99,8 @@ class PublicRaceSerializer(serializers.ModelSerializer[Race]):
         if (instance.schedule_under_review or invalid) and data['status'] != 'cancelled':
             data['schedule_under_review'] = True
             if not invalid and 'course_image_srcs' in data and (confirmed := confirmed_fields(instance)):
+                if confirmed.get('courses'):
+                    confirmed['courses'] = public_course_rows(confirmed['courses'])
                 data['official_confirmation'] = confirmed
         if data['status'] == 'cancelled':
             for field in ('location', 'address', 'organizer', 'organizer_contact'):

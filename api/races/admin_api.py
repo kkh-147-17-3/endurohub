@@ -28,7 +28,8 @@ from .resolution import resolve_race
 from .serializers import RaceSerializer
 from .services.field_sources import is_roadrun, owner, remember
 from .services.enrichment import (
-    cancellation_pending, course_audit, enrichment_url, generic_gift, identity, matches_target, merge_official, queue_image_review,
+    calendar_detail, cancellation_pending, course_audit, enrichment_url, generic_gift, identity, matches_target,
+    merge_official, queue_image_review,
 )
 
 
@@ -209,6 +210,7 @@ class RaceAdminEnrichTargetsView(APIView):
                 continue
             targets.append({
                 **({'course_audit': audit} if audit else {}),
+                **({'calendar_detail': guide} if official and (guide := calendar_detail(race)) else {}),
                 'identity': identity(race) if official else None,
                 'id': race.id,
                 'slug': race.slug,

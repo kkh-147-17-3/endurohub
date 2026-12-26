@@ -592,3 +592,19 @@ def test_official_http_error_pages_are_never_evidence(monkeypatch, first, final,
     assert race["_report"] == {"distances": "PAGE_LOAD_FAILED"}
     assert len(calls) == len(race["_trace"]) == expected_calls
     assert all(item["reason"] == "PAGE_LOAD_FAILED" for item in race["_trace"])
+
+
+def test_adjacent_city_menus_do_not_hide_the_exact_labeled_edition():
+    from crawler.identity import check
+
+    race = dict(title="2027 KOREA 50K DDC(동두천)", raceDate="2027-04-24", location="동두천 광장")
+    guide = ("대회 일정 RACE DATE 2027. 4. 24(토) 접수 일정 REGISTRATION PERIOD 2026. 12. 17 "
+             "대회장 RACE VENUE 보산역 한미우호의광장 Bosan Station "
+             "KOREA 50K동두천 | DDC춘천 | CC백야드 | BackyardSTORE")
+    def match(text, title="DDC 대회 안내 I DDC INFO"):
+        return check(text, race, allow_update=True, heading=title)
+    assert match(guide) == ("MATCHED", "보산역 한미우호의광장")
+    assert match(guide, "CC 대회 안내 I CC INFO")[0] != "MATCHED"
+    assert match(guide.replace("DDC춘천", "DDCX춘천"))[0] != "MATCHED"
+    assert match(guide.replace("동두천", "강릉"))[0] != "MATCHED"
+    assert match(guide.replace("2027. 4. 24", "2026. 4. 24"))[0] != "MATCHED"

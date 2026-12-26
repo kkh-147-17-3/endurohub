@@ -7,6 +7,17 @@ from crawler.models import DistanceFee, EnrichExtraction
 
 
 class EventLinkTests(unittest.TestCase):
+    def test_a_starting_price_is_never_a_confirmed_course_fee(self):
+        for label in ["50,000 원~", "참가비 50,000원부터", "참가비 최저 5만원",
+                      "참가비 5만원 ~ 8만원", "10K 50,000원～"]:
+            with self.subTest(label=label):
+                rows = enrich._guide_courses("종목 Full / 32K / Half | 10K " + label,
+                                             [{"name": "10K", "fee": 50000}, {"name": "32K", "fee": 50000}])
+                self.assertEqual([row.get("fee") for row in rows], [None, None])
+        rows = enrich._guide_courses("참가비 50,000원~ 종목별 참가비 10K 60,000원 5K 50,000원",
+                                     [{"name": "10K"}, {"name": "5K"}])
+        self.assertEqual([row.get("fee") for row in rows], [60000, 50000])
+
     def test_large_webp_is_sent_for_review_as_a_bounded_rgb_preview(self):
         from io import BytesIO
         from PIL import Image

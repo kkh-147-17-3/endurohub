@@ -62,6 +62,26 @@ def test_calendar_follows_only_same_csno_to_guide(session):
     assert session.race["location"] == "수서역7번출구"
 
 
+def test_calendar_failed_search_uses_only_a_candidate_then_revalidates_detail(session, monkeypatch):
+    from crawler.tests.identity_replay import SOURCES
+    monkeypatch.setitem(SOURCES, "search", {})
+    detail = "https://runable.me/comp/21523"
+    payload, _ = session.crawl(727, calendarDetail=detail)
+    assert session.searches == ["고구려"]
+    assert session.pages[-2:] == ["https://runable.me/race", detail]
+    assert payload["detailUrl"] == detail
+    assert payload["location"].startswith("성북구 우이천")
+    assert session.race["_trace"][-1]["reason"] == "MATCHED"
+    assert_local(session)
+
+
+def test_calendar_candidate_never_trumps_a_new_search_result(session):
+    payload, _ = session.crawl(727, calendarDetail="https://runable.me/comp/99999")
+    assert payload["detailUrl"] == "https://runable.me/comp/21523"
+    assert "https://runable.me/comp/99999" not in session.pages
+    assert_local(session)
+
+
 def test_search_public_calendar_and_select_the_right_year(session):
     payload, _ = session.crawl(727)
     assert session.searches == ["고구려"]

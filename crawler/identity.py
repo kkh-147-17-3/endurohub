@@ -257,7 +257,7 @@ def regional_edition(heading, text, race):
     region = re.fullmatch(r"(?:20\d\d\s*)?(.+?)\s+([A-Z]{2,5})\s*\(([가-힣]+)\)", race["title"])
     return bool(region and re.search(rf"\b{region[2]}\b", heading)
                 and compact(region[1]) in compact(text)
-                and re.search(rf"{region[3]}\s*\|\s*{region[2]}\b", text))
+                and re.search(rf"{region[3]}\s*\|\s*{region[2]}(?:\b|(?=[가-힣]{{2,12}}\s*\|))", text))
 
 
 def check(text, race, *, allow_update=False, summary="", card="", heading=""):

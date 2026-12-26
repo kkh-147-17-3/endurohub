@@ -20,6 +20,7 @@ if [ -f "$marker-$scope" ]; then
     exit 0
 fi
 retry=""
+followup=""
 if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[recheck-enrichment-sample]"* ]]; then
     # One remaining timeout from run 51567172322. Do not re-bill other official sites.
     retry="811"
@@ -27,10 +28,19 @@ fi
 # This rollout visits the original review cohort first within the normal eligible list.
 # Never force an ineligible race back into the queue or charge for a duplicate pass.
 cohort=""
+original='143 462 559 624 710 711 712 713 715 716 717 719 722 724 727 729 730 731 732 734 739 741 743 744 745 750 752 753 754 755 757 758 762 765 768 769 771 772 774 776 777 779 780 781 782 783 784 794 796 797 800 801 802 803 808 810 811 812 813 814 815'
+if [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-followup-20261226]"* ]]; then
+    retry="624 716 727 752 802"
+    cohort="$retry"
+    followup=1
+fi
 if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[identity-61]"* ]]; then
-    cohort='143 462 559 624 710 711 712 713 715 716 717 719 722 724 727 729 730 731 732 734 739 741 743 744 745 750 752 753 754 755 757 758 762 765 768 769 771 772 774 776 777 779 780 781 782 783 784 794 796 797 800 801 802 803 808 810 811 812 813 814 815'
+    cohort="$original"
 fi
 start=$(date -u +%FT%TZ)
+if [ -n "$followup" ]; then
+    docker compose exec -T crawler-worker python -u - < scripts/curation/identity_followup.py
+else
 docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e COHORT="$cohort" crawler-worker python -u - <<'PY'
 import logging, os, time
 from collections import Counter
@@ -66,7 +76,8 @@ for start in range(0, len(selected), size):
     summary.update(enrich.run_targets(batch, dry_run=False))
     print('REPORT processed', dict(summary))
 PY
-docker compose exec -T -e SINCE="$start" -e RETRY="$retry" api python -u - <<'PY'
+fi
+docker compose exec -T -e SINCE="$start" -e RETRY="$retry" -e FOLLOWUP="$followup" api python -u - <<'PY'
 import django, os, json
 from collections import Counter
 from datetime import datetime
@@ -76,6 +87,9 @@ from races.services.enrichment import confirmed_fields
 since = datetime.fromisoformat(os.environ['SINCE'].replace('Z', '+00:00'))
 proposals = RacePendingChange.objects.filter(status='pending', created_at__gte=since, source__in=['organizer','crawler'])
 print("REPORT queued", dict(Counter(proposals.values_list('field_name', flat=True))))
+if os.environ['FOLLOWUP']:
+    # The cohort report below exposes only field names, guard states and result codes.
+    raise SystemExit(0)
 for r in Race.objects.filter(pk__in=os.environ['RETRY'].split()):
     print("REPORT retry", r.pk, "outcomes", (r.collection_report or {}).get('fields'), "updated", r.updated_at >= since)
 for r in Race.objects.filter(pk__in=[597, 714, 725, 764]):
@@ -91,6 +105,11 @@ curl -fsS --max-time 15 -A 'Mozilla/5.0 (deploy-healthcheck)' http://localhost/ 
 docker compose exec -T -e SCOPE="$scope" -e RETRY="$retry" -e SINCE="$start" -e COHORT="$cohort" api python -u - < scripts/check-roadrun-refresh.py
 if [ -n "$cohort" ]; then
     docker compose exec -T -e SINCE="$start" -e COHORT="$cohort" api python -u - < scripts/report-enrichment.py
+fi
+if [ -n "$followup" ]; then
+    # Re-read the full cohort from the beginning of the first 100-race pass.
+    docker compose exec -T -e SINCE=2026-12-24T15:40:00Z -e COHORT="$original" api python -u - \
+        < scripts/report-enrichment.py | sed 's/^REPORT cohort /REPORT final_cohort /'
 fi
 date -u +%FT%TZ > "$marker-$scope"
 echo "REPORT $scope complete"
