@@ -53,17 +53,19 @@ def _save(path: Path, original: str, token: str) -> None:
     previous = dotenv_values(stream=StringIO(original), interpolate=False)
     if dotenv_values(stream=StringIO(result), interpolate=False) != {**previous, "INSTAGRAM_ACCESS_TOKEN": token}:
         raise ValueError("다른 설정이 변경될 수 있어 저장을 중단했습니다.")
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".env-", delete=False) as stream:
-        stage = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".env-", delete=False)
+    stage = Path(stream.name)
+    try:
+        with stream:
             stream.write(result.encode())
             stream.flush()
             os.fsync(stream.fileno())
-            if path.is_symlink() or path.read_bytes() != original.encode():
-                raise ValueError("검증하는 동안 .env가 변경되었습니다.")
-            os.replace(stage, path)
-        finally:
-            stage.unlink(missing_ok=True)
+        # Windows requires the temporary file to be closed before replacing or deleting it.
+        if path.is_symlink() or path.read_bytes() != original.encode():
+            raise ValueError("검증하는 동안 .env가 변경되었습니다.")
+        os.replace(stage, path)
+    finally:
+        stage.unlink(missing_ok=True)
 
 
 def install(env_path: Path, page_id: str, user_token: str) -> int:

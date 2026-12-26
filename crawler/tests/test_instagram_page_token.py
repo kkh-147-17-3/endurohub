@@ -1,6 +1,7 @@
 """Offline tests for the explicit Instagram Page-token installation command."""
 
 import json
+import os
 from pathlib import Path
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
@@ -81,14 +82,17 @@ class InstagramPageTokenTests(unittest.TestCase):
             "INSTAGRAM_IG_USER_ID": _IG_ID, "INSTAGRAM_ACCESS_TOKEN": _PAGE_TOKEN, "OTHER": "keep # me",
         })
         self.assertNotIn(_USER_TOKEN, self.env.read_text(encoding="utf-8"))
-        self.assertEqual(S_IMODE(self.env.stat().st_mode), 0o600)
+        self.assertEqual(list(self.env.parent.iterdir()), [self.env])
+        if os.name == "posix":
+            self.assertEqual(S_IMODE(self.env.stat().st_mode), 0o600)
 
     def test_missing_optional_profile_and_data_expiry_and_no_previous_token(self):
         self.env.write_text(f"INSTAGRAM_IG_USER_ID={_IG_ID}\n", encoding="utf-8")
         self.get.side_effect = [_response(_PAGE), _response({"data": _VALID})]
         self.assertEqual(install(self.env, _PAGE_ID, _USER_TOKEN), 0)
         self.assertEqual(dotenv_values(self.env)["INSTAGRAM_ACCESS_TOKEN"], _PAGE_TOKEN)
-        self.assertEqual(S_IMODE(self.env.stat().st_mode), 0o600)
+        if os.name == "posix":
+            self.assertEqual(S_IMODE(self.env.stat().st_mode), 0o600)
 
     def test_export_style_setting_preserves_comments_line_endings_and_unrelated_content(self):
         original = _ORIGINAL.replace("INSTAGRAM_ACCESS_TOKEN=old", "export INSTAGRAM_ACCESS_TOKEN='old'  # note")
