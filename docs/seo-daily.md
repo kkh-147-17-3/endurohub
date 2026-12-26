@@ -10,7 +10,13 @@
 - install은 기존 cron 항목을 유지하고 이 서비스의 표식이 있는 두 줄만 갱신한다. 당일 예약 시간이 지났으면 그날 보고도 실행한다.
 - tick은 한국 시간 기준 현재 회차를 실행한다. 성공 기록이 있는 날은 재전송하지 않는다.
 
-서버의 .deploy-backups/seo 디렉터리는 운영 사용자만 읽을 수 있게 둔다. search-console.json에는 Search Console 속성 sc-domain:endurohub.kr을 조회할 수 있는 서비스 계정 정보가 필요하다. 서버에만 보관하고 버전 관리와 로그에서 제외한다. Google Search Console API가 활성화돼야 하며 요청 범위는 webmasters.readonly다. 운영 Python 3에 PyJWT와 cryptography가 필요하다. 텔레그램 전송은 기존 앱 컨테이너 내부에서 환경변수를 사용한다.
+## Google 계정 연결
+
+Google Search Console API를 활성화한 프로덕션 OAuth 앱을 사용한다. sc-domain:endurohub.kr 조회 권한이 있는 계정으로 최초 한 번만 오프라인 액세스에 동의한다. 요청 범위는 `https://www.googleapis.com/auth/webmasters.readonly` 하나다. 일반 회원 로그인과 별도 동의 절차를 사용한다.
+
+서버에서 승인 코드를 교환한 뒤 `.deploy-backups/seo/search-console-user.json`에 `refresh_token` 필드만 저장한다. 디렉터리 권한은 0700, 파일 권한은 0600으로 유지한다. 인증 정보는 git, 명령행 인수, 로그, 일별 보고서 파일에 남기지 않는다. 기존 서비스 계정 파일은 읽지 않는다.
+
+매번 집계할 때 현재 서비스 중인 API 컨테이너에서 GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET을 읽어 액세스 토큰을 갱신한다. 반환된 권한이 읽기 전용 범위와 일치할 때만 조회한다. 텔레그램도 같은 컨테이너의 기존 설정을 사용한다. 재인증 알림이 오면 같은 앱과 소유자 계정으로 다시 동의하고 새 갱신 토큰을 검증한 후 교체한다. 인증 실패 시에도 방문 로그 보고는 계속한다.
 
 ## 해석
 

@@ -8,6 +8,60 @@ import google_crawl_summary as crawl
 
 
 class DailyTest(unittest.TestCase):
+    def test_revoked_consent_reports_reauthorization(self):
+        import seo_daily as seo
+        from urllib.error import HTTPError
+        failure = HTTPError(seo.TOKEN, 400, 'bad', {}, io.BytesIO(
+            b'{"error":"invalid_grant","error_description":"private"}'))
+        with patch.object(seo, 'access_token', side_effect=failure):
+            out = {}
+            seo.collect_index(out, [], lambda: True)
+            self.assertIn('재인증', out['index_error'])
+            self.assertNotIn('private', str(out))
+
+    def test_oauth_rejects_excess_or_missing_scope(self):
+        import os
+        import seo_daily as seo
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp, patch.object(seo, 'STATE', Path(temp)), \
+             patch.dict(os.environ, ACTIVE_API='api-blue'), \
+             patch.object(seo.subprocess, 'check_output', return_value=b'["client","secret"]'), \
+             patch.object(seo, 'urlopen') as post, patch.object(seo, 'request_json') as api:
+            (Path(temp)/'search-console-user.json').write_text('{"refresh_token":"private"}')
+            for scope in ('', 'https://www.googleapis.com/auth/webmasters',
+                          'https://www.googleapis.com/auth/webmasters.readonly email'):
+                post.return_value.__enter__.return_value = io.StringIO(json.dumps(
+                    dict(scope=scope, access_token='temporary', token_type='Bearer')))
+                out = {}
+                seo.collect_index(out, [seo.BASE+'/'], lambda: True)
+                api.assert_not_called()
+                self.assertIn('인증', out['index_error'])
+                self.assertNotIn('private', str(out))
+
+    def test_user_oauth_refresh(self):
+        import os
+        import seo_daily as seo
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from urllib.parse import parse_qs
+        with TemporaryDirectory() as temp, patch.object(seo, 'STATE', Path(temp)), \
+             patch.dict(os.environ, ACTIVE_API='api-green'), \
+             patch.object(seo.subprocess, 'check_output', return_value=b'["client","secret"]') as client, \
+             patch.object(seo, 'urlopen') as post:
+            path = Path(temp)/'search-console-user.json'
+            path.write_text(json.dumps(dict(refresh_token='refresh')))
+            scope = 'https://www.googleapis.com/auth/webmasters.readonly'
+            post.return_value.__enter__.return_value = io.StringIO(json.dumps(
+                dict(scope=scope, access_token='temporary', token_type='Bearer')))
+            self.assertEqual(seo.access_token(), 'temporary')
+            self.assertIn('api-green', client.call_args.args[0])
+            self.assertEqual(post.call_args.args[0], 'https://oauth2.googleapis.com/token')
+            self.assertEqual(parse_qs(post.call_args.kwargs['data'].decode()), {
+                'client_id': ['client'], 'client_secret': ['secret'],
+                'grant_type': ['refresh_token'], 'refresh_token': ['refresh']})
+            self.assertEqual(json.loads(path.read_text()), {'refresh_token': 'refresh'})
+
     def test_origin(self):
         now = datetime(2026, 12, 27, 12, tzinfo=crawl.KST)
         sample = dict(method='GET', time='2026-12-26T08:00:00+09:00', status=200,

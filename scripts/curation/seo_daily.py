@@ -109,17 +109,17 @@ def request_json(url, payload, token):
 
 def access_token():
     from urllib.parse import urlencode
-    import jwt
-    creds = json.loads((STATE/'search-console.json').read_text())
-    if creds.get('type') != 'service_account':
-        raise ValueError('Expected service account')
-    now = int(time.time())
-    claims = dict(iss=creds['client_email'], scope='https://www.googleapis.com/auth/webmasters.readonly',
-                  aud=TOKEN, iat=now, exp=now+3600)
-    assertion = jwt.encode(claims, creds['private_key'], algorithm='RS256')
-    form = dict(grant_type='urn:ietf:params:oauth:grant-type:jwt-bearer', assertion=assertion)
+    refresh = json.loads((STATE/'search-console-user.json').read_text())['refresh_token']
+    client_id, secret = json.loads(subprocess.check_output([
+        'docker', 'compose', 'exec', '-T', os.environ['ACTIVE_API'], 'python', '-c',
+        "import json, os; print(json.dumps([os.environ['GOOGLE_CLIENT_ID'], os.environ['GOOGLE_CLIENT_SECRET']]))"
+    ], timeout=15, stderr=subprocess.DEVNULL))
+    form = dict(grant_type='refresh_token', refresh_token=refresh, client_id=client_id, client_secret=secret)
     with urlopen(TOKEN, data=urlencode(form).encode(), timeout=12) as resp:
-        return json.load(resp)['access_token']
+        result = json.load(resp)
+    if result.get('scope', '').split() != ['https://www.googleapis.com/auth/webmasters.readonly']:
+        raise ValueError('Unexpected Search Console OAuth scope')
+    return result['access_token']
 
 
 def search_summary(token, now):
@@ -138,6 +138,12 @@ def collect_index(data, urls, within_budget):
         token = access_token()
     except Exception as exc:
         data['index_error'] = '인증 설정 확인 필요' + (' HTTP ' + str(exc.code) if isinstance(exc, HTTPError) else '')
+        if isinstance(exc, HTTPError) and exc.code == 400:
+            try:
+                if json.load(exc).get('error') == 'invalid_grant':
+                    data['index_error'] = 'Google 계정 재인증 필요 · OAuth 동의 만료 또는 철회'
+            except (ValueError, OSError, AttributeError):
+                pass
         return
 
     def inspect(url):
