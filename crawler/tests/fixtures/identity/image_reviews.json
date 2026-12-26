@@ -27,6 +27,13 @@
     "is_bib": false,
     "kind": "scenery"
   },
+  "799fd63e48b90bce677dddb24d3bc49a770b4306b14fcab26201ca9472a0a595": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "giveaway"
+  },
   "7e90352bcf0858d0d9f56f3cb8a156479f78d4504816393b7bf42ec68c5b4655": {
     "edition_year": 2026,
     "has_map": true,
@@ -47,6 +54,13 @@
     "has_route": true,
     "is_bib": false,
     "kind": "course"
+  },
+  "b88957f35c838f8cc190b34a09f5da11f5ae39a53aca3f0a00b421c79dafac19": {
+    "edition_year": null,
+    "has_map": false,
+    "has_route": false,
+    "is_bib": false,
+    "kind": "giveaway"
   },
   "eef2f8ea70bda7439576c9f4d1c83f12d96ac7847dc5969af92ba9773267fbcd": {
     "edition_year": null,

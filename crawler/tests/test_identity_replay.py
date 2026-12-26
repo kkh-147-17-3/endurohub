@@ -484,9 +484,13 @@ def test_second_run_still_reaches_the_same_card_after_the_detail_updated_the_loc
 
 
 def test_verified_campus_does_not_block_rechecking_only_images(session):
-    data, _ = session.crawl(800, fields=("course_images", "giveaway_images"))
+    import hashlib
+    data, images = session.crawl(800, fields=("course_images", "giveaway_images"))
     assert_local(session)
     assert data["detailUrl"] == RACES["800"]["officialUrl"]
     assert not data.get("location")
     assert "MATCHED" in [row["reason"] for row in session.race["_trace"]]
-    assert any("songdo-jacket" in url for url in session.assets)
+    assert not images.get("course")
+    assert {hashlib.sha256(row[1]).hexdigest()[:10] for row in images.get("giveaway", [])} == {
+        "799fd63e48", "b88957f35c",  # shirt and jacket
+    }

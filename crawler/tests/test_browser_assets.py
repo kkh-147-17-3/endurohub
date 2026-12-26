@@ -140,6 +140,45 @@ def test_discover_linked_pdf_before_clicking_download(page, monkeypatch):
 
 
 
+def test_named_kit_beats_banners_and_repeated_registration_cards(page, monkeypatch):
+    page.set_content("""
+        <base href="https://club.example/">
+        <section>코스 기념품 참가신청
+          <img src="runners.jpg" width="1280" height="800">
+          <img src="crowd.jpg" width="1200" height="600">
+        </section>
+        <hr>
+        <div>
+          <img alt="스페셜 에디션 자켓 앞면과 뒷면" src="a.jpg" width="358" height="192">
+          <img alt="티셔츠 앞면과 뒷면" src="b.jpg" width="358" height="198">
+        </div>
+        <section>하프 기념품 <img src="entry.png" width="246" height="272"></section>
+        <section>10K 기념품 <img src="./entry.png" width="246" height="272"></section>
+        <section>5K 기념품 <img src="/entry.png" width="246" height="272"></section>
+        <img alt="코스 지도" src="route.jpg" width="320" height="200">
+        <img alt="추첨 경품 자켓" src="prize.jpg" width="1200" height="1000">
+        <hr>
+        <figure><img src="ad.jpg" width="500" height="500"></figure>
+    """)
+    reads = []
+
+    def download(url, _):
+        name = url.rsplit("/", 1)[1]
+        reads.append(name)
+        return name, name.encode(), "image/jpeg"
+
+    monkeypatch.setattr(enrich, "_download_image", download)
+    kinds = {b"a.jpg": "giveaway", b"b.jpg": "giveaway", b"route.jpg": "course"}
+    monkeypatch.setattr(enrich, "classify_image", lambda data, *_: kinds.get(data, "scenery"))
+    state = {"downloads": {}}
+    enrich._classify_images(page, {"title": "봄 마라톤", "raceDate": "2027-01-10", "identity": "kit"},
+                            {"course_images", "giveaway_images"}, state, {})
+    assert len(reads) == len(set(reads)) == 6
+    assert reads.count("entry.png") == 1 and "prize.jpg" not in reads
+    assert {r[0] for r in state["downloads"]["giveaway"]} == {"a.jpg", "b.jpg"}
+    assert [r[0] for r in state["downloads"]["course"]] == ["route.jpg"]
+
+
 def test_image_budget_is_per_source_and_classification_cache_is_reusable(monkeypatch):
     from unittest.mock import MagicMock
     page = MagicMock(url='https://example.org/')
@@ -194,6 +233,19 @@ def test_site_with_intermediate_menu_and_deadline_notice(page, monkeypatch):
     assert data["registrationEnd"] == "2027-02-10"
     assert data["registrationEndTime"] == "11:00"
 
+
+
+def test_tiny_decoration_is_not_an_image_read_failure(page, monkeypatch):
+    from types import SimpleNamespace
+
+    url = "https://cdn.example.org/card.webp"
+    page.set_content(f'<img width="246" height="272" alt="기념품 접수" src="{url}">')
+    page._race_images = {url: SimpleNamespace(headers={"content-type": "image/webp", "content-length": "3048"})}
+    monkeypatch.setattr(enrich, "_download_image", lambda *_: None)
+    report = {}
+    enrich._classify_images(page, {}, {"giveaway_images", "course_images"},
+                            {"report": report, "downloads": {}}, {})
+    assert report == {}
 
 
 def test_preparing_notice_is_distinct_from_failed_image(page,monkeypatch):

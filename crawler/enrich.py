@@ -316,6 +316,22 @@ def _page_image(page, url):
         return None
 
 
+def _below_image_minimum(page, url):
+    """A loaded decorative image rejected for size is not a read failure."""
+    response = getattr(page, "_race_images", {}).get(urldefrag(url).url)
+    if not response:
+        return False
+    try:
+        headers = response.headers
+        return (
+            headers.get("content-type", "").split(";")[0].lower() in _EXT_BY_MIME
+            and headers.get("content-encoding", "identity") == "identity"
+            and 0 < int(headers.get("content-length", "0")) < IMG_MIN_BYTES
+        )
+    except (ValueError, PlaywrightError):
+        return False
+
+
 def _upload_course_images(slug: str, downloads: list[tuple[str, bytes, str]],
                           kind: str = "course", proof: dict | None = None) -> None:
     files = [("images", (f"{kind}_{i}{name[name.rfind('.'):]}", data, mime))
@@ -719,6 +735,13 @@ _SITE_ART = re.compile(
 )
 
 
+# Only an image's own description can supply a kit clue. Surrounding menus
+# often mention giveaways even for unrelated hero photos.
+_KIT_IMAGE = re.compile(
+    r"티\s*셔츠|재킷|자켓|완주\s*메달|(?<![a-z])(?:(?:t[-_ ]?)?shirt|jacket)(?![a-z])", re.I,
+)
+
+
 def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, cache: dict) -> None:
     fields = remaining.intersection({"course_images", "giveaway_images"})
     if not fields:
@@ -741,15 +764,28 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
         if event_id(page.url) and not relevant:
             continue
         if relevant or max(img["w"], img["h"]) >= 320:
-            priority = relevant and not re.search("주차장|오시는 길|찾아오는 길|추첨|시상", context)
+            direct = any(k in img["meta"].lower() for k in keywords)
+            if "giveaway_images" in fields and _KIT_IMAGE.search(img["meta"]):
+                direct = True
+            priority = 2 if direct else int(relevant)
+            if re.search("주차장|오시는 길|찾아오는 길|추첨|시상", context):
+                priority = 0
             ranked.append((priority, img["w"] * img["h"], url, context))
+    # Repeated cards share one slot. Keep the best context for each URL.
+    candidates = {}
+    for _, _, url, context in sorted(ranked, reverse=True):
+        candidates.setdefault(url, context)
+        if len(candidates) == 6:
+            break
     seen = state.setdefault("seen", set())
-    for _, _, url, context in sorted(ranked, reverse=True)[:6]:
+    for url, context in candidates.items():
         if len(seen) >= 18 or url in seen:
             continue
         seen.add(url)
         image = inline.get(url) or _page_image(page, url)
         if not image:
+            if _below_image_minimum(page, url):
+                continue
             state.setdefault("report", {}).update(dict.fromkeys(fields, "IMAGE_READ_FAILED"))
             continue
         key = (race["identity"], config.EXTRACTION_MODEL, "map-v3", hashlib.sha256(image[1]).digest())

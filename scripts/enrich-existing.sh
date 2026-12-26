@@ -38,6 +38,11 @@ elif [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-repeat-
     retry="712 729 800"
     cohort="$retry"
     followup=repeat
+elif [[ "$scope" == sample && "$(git log -1 --format=%s)" == *"[identity-images-20261226]"* ]]; then
+    # Only the verified image gap. The usual eligibility and field guards still apply.
+    retry="800"
+    cohort="$retry"
+    followup=images
 fi
 if [[ "$scope" == remaining && "$(git log -1 --format=%s)" == *"[identity-61]"* ]]; then
     cohort="$original"
