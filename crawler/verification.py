@@ -7,6 +7,7 @@ import requests
 from pydantic import BaseModel
 
 from . import extraction_api
+from .identity import course_section
 from .timeline import DATE, Milestone, PROMPT, STAMP, parse_stamp, proposals, valid_date
 from .timeline_sources import collect_registered as collect
 
@@ -166,6 +167,10 @@ def verify(race):
             issues.append(dict(source_url=url, message='개최일 확인 필요'))
             continue
         facts = list(labelled(body))
+        section = course_section(race, body)
+        if section != body:
+            facts = [fact for fact in facts if fact[0] != 'distances']
+            facts.extend(fact for fact in labelled(section) if fact[0] == 'distances')
         days = {v for k, v, _ in facts if k == 'race_date'}
         names = [''.join(v.split()).casefold() for k, v, _ in facts if k == 'title']
         named = title and all(title in name for name in names or [''.join(body.split()).casefold()])
@@ -202,9 +207,12 @@ def verify(race):
         notices = {}
         for url, body, images in docs:
             try:
-                notice = read_notice(race, body, images)
+                section = course_section(race, body)
+                notice = read_notice(race, section, images)
                 notices[url] = notice
                 for fact in notice.fields:
+                    if fact.field == 'distances' and section != body and fact.evidence not in section:
+                        continue
                     if not images and fact.evidence not in body:
                         issues.append(dict(source_url=url, message='원문 근거 불일치'))
                         continue

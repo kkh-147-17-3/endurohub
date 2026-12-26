@@ -95,6 +95,29 @@ class EventLinkTests(unittest.TestCase):
             enrich._harvest(page, race, {"fee"}, state, {})
         self.assertEqual(state["payload"]["distances"], [{"name": "42.195km"}, {"name": "5km", "fee": 40000}])
 
+    def test_enrichment_never_sends_previous_event_fees_to_extraction(self):
+        text = ("2027.01.30 (토) 겨울편 참가비 11K 80,000원 "
+                "지난 대회 2025.08.24 (일) 트레일런 참가비 44K 100,000원")
+        race = dict(title="겨울편", raceDate="2027-01-30", sportLabel="트레일런", identity="winter", slug="winter")
+        state = {"payload": {}, "downloads": {}}
+        with (patch.object(enrich, "_page_text", return_value=text),
+              patch.object(enrich, "extract_text", return_value=None) as extract,
+              patch.object(enrich, "_vision_fallback", return_value=None) as fallback):
+            enrich._harvest(MagicMock(), race, {"distances"}, state, {})
+        self.assertNotIn("44K", extract.call_args.args[1])
+        self.assertIn("11K", extract.call_args.args[1])
+        fallback.assert_not_called()
+
+    def test_map_inside_another_races_poster_is_not_a_course(self):
+        from crawler import extraction_api
+        for title, expected in [("제2회 GO대관령 노르딕워킹 페스티벌", "other"),
+                                ("대관령 시리즈 겨울편", "course"), (None, "course")]:
+            result = extraction_api._RaceImage(kind="course", has_route=True, has_map=True, edition_year=None,
+                                                is_bib=False, event_title=title)
+            with (patch.object(extraction_api, "_review_preview", return_value=b"preview"),
+                  patch.object(extraction_api, "_extract", return_value=result)):
+                self.assertEqual(extraction_api.classify_image(b"map", "2027 대관령 시리즈 겨울편", "2027-01-30"), expected)
+
     def test_road_photo_is_not_a_map_even_if_its_filename_says_course(self):
         from crawler import extraction_api
         for observed, expected in [

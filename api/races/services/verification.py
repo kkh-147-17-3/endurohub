@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from races.listing_cache import invalidate_listings
 from races.models import Race, RaceObservation, RacePendingChange, RaceVerification, missing_race_text
+from races.services.course_labels import matches_label
 from races.services.crawl_policy import REGISTRATION_FIELDS, can_fill_registration
 from races.services.enrichment import course_key
 from races.services.field_sources import is_roadrun, remember, supersede_roadrun
@@ -74,7 +75,7 @@ def course_proposal(current: list[Any] | None, observed: list[dict[str, Any]]) -
         name = item['name']
         key = course_key(name)
         matches = [i for i, old in enumerate(courses)
-                   if course_key((old.get('name') if isinstance(old, dict) else old) or '') == key]
+                   if matches_label((old.get('name') if isinstance(old, dict) else old) or '', name)]
         if len(matches) > 1 or key in seen:
             raise ValueError('동일 이름 출발 그룹 확인 필요')
         seen.add(key)
@@ -163,7 +164,16 @@ def record(snapshot: dict[str, Any], report: dict[str, Any]) -> None:
         try:
             validate_row(race, row)
             if row['field'] == 'distances':
-                row = dict(row, value=course_proposal(race.distances, row['value']))
+                observed = row['value']
+                proposed = course_proposal(race.distances, observed)
+                # Preserving missing values is not evidence they were verified.
+                if race.distances and (len(observed) < len(proposed) or any(
+                        item['fee'] is None for item in observed)):
+                    issues.append(dict(field='distances', source_url=row['source'],
+                                       message='종목 또는 참가비 누락 — 기존 정보 유지'))
+                    if proposed == race.distances:
+                        continue
+                row = dict(row, value=proposed)
             rows.append(row)
         except (ValueError, TypeError, AttributeError, KeyError, ValidationError):
             issues.append({'field': row.get('field'), 'message': '출처, 근거 또는 값 오류'})

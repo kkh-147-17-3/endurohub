@@ -15,6 +15,7 @@ from django.utils import timezone
 from races.constants import REGIONS
 from races.listing_cache import batch_listing_changes
 from races.models import Race, missing_race_text
+from races.services.course_labels import departure, matches_label
 from races.services.crawl_policy import PROVINCES, REGISTRATION_FIELDS, can_fill_registration, title_year_mismatch
 from races.services.merge_races import merged_source_race
 from races.services.field_sources import conflict as log_conflict, is_roadrun, owner, remember
@@ -819,8 +820,24 @@ class MarathonCrawlerService:
             return None
         merged = []
         changed = False
+        fees_only = True
         for course in courses:
             matches = [item for item in remaining if item['name'] == course['name']]
+            aliases = [item for item in remaining if matches_label(item['name'], course['name'])] if not matches else []
+            if aliases:
+                # A bare distance is not a new category. Resolve a named wave
+                # only by its own departure, never by position in the scrape.
+                start = course.get('start_time')
+                candidates = [item for item in aliases if not start or departure(item) == start]
+                if len(candidates) != 1:
+                    continue
+                wave = candidates[0]
+                remaining.remove(wave)
+                merged.append(wave)
+                if course.get('fee') is not None and course['fee'] != wave.get('fee'):
+                    wave['fee'] = course['fee']
+                    changed = True
+                continue
             if (len(matches) > 1 and not course.get('start_time')
                     and sum(item['name'] == course['name'] for item in courses) == 1):
                 # The list view may only mention a distance once, even when
@@ -839,6 +856,7 @@ class MarathonCrawlerService:
                 original_order.append(course)
                 merged.append(course)
                 changed = True
+                fees_only = False
                 continue
             remaining.remove(base)
             for field in ('distance_meter', 'start_time', 'fee', 'cutoff'):
@@ -846,12 +864,15 @@ class MarathonCrawlerService:
                 if value is not None and str(value).strip() and base.get(field) != value:
                     base[field] = value
                     changed = True
+                    if field != 'fee':
+                        fees_only = False
             merged.append(base)
         # Absence from one scrape is never evidence of a removal. A fee
         # change for a single course must leave other courses and waves intact.
         if not changed:
             return None
-        return original_order if remaining else merged
+        # A protected fee correction must retain the original wave order.
+        return original_order if remaining or fees_only else merged
 
     @staticmethod
     def _observed(field: str, value: Any) -> bool:

@@ -25,6 +25,18 @@ class VerificationTests(TestCase):
         ), {**dict(pages=1, issues=[], events=[], fields=list(fields)), **extra})
         self.race.refresh_from_db()
 
+    def test_short_distance_labels_do_not_duplicate_existing_winter_courses(self) -> None:
+        courses = [{'name': '스노우트레일런 11K', 'fee': 80000}, {'name': '스노우트레일런 5K', 'fee': 50000},
+                   {'name': '10.7km 트레킹', 'fee': 30000}, {'name': '키즈런 600m', 'fee': 30000},
+                   {'name': '키즈런 1.2km', 'fee': 30000}]
+        Race.objects.filter(pk=self.race.pk).update(distances=courses, locked_fields=['distances'])
+        self.receive(self.row('distances', [{'name': '11K', 'fee': 80000}, {'name': '5K', 'fee': 50000}]))
+        self.assertFalse(self.race.pending_changes.exists())
+        self.assertEqual(self.race.distances, courses)
+        run = self.race.verifications.get()
+        self.assertIn('종목 또는 참가비 누락', str(run.issues))
+        self.assertFalse(run.observations.filter(verified_at__isnull=False).exists())
+
     def test_full_alias_reviews_the_existing_fee_not_a_fourth_course(self) -> None:
         import json
         self.race.distances = [{'name': '42.195km', 'fee': 40000, 'start_time': '08:00'},

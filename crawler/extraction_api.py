@@ -13,6 +13,7 @@ from PIL import Image
 from pydantic import BaseModel, ValidationError
 
 from . import config
+from .identity import image_title_matches
 from .llm import _is_null_answer
 from .models import EnrichExtraction
 
@@ -34,6 +35,7 @@ class _RaceImage(BaseModel):
     has_route: bool
     edition_year: int | None
     is_bib: bool
+    event_title: str | None = None
 
 
 def _review_preview(data: bytes) -> bytes:
@@ -60,6 +62,7 @@ def classify_image(image: bytes, context: str, race_date: str | None = None) -> 
         "참가자 또는 완주자에게 주는 기념품 사진·시안은 giveaway. 불명확하면 unknown. "
         "edition_year에는 이미지 자체에 명시된 대회 연도 또는 지급품 해당 연도 네 자리 숫자만 쓴다. "
         "명시되지 않았거나 파일명·업로드 날짜·후원사 표기에만 나온 연도라면 null. 주변 문구의 연도를 사용하지 마라. "
+        "event_title에는 이미지 자체에 인쇄된 주된 대회명만 쓴다. 코스명, 참고 자료, 파일명으로 추정하지 말고 없으면 null. "
         "배번호 또는 등번호표가 이미지의 주제이면 지도 배경이나 경로가 있어도 is_bib은 true다. "
         "지도 위에 참가번호·성명·기념품 사이즈를 인쇄하는 영역이 있는 시안도 배번호다. "
         "여러 지급품 사진에 배번호가 함께 보이는 경우는 false. "
@@ -69,6 +72,9 @@ def classify_image(image: bytes, context: str, race_date: str | None = None) -> 
     if result.is_bib or (result.edition_year and race_date and str(result.edition_year) != race_date[:4]):
         return "other"
     if result.kind in ("course", "course_diagram"):
+        if result.event_title and race_date and not image_title_matches(
+                result.event_title, {"title": context.split("\n", 1)[0], "raceDate": race_date}):
+            return "other"
         return "course" if result.has_map and result.has_route else "other"
     return result.kind
 

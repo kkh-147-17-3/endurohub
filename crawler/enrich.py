@@ -206,7 +206,10 @@ def _page_text(page: Page) -> str:
 _COLLECT_IMGS_JS = """els => els.map(e => {
     const r = e.getBoundingClientRect();
     const block = e.closest('figure,li,td,section,article') || e.parentElement;
+    const card = e.closest('figure,article,li,td,a[href],.card');
     return {
+        label: e.alt || e.title,
+        card: (card?.querySelector('h1,h2,h3,h4,figcaption')?.innerText || card?.innerText || '').slice(0,160),
         context: [block?.previousElementSibling?.innerText?.slice(-60),
                   block?.innerText?.slice(0, 120)].filter(Boolean).join(' '),
         meta: [e.getAttribute('alt'), e.getAttribute('src'), e.getAttribute('class')]
@@ -222,7 +225,7 @@ _COLLECT_IMGS_JS = """els => els.map(e => {
 })"""
 
 
-def _course_image_urls(page: Page) -> list[str]:
+def _course_image_urls(page: Page, race: dict | None = None) -> list[str]:
     """alt/src/class에 코스 키워드가 있는 이미지의 절대 URL (아이콘 크기 배제).
 
     이미지마다 왕복하면(query_selector_all + get_attribute + bounding_box) meta
@@ -237,6 +240,8 @@ def _course_image_urls(page: Page) -> list[str]:
         return []
     urls: list[str] = []
     for img in found:
+        if race and identity.image_card_conflicts(img, race):
+            continue
         if not any(k in img["meta"] for k in COURSE_IMG_KEYWORDS):
             continue
         # 렌더 크기 0 은 비표시(display:none 등) — 기존 bounding_box() None 과 같이 통과시킨다
@@ -752,6 +757,8 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
     for img in image_candidates(page):
         if not img["src"] or min(img["w"], img["h"]) < ICON_MIN_SIDE:
             continue
+        if "course_images" in fields and identity.image_card_conflicts(img, race):
+            continue
         url = urljoin(page.url, img["src"])
         if not img.get("inline") and _SITE_ART.search(urlparse(url).path.rsplit("/", 1)[-1]):
             continue
@@ -792,7 +799,7 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
         hashes = state.setdefault("classified", set())
         if key in hashes:
             continue
-        prompt = f"{race['title']} {race['raceDate']} {context}"
+        prompt = f"{race['title']}\n{race['raceDate']} {context}"
         try:
             if key not in cache:
                 cache[key] = classify_image(image[1], prompt, race["raceDate"])
@@ -952,7 +959,8 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
 
     state: {'payload': dict, 'downloads': list, 'existing': list}  (existing = fee 병합용 distances 사본)
     """
-    text = _page_text(page)
+    body = _page_text(page)
+    text = identity.course_section(race, body)
     extraction: EnrichExtraction | None = None
     if text and (race.get("identity") or len(text) >= MIN_PAGE_TEXT) and ({"distances", "fee", "giveaways"} & remaining):
         user = (
@@ -970,7 +978,7 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
         distances = _validate_distances(extraction.distances if extraction else None, text)
         if race.get("identity"):
             distances = _guide_courses(text, distances)
-        if not distances:                                   # vision 폴백
+        if not distances and text == body:                  # 페이지 전체에서 다른 회차를 읽지 않는다
             raw = _vision_fallback(page, "distances", cache)
             if raw:
                 distances = _parse_vision_distances(raw)
@@ -984,7 +992,7 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
         extracted = _validate_distances(extraction.distances if extraction else None, text)
         fee_by_name = {_course_key(e["name"]): e["fee"] for e in extracted if e.get("fee")}
         changed = _merge_fees(existing, fee_by_name)
-        if not changed:                                     # vision 폴백
+        if not changed and text == body:
             raw = _vision_fallback(page, "fee", cache)
             if raw:
                 changed = _parse_vision_fees(raw, existing)
@@ -1009,7 +1017,7 @@ def _harvest(page: Page, race: dict, remaining: set[str], state: dict, cache: di
     if race.get("identity"):
         _classify_images(page, race, remaining, state, cache)
     elif "course_images" in remaining:
-        for u in _course_image_urls(page):
+        for u in _course_image_urls(page, race):
             dl = _page_image(page, u)
             if dl and classify_image(dl[1], race["title"], race.get("raceDate")) == "course":
                 state["downloads"].setdefault("course", []).append(dl)
@@ -1284,7 +1292,7 @@ def _check_entry_prices(page, race, state, cards):
         if (len(days) != 1 or not days[0] or not re.fullmatch(_event_date_pattern(race), days[0][0])
                 or _compact(label.partition("]")[2]) not in _compact(body)):
             return
-        prices = {_course_key(item["name"]): item["fee"] for item in _fee_table(body)}
+        prices = {_course_key(item["name"]): item["fee"] for item in _fee_table(identity.course_section(race, body))}
         for row in payload["distances"]:
             price = prices.get(_course_key(row["name"]))
             if price and row.get("fee") and row["fee"] != price:
@@ -1479,7 +1487,7 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                 r"대회일(?:시)?\s*[:：]?\s*" + _event_date_pattern(race), text,
             ):
                 continue
-            table = _fee_table(text)
+            table = _fee_table(identity.course_section(race, text))
             known = {_course_key(d["name"]) for d in [*rows, *state["existing"]] if d.get("name")}
             if table and known.intersection(_course_key(d["name"]) for d in table):
                 combined = {_course_key(row["name"]): row for row in rows}
@@ -1487,7 +1495,7 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                 state["payload"]["distances"] = list(combined.values())[:20]
                 break
         if "distances" in race["missing"] and matched:
-            _check_unlabelled_prices(state, page_text)
+            _check_unlabelled_prices(state, identity.course_section(race, page_text))
         _check_entry_prices(page, race, state, cards)
         for title, href in alerts:
             if not _visit(page, href, race, state):

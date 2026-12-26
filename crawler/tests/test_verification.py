@@ -12,6 +12,33 @@ class VerificationTests(unittest.TestCase):
             '접수기간 2026.12.02 오전 8시 ~ 2027.02.12 추가 접수기간 2027.02.15 ~ 2027.02.16')
 
     @patch('crawler.verification.collect')
+    def test_calendar_fees_must_belong_to_the_named_race_on_its_day(self, collect):
+        race = dict(self.race, title='2027 대관령 시리즈 겨울편', raceDate='2027-01-30', llm=True)
+        body = ('2027.01.30 (토) 다른 대회 참가비 7K 30,000원 '
+                '2027.01.30 (토) 2027 대관령 시리즈 겨울편 참가비 11K 80,000원 · 5K 50,000원 '
+                '지난 대회 2025.08.24 (일) 제2회 GO대관령 트레일런 참가비 44K 100,000원 '
+                '2024.08.25 (일) 제1회 GO대관령 트레일런 참가비 42K 100,000원')
+        collect.return_value = [(self.url, body, ())]
+        notice = verification.OfficialNotice(title=race['title'], race_date=race['raceDate'], events=[], fields=[
+            dict(field='distances', value=[dict(name='44K', fee=100000)], evidence='참가비 44K 100,000원')])
+        with patch('crawler.verification.read_notice', return_value=notice):
+            rows = [r for r in verification.verify(race)['fields'] if r['field'] == 'distances']
+        self.assertEqual([r['value'] for r in rows], [[dict(name='11K', fee=80000), dict(name='5K', fee=50000)]])
+        self.assertNotIn('지난 대회', rows[0]['evidence'])
+
+    @patch('crawler.verification.collect')
+    def test_only_other_card_has_fees_and_registration_dates_are_not_cards(self, collect):
+        for body, expected in [
+            ('2027.03.07 (일) 한강 마라톤 접수 중 2027.03.07 (일) 금강 마라톤 참가비 10K 50,000원', []),
+            ('2027.03.07 (일) 한강 마라톤 접수 중 2026.03.08 (일) 한강 마라톤 참가비 10K 50,000원', []),
+            ('대회명 한강 마라톤 대회일 2027.03.07 종목 10K 참가비 10K 40,000원 '
+             '접수기간 2026.12.02 ~ 2027.02.12', [[dict(name='10K', fee=40000)]]),
+        ]:
+            collect.return_value = [(self.url, body, ())]
+            fields = verification.verify(self.race)['fields']
+            self.assertEqual([r['value'] for r in fields if r['field'] == 'distances'], expected)
+
+    @patch('crawler.verification.collect')
     def test_official_fields_and_separate_phases(self, collect):
         collect.return_value = [(self.url, self.body, ())]
         report = verification.verify(self.race)

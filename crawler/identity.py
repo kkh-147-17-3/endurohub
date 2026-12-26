@@ -59,6 +59,39 @@ END_FIELD = re.compile(
 COURSE = re.compile(r"(?<!\S)(풀|하프|full|half|\d+(?:\.\d+)?\s*k(?:m)?)\s*코스\s*[:：]\s*", re.I)
 
 
+def image_title_matches(title, race):
+    """An explicitly named poster can use a shortened title, but not another edition."""
+    years = set(YEAR.findall(title))
+    if years and years != {race["raceDate"][:4]}:
+        return False
+    editions = set(EDITION.findall(title))
+    if editions and EDITION.search(race["title"]) and editions != set(EDITION.findall(race["title"])):
+        return False
+    printed = "".join(title_parts(title))
+    expected = "".join(title_parts(race["title"]))
+    return bool(printed and expected and (printed in expected or expected in printed))
+
+
+def image_card_conflicts(image, race):
+    if not race.get("raceDate") or not race.get("title"):
+        return False
+    # Ignore upload folders, global navigation and previous cards.
+    for text in (image.get("label"), image.get("card")):
+        if not text:
+            continue
+        day = DATE.search(text)
+        if day and relevant_date(text, day):
+            if iso_day(day) != race["raceDate"]:
+                return True
+            text = text[:day.start()] + " " + text[day.end():]
+        if re.search(r"마라톤|트레일런|페스티벌|레이스|marathon|\brace\b|대회명", text, re.I):
+            if not image_title_matches(text, race):
+                return True
+        elif re.match(r"^\s*20\d\d(?!\d)", text) and not text.strip().startswith(race["raceDate"][:4]):
+            return True
+    return False
+
+
 def meeting_point(text):
     text = re.sub(r"집결지\s*[·/]\s*도착지\s*", "집결지 ", text)
     candidates = []
@@ -181,6 +214,37 @@ def relevant_date(text, match):
     if not match or OTHER_DATE.search(text[max(0, match.start()-28):match.start()]):
         return False
     return not re.match(r"일?\s*(?:이전|이후)?\s*출생", text[match.end():])
+
+
+def iso_day(match):
+    return "%04d-%02d-%02d" % tuple(map(int, match.groups()))
+
+
+def course_section(race, body):
+    """Restrict flattened calendar text to a unique date + title before reading fees."""
+    current = re.split(r"(?<!\S)(?:지난|역대|이전)\s*대회(?=\s|$)", body, maxsplit=1)[0]
+    if not race.get("raceDate") or not race.get("title"):
+        return current
+    days = [day for day in DATE.finditer(current) if relevant_date(current, day)
+            and not re.search(r"(?:[~～–—-]|부터)\s*$", current[max(0, day.start()-8):day.start()])]
+    if len(days) < 2:
+        return current
+    # Notices, qualification deadlines and repeated guide headings aren't fee cards.
+    if not re.search(r"참가비|참가\s*종목|종목\s*[:：]", current[days[1].end():]):
+        return current
+    title = compact(race["title"])
+    matches = []
+    calendar = False
+    for index, day in enumerate(days):
+        stop = days[index + 1].start() if index + 1 < len(days) else len(current)
+        heading = re.sub(r"^일?\.?\s*(?:\([월화수목금토일](?:요일)?\))?", "", current[day.end():stop])
+        if compact(heading).startswith(title):
+            calendar = True
+            if iso_day(day) == race["raceDate"]:
+                matches.append(current[day.start():stop].strip())
+    if not calendar:
+        return current
+    return matches[0] if len(matches) == 1 else ""
 
 
 DATE_AND_VENUE = re.compile(

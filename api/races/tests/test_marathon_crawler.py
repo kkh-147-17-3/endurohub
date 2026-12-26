@@ -406,6 +406,20 @@ class RoadrunIdentityAndFeeTests(TestCase):
     def save(self, **values: Any) -> dict[str, Any]:
         return self.crawler.save_detailed_race({**self.row, **values})
 
+    def test_timed_labels_do_not_gain_two_fee_less_duplicates(self) -> None:
+        original = [{'name': '10km (오전 8시 출발)', 'fee': 60000},
+                    {'name': '10km (오전 11시 출발)', 'fee': 50000}]
+        Race.objects.filter(pk=self.race.pk).update(distances=original, locked_fields=['distances'])
+        for text in ('10km 11:00 08:00', '10km', '10km 08:00'):
+            self.save(distances=self.crawler.parse_distances(text))
+            self.assertFalse(self.pending.exists(), text)
+        self.race.refresh_from_db()
+        self.assertEqual(self.race.distances, original)
+        self.save(distances=[{'name': '10km', 'start_time': '11:00', 'fee': 55000},
+                             {'name': '10km', 'start_time': '08:00'}])
+        self.assertEqual(json.loads(self.pending.get().new_value or ''), [original[0], {**original[1], 'fee': 55000}])
+        self.assertTrue(self.pending.get().approve())
+
     def test_identity_change_cannot_apply_only_the_title_or_region(self) -> None:
         for fields in ({'title': '2098 다른 대회'}, {'title': '다른 대회', 'region': '대구'}):
             with self.subTest(fields=fields):

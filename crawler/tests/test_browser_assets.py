@@ -40,6 +40,26 @@ def test_external_image_from_verified_guide_goes_to_classifier(page, monkeypatch
 
 
 
+def test_course_maps_use_their_own_event_card_before_download(page, monkeypatch):
+    page.set_content("""
+        <base href="https://events.example/2024/uploads/">
+        <a href="/old"><h3>2025.05.17 제2회 GO대관령 노르딕워킹 페스티벌</h3>
+          <img alt="코스" width="500" height="400" src="nordic.jpg"></a>
+        <article><h3>2027.01.30 새해 마라톤</h3>
+          <img alt="코스" width="500" height="400" src="other.jpg"></article>
+        <figure><img alt="코스" width="500" height="400" src="winter.jpg">
+          <figcaption>2027.01.30 대관령 시리즈 겨울편</figcaption></figure>""")
+    race = dict(title="2027 대관령 시리즈 겨울편", raceDate="2027-01-30", identity="winter")
+    reads = []
+    monkeypatch.setattr(enrich, "_page_image", lambda p, url: reads.append(url) or ("map.jpg", b"map", "image/jpeg"))
+    monkeypatch.setattr(enrich, "classify_image", lambda *_: "course")
+    state = {"downloads": {}}
+    enrich._classify_images(page, race, {"course_images"}, state, {})
+    assert reads == ["https://events.example/2024/uploads/winter.jpg"]
+    assert len(state["downloads"]["course"]) == 1
+    assert enrich._course_image_urls(page, race) == reads
+
+
 def test_block_private_destinations_on_every_hop(monkeypatch):
     from crawler import public_assets
     from types import SimpleNamespace
