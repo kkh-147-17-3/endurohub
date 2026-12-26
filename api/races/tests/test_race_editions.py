@@ -33,6 +33,13 @@ class RaceEditionTests(APITestCase):
         return self.race('archive', title, race_date=self.previous,
                          registration_start=None, registration_end=None)
 
+    def past(self, slug: str, offset: int, **overrides: Any) -> Race:
+        fields: dict[str, Any] = {
+            'race_date': self.previous + timedelta(days=offset),
+            'registration_start': None, 'registration_end': None,
+        }
+        return self.race(slug, f'수원 달리기 {slug}', **(fields | overrides))
+
     def detail(self, race: Race) -> dict[str, Any]:
         with patch('races.views.track'):
             response = self.client.get(reverse('race-detail', kwargs={'slug': race.slug}))
@@ -43,6 +50,105 @@ class RaceEditionTests(APITestCase):
         ids.extend(row['id'] for group in data['relatedRaces'] for row in group['races'])
         self.assertEqual(len(ids), len(set(ids)))
         return data
+
+    def test_past_link_is_separate_from_next_edition_nearby_and_related(self) -> None:
+        source = self.archive('제1회 수원 호수마라톤')
+        edition = self.race('next', '제2회 수원 호수마라톤', status='registration_closed')
+        nearby = self.race('near', '광교 하프마라톤')
+        related = self.race('away', '제주 하프마라톤', region='제주')
+        before = self.detail(source)
+        self.assertEqual(before['nextEdition']['id'], edition.pk)
+        self.assertEqual([r['id'] for r in before['nearbyRaces']], [nearby.pk])
+        self.assertEqual([r['id'] for s in before['relatedRaces'] for r in s['races']], [related.pk])
+
+        other = self.past('한강-달리기', -7)
+        after = self.detail(source)
+        self.assertEqual(after['pastRaces'], [{
+            'id': other.pk, 'slug': other.slug, 'title': other.title, 'raceDate': other.race_date.isoformat(),
+        }])
+        for key in ('nextEdition', 'nearbyRaces', 'relatedRaces'):
+            self.assertEqual(after[key], before[key])
+
+    def test_past_links_match_exact_region_and_sport_within_45_days_of_start(self) -> None:
+        source = self.past('source', 0, race_end_date=self.previous + timedelta(days=3))
+        previous = self.past('previous', -45)
+        following = self.past('following', 45)
+        same_day = self.past('same-day', 0)
+        self.past('too-early', -46, race_end_date=self.previous - timedelta(days=44))
+        self.past('too-late', 46)
+        self.past('same-metro', 1, region='서울')
+        self.past('other-sport', -1, sport='swimming')
+        links = self.detail(source)['pastRaces']
+        self.assertCountEqual([r['id'] for r in links], [previous.pk, same_day.pk, following.pk])
+
+    def test_past_links_require_public_confirmed_schedules_on_both_sides(self) -> None:
+        from races.services.race_editions import past_races
+
+        source = self.past('source', 0)
+        valid = self.past('valid', 3)
+        pending = self.past('pending', 1)
+        RacePendingChange.objects.create(race=pending, field_name='race_date')
+        excluded = [
+            pending,
+            self.past('cancelled', 1, status='cancelled'),
+            self.past('notice', 1, description='대회가 취소되었습니다.'),
+            self.past('review', -1, schedule_under_review=True),
+            self.past('disputed', 1, organizer_review={'race_date': {}}),
+            self.past('invalid', -1, registration_end=self.previous),
+        ]
+        Race.objects.bulk_create([
+            Race(slug='broken/path', title='잘못된 주소', sport='running', region='경기', race_date=self.previous),
+            Race(slug='empty', title='...', sport='running', region='경기', race_date=self.previous),
+        ])
+        self.assertEqual(past_races(source), [valid])
+        for race in excluded:
+            with self.subTest(slug=race.slug):
+                self.assertEqual(past_races(race), [])
+
+    def test_past_links_take_the_nearest_four_without_reserving_either_side(self) -> None:
+        source = self.past('source', 0)
+        self.past('popular', -45, view_count=99999)
+        for offset in (4, 1, 3, 2):
+            self.past(f'later-{offset}', offset)
+        self.assertEqual([r['slug'] for r in self.detail(source)['pastRaces']],
+                         ['later-1', 'later-2', 'later-3', 'later-4'])
+
+        self.past('earlier', -1)
+        self.past('same-day-first', 0)
+        self.past('same-day-second', 0)
+        self.assertEqual([r['slug'] for r in self.detail(source)['pastRaces']],
+                         ['same-day-first', 'same-day-second', 'earlier', 'later-1'])
+
+    def test_past_links_skip_unknown_regions_and_sports_without_querying(self) -> None:
+        from races.services.race_editions import past_races
+
+        for index, fields in enumerate(({'region': '기타'}, {'region': ''}, {'sport': 'unknown'})):
+            source = self.past(f'unknown-{index}', 0, **fields)
+            self.past(f'neighbor-{index}', 1, **fields)
+            with self.subTest(fields=fields), self.assertNumQueries(0):
+                self.assertEqual(past_races(source), [])
+
+    def test_past_links_only_query_for_confirmed_finished_details(self) -> None:
+        from races.serializers import PastRaceSerializer
+        from races.services.race_editions import past_races
+
+        current = self.race('current', '진행 중인 대회', race_date=self.yesterday, race_end_date=self.today,
+                            registration_start=None, registration_end=None)
+        future = self.race('future', '접수 중인 대회', race_date=self.today + timedelta(days=14))
+        review = self.past('review', 0, schedule_under_review=True)
+        finished = self.race('finished', '어제 끝난 대회', race_date=self.yesterday,
+                             registration_start=None, registration_end=None)
+        with self.assertNumQueries(0):
+            for source in (current, future, review):
+                self.assertEqual(past_races(source), [])
+        self.assertEqual(past_races(finished), [])
+
+        for day in range(2, 32):
+            self.race(f'past-{day}', '지난 대회', race_date=self.today - timedelta(days=day),
+                      registration_start=None, registration_end=None)
+        with self.assertNumQueries(1):
+            data = PastRaceSerializer(past_races(finished), many=True).data
+            self.assertEqual([r['slug'] for r in data], ['past-2', 'past-3', 'past-4', 'past-5'])
 
     def test_next_edition_beats_popularity_and_survives_spacing_changes(self) -> None:
         old = self.archive(f'{self.previous.year} 나눔레이스 인 용인')

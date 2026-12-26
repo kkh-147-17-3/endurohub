@@ -486,6 +486,7 @@ export interface RaceDetailResponse {
 	editionAlertSubscribed?: boolean;
 	editionAlertAvailable?: boolean;
 	nearbyRaces?: Race[];
+	pastRaces?: { id: number; slug: string; title: string; raceDate: string }[];
 	relatedRaces: { label: string; races: Race[] }[];
 	relatedPosts: Post[];
 	reviews: Review[];

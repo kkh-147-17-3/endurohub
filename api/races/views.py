@@ -9,7 +9,7 @@ from typing import Any, Iterable, cast
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.db.models import (
     Avg,
@@ -51,13 +51,13 @@ from .listing_cache import listing_key
 from .constants import DISTANCE_CATEGORIES, REGIONS, SCHEDULE_FIELDS, SCHEDULE_REVIEW_FIELDS, SPORTS
 from .models import (
     DeviceToken, Race, RaceEditionAlert, RaceFavorite, RaceParticipation,
-    RacePendingChange, Review, ReviewLike, missing_race_text, schedule_errors,
+    RacePendingChange, Review, ReviewLike,
 )
 from .resolution import resolve_race, resolve_race_ids
 from .edition_guides import PUBLIC_COURSE_FIELDS
-from .publication import preferred_slug, public_races
+from .publication import has_public_schedule, preferred_slug, public_races
 from .services.crawl_policy import title_year_mismatch
-from .services.race_editions import edition_alert_eligible, next_edition, race_options
+from .services.race_editions import edition_alert_eligible, next_edition, past_races, race_options
 from .services.timeline import published
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
 from .status import cancellation_query
@@ -98,6 +98,7 @@ from .serializers import (
     HomeRaceRecordSerializer,
     HomeRegistrationSerializer,
     HomeReviewSerializer,
+    PastRaceSerializer,
     RaceFavoriteIdsSerializer,
     RaceListSerializer,
     RaceSerializer,
@@ -166,21 +167,6 @@ class HomeView(APIView):
         return Response(response_data)
 
 
-def _has_public_schedule(race: Race) -> bool:
-    # A disputed schedule is still visible to members and remains editable.
-    # Do not advertise that event or create an archive from it until reviewed.
-    if race.schedule_under_review or missing_race_text(race.title) or not race.slug.strip():
-        return False
-    # Legacy imports may predate validation in Race.save().
-    try:
-        Race.validate_public_slug(race.slug)
-    except ValidationError:
-        return False
-
-    # On-site registration and signups during multi-day events are valid.
-    return not schedule_errors(race.race_date, race.race_end_date, race.registration_start, race.registration_end)
-
-
 class HomeTodayView(APIView):
     """Registration starts and deadlines for today and the next seven KST dates."""
 
@@ -213,7 +199,7 @@ class HomeTodayView(APIView):
         }
         for race in candidates:
             start, close = race.registration_start, race.registration_end
-            if not start or not close or not _has_public_schedule(race):
+            if not start or not close or not has_public_schedule(race):
                 continue
             if race.race_end_date and race.race_end_date < race.race_date:
                 continue
@@ -688,6 +674,7 @@ class RaceDetailView(APIView):
             'editionAlertSubscribed': bool(alert and not alert.sent_at),
             'editionAlertAvailable': not next_edition and not alert and edition_alert_eligible(race),
             'nearbyRaces': RecommendationPreviewSerializer(nearby, many=True).data,
+            'pastRaces': PastRaceSerializer(past_races(race), many=True).data,
             'relatedRaces': [
                 {
                     'label': slot['label'],
@@ -775,7 +762,7 @@ def _public_months(year: int) -> list[str]:
         months: set[str] = set()
         for race in candidates.iterator():
             month = race.race_date.isoformat()[:7]
-            if month not in months and _has_public_schedule(race):
+            if month not in months and has_public_schedule(race):
                 months.add(month)
         result = sorted(months)
         cache.set(key, result, 300)
@@ -1270,7 +1257,7 @@ class SitemapView(APIView):
         calendar_lastmod: dict[str, date] = {}
         zone = timezone.get_default_timezone()
         for race in candidates.iterator():
-            if not _has_public_schedule(race):
+            if not has_public_schedule(race):
                 continue
             item: dict[str, Any] = {'slug': race.slug, 'updatedAt': race.updated_at}
             modified = timezone.localdate(race.updated_at, zone)

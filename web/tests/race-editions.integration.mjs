@@ -19,7 +19,14 @@ const away = race(11, 'away', { region: '서울', registrationEnd: date(5), days
 const localChoice = race(12, 'localchoice');
 const relatedRaces = [{ label: '연관 대회', races: [away, localChoice, other] }];
 const tail = [race(14, 'seventh'), race(15, 'eighth'), race(16, 'ninth')];
+const pastRaces = [-45, -4, 6, 45].map((offset, index) => ({
+    id: 20 + index, slug: '지난-수원-마라톤-' + index,
+    title: '수원 호수 마라톤 ' + index, raceDate: date(-320 + offset)
+}));
 const cases = {
+    history: { nextEdition: { ...next, ...closed }, nearbyRaces: local.slice(0, 3), pastRaces },
+    historyonly: { relatedRaces: [], pastRaces: pastRaces.slice(0, 1) },
+    nohistory: { pastRaces: [] },
     combined: {
         nearbyRaces: local.slice(0, 3),
         relatedRaces: [{ label: '연관 대회', races: [away, localChoice, other, ...tail] }]
@@ -94,6 +101,31 @@ function panel(html) {
 }
 const links = section => [...section.matchAll(/href="(\/races\/[^"]+)"/g)].map(m => m[1]);
 const nextPath = '/races/' + encodeURIComponent(next.slug);
+
+test('all four past races have visible canonical links in the initial HTML after the existing recommendations', async () => {
+    const html = await render('history');
+    assert.deepEqual(links(panel(html)), [nextPath]);
+    const related = html.split('id="related"')[1].split('</section>')[0];
+    assert.deepEqual(links(related), ['/races/near-3', '/races/near-4', '/races/near-5']);
+    assert.ok(html.indexOf('id="past-races"') > html.indexOf('id="related"'));
+    const past = html.split('id="past-races"')[1].split('</section>')[0];
+    assert.deepEqual(links(past), pastRaces.map(r => '/races/' + encodeURIComponent(r.slug)));
+    for (const r of pastRaces) {
+        assert.ok(past.includes(r.title));
+        assert.ok(past.includes('datetime="' + r.raceDate + '"'));
+    }
+    assert.doesNotMatch(past, /nofollow|<details|<button|접수 중|마감 임박/);
+});
+
+test('past links work on their own and disappear for empty or older API responses', async () => {
+    const html = await render('historyonly');
+    assert.doesNotMatch(html, /id="related"/);
+    assert.match(html, /id="past-races"/);
+    const past = html.split('id="past-races"')[1].split('</section>')[0];
+    assert.deepEqual(links(past), ['/races/' + encodeURIComponent(pastRaces[0].slug)]);
+    assert.doesNotMatch(await render('nohistory'), /id="past-races"/);
+    assert.doesNotMatch(await render('legacy'), /id="past-races"/);
+});
 
 test('first card experiment preserves A and promotes the local race only in B without nearby races', async () => {
     for (const [session, first, second] of [

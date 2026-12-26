@@ -7,10 +7,11 @@ from html import unescape
 from typing import Any
 
 from bs4 import BeautifulSoup
+from django.core.exceptions import ValidationError
 from django.db.models import Exists, F, Q
 from django.db.models.functions import Coalesce
 
-from .models import Race, RaceQuerySet
+from .models import Race, RaceQuerySet, missing_race_text, schedule_errors
 from .status import cancellation_query
 
 
@@ -60,6 +61,21 @@ def public_races() -> RaceQuerySet:
             sport=pair.sport, region=pair.region,
         )
     return rows
+
+
+def has_public_schedule(race: Race) -> bool:
+    # A disputed schedule is still visible to members and remains editable.
+    # Do not advertise that event or create an archive from it until reviewed.
+    if race.schedule_under_review or missing_race_text(race.title) or not race.slug.strip():
+        return False
+    # Legacy imports may predate validation in Race.save().
+    try:
+        Race.validate_public_slug(race.slug)
+    except ValidationError:
+        return False
+
+    # On-site registration and signups during multi-day events are valid.
+    return not schedule_errors(race.race_date, race.race_end_date, race.registration_start, race.registration_end)
 
 
 def preferred_slug(race: Race) -> str | None:

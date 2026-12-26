@@ -1363,6 +1363,21 @@
                     region={race.region} sportLabel={race.sportLabel} variant={data.firstCardVariant} sourceId={race.id} />
             {/key}
         {/if}
+        {#if archived && !data.canonicalSlug && data.pastRaces?.length}
+            <section id="past-races" class="rd-sec rd-past" aria-labelledby="past-races-title">
+                <h2 id="past-races-title" class="eh-h2">{race.region} 지역의 지난 {race.sportLabel} 대회</h2>
+                <ul>
+                    {#each data.pastRaces as other (other.id)}
+                        <li>
+                            <a class="eh-row eh-row--wide" href={raceCanonicalPath(other.slug)}>
+                                <time class="eh-data" datetime={other.raceDate}>{formatDate(other.raceDate)}</time>
+                                <span>{other.title}</span>
+                            </a>
+                        </li>
+                    {/each}
+                </ul>
+            </section>
+        {/if}
     </div>
 </div>
 
@@ -1681,6 +1696,19 @@
     .rd-incl-list span { color: var(--text-accent); font-weight: 700; }
 
     .rd-community { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding-bottom: var(--sp-8); }
+    .rd-past ul { display: grid; column-gap: var(--sp-6); margin-top: var(--sp-3); list-style: none; }
+    .rd-past li { min-width: 0; border-top: var(--border-hair); }
+    .rd-past a {
+        display: flex; align-items: baseline; gap: var(--sp-3); min-height: 44px; padding-block: var(--sp-3);
+        color: var(--text-strong); font-size: var(--text-body-sm); font-weight: 600; overflow-wrap: anywhere;
+    }
+    .rd-past time { flex: none; color: var(--text-muted); font-size: var(--text-caption); font-weight: 500; }
+    @media (min-width: 901px) {
+        .rd-past ul:has(li + li) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (hover: hover) and (pointer: fine) {
+        .rd-past a:hover { color: var(--text-accent); }
+    }
     .rd-invitation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
     .rd-invitation h2 { scroll-margin-top: calc(var(--header-height) + var(--sp-5)); }
     .rd-invitation p { color: var(--text-muted); font-size: var(--text-body-sm); margin-top: var(--sp-1); }

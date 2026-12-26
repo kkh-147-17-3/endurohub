@@ -1,18 +1,18 @@
-"""The next edition and bookable local alternatives for race detail pages."""
+"""The next edition, bookable alternatives and past races for race detail pages."""
 
 import math
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 from heapq import nsmallest
 from urllib.parse import urlsplit
 
 from django.db.models import Q
 from django.utils import timezone
 
-from ..constants import REGIONS, SCHEDULE_FIELDS
-from ..models import Race
-from ..publication import preferred_slug
+from ..constants import REGIONS, SCHEDULE_FIELDS, SCHEDULE_REVIEW_FIELDS, SPORT_LABELS
+from ..models import Race, RacePendingChange
+from ..publication import has_public_schedule, preferred_slug, public_races
 from .recommendations import eligible_races, public_link
 
 _EDITION = re.compile(r'(?:제\s*)?(?<!\d)(\d{1,3})\s*(회|차)|(?<!\d)(\d{1,3})(?:st|nd|rd|th)\b')
@@ -22,6 +22,7 @@ _AREAS = (
     ('부산', '울산', '경남'), ('광주', '전남'),
 )
 _RADIUS_KM = 80
+_PAST_WINDOW = timedelta(days=45)
 
 
 def _series(race: Race) -> tuple[str, int | None]:
@@ -185,3 +186,26 @@ def race_options(race: Race) -> tuple[Race | None, list[Race]]:
     if target.computed_status in ('registration_closed', 'finished', 'cancelled'):
         return edition, _nearby(target, race)
     return edition, []
+
+
+def past_races(race: Race) -> list[Race]:
+    """Closest start dates in the same province and sport, independent of entry recommendations."""
+    if race.region not in REGIONS or race.sport not in SPORT_LABELS:
+        return []
+    if race.event_review or race.registration_review or race.computed_status != 'finished':
+        return []
+    rows = public_races().by_status('finished').filter(
+        sport=race.sport, region=race.region,
+        race_date__range=(race.race_date - _PAST_WINDOW, race.race_date + _PAST_WINDOW),
+    ).exclude(organizer_review__has_any_keys=SCHEDULE_REVIEW_FIELDS).exclude(
+        pk__in=RacePendingChange.objects.filter(status='pending', field_name__in=SCHEDULE_FIELDS).values('race_id'),
+    ).only(
+        'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end', 'schedule_under_review',
+    ).order_by()
+    # Include the source in the same query so both ends must pass the same publication checks.
+    eligible = {other.pk: other for other in rows if has_public_schedule(other)}
+    if eligible.pop(race.pk, None) is None:
+        return []
+    return nsmallest(4, eligible.values(), key=lambda other: (
+        abs(other.race_date - race.race_date), other.race_date, other.pk,
+    ))

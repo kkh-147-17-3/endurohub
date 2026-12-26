@@ -255,6 +255,12 @@ class HomeRegistrationSerializer(RaceSerializer):
         ]
 
 
+class PastRaceSerializer(PublicRaceSerializer):
+    class Meta:
+        model = Race
+        fields = ['id', 'slug', 'title', 'race_date']
+
+
 class RecommendationPreviewSerializer(RaceSerializer):
     """The home page only needs dates, course options and public listing fields."""
 
