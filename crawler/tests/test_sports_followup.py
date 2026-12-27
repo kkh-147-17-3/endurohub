@@ -1,6 +1,25 @@
 from crawler.instagram_links import normalize_link, source_info
 
 
+def test_korea50k_expo_only_day_is_not_an_extra_race_day():
+    from bs4 import BeautifulSoup
+    from crawler.official_calendars import trail
+
+    def page(first_day):
+        def fetch(url):
+            data = ""
+            if url == "https://korea50k.com/racescheduleinfo":
+                data = ("KOREA 50K DDC 대회 일정 RACE DATE 2027. 4. 24(Sat.) "
+                        "행사 일정표 EVENT SCHEDULE 날짜 시간 진행 내용 장소 DAY1 4.23(금) "
+                        + first_day + " DAY2 4.24(토) 06:00 DDC50 (Wave A) 출발")
+            return BeautifulSoup(data, "html.parser")
+        return next(trail(fetch, {2027}))
+    expo = page("17:00 - 22:00 전 종목 사전 장비 검사 및 선수 등록 보산역 한미우호의광장 EXPO")
+    assert expo.event_date == "2027-04-24" and "4.23" not in expo.text
+    assert "보산역 한미우호의광장" in expo.text and "4.24" in expo.text
+    assert "4.23" in page("전 종목 사전 장비 검사 및 선수 등록 DDC10 출발").text
+
+
 def test_recheck_requires_fresh_official_and_exact_prior_observations():
     from crawler.recheck_organizers import recheck
     from crawler.official_extract import OfficialRace

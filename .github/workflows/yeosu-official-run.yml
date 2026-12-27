@@ -95,8 +95,9 @@ jobs:
             from races.models import InstagramRaceReview, Race
             start = datetime.fromisoformat(os.environ["SINCE"].replace("Z", "+00:00"))
             print("IMPORT", settings.RACE_AUTO_IMPORT_ENABLED, start)
+            created = set(Race.objects.filter(source="official_organizer", created_at__gte=start).values_list("pk", flat=True))
             for r in Race.objects.filter(source="official_organizer", updated_at__gte=start).order_by("pk"):
-                print("DB", "created" if r.created_at >= start else "updated", r.pk, r.sport, r.race_date, repr(r.title[:120]))
+                print("DB", "created" if r.pk in created else "updated", r.pk, r.sport, r.race_date, repr(r.title[:120]))
             for field in ("first_seen", "last_seen"):
                 qs = InstagramRaceReview.objects.filter(**{field + "__gte": start})
                 print("INBOX", field, list(qs.values("status", "bucket").annotate(total=Count("pk")).order_by("status", "bucket")))

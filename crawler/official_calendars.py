@@ -1,5 +1,5 @@
 """Public race guides with explicit event labels, separate from application and posting dates."""
-from datetime import date
+from datetime import date, timedelta
 import re
 from urllib.parse import urljoin
 
@@ -99,6 +99,21 @@ JEJU_SCHEDULE_SHA256 = "0cc4594a940ee734adc7bf58d0228cd070d1bc717281d0b0b766c34c
 OREUM = "https://www.jejuoreumtrailrunning.com/"
 
 
+def _race_schedule(body, dates):
+    """Keep the venue, but do not offer the expo-only check-in as a race date."""
+    day = date.fromisoformat(dates[0])
+    before = day - timedelta(days=1)
+    if dates[1]:
+        return body
+    expo = re.compile(
+        rf"DAY1 {before.month}\.{before.day}\([월화수목금토일]\) "
+        r"\d\d?:\d\d - \d\d?:\d\d 전 종목 사전 장비 검사 및 선수 등록 "
+        r"(?P<venue>[가-힣 ]{2,35}) EXPO(?: \([\d: ~-]+미정 / 브랜드별 상이\))? "
+        rf"(?=DAY2 {day.month}\.{day.day}\([월화수목금토일]\))"
+    )
+    return expo.sub(r"사전 장비 검사 및 선수 등록 장소 \g<venue> ", body)
+
+
 def trail(fetch, years):
     for slug, rules_slug, identity in (("46", "48", "울릉도"), ("158", "160", "정글")):
         url = "https://www.osk.run/" + slug
@@ -125,7 +140,7 @@ def trail(fetch, years):
         dates = period(body, r"대회\s*일정\s*RACE DATE", years)
         if dates and code in body and "KOREA 50K" in body:
             yield OfficialPage("trail_running", "KOREA 50K", url, f"{dates[0][:4]} KOREA 50K {code}({city})",
-                               body, event_date=dates[0], event_end_date=dates[1])
+                               _race_schedule(body, dates), event_date=dates[0], event_end_date=dates[1])
     doc = fetch(JEJU)
     body = text(doc)
     dates = period(body, r"(?:함께 달려요|대회\s*일정)", years)
