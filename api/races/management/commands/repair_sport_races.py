@@ -24,6 +24,17 @@ TRAILS = {
 SPEED = 'https://www.speedagency.kr/more.html?game_code='
 
 
+def yeosu_courses(race: Race) -> dict[str, Any]:
+    course = {'name': '메디오폰도 (84.9km)', 'fee': 60000, 'distance_meter': 84900}
+    if (race.pk == 788 and race.title == '제13회 여수시장배 여자만 메디오폰도'
+            and race.source == 'official_organizer' and race.sport == 'cycling'
+            and race.source_url == race.official_url == SPEED + '120'
+            and race.race_date == date(2027, 3, 27) and race.registration_end == date(2026, 12, 29)
+            and race.distances == [course, *[{'name': f'{n}K', 'distance_meter': n * 1000} for n in (16, 27, 40)]]):
+        return {'distances': [course]}
+    return {}
+
+
 def changes(race: Race) -> dict[str, Any]:
     if (race.pk == 788 and race.title == '제13회 여수시장배 여자만 메디오폰도'
             and race.source == 'official_organizer' and race.sport == 'cycling'
@@ -68,19 +79,27 @@ def serialize(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, cls=DjangoJSONEncoder)
 
 
+def audit_value(value: Any) -> str | None:
+    if value is None:
+        return None
+    return serialize(value) if isinstance(value, list) else str(value)
+
+
 class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument('--apply', action='store_true')
         parser.add_argument('--expected-preview')
+        parser.add_argument('--yeosu-courses-only', action='store_true')
 
     @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> str:
         lock_official_imports()
         updates: dict[int, dict[str, Any]] = {}
-        races = Race.objects.select_for_update().filter(pk__in=[*TRAILS, 788]).in_bulk()
+        courses_only = options['yeosu_courses_only']
+        races = Race.objects.select_for_update().filter(pk__in=[788] if courses_only else [*TRAILS, 788]).in_bulk()
         held = {}
         for pk, race in sorted(races.items()):
-            fields = changes(race)
+            fields = yeosu_courses(race) if courses_only else changes(race)
             if not fields:
                 continue
             protected = set(fields) | {'title', 'race_date', 'race_end_date'}
@@ -92,7 +111,7 @@ class Command(BaseCommand):
                 held[pk] = 'protected'
                 continue
             updates[pk] = fields
-        new = goseong()
+        new = None if courses_only else goseong()
         plan = {'updates': updates, 'held': held,
                 'create': {k: getattr(new, k) for k in ('title', 'race_date', 'start_time', 'location', 'status',
                                                        'distances', 'source_url', 'locked_fields')} if new else None,
@@ -109,11 +128,16 @@ class Command(BaseCommand):
                 for key, value in fields.items():
                     old = getattr(race, key)
                     RacePendingChange.objects.create(
-                        race=race, field_name=key, old_value=None if old is None else str(old),
-                        new_value=None if value is None else str(value), source='audit_20261227',
+                        race=race, field_name=key, old_value=audit_value(old),
+                        new_value=audit_value(value), source='audit_20261227',
                         status='approved', reviewed_by='repair_sport_races', reviewed_at=timezone.now(),
                     )
                     setattr(race, key, value)
-                race.save(update_fields=[*fields, 'updated_at'])
-                remember(race, fields, 'official' if race.source == 'official_organizer' else 'roadrun', race.source_url)
+                if 'distances' in fields:
+                    race.lock_fields_for_edit(['distances'])
+                    race.save(update_fields=['distances', 'locked_fields', 'updated_at'])
+                    remember(race, fields, 'admin', race.source_url)
+                else:
+                    race.save(update_fields=[*fields, 'updated_at'])
+                    remember(race, fields, 'official' if race.source == 'official_organizer' else 'roadrun', race.source_url)
         return serialize({**plan, 'fingerprint': fingerprint, 'apply': options['apply']})
