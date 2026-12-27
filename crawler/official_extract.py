@@ -124,8 +124,16 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = (), *,
     if race.registration_phase == "additional" or _ADDITIONAL.search(race.registration_status_evidence or ""):
         return _review("추가 모집과 일반 접수 정보 구분 필요")
     quote = race.amateur_evidence
+    # KOREA 50K lists birth cutoffs per course. Invitation/discount thresholds
+    # elsewhere on the same page do not establish eligibility.
+    age_table = re.search(r"종목별\s*참가\s*연령\s*기준.{0,450}", payload["text"])
+    age_eligible = (
+        page.url in {"https://korea50k.com/racescheduleinfo", "https://korea50k.com/ccinfo"}
+        and age_table and _normalize_text(quote) in _normalize_text(age_table[0])
+        and re.search(r"연령\s*제한\s*없음|(?:19|20)\d\d\.\s*\d\d?\.\s*\d\d\.?\s*이전\s*출생", quote)
+    )
     if (_EXCLUDED.search(quote) or _RESTRICTED.search(quote) or _PRO_ONLY.search(quote)
-            or not (_AMATEUR.search(quote) or _PARTICIPATION.search(quote))):
+            or not (_AMATEUR.search(quote) or _PARTICIPATION.search(quote) or age_eligible)):
         return _review("일반 참가 자격 확인 필요")
     source = _normalize_text(page.title + "\n" + payload["text"])
     if not images and any(_normalize_text(item) not in source for item in (quote, race.event_evidence)):

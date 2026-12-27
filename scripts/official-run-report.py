@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import datetime
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +18,7 @@ for name in ("latest.json", "failed.json"):
     if datetime.fromisoformat(report["checked_at"]) < start:
         continue
     print("REPORT", name, report["checked_at"], report["status"], report.get("db_rows_compared"))
+    print("LINKS", report.get("instagram_links"))
     for sport, stats in report.get("discovery", {}).items():
         print("FOUND", sport, stats, report.get("discipline_counts", {}).get(sport))
     accounts = report.get("instagram_accounts", [])
@@ -34,10 +36,20 @@ for name in ("latest.json", "failed.json"):
         social = 0
         for item in report.get(bucket, []):
             event = item.get("event") or item
+            if bucket == "new" or any(word in (event.get("title") or "") for word in (
+                    "백두대간", "울릉도", "제주국제", "제주 국제", "가평", "봄바람", "50K", "생활체육수영")):
+                posts = set()
+                for url in [item.get("source_url"), *item.get("sources", [])]:
+                    if isinstance(url, str) and (m := re.fullmatch(
+                            r"https://(?:www\.)?instagram\.com/((?:reel|p|tv)/[A-Za-z0-9_-]+)/*(?:\?.*)?", url)):
+                        posts.add("https://www.instagram.com/" + m[1] + "/")
+                safe = {k: event.get(k) for k in ("title", "event_date", "event_end_date", "location", "region",
+                        "registration_start", "registration_end", "registration_status", "distances")}
+                print("EVIDENCE", bucket, repr(safe)[:720], sorted(posts)[:6])
             host = urlsplit(item.get("source_url") or "").hostname
             hosts[host] += 1
             social += bool(item.get("reporters") or host in ("instagram.com", "www.instagram.com"))
-            if bucket not in ("unchanged", "excluded") or "여수" in event.get("title", ""):
-                print("ENTRY", bucket, host, repr(event.get("title", "")[:90]), event.get("event_date"),
+            if bucket not in ("unchanged", "excluded") or "여수" in (event.get("title") or ""):
+                print("ENTRY", bucket, host, repr((event.get("title") or "")[:90]), event.get("event_date"),
                       repr(str(item.get("reason", "")).split("http")[0][:120]), item.get("reporters", []))
         print("BUCKET", bucket, len(report.get(bucket, [])), "social", social, dict(hosts))

@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from . import config
+from .extraction_api import InvalidExtraction
 from .instagram_client import InstagramAuthError, InstagramClient, InstagramError, InstagramPost
 from .instagram_extract import (
     UNKNOWN_ELIGIBILITY, InstagramExtraction, RaceAnnouncement, _ADDITIONAL, _EXCLUDED, _NOT_RACE,
@@ -134,8 +135,17 @@ def _extract_from_post(
     errors: list[str] = []
     categories = []
 
+    retried = False
+
     def read(image: bytes | None) -> None:
-        result = extractor(post.caption, image)
+        nonlocal retried
+        try:
+            result = extractor(post.caption, image)
+        except InvalidExtraction:
+            if retried:
+                raise
+            retried = True
+            result = extractor(post.caption, image)
         categories.append(result.category)
         events.extend(result.events)
 
@@ -143,10 +153,13 @@ def _extract_from_post(
     for url in post.image_urls[:image_limit]:
         try:
             image = client.fetch_image(url)
-            read(image)
             images_read += 1
-        except (InstagramError, RuntimeError, ValueError) as exc:
+            read(image)
+        except (InstagramError, ValueError) as exc:
             errors.append(str(exc))
+        except RuntimeError as exc:
+            errors.append(str(exc))
+            break
     if not images_read and post.caption.strip():
         try:
             read(None)

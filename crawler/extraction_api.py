@@ -24,6 +24,10 @@ _DATA_ONLY = (
 _Result = TypeVar("_Result", bound=BaseModel)
 
 
+class InvalidExtraction(RuntimeError):
+    """The provider returned an answer but its structured fields did not validate."""
+
+
 class _PosterExtraction(BaseModel):
     value: str | None
 
@@ -121,7 +125,9 @@ def _extract(prompt: str, model: type[_Result], image: bytes | tuple[bytes, ...]
             SystemMessage(content=_DATA_ONLY),
             HumanMessage(content=content if images else prompt),
         ])
-    except (OpenAIError, OutputParserException, ValidationError) as exc:
+    except (OutputParserException, ValidationError) as exc:
+        raise InvalidExtraction(f"OpenAI 대회 정보 추출 실패 ({type(exc).__name__})") from None
+    except OpenAIError as exc:
         raise RuntimeError(f"OpenAI 대회 정보 추출 실패 ({type(exc).__name__})") from None
     if parsed is None:
         raise RuntimeError("OpenAI에서 대회 정보 추출 결과를 받지 못했습니다")

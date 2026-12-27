@@ -169,7 +169,28 @@ def resolve_post_links(hints: list[PostLink], verified: list[Verified], sports: 
             fetch = OfficialFetcher(session, {host}, issues, link_policy=normalize_link)
             landing = url
             selected = {url: items}
-            if url not in checked and url not in held:
+            if url in {"https://www.xcworks.com/", "https://www.xcworks.com/main/main.html",
+                       "https://www.xcworks.com/sub/race.html", "https://www.osk.run/"}:
+                # These homepages list several events. Match only a full edition name
+                # from an independently collected guide, never an arbitrary caption URL.
+                selected = defaultdict(list)
+                for hint in items:
+                    caption = "".join(hint.caption.casefold().split())
+                    targets = []
+                    for race, _ in verified:
+                        title = "".join(race.event.title.casefold().split())
+                        year = race.event.event_date[:4]
+                        if (urlsplit(race.source_url).hostname != host or year not in caption
+                                or race.event.discipline not in hint.disciplines):
+                            continue
+                        name = title.removeprefix(year).removesuffix("대회")
+                        if len(name) >= 5 and name in caption:
+                            targets.append(race.source_url)
+                    if len(targets) == 1:
+                        selected[targets[0]].append(hint)
+                    else:
+                        _hold(report, [hint], choices, landing, "공식 목록에서 같은 연도의 대회 한 건을 특정할 수 없습니다.")
+            elif url not in checked and url not in held:
                 if stats["visited"] >= min(limit or _MAX_PAGES, _MAX_PAGES):
                     _hold(report, items, choices, url, "이번 실행의 공식 링크 판독 한도 초과")
                     continue

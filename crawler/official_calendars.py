@@ -94,18 +94,31 @@ def swimming(fetch, years, attachments):
 
 
 JEJU = "https://www.jejutrail.com/"
+JEJU_SCHEDULE = "https://cdn.imweb.me/thumbnail/20261210/0cbd51d073234.png"
+JEJU_SCHEDULE_SHA256 = "0cc4594a940ee734adc7bf58d0228cd070d1bc717281d0b0b766c34cd5bb23f5"
 OREUM = "https://www.jejuoreumtrailrunning.com/"
 
 
 def trail(fetch, years):
-    for slug in ("46", "158"):
+    for slug, rules_slug, identity in (("46", "48", "울릉도"), ("158", "160", "정글")):
         url = "https://www.osk.run/" + slug
-        body = text(fetch(url))
+        doc = fetch(url)
+        body = text(doc)
         title = re.search(r"대회명\s*:\s*([^▣]{1,80}트레일[^▣]{0,30})\s*▣", body)
         dates = period(body, r"▣\s*일\s*시", years)
         if title and dates:
+            links = ()
+            if identity in title[1] and any(
+                text(a) == "대회규정" and a.get("href") == "/" + rules_slug
+                for a in doc.select("a[href]")
+            ):
+                rules_url = urljoin(url, "/" + rules_slug)
+                rules = text(fetch(rules_url))
+                if "대회규정" in rules and re.search(r"참가\s*자격", rules):
+                    body += "\n" + rules
+                    links = (rules_url,)
             yield OfficialPage("trail_running", "아웃도어스포츠코리아", url, title[1].strip(), body,
-                               event_date=dates[0], event_end_date=dates[1])
+                               event_date=dates[0], event_end_date=dates[1], evidence_urls=links)
     for slug, city, code in (("racescheduleinfo", "동두천", "DDC"), ("ccinfo", "춘천", "CC")):
         url = "https://korea50k.com/" + slug
         body = text(fetch(url))
@@ -117,14 +130,24 @@ def trail(fetch, years):
     body = text(doc)
     dates = period(body, r"(?:함께 달려요|대회\s*일정)", years)
     if dates and doc.title and "제주국제트레일러닝" in text(doc.title) and dates[0][:4] in text(doc.title):
+        body = body.split("상호명:")[0].split("사업장 주소")[0]
+        status = "closed" if "접수 마감" in body else "unknown"
         rules = JEJU + "64"
-        details = text(fetch(rules))
+        details = text(fetch(rules)).split("상호명:")[0]
         links = ()
         if dates[0][:4] + " 제주국제트레일러닝" in details:
             body += "\n" + details
             links = (rules,)
+        images = ()
+        if (dates == ("2027-04-08", "2027-04-11") and links
+                and any(text(a) == "100K" for a in doc.select('a[href="/67"]'))):
+            course = fetch(JEJU + "67")
+            if (course.title and text(course.title) == text(doc.title)
+                    and course.find(attrs={"data-bg": f"url({JEJU_SCHEDULE})"})):
+                links += (JEJU + "67",)
+                images = (JEJU_SCHEDULE,)
         yield OfficialPage("trail_running", "트레일월드", JEJU, text(doc.title), body, evidence_urls=links,
-                           event_date=dates[0], event_end_date=dates[1])
+                           event_date=dates[0], event_end_date=dates[1], image_urls=images, status=status)
     body = text(fetch(OREUM))
     dates = period(body, r"제주\s*오름\s*트레일\s*일정", years)
     if dates:
@@ -138,13 +161,43 @@ BINGGRAE = "https://www.binggraegranfondo.com/sub/event.html"
 JINAN = "https://jtvplus.com/page/01.php"
 
 
+def _xc_first_round(doc, years):
+    """Only split a single table whose second round explicitly sells cancellations."""
+    rows = doc.select("tr")
+    first = [r for r in rows if re.match(r"1차\s*접수", text(r))]
+    second = [r for r in rows if re.match(r"2차\s*접수", text(r))]
+    if len(first) != 1 or len(second) != 1 or not re.search(r"1차\s*취소분", text(second[0])):
+        return None
+    table = first[0].find_parent("table")
+    if not table or second[0].find_parent("table") is not table:
+        return None
+    label = r"(?:접수|Registration)\s*"
+    signup_years = years | {y - 1 for y in years}
+    start = period(text(first[0]), label, signup_years)
+    later = period(text(second[0]), label, signup_years)
+    if not start or not later or start[0] >= later[0]:
+        return None
+    second[0].decompose()
+    for row in table.select("tr"):
+        if re.match(r"환불\s*안내", text(row)) and "2차" in text(row):
+            row.decompose()
+    return start[0]
+
+
 def cycling(fetch, years):
+    closed = set()
     guides = {BINGGRAE: "빙그레", JINAN: "투르 드 진안고원"}
     for link in fetch(XC_LIST).select("a[href]"):
         if re.fullmatch(r"/sub/race\.html\?type=view&wrNo=[1-9]\d{0,7}", link["href"]):
             guides[XC + link["href"]] = "XCWORKS"
+            menu = link.find_parent("ul", class_="link")
+            if (menu and len(menu.select('a[href*="wrNo="]')) == 1
+                    and any(text(row).replace(" ", "") == "접수마감" for row in menu.select("li"))):
+                closed.add(XC + link["href"])
     for url, organizer in list(guides.items())[:22]:
-        body = text(fetch(url))
+        doc = fetch(url)
+        start = _xc_first_round(doc, years) if organizer == "XCWORKS" else None
+        body = text(doc)
         heading = re.search(r"(?:행사명|대회명)\s*(?:TITLE|:)?\s*(.{3,100}?)\s+(?:일시\s*/\s*장소|대회기간)", body)
         dates = period(body, r"(?:일시\s*/\s*장소(?:\s*Date/\s*Venue)?|대회기간)", years)
         if not heading or not dates:
@@ -153,4 +206,5 @@ def cycling(fetch, years):
         if not re.search(r"그란폰도|메디오폰도|사이클|자전거|MTB|백두대간챌린지|투르 드 진안고원", title, re.I):
             continue
         yield OfficialPage("cycling", organizer, url, title, body, event_date=dates[0], event_end_date=dates[1],
+                           registration_start=start, status="closed" if url in closed else "unknown",
                            evidence_urls=(XC_LIST,) if organizer == "XCWORKS" else ())

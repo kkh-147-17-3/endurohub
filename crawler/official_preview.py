@@ -25,6 +25,7 @@ from .official_comparison import attach_leads, compare, group_leads, same_event,
 from .official_documents import read_document
 from .official_extract import Assessment, OfficialRace, VerifiedRegistrationDeadline, assess
 from .official_source import OfficialAttachment, OfficialFetcher, OfficialPage, allowed_url
+from .official_calendars import JEJU, JEJU_SCHEDULE, JEJU_SCHEDULE_SHA256
 from .official_link_discovery import Verified, resolve_post_links
 from .official_swimming_notice_match import select_notice, superseded_ends
 
@@ -266,7 +267,19 @@ def _assess_page(
     if deadline_issue:
         report["review"].append({**source, "reason": " ".join(filter(None, [deadline_issue, incomplete]))})
         return None
-    images = (*tuple(fetch.poster(url) for url in page.image_urls[:2]), *document_images)
+    if page.url == JEJU and page.image_urls == (JEJU_SCHEDULE,):
+        # Pin the exact organizer slide, without extending the allowlist to a shared CDN.
+        poster = OfficialFetcher(fetch.session, {"cdn.imweb.me"}, issues, allowed_urls={JEJU_SCHEDULE})
+        schedule = poster.poster(JEJU_SCHEDULE)
+        if hashlib.sha256(schedule).hexdigest() != JEJU_SCHEDULE_SHA256:
+            report["review"].append({**source, "reason": "제주 공식 일정표 변경 또는 조회 실패"})
+            return None
+        # Slide 11 separates April 8 check-in from all three stage starts.
+        page = replace(page, location="제주 성읍민속마을·하도해수욕장·조랑말체험공원",
+                       text=page.text + "\n제주 100K 공식 일정표 기준 4월 8일 체크인, 4월 9~11일 스테이지 경기.")
+        images = (schedule,)
+    else:
+        images = (*tuple(fetch.poster(url) for url in page.image_urls[:2]), *document_images)
     if not all(images):
         report["review"].append({**source, "reason": "공식 요강 이미지 조회 실패"})
         return None
@@ -274,6 +287,8 @@ def _assess_page(
         materials = asdict(page)
         del materials["attachments"]
         version = "official-swimming-documents-v2" if sport == "swimming" else "official-v5"
+        if urlsplit(page.url).hostname == "korea50k.com":
+            version = "official-korea50k-age-v1"
         inputs = [version, materials, [hashlib.sha256(image).hexdigest() for image in images]]
         if deadline_update:
             inputs += ["registration-deadline-notice-v1", asdict(deadline_update)]

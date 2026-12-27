@@ -6,6 +6,9 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 
 # Reviewed race sites only. Adding an account to the watchlist must not grant network access.
 _SOURCES = {
+    "xcworks.com": ("XCWORKS", ("cycling",)),
+    "osk.run": ("아웃도어스포츠코리아", ("trail_running",)),
+    "jejutrail.com": ("트레일월드", ("trail_running",)),
     "yhitf.co.kr": ("연합뉴스 하남 국제 트레일런 페스티벌", ("trail_running",)),
     "zeiss-smilerace.kr": ("자이스 스마일 레이스 사무국", ("marathon",)),
     "emarathon.or.kr": ("런코리아", ("marathon",)),
@@ -94,6 +97,14 @@ def _path_ok(path: str, host: str) -> bool:
     if not path.startswith("/") or "//" in path:
         return False
     site = host.removeprefix("www.")
+    if site == "xcworks.com":
+        return path in {"/", "/main/main.html", "/sub/race.html"}
+    if site == "osk.run":
+        return path in {"/", "/46", "/158"}
+    if site == "jejutrail.com":
+        return path == "/"
+    if site == "korea50k.com" and path in {"/racescheduleinfo", "/ccinfo"}:
+        return True
     if site == "zeiss-smilerace.kr":
         return path in _ZEISS_PATHS
     if site == "yhitf.co.kr":
@@ -132,11 +143,26 @@ def normalize_link(url: str) -> str | None:
     for key, value in pairs:
         if key.lower().startswith("utm_") or key.lower() in _TRACKING:
             continue
-        pattern = r"[0-9]{1,16}" if key in _PUBLIC_IDS else _PUBLIC_PARAMS.get(key)
+        if host.removeprefix("www.") == "xcworks.com" and path == "/sub/race.html":
+            pattern = {"type": "view", "wrNo": r"[1-9][0-9]{0,7}"}.get(key)
+        else:
+            pattern = r"[0-9]{1,16}" if key in _PUBLIC_IDS else _PUBLIC_PARAMS.get(key)
         if not pattern or key in params or not re.fullmatch(pattern, value):
             return None
         params[key] = value
     site = host.removeprefix("www.")
+    if site in {"xcworks.com", "osk.run", "jejutrail.com"}:
+        if site == "xcworks.com" and path == "/sub/race.html" and params:
+            if set(params) != {"type", "wrNo"}:
+                return None
+            params = {"type": "view", "wrNo": params["wrNo"]}
+        elif params:
+            return None
+        host = "www." + site
+    if site == "korea50k.com" and path in {"/racescheduleinfo", "/ccinfo"}:
+        if params:
+            return None
+        host = site
     if params and (site in _CAMPAIGNS or site in {"zeiss-smilerace.kr", "yhitf.co.kr"}
                    or (site == "mara1080.com" and _MARA1080_EVENT.fullmatch(path))
                    or (site == "rocknrun.kr" and path.rstrip("/") in _ROCKNRUN_PATHS)):

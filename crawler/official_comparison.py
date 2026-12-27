@@ -43,8 +43,22 @@ def _same_title(event: RaceAnnouncement, title: str) -> bool:
 
 
 def same_event(event: RaceAnnouncement, other: RaceAnnouncement) -> bool:
-    return (event.discipline == other.discipline and _same_title(event, other.title)
-            and _overlaps(event, other.event_date, other.event_end_date))
+    if event.discipline != other.discipline or not _overlaps(event, other.event_date, other.event_end_date):
+        return False
+    if _same_title(event, other.title):
+        return True
+    if event.discipline != "trail_running":
+        return False
+    a, b = (_race_title(e.title, e.event_date[:4]) for e in (event, other))
+    if {a, b} == {"울릉도국제트레일러닝대회", "uiit울릉도국제트레일러닝대회"}:
+        return event.event_date == other.event_date
+    # The 100K starts the morning after check-in. Do not collapse separate course posts.
+    base = "파타고니아제주국제트레일러닝"
+    if {a, b} != {base, base + "100k"}:
+        return False
+    festival, course = (event, other) if a == base else (other, event)
+    return (festival.event_date, festival.event_end_date, course.event_date) == (
+        "2027-04-08", "2027-04-11", "2027-04-09") and course.event_end_date in (None, "2027-04-11")
 
 
 def _same_place(first: str | None, second: str | None) -> bool:
