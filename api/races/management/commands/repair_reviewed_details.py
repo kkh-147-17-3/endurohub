@@ -48,6 +48,9 @@ class Command(BaseCommand):
             if race.schedule_under_review or race.computed_status == 'cancelled' or race.period_race:
                 held[pk] = 'schedule'
                 continue
+            if 'sport' in after and race.records.exists():
+                held[pk] = 'linked result'
+                continue
             if ('distances' in after
                     and set(Race.distance_names(before['distances'])) - set(Race.distance_names(after['distances']))
                     and race.records.exclude(course_code='').exists()):

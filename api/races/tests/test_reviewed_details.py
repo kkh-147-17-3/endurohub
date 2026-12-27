@@ -31,6 +31,29 @@ class ReviewDetailsTests(TestCase):
         self.assertEqual(self.race.start_time, time(11, 30))
         self.assertFalse(RacePendingChange.objects.exists())
 
+    def test_sport_reclassification_holds_if_a_member_has_a_linked_result(self) -> None:
+        from django.contrib.auth.models import User
+        from races.management.commands.repair_reviewed_details import REVIEW
+
+        identity, before, _, _ = REVIEW[709]
+        race = Race.objects.create(pk=709, region='전북', **identity, **before)
+        Race.objects.filter(pk=race.pk).update(sport='running')
+        race.records.create(user=User.objects.create_user(username='finisher'), sport='running',
+                            distance='18km', duration_seconds=7200)
+        self.assertNotIn('709', self.run_review()['updates'])
+
+    def test_first_trail_day_is_not_the_sunday_edition(self) -> None:
+        race = Race.objects.create(pk=709, slug='2026-쿨밸리트레일레이스-2', sport='trail_running',
+                                   race_date=date(2026, 7, 18), title='2026 쿨밸리트레일레이스',
+                                   distances=[{'name': '18km', 'distance_meter': 18000}],
+                                   region='전북', location='장수종합경기장', source='crawl')
+        Race.objects.filter(pk=race.pk).update(sport='running')
+        self.run_review(apply=True, expected_preview=self.run_review()['fingerprint'])
+        race.refresh_from_db()
+        self.assertEqual(race.sport, 'trail_running')
+        self.assertEqual(race.distances, [{'name': '18km', 'fee': 90000, 'distance_meter': 18600}])
+        self.assertEqual(race.race_date, date(2026, 7, 18))
+
     def test_linked_course_code_prevents_replacing_the_course_list(self) -> None:
         from django.contrib.auth.models import User
         from races.management.commands.repair_reviewed_details import REVIEW
@@ -54,10 +77,13 @@ class ReviewDetailsTests(TestCase):
     def test_fixed_review_only_uses_matching_editions_and_preserves_course_details(self) -> None:
         from races.management.commands.repair_reviewed_details import REVIEW
 
-        self.assertEqual(set(REVIEW), {33, 41, 47, 86, 96, 147, 212, 283, 333, 359, 427, 437, 706, 708, 799})
+        self.assertEqual(set(REVIEW), {33, 41, 47, 86, 96, 147, 212, 283, 333, 359, 427, 437, 706, 708, 709, 799})
         for pk, (identity, before, _, _) in REVIEW.items():
             if pk != 47:
                 Race.objects.create(pk=pk, region='기타', **identity, **before)
+                if pk == 709:
+                    # Recreate the imported classification before the title-based auto-correction.
+                    Race.objects.filter(pk=pk).update(sport='running')
         plan = self.run_review()
         self.assertEqual(len(plan['updates']), len(REVIEW))
         Race.objects.filter(pk=427).update(start_time=time(8))

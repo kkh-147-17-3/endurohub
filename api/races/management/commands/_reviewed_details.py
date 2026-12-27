@@ -318,6 +318,19 @@ REVIEW: dict[int, tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]] = 
         ),
         'https://mara1080.com/event/48ef8481-d64a-4806-85ed-27293c4ea478',
     ),
+    709: (
+        dict(
+            slug='2026-쿨밸리트레일레이스-2',
+            title='2026 쿨밸리트레일레이스',
+            race_date=date(2026, 7, 18),
+            race_end_date=None,
+            source='crawl',
+            location='장수종합경기장',
+        ),
+        dict(sport='running', distances=[{'name': '18km', 'distance_meter': 18000}]),
+        dict(sport='trail_running', distances=[{'name': '18km', 'distance_meter': 18600, 'fee': 90000}]),
+        'https://rocknrun.kr/coolvalleytrailrace_info',
+    ),
     799: (
         dict(
             slug='2027-무안-해안-노을길-걷기-및-마라톤',
