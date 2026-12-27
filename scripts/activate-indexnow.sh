@@ -6,7 +6,7 @@ main=be22f7d651bc4dd9bb725350e7bdf02a
 blog=4d88137abca84fda858a91ffea35cc70
 check_key() {
     local body
-    body=$(curl -fsS --max-time 15 "https://$1/$2.txt") && [[ "$body" == "$2" ]]
+    body=$(curl -fsS -A 'EnduroHub release check' --max-time 15 "https://$1/$2.txt") && [[ "$body" == "$2" ]]
 }
 
 docker compose exec -T "$ACTIVE_API" python manage.py migrate --check
