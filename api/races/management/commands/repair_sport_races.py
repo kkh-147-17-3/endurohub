@@ -4,6 +4,7 @@ import hashlib
 import json
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
@@ -12,6 +13,7 @@ from django.utils import timezone
 from races.models import Race, RacePendingChange
 from races.services.crawl_policy import lock_official_imports
 from races.services.field_sources import TRACKED, remember
+from races.services.instagram_review_decision import _check_course_removal
 from races.services.official_import import matching
 
 TRAILS = {
@@ -110,6 +112,12 @@ class Command(BaseCommand):
                     or race.pending_changes.filter(status='pending', field_name__in=protected).exists()):
                 held[pk] = 'protected'
                 continue
+            if 'distances' in fields:
+                try:
+                    _check_course_removal(race, fields['distances'])
+                except ValidationError:
+                    held[pk] = 'linked_course'
+                    continue
             updates[pk] = fields
         new = None if courses_only else goseong()
         plan = {'updates': updates, 'held': held,

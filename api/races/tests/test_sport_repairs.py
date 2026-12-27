@@ -4,11 +4,12 @@ import json
 from typing import Any
 from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from races.models import Race
+from races.models import Race, RaceParticipation
 
 
 @patch('django.utils.timezone.localdate', new=lambda *args: date(2026, 12, 27))
@@ -33,6 +34,13 @@ class SportRepairs(TestCase):
         Race.objects.filter(pk=race.pk).update(locked_fields=[], distances=mixed + [{'name': '추가'}])
         self.assertFalse(self.invoke(yeosu_courses_only=True)['updates'])
         Race.objects.filter(pk=race.pk).update(distances=mixed)
+        plan = RaceParticipation.objects.create(race=race, user=User.objects.create(username='rider'),
+                                                planned_codes=['16K'])
+        self.assertEqual(self.invoke(yeosu_courses_only=True)['held'], {'788': 'linked_course'})
+        with self.assertRaises(CommandError):
+            self.invoke(yeosu_courses_only=True, apply=True, expected_preview=preview['fingerprint'])
+        self.assertFalse(race.pending_changes.exists())
+        RaceParticipation.objects.filter(pk=plan.pk).update(planned_codes=['84.9K'])
         self.invoke(yeosu_courses_only=True, apply=True, expected_preview=preview['fingerprint'])
         race.refresh_from_db()
         self.assertEqual(race.distances, [course])
