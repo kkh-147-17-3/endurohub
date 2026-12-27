@@ -1246,6 +1246,7 @@ class RaceFavoriteToggleView(_AuthenticatedRaceView):
 
 class SitemapView(APIView):
     def get(self, request: Request) -> Response:
+        from .detail_revisions import DETAIL_PUBLISHED, published_detail
         from .edition_guides import guide_last_modified
 
         candidates = public_races().order_by('-updated_at').only(
@@ -1256,6 +1257,7 @@ class SitemapView(APIView):
         populated = set()
         calendar_lastmod: dict[str, date] = {}
         zone = timezone.get_default_timezone()
+        now = timezone.localdate(timezone=zone)
         for race in candidates.iterator():
             if not has_public_schedule(race):
                 continue
@@ -1266,6 +1268,9 @@ class SitemapView(APIView):
                 # Preserve the database timestamp for existing API clients.
                 modified = revision
                 item['lastmod'] = revision.isoformat()
+            # Detail-only releases do not change the month or year listings.
+            if modified < DETAIL_PUBLISHED <= now and published_detail(race.pk, race.race_date):
+                item['lastmod'] = DETAIL_PUBLISHED.isoformat()
             races.append(item)
             day = race.race_date
             populated.add((day.year, day.month))
@@ -1279,7 +1284,6 @@ class SitemapView(APIView):
         )
 
         # 달력과 연간 일정은 유효한 대회가 있는 달 중 현재 기준 ±12개월만 제출한다.
-        now = timezone.localdate()
         calendar_months = [
             {'year': y, 'month': m} for y, m in sorted(populated)
             if abs((y - now.year) * 12 + m - now.month) <= 12

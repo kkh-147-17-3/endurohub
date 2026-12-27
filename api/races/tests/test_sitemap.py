@@ -113,6 +113,35 @@ class SitemapRaceTests(APITestCase):
         self.assertEqual(result['calendarLastmod']['2027-02'], '2026-12-17')
         self.assertEqual(result['calendarLastmod']['2027'], '2026-12-19')
 
+    def test_detail_publication_advances_only_matching_older_details(self) -> None:
+        old = datetime(2026, 12, 23, tzinfo=UTC)
+        newer = datetime(2026, 12, 28, tzinfo=UTC)
+        Race.objects.bulk_create([
+            self.race('제16회-양천마라톤대회', pk=762, race_date=date(2027, 4, 10)),
+            self.race('2026-incheon-night-race-2', pk=791, race_date=date(2026, 10, 31)),
+            self.race('2027-서천마라톤', pk=806, race_date=date(2027, 4, 24)),
+            self.race('other-edition', pk=800, race_date=date(2028, 4, 18)),
+            self.race('제36회-진주마라톤', pk=567, race_date=date(2026, 12, 13)),
+        ])
+        Race.objects.all().update(updated_at=old)
+        Race.objects.filter(pk=567).update(updated_at=newer)
+
+        with patch('django.utils.timezone.now', return_value=newer):
+            data = self.client.get(reverse('sitemap')).data
+        rows = {r['slug']: r for r in data['races']}
+        for slug in ('제16회-양천마라톤대회', '2026-incheon-night-race-2'):
+            self.assertEqual(rows[slug].get('lastmod'), '2026-12-27')
+            self.assertEqual(rows[slug]['updatedAt'], old)
+        for slug in ('2027-서천마라톤', 'other-edition', '제36회-진주마라톤'):
+            self.assertNotIn('lastmod', rows[slug])
+        self.assertEqual(rows['제36회-진주마라톤']['updatedAt'], newer)
+        self.assertEqual(data['calendarLastmod']['2027-04'], '2026-12-23')
+        self.assertEqual(data['calendarLastmod']['2026-10'], '2026-12-23')
+
+        with patch('django.utils.timezone.now', return_value=old):
+            before = self.client.get(reverse('sitemap')).data
+        self.assertFalse(any('lastmod' in row for row in before['races']))
+
     def test_organizer_event_disputes_follow_the_public_schedule_hold(self) -> None:
         today = timezone.localdate()
         previous_month = today.replace(day=1) - timedelta(days=1)
