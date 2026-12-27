@@ -575,7 +575,7 @@
     const showVenueHint = $derived(!underReview && !isCancelled && !archived && !hasVenue && !race.address && !race.courseImageSrcs?.length);
     const hasOverview = $derived(underReview || isCancelled || guide || race.periodRace || showCourseTable || showVenueHint
         || race.registrationStart || race.registrationEnd || race.minimumCondition || race.organizer
-        || overviewRows.length || aiSummary || descBody || heroWeather);
+        || overviewRows.length || data.intro || aiSummary || descBody || heroWeather);
 
     // ── 시즌 기록 ─────────────────────────────────────────
     let recCourse = $state<string | null>(null);
@@ -1029,15 +1029,28 @@
                         </div>
                     {/each}
                 </dl>
-                {#if aiSummary || descBody}
+                {#if data.intro || aiSummary || descBody}
                     <div id="description">
+                        {#if data.intro}
+                            <div class="rd-intro">
+                                <h3>대회 소개</h3>
+                                <p class="rd-prose">{data.intro.text}</p>
+                                <div class="rd-intro-sources">
+                                    {#each data.intro.sources as url, i}
+                                        <a class="rd-back" href={url} target="_blank" rel="noopener noreferrer">
+                                            주최 측 자료{data.intro.sources.length > 1 ? ' ' + (i + 1) : ''} ↗
+                                        </a>
+                                    {/each}
+                                </div>
+                            </div>
+                        {/if}
                         {#if aiSummary}
                             <div class="rd-ov-sum">
                                 <p class="rd-prose rd-ov-sum__body">{aiSummary}</p>
                             </div>
                         {/if}
                         {#if descBody}
-                            {#if archived || aiSummary}
+                            {#if archived || aiSummary || data.intro}
                                 <div class="rd-ov-srclabel">{archived ? '당시 주최 측 안내' : '주최 측 원문'}</div>
                             {/if}
                             <div
@@ -1580,6 +1593,9 @@
     }
 
     /* overview prose */
+    .rd-intro { margin-bottom: var(--sp-4); }
+    .rd-intro h3 { margin: 0 0 var(--sp-2); font-size: 16px; }
+    .rd-intro-sources { display: flex; gap: var(--sp-4); flex-wrap: wrap; margin-top: var(--sp-2); }
     .rd-prose {
         font-size: 15px;
         line-height: var(--leading-body);
