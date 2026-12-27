@@ -113,6 +113,20 @@ class SitemapRaceTests(APITestCase):
         self.assertEqual(result['calendarLastmod']['2027-02'], '2026-12-17')
         self.assertEqual(result['calendarLastmod']['2027'], '2026-12-19')
 
+    def test_organizer_event_disputes_follow_the_public_schedule_hold(self) -> None:
+        today = timezone.localdate()
+        previous_month = today.replace(day=1) - timedelta(days=1)
+        Race.objects.bulk_create([
+            self.race(key, race_date=previous_month, organizer_review={key: {}})
+            for key in ('race_date', 'location', 'period_race')
+        ] + [self.race('signup-only', organizer_review={'registration_end': {}})])
+        result = self.client.get(reverse('sitemap')).data
+        self.assertEqual([r['slug'] for r in result['races']], ['signup-only'])
+        self.assertEqual(result['calendarMonths'], [{'year': today.year, 'month': today.month}])
+        Race.objects.filter(slug='location').update(organizer_review={})
+        restored = self.client.get(reverse('sitemap')).data
+        self.assertEqual({r['slug'] for r in restored['races']}, {'location', 'signup-only'})
+
     def test_unverified_or_malformed_schedules_do_not_populate_archives(self) -> None:
         today = timezone.localdate()
         yesterday = today - timedelta(days=1)

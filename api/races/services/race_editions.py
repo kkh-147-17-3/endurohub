@@ -200,7 +200,8 @@ def past_races(race: Race) -> list[Race]:
     ).exclude(organizer_review__has_any_keys=SCHEDULE_REVIEW_FIELDS).exclude(
         pk__in=RacePendingChange.objects.filter(status='pending', field_name__in=SCHEDULE_FIELDS).values('race_id'),
     ).only(
-        'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end', 'schedule_under_review',
+        'slug', 'title', 'race_date', 'race_end_date', 'registration_start', 'registration_end',
+        'schedule_under_review', 'organizer_review',
     ).order_by()
     # Include the source in the same query so both ends must pass the same publication checks.
     eligible = {other.pk: other for other in rows if has_public_schedule(other)}

@@ -83,6 +83,22 @@ class CuratedRaceProtectionTests(APITestCase):
         created = service.save_detailed_race({**row, 'external_id': '423', 'title': '0에서 시작하는 대회'})
         self.assertIsNone(created['race'].description)
 
+    def test_editing_placeholder_is_not_imported_as_a_public_race(self) -> None:
+        service = MarathonCrawlerService()
+        row = {
+            'external_id': '41408', 'race_date': date(2026, 3, 22),
+            'location': '시흥시 갯골생태공원', 'region': '경기',
+        }
+        for title in ('수정중', ' 수정 중 ', '수정-중'):
+            with self.subTest(title=title):
+                result = service.save_detailed_race({**row, 'title': title})
+                self.assertEqual(result['status'], 'skipped')
+                self.assertEqual(result['reason'], 'missing_identity')
+                self.assertFalse(Race.objects.filter(external_id='41408').exists())
+        result = service.save_detailed_race({**row, 'title': '시흥시 육상연맹 회장배 갯골마라톤'})
+        self.assertEqual(result['status'], 'created')
+        self.assertEqual(result['race'].slug, '시흥시-육상연맹-회장배-갯골마라톤')
+
     def test_reused_source_cannot_requeue_overwrites_of_curated_values(self) -> None:
         service = MarathonCrawlerService()
         for _ in range(2):

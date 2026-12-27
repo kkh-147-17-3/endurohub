@@ -66,7 +66,7 @@ def public_races() -> RaceQuerySet:
 def has_public_schedule(race: Race) -> bool:
     # A disputed schedule is still visible to members and remains editable.
     # Do not advertise that event or create an archive from it until reviewed.
-    if race.schedule_under_review or missing_race_text(race.title) or not race.slug.strip():
+    if race.event_review or missing_race_text(race.title) or not race.slug.strip():
         return False
     # Legacy imports may predate validation in Race.save().
     try:

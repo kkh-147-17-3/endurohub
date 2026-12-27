@@ -587,7 +587,8 @@ class MarathonCrawlerService:
             or (existing.source == 'crawl' and existing.external_id and existing.external_id == race_data.get('external_id'))
         ))
         cancelled_notice = has_cancellation_notice(title, race_data.get('description'))
-        if missing_race_text(title) or (cancellation and (not existing or existing.race_date != race_data['race_date'])):
+        missing_title = missing_race_text(title) or re.fullmatch(r'수정[\s-]*중', title)
+        if missing_title or (cancellation and (not existing or existing.race_date != race_data['race_date'])):
             # A date or a status alone is not enough to identify a race.
             return {
                 'status': 'skipped', 'race': existing, 'reason': 'missing_identity',
