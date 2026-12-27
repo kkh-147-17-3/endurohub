@@ -281,6 +281,11 @@ class RaceQuerySet(models.QuerySet["Race"]):
 RaceManager = models.Manager.from_queryset(RaceQuerySet)
 
 
+class IndexNowSnapshot(models.Model):
+    host = models.CharField(primary_key=True, max_length=255)
+    fingerprints = models.JSONField(default=dict)
+
+
 class Race(models.Model):
     title = models.CharField(max_length=200)
     slug = models.CharField(max_length=255, unique=True)

@@ -18,6 +18,22 @@ from races.services.instagram_review_intake import link_instagram_reviews, pendi
 logger = logging.getLogger(__name__)
 
 
+@shared_task(ignore_result=True)
+def sync_indexnow() -> None:
+    from races.services.indexnow import HOST, KEY, race_pages, sync_pages
+
+    if settings.INDEXNOW_ENABLED:
+        sync_pages(HOST, KEY, race_pages)
+
+
+@shared_task(ignore_result=True)
+def sync_blog_indexnow() -> None:
+    from races.services.indexnow import BLOG, BLOG_KEY, blog_pages, sync_pages
+
+    if settings.INDEXNOW_BLOG_ENABLED:
+        sync_pages(BLOG, BLOG_KEY, blog_pages)
+
+
 @shared_task(ignore_result=True, autoretry_for=(OperationalError, OSError), retry_backoff=60, retry_kwargs={'max_retries': 4})
 def schedule_verifications() -> None:
     from races.services.verification_schedule import dispatch

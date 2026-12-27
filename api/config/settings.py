@@ -281,7 +281,19 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 RACE_AUTO_IMPORT_ENABLED = os.environ.get('RACE_AUTO_IMPORT_ENABLED', 'true').strip().lower() in ('1', 'true', 'yes')
+INDEXNOW_ENABLED = os.environ.get('INDEXNOW_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
+INDEXNOW_BLOG_ENABLED = os.environ.get('INDEXNOW_BLOG_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
 CELERY_BEAT_SCHEDULE = {
+    'indexnow-races': {
+        'task': 'races.tasks.sync_indexnow',
+        'schedule': crontab(minute='*/10'),
+        'options': {'expires': 540},
+    },
+    'indexnow-blog': {
+        'task': 'races.tasks.sync_blog_indexnow',
+        'schedule': crontab(minute='5,15,25,35,45,55'),
+        'options': {'expires': 540},
+    },
     'official-verification-daily': {
         'task': 'races.tasks.schedule_verifications',
         'schedule': crontab(hour=7, minute=15),

@@ -74,6 +74,8 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-celery-worker
+      INDEXNOW_ENABLED: ${INDEXNOW_ENABLED:-false}
+      INDEXNOW_BLOG_ENABLED: ${INDEXNOW_BLOG_ENABLED:-false}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       DATABASE_HOST: ${DATABASE_HOST:-localhost}
