@@ -160,7 +160,15 @@ def update_registration_status_task() -> None:
 
 @shared_task(ignore_result=True)
 def generate_ai_recap_task(limit: int = 20) -> None:
+    from core.notifications import send_telegram
     from races.services.ai_recap import generate_race_recaps
 
     summary = generate_race_recaps(limit=limit, sleep=1.0)
     logger.info('Generate AI recap task completed', extra=summary)
+    failed = summary['no_material'] + summary['rejected'] + summary['errors']
+    send_telegram(
+        f"<b>AI 3줄 대회 요약</b> · {timezone.localdate():%Y-%m-%d}\n"
+        f"대상 {summary['total']}건 · 생성 {summary['generated']}건 · 실패 {failed}건\n"
+        f"후기 부족 {summary['no_material']}건 · 근거 기각 {summary['rejected']}건 · 오류 {summary['errors']}건\n"
+        f"재시도 대기 {summary['skipped_tried']}건 · 기존 요약 보존 {summary['skipped_existing']}건"
+    )

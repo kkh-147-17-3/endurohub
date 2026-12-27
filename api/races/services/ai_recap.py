@@ -12,7 +12,7 @@ ai_summary.py 와 목적은 같지만(같은 필드를 채운다) 재료가 다�
   후기는 원문을 우리가 들고 있지 않아 reg_status 의 _evidence_in_page 같은 문자열 대조를
   할 수 없다. 대신 응답의 구조로 검증한다.
   - web_search_call 이 없으면 = 검색을 안 하고 사전지식으로 지어낸 것 → 기각
-  - url_citation 이 0건이면 → 기각
+  - 인용과 본문 URL은 모두 같은 응답의 검색 원본과 대조한다. 근거가 없으면 한 번만 재검색한다.
   - 쓸 후기가 없으면 NONE 만 출력하도록 지시하고, NONE 은 스킵으로 센다
   거짓 요약 한 건이 빈 칸 하나보다 나쁘므로 재현율보다 정확도에 몰아준다.
 """
@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
@@ -44,7 +45,12 @@ NO_MATERIAL_TOKEN = 'NONE'
 # 후기가 안 잡히는 대회는 매주 같은 자리를 다시 차지한다. 시도 기록을 남겨 한동안 제외한다.
 # 필드를 늘리면 마이그레이션이 필요하고 이 값은 영구 보존할 이유도 없어서 캐시에 둔다.
 TRIED_CACHE_PREFIX = 'ai_recap:tried:'
-TRIED_TTL = 60 * 60 * 24 * 60  # 60일
+RETRY_DAYS = {
+    'rejected_no_citation': 7,
+    'no_material': 30,
+    'rejected_no_search': 60,
+    'too_short': 60,
+}
 
 # 우리 사이트를 읽고 되돌려주면 순환이다 — 채우려는 빈칸을 우리 페이지에서 다시 읽게 된다.
 BLOCKED_DOMAINS = ['endurohub.kr', 'www.endurohub.kr']
@@ -79,7 +85,9 @@ SYSTEM_PROMPT = f"""너는 이미 끝난 국내 지구력 스포츠 대회의 �
 - 정확히 3문장. 각 문장은 '~였음.', '~해야 함.', '~구성.' 같은 음슴체로 끝낸다.
 - 날짜를 꼭 언급해야 한다면 '11월 16일'처럼 한국어로 쓴다. ISO 형식(2026-11-16) 금지.
 - 문장 사이는 줄바꿈 하나로 구분한다. 머리말, 목록 기호, 따옴표 없이 본문만 출력한다.
-- 출처 링크나 각주를 본문에 쓰지 마라. URL, 마크다운 링크, 괄호 안 도메인 표기 모두 금지다.
+- 실제로 읽은 참가 후기 원문을 웹 검색 인용으로 반드시 표시한다. 출처 URL을 지어내지 마라.
+- 인용을 표시할 수 없으면 마지막 문장 뒤에 검색 결과의 원문 URL을 그대로 붙인다.
+  출처 제목, 설명, 별도의 출처 목록은 쓰지 않는다.
 
 쓸 만한 후기를 못 찾았을 때:
 - 억지로 만들지 말고 {NO_MATERIAL_TOKEN} 한 단어만 출력한다.
@@ -87,10 +95,11 @@ SYSTEM_PROMPT = f"""너는 이미 끝난 국내 지구력 스포츠 대회의 �
 - 3문장을 채울 만큼 없으면 {NO_MATERIAL_TOKEN} 이다. 두 문장으로 줄이지 마라."""
 
 
-# 출처 표기를 하지 말라고 지시해도 모델이 문장 끝에 마크다운 인용을 붙인다
+# 모델이 문장 끝에 붙이는 마크다운 인용
 # (예: '...했음. ([gorunning.kr](https://...))'). 화면에 그대로 나가면 안 되므로 걷어낸다.
 _MD_LINK = re.compile(r'\(?\[[^\]]*\]\(https?://[^)]*\)\)?')
-_BARE_URL = re.compile(r'\(?\s*https?://\S+\s*\)?')
+_BARE_URL = re.compile(r'\(?[ \t]*https?://\S+[ \t]*\)?')
+_INLINE_URL = re.compile(r'https?://[^\s<>\])]+')
 
 # 후기를 못 찾았을 때 NONE 대신 이유를 풀어 쓰는 경우가 있다. 그 문장이 요약으로 저장되면
 # 대회 설명 자리에 '못 찾았음'이 박힌다 — NONE 토큰만 믿지 않고 내용으로도 거른다.
@@ -177,6 +186,7 @@ def _call_responses(user_message: str) -> dict[str, Any] | None:
         'model': settings.AI_RECAP_MODEL,
         'instructions': SYSTEM_PROMPT,
         'input': user_message,
+        'include': ['web_search_call.action.sources'],
         'tools': [{
             'type': 'web_search',
             # 국내 대회 후기는 검색 엔진 색인이 얕아 medium 으로는 잘 안 걸린다.
@@ -212,6 +222,18 @@ def _call_responses(user_message: str) -> dict[str, Any] | None:
         return None
 
 
+def _external_source(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or '').rstrip('.')
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in ('http', 'https') and bool(host) and parsed.username is None
+        and not any(host == d or host.endswith('.' + d) for d in BLOCKED_DOMAINS)
+    )
+
+
 def _extract(data: dict[str, Any]) -> tuple[str, list[str], bool]:
     """(text, citations, searched) 를 돌려준다.
 
@@ -220,12 +242,21 @@ def _extract(data: dict[str, Any]) -> tuple[str, list[str], bool]:
     """
     text_parts: list[str] = []
     citations: list[str] = []
+    sources: set[str] = set()
     searched = False
 
     for item in (data.get('output') or []):
         item_type = item.get('type')
         if item_type == 'web_search_call':
+            if item.get('status') != 'completed':
+                continue
             searched = True
+            action = item.get('action') or {}
+            for source in action.get('sources') or []:
+                if source.get('type') == 'url' and source.get('url'):
+                    sources.add(source['url'])
+            if action.get('type') == 'open_page' and action.get('url'):
+                sources.add(action['url'])
             continue
         if item_type != 'message':
             continue
@@ -236,7 +267,13 @@ def _extract(data: dict[str, Any]) -> tuple[str, list[str], bool]:
                 if ann.get('type') == 'url_citation' and ann.get('url'):
                     citations.append(ann['url'])
 
-    return '\n'.join(text_parts).strip(), citations, searched
+    text = '\n'.join(text_parts).strip()
+    # 검색 결과에 URL이 존재하는 것만으로는 인용이 아니다. 본문 또는 주석에서
+    # 실제로 가리킨 주소가 모두 같은 응답의 원본 목록에 있어야 한다.
+    citations = list(dict.fromkeys(citations + _INLINE_URL.findall(text)))
+    if any(url not in sources or not _external_source(url) for url in citations):
+        citations = []
+    return text, citations, searched
 
 
 def generate_recap(race: Race) -> tuple[str | None, str]:
@@ -256,7 +293,20 @@ def generate_recap(race: Race) -> tuple[str | None, str]:
         logger.warning('ai_recap: openai provider 전용인데 LLM_PROVIDER=%s', settings.LLM_PROVIDER)
         return None, 'unsupported_provider'
 
-    data = _call_responses(_build_query(race))
+    query = _build_query(race)
+    text, reason = _attempt_recap(race, query)
+    if reason != 'rejected_no_citation':
+        return text, reason
+    logger.info('ai_recap: retrying missing citation', extra={'slug': race.slug})
+    return _attempt_recap(
+        race, query + '\n\n출처를 확인할 수 없었다. 다시 검색하고 실제 참가 후기 원문을 '
+        '웹 검색 인용으로 연결하고 검색 결과의 정확한 원문 URL을 마지막에 붙여라. '
+        '근거가 부족하면 NONE만 출력해라.',
+    )
+
+
+def _attempt_recap(race: Race, query: str) -> tuple[str | None, str]:
+    data = _call_responses(query)
     if data is None:
         return None, 'api_error'
 
@@ -332,21 +382,25 @@ def generate_race_recaps(dry_run: bool = False, limit: int | None = None,
                 summary_counts['errors'] += 1
             # 호출 자체가 실패한 건은 다음 회차에 다시 시도할 값어치가 있다.
             # 후기가 없거나 기각된 건만 한동안 제외한다.
-            if reason in ('no_material', 'rejected_no_citation', 'rejected_no_search', 'too_short'):
-                if not dry_run:
-                    cache.set(_tried_key(race.slug), reason, TRIED_TTL)
+            if not dry_run and reason in RETRY_DAYS:
+                cache.set(_tried_key(race.slug), reason, RETRY_DAYS[reason] * 86400)
         else:
-            summary_counts['generated'] += 1
-            # --slug 는 대상 필터를 우회하므로 여기서 한 번 더 막는다. 기존 요약(관리자가
-            # 손댄 것 포함)을 덮어쓰지 않는 게 이 잡의 유일한 불변식이라 쓰기 직전에 본다.
-            if race.ai_summary and race.ai_summary.strip():
-                summary_counts['generated'] -= 1
+            # 검색 중에 관리자가 입력한 요약도 보호하도록 빈 값 확인과 저장을 한 번에 한다.
+            empty = Race.objects.filter(pk=race.pk, slug=race.slug).filter(
+                Q(ai_summary__isnull=True) | Q(ai_summary=''),
+            )
+            if dry_run:
+                available = empty.exists()
+            else:
+                available = bool(empty.update(ai_summary=text, updated_at=timezone.now()))
+            if not available:
                 summary_counts['skipped_existing'] += 1
                 reason = 'has_summary'
                 text = None
-            elif not dry_run:
-                race.ai_summary = text
-                race.save(update_fields=['ai_summary', 'updated_at'])
+            else:
+                summary_counts['generated'] += 1
+                if not dry_run:
+                    race.ai_summary = text
 
         if on_result:
             on_result(race, text, reason)
