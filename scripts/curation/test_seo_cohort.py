@@ -72,6 +72,102 @@ class PastRaceTracking(unittest.TestCase):
         self.assertNotIn('private', str(report))
         self.assertNotIn('192.0.2', str(report))
 
+    def test_many_slow_redirects_cannot_use_the_whole_daily_report_window(self):
+        rows = [(i,i,URLS[i][7:],'등록-'+str(i)) for i in range(20)]
+        with patch.object(seo,'race_renames',return_value=rows), \
+             patch.object(seo,'redirect_matches',return_value=True) as verify, \
+             patch.object(seo.time,'monotonic',side_effect=range(0,1000,6)):
+            group = seo.load_cohort(START+timedelta(hours=2))
+        self.assertTrue(group.rename_error)
+        self.assertGreater(verify.call_count,0)
+        self.assertLessEqual(verify.call_count,10)
+        self.assertEqual(len(group.aliases),verify.call_count)
+
+    def test_timed_out_redirect_does_not_hide_a_different_verified_race(self):
+        rows = [(33,33,URLS[0][7:],'지연'), (630,630,URLS[1][7:],'정상')]
+        with patch.object(seo,'race_renames', return_value=rows), \
+             patch.object(seo,'redirect_matches',side_effect=[TimeoutError(),True]):
+            data = self.collect([self.row(-1), self.row(1,uri='/races/지연'),self.row(2,uri='/races/정상')])
+        self.assertEqual(data['cohort']['visits'],1)
+        self.assertEqual(set(data['_cohort_state']['first_get']),{key(URLS[1])})
+        self.assertIn('주소 변경 확인 실패',data['cohort_error'])
+        self.assertTrue(data['cohort']['log_gap'])
+
+    def test_only_an_exact_permanent_redirect_to_the_same_host_qualifies(self):
+        with patch.object(seo.http.client, 'HTTPSConnection') as https:
+            response = https.return_value.getresponse.return_value
+            for code, location, allowed in (
+                (301, '/races/%EB%82%A8%EC%82%B0', True),
+                (301, seo.BASE + '/races/남산', True),
+                (302, '/races/남산', False),
+                (301, '//elsewhere.example/races/남산', False),
+                (301, '/races/남산?ref=1', False),
+                (301, '/races/부산', False),
+                (301, None, False),
+            ):
+                response.status = code
+                response.getheader.return_value = location
+                self.assertEqual(seo.redirect_matches('/races/영도', '/races/남산'), allowed)
+            self.assertEqual(https.return_value.close.call_count, 7)
+
+    def test_unavailable_rename_data_does_not_break_delivery_or_drop_known_counts(self):
+        now = START + timedelta(hours=3)
+        with patch.object(seo,'deliver') as send:
+            self.collect([self.row(0)],now,tick=True)
+            with patch.object(seo,'race_renames',side_effect=seo.subprocess.CalledProcessError(1,'private')):
+                report=self.collect([self.row(0),self.row(86403,uri=URLS[1])],now+timedelta(days=1),tick=True)
+            self.assertEqual(report['cohort']['visits'],2)
+            self.assertIn('주소 변경 확인 실패',send.call_args.args[0])
+            self.assertNotIn('private',send.call_args.args[0])
+            aliases=[(33,33,URLS[0][7:],'새주소')]
+            with patch.object(seo,'race_renames',return_value=aliases), \
+                 patch.object(seo,'redirect_matches',side_effect=TimeoutError()):
+                data=self.collect([self.row(172800,uri='/races/새주소')],now+timedelta(days=2),tick=True)
+            self.assertEqual(data['cohort']['visits'],2)
+            self.assertIn('주소 변경 확인 실패',send.call_args.args[0])
+            self.assertEqual(send.call_count,3)
+
+    def test_intermediate_redirects_need_same_identity_and_verified_301(self):
+        dest = '/races/두번째-변경'
+        mid = '/races/첫번째-변경'
+        aliases = [(33,33,mid[7:],dest[7:]), (33,33,URLS[0][7:],dest[7:]),
+                   (382,33,'병합된-다른-대회',dest[7:]), (33,33,'검증실패',dest[7:]),
+                   (382,630,URLS[1][7:],'합쳐진-대회'), (77,77,URLS[2][7:],'검증실패')]
+        def verify(old,new):
+            return new == dest and old != '/races/검증실패'
+        log = [self.row(idx,uri=p) for idx,p in enumerate(
+            ['/races/합쳐진-대회','/races/병합된-다른-대회','/races/검증실패',mid,dest,URLS[0]])]
+        with patch.object(seo,'race_renames',return_value=aliases), \
+             patch.object(seo,'redirect_matches',side_effect=verify):
+            data = self.collect(log)
+            group = seo.load_cohort(START+timedelta(hours=2))
+        self.assertEqual(data['_cohort_state']['first_get'],{key(URLS[0]):(START+timedelta(seconds=3)).isoformat()})
+        rows = [seo.BASE+quote(p) for p in (URLS[0],mid,dest,'/races/합쳐진-대회','/races/검증실패')]
+        self.assertEqual(group.in_sitemap(rows,seo.BASE),{seo.BASE+quote(dest):key(URLS[0])})
+
+    def test_verified_rename_maps_old_and_new_visits_and_only_current_inspection(self):
+        dest = '/races/경주-남산트레일런'
+        other = '/races/골드런-레이스'
+        urls = [seo.BASE+quote(p) for p in (dest, other)]
+        aliases = [(33,33,URLS[0][7:],dest[7:]), (630,630,URLS[1][7:],other[7:])]
+        request = {'inspectionResult': {'indexStatusResult': {'verdict': 'PASS'}}}
+        with patch.object(seo, 'race_renames', return_value=aliases, create=True), \
+             patch.object(seo, 'redirect_matches', return_value=True, create=True) as verify, \
+             patch.object(seo, 'sitemap', return_value=urls), patch.object(seo,'access_token',return_value='t'), \
+             patch.object(seo, 'request_json', return_value=request) as api, \
+             patch.object(seo, 'search_summary', return_value='ok'):
+            data = self.collect([self.row(0,status=301), self.row(2,uri=quote(dest)),
+                                 self.row(3,uri=quote(other)), self.row(4,uri=URLS[1],status=301)])
+        self.assertEqual(data['cohort']['visits'],2)
+        self.assertEqual(data['cohort']['current'],2)
+        self.assertEqual(data['cohort']['converted'],2)
+        self.assertEqual(data['cohort']['unknown'],521)
+        self.assertEqual(data['_cohort_state']['first_get'][key(URLS[0])], START.isoformat())
+        self.assertEqual(data['_cohort_state']['first_get'][key(URLS[1])], (START+timedelta(seconds=3)).isoformat())
+        self.assertEqual(set(data['_cohort_state']['first_indexed']),{key(URLS[0]),key(URLS[1])})
+        self.assertCountEqual([c.args[1]['inspectionUrl'] for c in api.call_args_list], urls)
+        self.assertEqual(verify.call_count,2)
+
     def test_missing_or_stale_history_cannot_silently_erase_measured_visits(self):
         now = START + timedelta(hours=3)
         with patch.object(seo, 'deliver') as send:

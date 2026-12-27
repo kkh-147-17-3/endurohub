@@ -1,4 +1,5 @@
 """Server-side SEO digest. Store credentials and daily state outside version control."""
+import http.client
 import json
 import os
 import subprocess
@@ -11,10 +12,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 from google_crawl_summary import KST, PAGES, networks, previous_day
-from seo_cohort import PastRaces, summary as cohort_summary
+from seo_cohort import PastRaces, summary as cohort_summary, supplement_counts, supplement_message
 
 BASE = 'https://www.endurohub.kr'
 SITE = 'sc-domain:endurohub.kr'
@@ -166,7 +168,7 @@ def search_summary(token, now):
     return f"{last['keys'][0]} PT · 노출 {int(last['impressions'])}회 · 클릭 {int(last['clicks'])}회"
 
 
-def collect_index(data, urls, within_budget, cohort=None):
+def collect_index(data, urls, within_budget, cohort=None, *, include_search=True):
     try:
         token = access_token()
     except Exception as exc:
@@ -193,7 +195,7 @@ def collect_index(data, urls, within_budget, cohort=None):
     data['index'] = scan(urls,inspect,within_budget,cohort)
     if data['index']['unknown']:
         data.setdefault('index_error','일부 결과 미확인 · 응답, 검사 시간 또는 일일 검사 한도 확인 필요')
-    if data['index']['indexed'] + data['index']['excluded']:
+    if include_search and (data['index']['indexed'] + data['index']['excluded']):
         try:
             data['search'] = search_summary(token,datetime.now(KST))
         except Exception:
@@ -212,6 +214,34 @@ def sitemap():
     return urls
 
 
+def race_renames(start):
+    if not os.environ.get('ACTIVE_API'):
+        return []
+    query = """
+import django, json, os, sys
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+django.setup()
+from races.models import RaceAlias
+rows = RaceAlias.objects.filter(created_at__gte=sys.argv[1]).values_list(
+    'source_race_id', 'race_id', 'alias', 'race__slug')
+print(json.dumps(list(rows)))
+"""
+    return json.loads(subprocess.check_output([
+        'docker', 'compose', 'exec', '-T', os.environ['ACTIVE_API'], 'python', '-c', query,
+        start.isoformat()], timeout=20, stderr=subprocess.DEVNULL))
+
+
+def redirect_matches(old, new):
+    connection = http.client.HTTPSConnection(urlsplit(BASE).hostname, timeout=6)
+    try:
+        connection.request('HEAD', quote(old), headers={'User-Agent':'EnduroHub SEO report'})
+        response = connection.getresponse()
+        location = response.getheader('Location') or ''
+        return response.status == 301 and unquote(urljoin(BASE+quote(old),location)) == BASE+new
+    finally:
+        connection.close()
+
+
 def load_cohort(now):
     history = STATE / COHORT_STATE
     cohort = PastRaces(COHORT_FILE, now, json.loads(history.read_text()) if history.exists() else None)
@@ -225,6 +255,23 @@ def load_cohort(now):
             if previous['visits'] > cohort.visited_before or previous['converted'] > cohort.indexed_before:
                 raise ValueError('Past-race history behind last report')
             break
+    # Preserve the normal report window even if many former addresses time out.
+    rename_deadline = time.monotonic() + 60
+
+    def verify(old, new):
+        if time.monotonic() >= rename_deadline:
+            cohort.rename_error = True
+            return False
+        try:
+            return redirect_matches(old, new)
+        except (OSError, ValueError, http.client.HTTPException):
+            cohort.rename_error = True
+            return False
+
+    try:
+        cohort.renames(race_renames(cohort.start), verify)
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        cohort.rename_error = True
     return cohort
 
 
@@ -359,15 +406,73 @@ def status(now):
             print('SEO cohort unavailable')
         if sent.exists():
             print('Telegram confirmed', datetime.fromisoformat(json.loads(sent.read_text())['delivered']).isoformat())
+        history = STATE / COHORT_STATE
+        if history.is_file():
+            stored = PastRaces(COHORT_FILE, now, json.loads(history.read_text()))
+            if stored.supplement and stored.supplement['day'] == day:
+                print('SEO stored supplement', stored.supplement['as_of'],
+                      'preview', supplement_message(supplement_counts(stored.supplement)))
         return
     cohort = load_cohort(now)
     tracked = cohort.in_sitemap(sitemap(), BASE)
+    preview_logs(now, cohort, tracked)
+
+
+def preview_logs(now, cohort, tracked):
     data = {}
     collect_logs(data, now, cohort)
     cohort.finish(data)
     print('SEO targets', f'{len(set(tracked.values()))}/{len(cohort.targets)}',
           'first GET', data['cohort']['visits'], 'log_ok', data['cohort']['log_ok'],
-          'log_gap', data['cohort']['log_gap'])
+          'log_gap', data['cohort']['log_gap'], 'as_of', now.isoformat())
+
+
+def supplement(now, *, execute):
+    """Reconcile the missing part of the launch-day inspection without re-sending the digest."""
+    config = json.loads(COHORT_FILE.read_text())
+    recovery = config['recovery']
+    day = recovery['day']
+    if (day != '2026-12-27' or now.astimezone(KST).date().isoformat() != day
+            or (execute and now.astimezone(KST).hour < 17)):
+        raise ValueError('Outside launch-day verification window')
+    if not all((STATE / name).is_file() for name in (day+'.json', day+'.sent', COHORT_STATE)):
+        raise ValueError('Expected delivered report and original tracking state')
+    report = json.loads((STATE / (day+'.json')).read_text())
+    group = report['cohort']
+    index = report['index']
+    if (report['day'] != day or not report.get('index_error','').startswith('HTTP 429')
+            or report.get('cohort_error') or group['started'] != config['started']
+            or (index['total'],index['indexed'],index['excluded'],index['unknown']) != (831,1,315,515)
+            or (group['total'],group['current'],group['converted'],group['unknown']) != (523,0,0,216)):
+        raise ValueError('Unexpected delivered report, refusing to replay inspections')
+    positions = recovery['pending']
+    if (len(positions) != group['unknown'] or len(set(positions)) != len(positions)
+            or not all(type(i) is int and 0 <= i < group['total'] for i in positions)):
+        raise ValueError('Invalid selection for launch-day supplement')
+    pending = {config['targets'][i] for i in positions}
+    cohort = load_cohort(now)
+    if cohort.supplement:
+        print('SEO supplement already saved')
+        return
+    tracked = cohort.in_sitemap(sitemap(), BASE)
+    if (cohort.rename_error or len(tracked) != len(cohort.targets)
+            or set(tracked.values()) != cohort.targets):
+        raise ValueError('Incomplete or ambiguous URL mapping for supplement')
+    urls = [url for url, key in tracked.items() if key in pending]
+    print('SEO plan', f'{len(set(tracked.values()))}/{len(cohort.targets)}',
+          'aliases', len(cohort.aliases), 'pending', len(urls), 'skipped', len(cohort.targets - pending))
+    if not execute:
+        preview_logs(now, cohort, tracked)
+        return
+    data = {}
+    deadline = time.monotonic() + 1450
+    collect_index(data, urls, lambda: time.monotonic() < deadline, cohort, include_search=False)
+    if not cohort.current:
+        raise RuntimeError(data.get('index_error', 'No inspection results'))
+    cohort.supplement = dict(day=day, as_of=now.isoformat(), total=len(pending), results=cohort.current)
+    save(STATE / COHORT_STATE, cohort.state())
+    print('SEO supplement', f'{len(cohort.current)}/{len(pending)}',
+          'indexed', sum(cohort.current.values()), 'unknown', len(pending)-len(cohort.current))
 
 
 def install():
@@ -385,19 +490,25 @@ def install():
     print('SEO cron verified · 11:30 prepare, 12:00 KST deliver')
 
 
-if __name__ == '__main__':
-    os.umask(0o077)
-    STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
-    if sys.argv[1:] == ['install']:
+def main(args):
+    if args == ['install']:
         install()
-    elif sys.argv[1:] == ['tick']:
+    elif args == ['tick']:
         tick(datetime.now(KST))
-    elif sys.argv[1:] == ['status']:
+    elif args == ['status']:
         status(datetime.now(KST))
-    elif sys.argv[1:] == ['check']:
+    elif args in (['plan'], ['complete']):
+        supplement(datetime.now(KST), execute=args == ['complete'])
+    elif args == ['check']:
         report = build_report(datetime.now(KST))
         print(render(report,{}))
         if not report.get('logs'):
             sys.exit(1)
     else:
-        sys.exit('Expected install, tick, status or check')
+        sys.exit('Expected install, tick, status, plan, complete or check')
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
+    main(sys.argv[1:])

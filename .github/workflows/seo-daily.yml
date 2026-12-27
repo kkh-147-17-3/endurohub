@@ -8,6 +8,8 @@ on:
         type: choice
         options:
           - status
+          - plan
+          - complete
           - check
           - install
           - tick
@@ -51,6 +53,8 @@ jobs:
               status)
                 systemctl is-active --quiet cron
                 bash scripts/curation/seo_daily.sh status ;;
+              plan) bash scripts/curation/seo_daily.sh plan ;;
+              complete) bash scripts/curation/seo_daily.sh complete ;;
               check) bash scripts/curation/seo_daily.sh check ;;
               tick) bash scripts/curation/seo_daily.sh tick ;;
               *) exit 2 ;;
