@@ -63,6 +63,17 @@ docker-compose up -d
 | 수영 | [대한수영연맹](https://www.korswim.co.kr/11), [제주수영연맹](https://www.kjaq.kr/41), [한국바다수영협회](https://akows.com/gcathp5) | 마스터즈·생활체육 경영, 오픈워터, 바다수영. 같은 대회의 종목별 접수는 병합 |
 | 사이클 | [대한사이클연맹 생활체육](https://bikelife.cycling.or.kr/events/tour/), [스피드에이전시](https://www.speedagency.kr/info2.html), [더바이크](https://www.thebike.co.kr/race/race) | 그란폰도·메디오폰도·MTB 등. 더바이크는 최신 목록의 자체 접수 대회만 조회 |
 
+### 지역 연맹과 주최사 추가 수집처
+
+| 종목 | 확인하는 공식 페이지 |
+|---|---|
+| 수영 | [이천](https://www.2000sf.or.kr/game/game.php), [춘천](https://ccswim.or.kr/_CONTENTS/index.php?Sm_uid=10), [대전](https://www.djswimming.or.kr/default/mp2/mp2_sub3.php), [울산](https://ulsanswimming.com/board/notice), [강원](https://www.gwswim.or.kr/bbs/board.php?bo_table=501) |
+| 사이클 | [XCWORKS 최신 행사](https://www.xcworks.com/main/main.html), [빙그레 그란폰도](https://www.binggraegranfondo.com/sub/event.html), [투르 드 진안고원](https://jtvplus.com/page/01.php) |
+| 트레일러닝 | 아웃도어스포츠코리아 [울릉](https://www.osk.run/46)·[정글](https://www.osk.run/158), KOREA 50K [동두천](https://korea50k.com/racescheduleinfo)·[춘천](https://korea50k.com/ccinfo), [제주국제](https://www.jejutrail.com/), [제주오름](https://www.jejuoreumtrailrunning.com/) |
+
+지역 게시판은 최신 목록에서 공식 상세 주소만 조합합니다. 강원은 본문에 개최일이 없을 때 같은 공지의 첨부 요강을 검토 대상으로 남깁니다.
+신규 주최사의 사이트가 개편되면 크롤러의 수집 주소와 Django의 허용 경로를 함께 점검하세요.
+
 ### 로컬 미리보기
 
 저장소 루트에서 Python 3.12 환경에 `python -m pip install -r crawler/requirements.txt`로 설치합니다.
@@ -145,9 +156,9 @@ python api/manage.py import_official_race crawler/store/official/latest.json --a
 
 ### Docker Compose 일일 수집
 
-Docker Compose는 `OFFICIAL_RACE_PREVIEW_ENABLED=true`, `OFFICIAL_RACE_INSTAGRAM_POSTS=1`을 기본값으로 사용합니다.
-매일 오전 10시 15분에 공식 사이트와 추적 계정별 최근 게시물 한 개를 확인합니다. 직전 확인 이후 여러 건이
-게시되면 일부를 놓칠 수 있습니다. 게시물 수를 늘리면 조회량과 판독 비용이 증가합니다. 0은 인스타그램만 건너뛰고
+Docker Compose는 `OFFICIAL_RACE_PREVIEW_ENABLED=true`, `OFFICIAL_RACE_INSTAGRAM_POSTS=5`를 기본값으로 사용합니다.
+매일 오전 10시 15분에 공식 사이트와 계정별 최근 게시물 최대 5건을 확인합니다. 첫 실행이거나 직전 정상 조회 시각까지
+거슬러 올라가지 못한 계정이 한도에 도달하면 보고서와 검토 알림에 누락 가능성을 표시합니다. 0은 인스타그램만 건너뛰고
 `OFFICIAL_RACE_PREVIEW_ENABLED=false`는 이 작업을 끕니다. 오전 8시 상세 보강은 별도로 실행됩니다.
 크롤러가 미리보기 원본을 저장하면 Django 워커가 같은 날 수집한 공식 후보의 체크섬·출처·날짜·DB 상태를 재검증합니다.
 `partial` 보고서는 오류와 무관한 후보만 자동 반영할 수 있습니다. 전체 실패와 검토 전용 후보는 자동 반영하지 않습니다.
@@ -161,6 +172,16 @@ docker compose exec api python manage.py import_official_race /tmp/official-prev
 
 `crawler_previews` 볼륨에 최근 보고서와 판독 캐시를 보관합니다. 전체 실패 시 직전 보고서를 유지하고,
 실패 보고서가 생성된 경우 `failed.json`으로 저장합니다. DB 대조 중단 등 실행 오류는 워커 로그에서 확인합니다.
+
+### 종목별 수집 로그
+
+`docker compose logs --since 24h crawler-worker celery-worker | grep race_crawl`로 확인합니다.
+공식 사이트의 `found`는 기간 필터 전 공지 수, `active`는 기간 내 판독 대상 수(개최일 미확정 수영 포함)입니다.
+`new`와 `changes`는 후보입니다. 반영할 후보가 있는 경우 Django 워커의 `official_db`에서 실제 등록(`created`),
+수정(`updated`), 재실행으로 인한 무변경(`unchanged`), 보류(`deferred`)를 구분합니다.
+`roadrun`은 저장 시 분류한 종목별로, `federation`은 철인3종 계열 전체로 집계합니다.
+공통 인증 문제 등 종목을 특정할 수 없는 오류는 `unassigned_issues`에만 기록합니다.
+실행 기록이 없으면 성공으로 간주하지 말고 워커 상태와 최근 보고서의 `checked_at`을 확인합니다.
 
 ## 관리자 검토 메일
 

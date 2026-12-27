@@ -1,5 +1,29 @@
 [
   {
+    "username": "xcworks",
+    "organizer": "XCWORKS",
+    "disciplines": ["cycling"],
+    "verification_url": "https://www.xcworks.com/main/main.html"
+  },
+  {
+    "username": "jejutrailrunning",
+    "organizer": "제주국제트레일러닝",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://www.jejutrail.com/"
+  },
+  {
+    "username": "osk_kr",
+    "organizer": "아웃도어스포츠코리아",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://www.osk.run/46"
+  },
+  {
+    "username": "rocknrun.kr",
+    "organizer": "락앤런",
+    "disciplines": ["trail_running"],
+    "verification_url": "https://www.rocknrun.kr/JTR"
+  },
+  {
     "username": "runkorea",
     "organizer": "런코리아",
     "disciplines": ["marathon"],

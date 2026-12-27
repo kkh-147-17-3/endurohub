@@ -406,6 +406,13 @@ class RoadrunIdentityAndFeeTests(TestCase):
     def save(self, **values: Any) -> dict[str, Any]:
         return self.crawler.save_detailed_race({**self.row, **values})
 
+    def test_compound_trail_race_name_is_classified_on_creation(self) -> None:
+        for number, title in enumerate(('장수트레일레이스 Fall', '태백트레일런', '광주 트레일러닝', 'K TrailRun'), 610):
+            race = self.save(external_id=str(number), title=title, race_date=date(2099, 2, number - 609))['race']
+            self.assertEqual(race.sport, 'trail_running', title)
+        road = self.save(external_id='620', title='트레일러와 함께 달리기')['race']
+        self.assertEqual(road.sport, 'running')
+
     def test_timed_labels_do_not_gain_two_fee_less_duplicates(self) -> None:
         original = [{'name': '10km (오전 8시 출발)', 'fee': 60000},
                     {'name': '10km (오전 11시 출발)', 'fee': 50000}]

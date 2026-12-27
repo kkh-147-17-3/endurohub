@@ -184,6 +184,8 @@ def collect_posts(
         trusted = account.account_type == "organizer"
         extract = extractor or (extract_announcement if trusted else extract_leads)
         check["posts"] = len(posts)
+        if posts:
+            check["oldest"] = min(post.timestamp for post in posts).isoformat()
         for post in posts:
             check_key = (post.id, account.username)
             if check_key in seen_posts:

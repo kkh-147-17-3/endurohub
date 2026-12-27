@@ -420,7 +420,10 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
     }
     verified = []
     for sport in sorted(sports.intersection(SOURCES)):
+        start = len(report["issues"])
         verified.extend(_collect(sport, years, lower, limit, cache, report, now))
+        for issue in report["issues"][start:]:
+            issue.setdefault("discipline", sport)
     leads = []
     post_links: list[PostLink] = []
     if instagram_posts:

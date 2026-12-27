@@ -178,7 +178,7 @@ services:
       CRAWLER_API_BASE: http://nginx:8080
       INSTAGRAM_ACCESS_TOKEN: ${INSTAGRAM_ACCESS_TOKEN:-}
       INSTAGRAM_IG_USER_ID: ${INSTAGRAM_IG_USER_ID:-}
-      OFFICIAL_RACE_INSTAGRAM_POSTS: ${OFFICIAL_RACE_INSTAGRAM_POSTS:-1}
+      OFFICIAL_RACE_INSTAGRAM_POSTS: ${OFFICIAL_RACE_INSTAGRAM_POSTS:-5}
       OFFICIAL_RACE_REPORT_DIR: /var/lib/endurohub/official
     volumes:
       - crawler_previews:/var/lib/endurohub/official

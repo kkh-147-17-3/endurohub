@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 from bs4 import BeautifulSoup
 
+from crawler.official_calendars import SWIM_LISTS
 from crawler.official_swimming import attachment_url, discover
 
 
@@ -24,6 +25,7 @@ def _application(post_id, title, status="접수마감"):
 class SwimmingSourceTests(unittest.TestCase):
     def setUp(self):
         self.pages = {
+            **dict.fromkeys(SWIM_LISTS, ""),
             f"{_KSF}/11": f"""
                 <li class="board_list_con"><div class="s11-txt2">
                   <a href="{_KSF}/11/355"><h2>{_RACE}(원영1km/오리발수영1km)</h2>
@@ -201,6 +203,7 @@ class SeaSwimmingTests(unittest.TestCase):
 
     def fetch(self, url):
         fixtures = {
+            **dict.fromkeys(SWIM_LISTS, ""),
             f"{_KSF}/11": "",
             f"{_KSF}/15": "",
             _JEJU: "",

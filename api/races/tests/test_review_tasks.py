@@ -25,6 +25,33 @@ from races.tasks import crawl_marathon_task, notify_race_review, preview_triathl
     EMAIL_HOST_USER='test',
 )
 class ReviewTaskTests(TestCase):
+    def test_roadrun_metrics_count_saved_trail_classification(self) -> None:
+        self.race.sport = 'trail_running'
+        results = [{'status': 'created', 'race': self.race}, {'status': 'pending', 'race': self.race}]
+        with self.assertLogs('races', 'INFO') as logs:
+            MarathonCrawlerService()._persist_races([{}, {}], lambda _: results.pop(0), 'saved')
+        self.assertIn('sport=trail_running found=2 created=1 updated=0 review=1', ' '.join(logs.output))
+
+    def test_federation_metrics_after_import(self) -> None:
+        url = 'https://triathlon.or.kr/events/tour/overview/?mode=overview&tourcd=2134'
+        collection = CollectionResult(events=[TriathlonEvent(
+            '2134', '고성 아이언맨 70.3', date(2027, 6, 11), date(2027, 6, 13), '고성', url, url, '생활체육',
+        )])
+        with patch(self.collector, return_value=collection), self.assertLogs('races', 'INFO') as logs:
+            preview_triathlon_task()
+        self.assertIn('sport=triathlon found=1 created=1 updated=0 review=0 errors=0', ' '.join(logs.output))
+
+    def test_official_metrics_distinguish_inserts_replay_and_deferral(self) -> None:
+        from races.services.official_import import import_scheduled
+
+        entries = [{'approval_id': str(i), 'event': {'discipline': 'cycling'}} for i in range(3)]
+        outcomes = [('new', self.race, None), ('new', self.race, []), ValueError()]
+        with patch('races.services.official_import.process_entry', side_effect=outcomes):
+            with self.assertLogs('races.services.official_import', 'INFO') as logs:
+                remaining = import_scheduled({'new': entries})
+        self.assertEqual(remaining['new'], entries[2:])
+        self.assertIn('sport=cycling created=1 updated=0 unchanged=1 deferred=1', ' '.join(logs.output))
+
     collector = 'races.management.commands.preview_triathlon.collect_events'
 
     def setUp(self) -> None:

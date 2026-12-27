@@ -1,6 +1,7 @@
 from collections import Counter
 from dataclasses import asdict
 import json
+import logging
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
@@ -50,6 +51,14 @@ class Command(BaseCommand):
         collected_disciplines: Counter[str] = Counter(event.discipline for event in collection.events)
         discipline_counts = {key: collected_disciplines.get(key, 0) for key in DISCIPLINE_LABELS}
         if options['format'] == 'json' or options['notify_admin']:
+            if options['notify_admin']:
+                imports = buckets.get('imported', [])
+                updated = sum(bool(item.matches) for item in imports)
+                logging.getLogger(__name__).info(
+                    'race_crawl source=federation sport=triathlon found=%d created=%d updated=%d review=%d errors=%d',
+                    len(collection.events), len(imports) - updated, updated,
+                    counts['new'] + counts['changes'] + counts['duplicates'] + counts['uncertain'], counts['error'],
+                )
             report = {
                 'years': sorted(years),
                 'counts': counts,

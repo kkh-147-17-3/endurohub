@@ -7,9 +7,11 @@ from datetime import date
 import re
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 
+from .official_calendars import SWIM_LISTS, swimming
 from .official_source import OfficialAttachment, OfficialPage
 
 HOSTS = {"www.korswim.co.kr", "www.kjaq.kr", "akows.com"}
+HOSTS.update(urlsplit(url).hostname for url in SWIM_LISTS)
 _SEA = "https://akows.com/gcathp5"
 _NOTICES = "https://akows.com/s5p1"
 _APPLICATIONS = "https://www.korswim.co.kr/15"
@@ -33,7 +35,7 @@ _STATUS = {
 }
 
 
-_BOARDS = {"www.korswim.co.kr": {"11", "15"}, "www.kjaq.kr": {"41"}}
+_BOARDS = {"www.korswim.co.kr": {"11", "15"}, "www.kjaq.kr": {"41"}, "www.gwswim.or.kr": {"501"}}
 _EXT = r"(?:pdf|hwpx?|png|jpe?g|webp)"
 _FILENAME = re.compile(rf"^(.{{1,200}}?\.({_EXT}))(?=$|\s|\(|\[)", re.I)
 _OMIT = re.compile(r"서약서|신청서|동의서|확인서|개인정보|학교폭력|선수명단|개인명단|결과표|자료제출|로고|배너|"
@@ -51,7 +53,7 @@ def attachment_url(raw: str) -> str | None:
     except ValueError:
         return None
     host = parts.netloc
-    if parts.scheme != "https" or host not in HOSTS or len(dict(pairs)) != len(pairs):
+    if parts.scheme != "https" or host not in {*_BOARDS, "akows.com"} or len(dict(pairs)) != len(pairs):
         return None
     args = dict(pairs)
     if host in _BOARDS and path == "/bbs/download.php":
@@ -86,6 +88,9 @@ def _text(tag) -> str:
 def _attachments(soup, page_url: str) -> tuple[OfficialAttachment, ...]:
     page = urlsplit(page_url)
     board, post = page.path.strip("/").split("/")
+    if page.netloc == "www.gwswim.or.kr":
+        params = dict(parse_qsl(page.query))
+        board, post = params["bo_table"], params["wr_id"]
     # Some boards render downloads outside the article. Never scan page-wide banners and menus.
     selector = ("#bo_v_con, #bo_v_img, .info_file, .view-attach, #bo_v_file, "
                 "a.view_file_download[href], a.view-attach__btn--file[href]"
@@ -365,3 +370,4 @@ def discover(fetch, years: set[int]) -> Iterator[OfficialPage]:
 
     yield from _listings(fetch, _JEJU, years)
     yield from _sea_races(fetch, years)
+    yield from swimming(fetch, years, _attachments)

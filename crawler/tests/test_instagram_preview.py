@@ -108,7 +108,11 @@ class InstagramPreviewTests(TestCase):
     def test_watchlist_roles_and_triathlon_compatibility(self):
         accounts = _load_accounts(Path(__file__).resolve().parents[1] / "instagram_accounts.json")
         creators = [a for a in accounts if a.account_type == "creator"]
-        self.assertEqual(len(accounts), 40)
+        by_name = {account.username: account for account in accounts}
+        for username in ("jejutrailrunning", "osk_kr", "rocknrun.kr"):
+            self.assertIn("trail_running", by_name[username].disciplines)
+        self.assertIn("cycling", by_name["xcworks"].disciplines)
+        self.assertEqual(len(accounts), 44)
         self.assertEqual(len(creators), 16)
         self.assertTrue(all(not a.organizer and a.display_name for a in creators))
         self.assertTrue(any(a.username == "koreatriathlon" and "triathlon" in a.disciplines for a in accounts))

@@ -6,6 +6,8 @@ api 컨테이너와 브로커(redis)만 공유하고 코드는 공유하지 않�
 DB 접근은 admin API(HTTP)로만 한다 — Django 비의존 원칙 유지.
 """
 from datetime import datetime, timezone
+import json
+import logging
 import os
 from pathlib import Path
 
@@ -82,6 +84,44 @@ def enrich_task(limit=None, dry_run=False, race_ids=None):
     return run(limit=limit, dry_run=dry_run, race_ids=race_ids)
 
 
+def _log_discovery(report: dict) -> None:
+    logger = logging.getLogger(__name__)
+    discovery = report.get("discovery", {})
+    counts = report.get("discipline_counts", {})
+    for sport in sorted(discovery.keys() | counts.keys()):
+        found = discovery.get(sport, {})
+        totals = counts.get(sport, {})
+        logger.info("race_crawl source=official sport=%s found=%d active=%d new=%d changes=%d review=%d errors=%d",
+                    sport, found.get("found", 0), found.get("in_period", 0), totals.get("new", 0),
+                    totals.get("changes", 0), totals.get("review", 0) + totals.get("duplicates", 0),
+                    sum(issue.get("discipline") == sport for issue in report.get("issues", [])))
+    accounts = report.get("instagram_accounts", [])
+    logger.info("race_crawl source=instagram accounts=%d posts=%d coverage_warnings=%d unassigned_issues=%d",
+                len(accounts), sum(a.get("posts", 0) for a in accounts),
+                sum(i.get("kind") == "coverage" for i in report.get("issues", [])),
+                sum(not i.get("discipline") for i in report.get("issues", [])))
+
+
+def _check_post_coverage(report: dict, latest: Path, limit: int) -> None:
+    if not limit or not report.get("instagram_accounts"):
+        return
+    try:
+        previous = json.loads(latest.read_text(encoding="utf-8"))
+        checked = datetime.fromisoformat(previous["checked_at"])
+        known = {row["username"] for row in previous.get("instagram_accounts", []) if not row.get("error")}
+    except (OSError, ValueError, KeyError, TypeError):
+        known = set()
+    for row in report["instagram_accounts"]:
+        if row["posts"] < limit:
+            continue
+        if row["username"] in known and datetime.fromisoformat(row["oldest"]) <= checked:
+            continue
+        report["issues"].append({"username": row["username"], "kind": "coverage",
+                                 "message": f"최근 {limit}건 조회 한도 도달. 이전 게시물 누락 가능"})
+        if report["status"] == "ok":
+            report["status"] = "partial"
+
+
 @app.task(name="crawler.official_preview")
 def official_preview_task():
     """Persist the preview before sending eligible proposals to Django for revalidation."""
@@ -89,8 +129,10 @@ def official_preview_task():
 
     directory = Path(os.getenv("OFFICIAL_RACE_REPORT_DIR") or config.STORE_DIR / "official")
     try:
-        posts = int(os.environ.get("OFFICIAL_RACE_INSTAGRAM_POSTS", "1"))
+        posts = min(5, int(os.environ.get("OFFICIAL_RACE_INSTAGRAM_POSTS", "5")))
         report = run(cache=directory / "cache", instagram_posts=posts)
+        _check_post_coverage(report, directory / "latest.json", posts)
+        _log_discovery(report)
         name = "failed.json" if report["status"] == "failed" else "latest.json"
         write_report(directory / name, report)
     except Exception as exc:

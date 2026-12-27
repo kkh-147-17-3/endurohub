@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, time as dt_time, timedelta
 from decimal import Decimal
@@ -746,7 +747,7 @@ class MarathonCrawlerService:
             return {'status': 'skipped', 'race': None, 'reason': 'unmatched_cancellation',
                     'review': {'title': title, 'discipline': race_data['sport'], 'event_date': str(event_date),
                                'source_url': race_data.get('source_url'), 'reason': '취소 공지의 대회를 확인해 주세요.'}}
-        if re.search(r'(?:트레일|\btrail)(?![가-힣a-z])', title, re.I):
+        if re.search(r'(?:트레일(?:레이스|런|러닝)?|\btrail(?:run(?:ning)?|race)?)(?![가-힣a-z])', title, re.I):
             race_data['sport'] = 'trail_running'
         create_data: dict[str, Any] = {
             **race_data,
@@ -916,8 +917,15 @@ class MarathonCrawlerService:
         updated_races = []
         review = []
 
+        metrics: dict[str, Counter[str]] = {}
         for race_data in races:
             result = save_func(race_data)
+            sport = getattr(result.get('race'), 'sport', None) or race_data.get('sport') or 'unknown'
+            stats = metrics.setdefault(sport, Counter())
+            stats['found'] += 1
+            stats[result['status']] += 1
+            if result.get('review') or result.get('pending_changes') or result['status'] == 'pending':
+                stats['review'] += 1
             if result.get('review'):
                 review.append(result['review'])
             if result['status'] == 'created':
@@ -929,6 +937,9 @@ class MarathonCrawlerService:
             else:
                 skipped += 1
 
+        for sport, stats in metrics.items():
+            logger.info('race_crawl source=roadrun sport=%s found=%d created=%d updated=%d review=%d',
+                        sport, stats['found'], stats['created'], stats['updated'], stats['review'])
         logger.info(
             log_message,
             extra={'total': len(races), 'created_count': created, 'updated_count': updated, 'skipped_count': skipped},

@@ -7,9 +7,11 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
 
+from .official_calendars import trail
 from .official_source import OfficialPage
 
 HOSTS = {"rocknrun.kr", "ktra.kr", "daegwallyeongrun.com"}
+HOSTS.update({"www.osk.run", "korea50k.com", "www.jejutrail.com", "www.jejuoreumtrailrunning.com"})
 _ROCK = "https://rocknrun.kr/JTR"
 _ROCK_HOME = "https://rocknrun.kr/"
 # Only reviewed race and registration pages. Captions can select a race, never supply its URL.
@@ -267,3 +269,4 @@ def discover(fetch: Fetch, years: set[int]) -> Iterator[OfficialPage]:
     yield from _imweb_races(fetch, years, _ROCK, "락앤런")
     yield from _daegwallyeong(fetch, years)
     yield from _imweb_races(fetch, years, _KTRA, "대한트레일런협회")
+    yield from trail(fetch, years)

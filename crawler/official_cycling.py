@@ -7,9 +7,11 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, Tag
 
+from .official_calendars import cycling
 from .official_source import OfficialPage, allowed_url
 
 HOSTS = {"www.speedagency.kr", "bikelife.cycling.or.kr", "www.thebike.co.kr"}
+HOSTS.update({"www.xcworks.com", "www.binggraegranfondo.com", "jtvplus.com"})
 _SPEED = "https://www.speedagency.kr/info2.html"
 _FEDERATION = "https://bikelife.cycling.or.kr/events/tour/"
 _BIKE = "https://www.thebike.co.kr/race/race"
@@ -145,7 +147,25 @@ def _thebike(fetch: Fetch, years: set[int]) -> Iterator[OfficialPage]:
         )
 
 
+def matches_reviewed_batch(pages, poster, hashes):
+    """Revalidate the two operator-reviewed guides just before the December 2026 repair."""
+    from hashlib import sha256
+
+    by_url = {page.url: page for page in pages}
+    base = "https://www.speedagency.kr/more.html?game_code="
+    a, b = by_url.get(base + "119"), by_url.get(base + "120")
+    return bool(a and b and a.title == "2027 WINSPACE 공룡나라 그란폰도"
+                and a.event_date == "2027-04-03" and a.location == "경상남도 고성군 종합운동장"
+                and a.registration_start == a.registration_end == "2026-11-24" and a.status == "closed"
+                and b.title == "제13회 여수시장배 여자만 메디오폰도" and b.event_date == "2027-03-27"
+                and b.registration_start == "2026-12-10" and b.registration_end == "2026-12-29"
+                and "개인참가신청" in b.text and "단체참가신청" in b.text and "접수마감" not in b.text
+                and all(not p.event_end_date and len(p.image_urls) == 1
+                        and sha256(poster(p.image_urls[0])).hexdigest() == hashes[p.url] for p in (a, b)))
+
+
 def discover(fetch: Fetch, years: set[int]) -> Iterator[OfficialPage]:
     yield from _speedagency(fetch, years)
     yield from _federation(fetch, years)
     yield from _thebike(fetch, years)
+    yield from cycling(fetch, years)

@@ -1,4 +1,5 @@
 """Validate and persist a proposal from a trusted official-organizer snapshot."""
+from collections import Counter
 from copy import deepcopy
 from datetime import date, datetime
 from difflib import SequenceMatcher
@@ -38,7 +39,22 @@ EVENT_URLS = {
         'https://fest.kakaopay.com/esg/longrun/offline', 'https://www.hugrun.kr/',
         'https://heartrun.co.kr/', 'https://runnershood.com/24', 'https://cngmarathon.co.kr/ko/sub1_2.html',
     },
-    'trail_running': {'https://www.jejuoreumtrailrunning.com/'},
+    'trail_running': {
+        'https://www.jejuoreumtrailrunning.com/', 'https://www.jejutrail.com/',
+        'https://www.osk.run/46', 'https://www.osk.run/158',
+        'https://korea50k.com/racescheduleinfo', 'https://korea50k.com/ccinfo',
+    },
+    'swimming': {'https://www.2000sf.or.kr/game/game.php'},
+    'cycling': {'https://www.binggraegranfondo.com/sub/event.html', 'https://jtvplus.com/page/01.php'},
+}
+GUIDE_ROUTES = {
+    'cycling': (r'https://www\.xcworks\.com/sub/race\.html\?type=view&wrNo=[1-9]\d{0,7}',),
+    'swimming': (
+        r'https://www\.gwswim\.or\.kr/bbs/board\.php\?bo_table=501&wr_id=\d{1,9}',
+        r'https://ccswim\.or\.kr/_CONTENTS/index\.php\?Sm_uid=10&BOARD_PAGE=view&B_uid=\d{1,9}',
+        r'https://ulsanswimming\.com/board/notice/\d{1,10}',
+        r'https://www\.djswimming\.or\.kr/default/mp2/mp2_sub3\.php\?com_board_basic=read_form&com_board_idx=\d{1,9}&com_board_id=17',
+    ),
 }
 FIELDS = {
     'raceDate': 'race_date', 'raceEndDate': 'race_end_date', 'location': 'location',
@@ -76,7 +92,8 @@ def candidate(item: dict[str, Any]) -> Race:
     discipline = event['discipline']
     sport = 'running' if discipline == 'marathon' else discipline
     parts = urlsplit(url)
-    trusted = parts.hostname in HOSTS.get(discipline, set()) or url in EVENT_URLS.get(discipline, set())
+    trusted = (parts.hostname in HOSTS.get(discipline, set()) or url in EVENT_URLS.get(discipline, set())
+               or any(re.fullmatch(pattern, url) for pattern in GUIDE_ROUTES.get(discipline, ())))
     if (parts.scheme != 'https' or not trusted
             or parts.port not in (443, None) or parts.username is not None or not isinstance(item['sources'], list)
             or re.search(r'[\s\\\x00-\x1f]', url) or url not in item['sources']):
@@ -297,9 +314,12 @@ def process_entry(report: dict[str, Any], approval: str, *, apply: bool,
 def import_scheduled(report: dict[str, Any]) -> dict[str, Any]:
     """Keep the saved report intact. Only successful imports leave the mail queue."""
     remaining = {**report, 'new': [], 'changes': []}
+    metrics: dict[str, Counter[str]] = {}
     for bucket in ('new', 'changes'):
         for entry in report.get(bucket, []):
+            totals = metrics.setdefault((entry.get('event') or {}).get('discipline', 'unknown'), Counter())
             if is_instagram_entry(entry):
+                totals['deferred'] += 1
                 remaining[bucket].append(entry)
                 continue
             try:
@@ -307,8 +327,13 @@ def import_scheduled(report: dict[str, Any]) -> dict[str, Any]:
             except (CommandError, ValidationError, Race.DoesNotExist, IntegrityError,
                     AttributeError, KeyError, TypeError, ValueError) as exc:
                 logger.info('Official auto-import deferred: %s (%s)', entry.get('approval_id'), type(exc).__name__)
+                totals['deferred'] += 1
                 remaining[bucket].append(entry)
             else:
+                totals['created' if fields is None else 'updated' if fields else 'unchanged'] += 1
                 logger.info('Official auto-import %s race=%s approval=%s fields=%s',
                             bucket, race.pk, entry['approval_id'], fields)
+    for sport, totals in metrics.items():
+        logger.info('race_crawl source=official_db sport=%s created=%d updated=%d unchanged=%d deferred=%d',
+                    sport, totals['created'], totals['updated'], totals['unchanged'], totals['deferred'])
     return remaining
