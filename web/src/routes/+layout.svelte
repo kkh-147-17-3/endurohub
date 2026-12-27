@@ -4,6 +4,7 @@
 
 <script lang="ts">
     import '../app.css';
+    import BrandLogo from '$lib/components/BrandLogo.svelte';
     import { navigating, updated } from '$app/stores';
     import { page } from '$app/state';
     import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -303,7 +304,7 @@
 {#if !bare}
 <header class="eh-nav">
     <div class="v-container eh-nav__inner">
-        <a class="eh-nav__wordmark" href="/">ENDURO<span class="slash">/</span>HUB</a>
+        <a class="eh-nav__wordmark" href="/" aria-label="엔듀로허브 홈"><BrandLogo /></a>
 
         <nav class="eh-nav__links" aria-label="주요 메뉴">
             {#each navItems as it (it.id)}
@@ -385,7 +386,7 @@
 <footer class="v-footer">
     <div class="eh-footer-grid">
         <div class="eh-footer-brand">
-            <a href="/" class="v-wordmark">ENDURO<span class="slash">/</span>HUB</a>
+            <a href="/" class="v-wordmark" aria-label="엔듀로허브 홈"><BrandLogo compact /></a>
             <p>국내 마라톤 · 트레일 · 사이클 · 수영 · 철인3종 대회를 한곳에서.</p>
         </div>
         <div class="eh-footer-cols">

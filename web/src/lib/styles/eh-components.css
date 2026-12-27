@@ -251,8 +251,7 @@ a.eh-event, button.eh-event { cursor: pointer; }
   position: sticky; top: 0; z-index: 50;
 }
 .eh-nav__inner { display: flex; align-items: center; gap: 28px; height: var(--header-height); }
-.eh-nav__wordmark { font-weight: 900; font-size: 24px; letter-spacing: -0.055em; color: var(--ink-900); text-decoration: none; white-space: nowrap; }
-.eh-nav__wordmark .slash { color: var(--accent-indicator); }
+.eh-nav__wordmark { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; }
 .eh-nav__links { display: flex; align-items: stretch; gap: clamp(16px, 2vw, 28px); flex: 1; align-self: stretch; padding-left: 12px; }
 .eh-nav__link {
   font-size: 14px; font-weight: 600; color: var(--ink-500); text-decoration: none; white-space: nowrap;
@@ -391,8 +390,7 @@ html:has(dialog:modal), body:has(dialog:modal) { overflow: hidden; }
   padding: var(--sp-8) var(--container-pad) var(--sp-12);
   display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-6); flex-wrap: wrap;
 }
-.v-wordmark { font-weight: 900; font-size: 15px; letter-spacing: -0.02em; color: var(--text-strong); text-decoration: none; white-space: nowrap; }
-.v-wordmark .slash { color: var(--accent); }
+.v-wordmark { display: inline-block; }
 
 /* ---- Hero ink-block band ---- */
 .v-hero { position: relative; overflow: hidden; background: var(--bg-inverse); border-bottom: var(--border-rule); }
@@ -427,7 +425,6 @@ html:has(dialog:modal), body:has(dialog:modal) { overflow: hidden; }
   .eh-page-head p { font-size: var(--text-body-sm); }
   .v-container { padding-left: var(--container-pad-mobile); padding-right: var(--container-pad-mobile); }
   .eh-nav__inner { gap: 16px; }
-  .eh-nav__wordmark { font-size: 22px; }
   .eh-nav__links { display: none; }
   .eh-nav__right { margin-left: auto; gap: 4px; }
   .v-tabbar-wrap { display: block; }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="159 126 480 480" width="480" height="480" role="img" aria-label="EnduroHub">
+  <title>EnduroHub</title>
+  <defs>
+    <linearGradient id="eh-symbol-color-rise" gradientUnits="userSpaceOnUse" x1="213" y1="500" x2="500" y2="263">
+      <stop stop-color="#5CFB9D"/>
+      <stop offset=".56" stop-color="#22E074"/>
+      <stop offset="1" stop-color="#00CE5B"/>
+    </linearGradient>
+    <linearGradient id="eh-symbol-color-return" gradientUnits="userSpaceOnUse" x1="531" y1="284" x2="579" y2="448">
+      <stop stop-color="#006D3E"/>
+      <stop offset=".52" stop-color="#009C54"/>
+      <stop offset="1" stop-color="#05BE69"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#eh-symbol-color-rise)" d="M169 488 C169 480 172 473 178 466 C234 399 298 324 352 277 C397 238 448 216 496 216 C570 216 629 259 629 324 V404 C629 428 610 447 586 447 H565 C545 447 530 436 522 418 C504 378 497 352 470 345 C433 391 393 443 356 491 C343 508 327 517 309 517 H198 C182 517 169 504 169 488 Z"/>
+  <path fill="url(#eh-symbol-color-return)" d="M470 345 C504 303 533 267 574 267 C605 267 629 289 629 324 V404 C629 428 610 447 586 447 H565 C545 447 530 436 522 418 C504 378 497 352 470 345 Z"/>
+</svg>

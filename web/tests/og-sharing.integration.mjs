@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { startToolsServer } from './support/tools-server.mjs';
+import { Resvg } from '@resvg/resvg-js';
 
 const origin = 'https://www.endurohub.kr';
 const sample = {
@@ -94,6 +95,15 @@ async function preview(path) {
     assert.equal(png.toString('ascii', 12, 16), 'IHDR');
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
     assert.equal(png.toString('ascii', png.length - 8, png.length - 4), 'IEND');
+    // Decode just the top-left brand area, including on dynamically rendered race cards.
+    const crop = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="64">
+        <image x="-68" y="-40" width="1200" height="630" href="data:image/png;base64,${png.toString('base64')}"/>
+    </svg>`, { font: { loadSystemFonts: false } }).render().pixels;
+    let green = 0;
+    for (let i = 0; i < crop.length; i += 4) {
+        if (crop[i] < 100 && crop[i + 1] > 170 && crop[i + 2] < 165) green++;
+    }
+    assert.ok(green > 500, image.pathname + ' 리본 심벌 누락');
     return { meta, image, hash: createHash('sha256').update(png).digest('hex') };
 }
 

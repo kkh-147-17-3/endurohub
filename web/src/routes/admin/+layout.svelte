@@ -1,5 +1,6 @@
 <script lang="ts">
     import { page } from '$app/stores';
+    import BrandLogo from '$lib/components/BrandLogo.svelte';
 
     let { children } = $props();
 
@@ -11,7 +12,7 @@
     {#if showShell}
     <header class="admin-header">
         <a href="/admin/races" class="admin-brand">
-            EnduroHub <span class="brand-mute">/ admin</span>
+            <BrandLogo compact /> <span class="brand-mute">admin</span>
         </a>
         <nav class="admin-nav" aria-label="관리자 메뉴">
             <a href="/admin/races" class:active={path.startsWith('/admin/races')}>대회</a>

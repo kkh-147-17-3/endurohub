@@ -3,7 +3,7 @@ import satori, { type Font } from 'satori';
 import type { Sport } from '../types';
 import type { racePreview } from './race-card';
 
-type Art = Record<Sport | 'calendar', string>;
+type Art = Record<Sport | 'calendar' | 'logo', string>;
 type PageCard = { headline: [string, string]; subtitle: string } & (
 	| { scene: 'menu'; illustration: string }
 	| { scene: Sport | 'home' }
@@ -19,7 +19,7 @@ function palette(css: string) {
 	}
 	return {
 		ink: token('ink-900'), muted: token('ink-500'), paper: token('paper-0'), neutral: token('paper-100'),
-		green: token('signal-600'), dark: token('signal-700'), slash: token('accent-indicator'),
+		green: token('signal-600'), dark: token('signal-700'),
 		mint: token('signal-100'), hill: token('signal-200'),
 		danger: token('danger'),
 		caution: token('caution'),
@@ -126,12 +126,6 @@ function landscape(card: Card, c: Palette, art: Art) {
 type Style = Record<string, number | string>;
 function box(style: Style, children: unknown) {
 	return { type: 'div', props: { style: { display: 'flex', ...style }, children } };
-}
-
-function wordmark(c: Palette) {
-	return box({ position: 'absolute', left: 72, top: 48, fontSize: 44, fontWeight: 700, letterSpacing: -2 }, [
-		box({}, 'ENDURO'), box({ color: c.slash, marginLeft: 2, marginRight: 2 }, '/'), box({}, 'HUB')
-	]);
 }
 
 function pageDetails(card: PageCard, c: Palette) {
@@ -262,16 +256,20 @@ function eventDetails(race: ReturnType<typeof racePreview>, c: Palette) {
 
 export function createRenderer(css: string, art: Art, regular: ArrayBuffer, bold: ArrayBuffer) {
 	const c = palette(css);
+	// Preserve the logo's own viewBox, gradients and outlined lettering.
+	const logo = art.logo.replace(/<svg[^>]*>/, tag => tag
+		.replace(/ (width|height)="[^"]*"/g, '')
+		.replace('<svg ', '<svg x="70" y="46" width="286" height="50" '));
 	const fonts: Font[] = [
 		{ name: 'Pretendard', data: regular, weight: 400, style: 'normal' },
 		{ name: 'Pretendard', data: bold, weight: 700, style: 'normal' }
 	];
 	return async function render(card: Card) {
 		const content = box({ width: 1200, height: 630, fontFamily: 'Pretendard', color: c.ink }, [
-			wordmark(c), 'race' in card ? eventDetails(card.race, c) : pageDetails(card, c)
+			'race' in card ? eventDetails(card.race, c) : pageDetails(card, c)
 		]);
 		const text = await satori(content as Parameters<typeof satori>[0], { width: 1200, height: 630, fonts });
-		const svg = text.replace(/<svg[^>]*>/, root => root + landscape(card, c, art));
+		const svg = text.replace(/<svg[^>]*>/, root => root + landscape(card, c, art) + logo);
 		return new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng();
 	};
 }

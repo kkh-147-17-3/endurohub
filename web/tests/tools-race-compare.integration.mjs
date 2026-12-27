@@ -167,7 +167,7 @@ test('empty favorites align with the header and keep clear space around the head
     await action.waitFor();
     for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
-        const logo = await page.getByRole('banner').getByRole('link', { name: 'ENDURO/HUB' }).boundingBox();
+        const logo = await page.getByRole('banner').getByRole('link', { name: '엔듀로허브 홈' }).boundingBox();
         const box = await panel.boundingBox();
         const top = (await title.boundingBox()).y - box.y;
         const button = await action.boundingBox();

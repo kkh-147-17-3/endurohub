@@ -6,6 +6,7 @@ const src = new URL('../src/lib/', import.meta.url);
 const asset = name => readFile(new URL(name, src), 'utf8');
 const font = async name => (await readFile(new URL('og/fonts/Pretendard-' + name + '.otf', src))).buffer;
 const render = createRenderer(await asset('styles/eh-tokens.css'), {
+	logo: await asset('../../static/brand/endurohub-logo-color.svg'),
 	calendar: await asset('og/art/calendar.svg'),
 	running: await asset('og/art/runner.svg'),
 	trail_running: await asset('og/art/trail.svg'),
@@ -45,3 +46,8 @@ for (const [slug, key, first, second, subtitle] of cards) {
 	await writeFile(new URL('../static/images/og-' + slug + '.png', import.meta.url), png);
 }
 console.log('Generated ' + cards.length + ' EnduroHub share images (1200 × 630).');
+
+if (process.argv.includes('--blog')) {
+	const blog = await render({ scene: 'home', headline: ['엔듀로허브', '블로그'], subtitle: '대회 후기와 일정, 훈련 팁' });
+	await writeFile(new URL('../../wordpress/endurohub-blog/assets/brand/og-blog.png', import.meta.url), blog);
+}
