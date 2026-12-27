@@ -13,7 +13,7 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - name: Verify release, publish keys and sync changed URLs
+      - name: Verify release and public keys, then sync changed URLs
         uses: appleboy/ssh-action@v1.2.0
         env:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
@@ -32,5 +32,5 @@ jobs:
             test "$(git rev-parse HEAD)" = "$REVISION"
             test "$(cat .deploy-backups/last-successful-commit)" = "$REVISION"
             test ! -f .deploy-backups/pending-switch.json
-            git diff --quiet HEAD -- scripts/activate-indexnow.sh wordpress/*.txt web/static/*.txt
+            git diff --quiet HEAD -- scripts/activate-indexnow.sh web/static/*.txt
             bash scripts/activate-indexnow.sh

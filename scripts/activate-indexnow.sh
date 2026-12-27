@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 source scripts/active-service.sh
 main=be22f7d651bc4dd9bb725350e7bdf02a
-blog=4d88137abca84fda858a91ffea35cc70
+blog=ff1ad674cf024d6f984e43d5d3686068
 check_key() {
     local body
     body=$(curl -fsS -A 'EnduroHub release check' --max-time 15 "https://$1/$2.txt") && [[ "$body" == "$2" ]]
@@ -12,29 +12,7 @@ check_key() {
 docker compose exec -T "$ACTIVE_API" python manage.py migrate --check
 check_key www.endurohub.kr "$main" || { echo "Main key not available"; exit 1; }
 echo 'Main key verified'
-if ! check_key blog.endurohub.kr "$blog"; then
-    # Only write in the persistent web root of the matching WordPress site.
-    while read -r container; do
-        [[ -n "$container" ]] || continue
-        echo "Checking WordPress container $container"
-        docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$container" |
-            grep -Fx /var/www/html >/dev/null || continue
-        home=$(docker exec -w /var/www/html "$container" php -r '
-            define("WP_USE_THEMES", false);
-            $_SERVER["HTTP_HOST"]="blog.endurohub.kr";
-            require "wp-load.php";
-            echo parse_url(get_option("home"), PHP_URL_HOST);
-        ') || continue
-        [[ "$home" == blog.endurohub.kr ]] || continue
-        docker exec -i -w /var/www/html "$container" sh -ec '
-            set -C
-            umask 022
-            if [ ! -e "$1.txt" ]; then cat > "$1.txt"; fi
-            test "$(cat "$1.txt")" = "$1"
-        ' sh "$blog" < "wordpress/$blog.txt"
-        break
-    done < <(docker ps --format '{{.Names}} {{.Image}}' | awk 'tolower($0) ~ /wordpress|endurohub-blog|wp-app/ {print $1}')
-fi
+# Rank Math serves the blog verification file from the WordPress root.
 flags=(INDEXNOW_ENABLED)
 if check_key blog.endurohub.kr "$blog"; then
     echo 'Blog key verified'

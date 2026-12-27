@@ -15,7 +15,7 @@ from races.publication import has_public_schedule, public_races
 HOST = 'www.endurohub.kr'
 KEY = 'be22f7d651bc4dd9bb725350e7bdf02a'
 BLOG = 'blog.endurohub.kr'
-BLOG_KEY = '4d88137abca84fda858a91ffea35cc70'
+BLOG_KEY = 'ff1ad674cf024d6f984e43d5d3686068'
 
 
 PUBLIC_FIELDS = Race.CRAWLER_TRACKED_FIELDS + (
