@@ -8,8 +8,8 @@
 <!-- wp:group {"className":"eh-copy","layout":{"type":"default"}} -->
 <div class="wp-block-group eh-copy">
 <!-- wp:post-terms {"term":"category"} /-->
-<!-- wp:post-title {"isLink":true,"level":1} /-->
-<!-- wp:post-excerpt {"excerptLength":18,"fontSize":"normal"} /-->
+<!-- wp:post-title {"isLink":true,"level":1,"className":"eh-home-text"} /-->
+<!-- wp:post-excerpt {"excerptLength":18,"fontSize":"normal","className":"eh-home-text"} /-->
 <!-- wp:post-date {"format":"Y.m.d"} /-->
 </div>
 <!-- /wp:group -->
@@ -39,12 +39,25 @@
 <div class="wp-block-group eh-copy">
 <!-- wp:post-terms {"term":"category"} /-->
 <!-- wp:post-date {"format":"Y.m.d"} /-->
-<!-- wp:post-title {"isLink":true,"level":3} /-->
+<!-- wp:post-title {"isLink":true,"level":3,"className":"eh-home-text"} /-->
 </div>
 <!-- /wp:group -->
 <!-- /wp:post-template -->
 </div>
 <!-- /wp:query -->
+<!-- wp:html -->
+<section class="alignwide race-strip" aria-label="접수 중인 대회 찾기">
+<h2>다음 도전을 찾고 있나요?</h2>
+<nav aria-label="종목별 접수 중인 대회">
+<a href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming&amp;sport=running">러닝</a>
+<a href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming&amp;sport=trail_running">트레일러닝</a>
+<a href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming&amp;sport=cycling">사이클</a>
+<a href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming&amp;sport=swimming">수영</a>
+<a href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming&amp;sport=triathlon">철인3종</a>
+</nav>
+<a class="all-races" href="https://www.endurohub.kr/races?status=registration_open&amp;period=upcoming">접수 중인 대회 찾기</a>
+</section>
+<!-- /wp:html -->
 </main>
 <!-- /wp:group -->
 <!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

@@ -1,0 +1,111 @@
+{% load i18n %}{% language "ko" %}<!-- wp:html -->
+<style>
+{% include "races/monthly_guide.css" %}
+{% for week in weeks %}.eh-guide:not(:has(.eh-index a[aria-current])):has(#schedule-{{ forloop.counter }}:target) .eh-index a:nth-child({{ forloop.counter }}){% if not forloop.last %},
+{% endif %}{% endfor %} {color:var(--mint);border-color:currentColor;font-weight:700}
+</style>
+<!-- /wp:html -->
+
+<!-- wp:group {"className":"eh-guide"} -->
+<div class="wp-block-group eh-guide"><!-- wp:html -->
+<div class="eh-bar">
+  <a class="eh-logo" href="{{ blog_url }}/"><img src="https://www.endurohub.kr/brand/endurohub-logo-reverse.svg" width="1876" height="327" alt="EnduroHub"> <b>블로그</b></a>
+  <nav aria-label="블로그 카테고리">
+    <a href="{{ blog_url }}/category/race-review/">대회 후기</a>
+    <a href="{{ blog_url }}/category/race-schedule/" aria-current="true">대회 일정</a>
+    <a href="{{ blog_url }}/category/training-tips/">훈련 팁</a>
+  </nav>
+  <details>
+    <summary aria-label="메뉴 및 검색"><img class="eh-search" src="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/search.svg" alt="검색" width="24" height="24"><img class="eh-menu" src="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/menu.svg" alt="메뉴" width="24" height="24"></summary>
+    <div class="eh-drawer">
+      <nav aria-label="모바일 카테고리">
+        <a href="{{ blog_url }}/category/race-review/">대회 후기</a>
+        <a href="{{ blog_url }}/category/race-schedule/" aria-current="true">대회 일정</a>
+        <a href="{{ blog_url }}/category/training-tips/">훈련 팁</a>
+      </nav>
+      <form action="{{ blog_url }}/" method="get" role="search"><input type="search" name="s" placeholder="블로그 검색" aria-label="블로그 검색" required><button type="submit">검색</button></form>
+    </div>
+  </details>
+</div>
+<div class="eh-hero">
+  <img src="{{ banner }}" alt="" fetchpriority="high">
+  <div><h1>{{ title }}</h1><small>{{ byline }}</small></div>
+</div>
+<!-- /wp:html -->
+
+<!-- wp:group {"className":"eh-body"} -->
+<div class="wp-block-group eh-body"><!-- wp:html -->
+<div class="eh-count"><strong>총 {{ count }}개 대회</strong><span>{% for sport, races in sections %}{{ sport }} {{ races|length }}개{% if not forloop.last %} · {% endif %}{% endfor %}</span></div>
+<aside class="eh-side"><b>이달의 일정</b>
+  <nav class="eh-index" aria-label="이달의 일정">
+    {% for week in weeks %}{% with end=week.races|last %}<a class="scroll-ignore" href="#schedule-{{ forloop.counter }}">{% if week.races.0.day %}{{ week.races.0.day|date:"j" }}{% if week.races.0.day != end.day %}–{{ end.day|date:"j" }}{% endif %}일{% else %}일정 확인 필요{% endif %}</a>{% endwith %}
+    {% endfor %}
+  </nav>
+  <a class="eh-all" href="{{ search_url }}">{{ month }}월 대회 전체 보기</a>
+</aside>
+<!-- /wp:html -->
+
+<!-- wp:group {"className":"eh-weeks"} -->
+<div class="wp-block-group eh-weeks">{% for week in weeks %}<!-- wp:heading {"anchor":"schedule-{{ forloop.counter }}"} -->
+<h2 class="wp-block-heading" id="schedule-{{ forloop.counter }}">{{ week.heading }}</h2>
+<!-- /wp:heading -->
+
+{% with end=week.races|last %}{% if week.note %}<!-- wp:paragraph {"className":"eh-note"} -->
+<p class="eh-note">{{ week.note }}</p>
+<!-- /wp:paragraph -->
+
+{% elif busiest and week.races.0.day <= busiest.0 and end.day >= busiest.0 %}<!-- wp:paragraph {"className":"eh-note"} -->
+<p class="eh-note">{{ busiest.0|date:"n월 j일 l" }}에만 {{ busiest.1 }}개 대회가 열려요. 장소와 코스를 비교해 보세요.</p>
+<!-- /wp:paragraph -->
+
+{% endif %}{% endwith %}{% for race in week.races %}<!-- wp:html -->
+<div class="eh-race">
+  {% if race.day %}<time datetime="{{ race.day|date:'Y-m-d' }}"><b>{{ race.day|date:"j" }}</b> <span class="eh-weekday">{{ race.day|date:"l"|slice:":1" }}</span><span class="eh-day-rest">요일</span></time>{% else %}<strong class="eh-pending">확인 중</strong>{% endif %}
+  <div class="eh-info">
+    <a href="{{ race.url }}">{{ race.title }}</a>{% if race.notice and race.notice != week.heading %} <small>{{ race.notice }}</small>{% endif %}
+    <div>{{ race.sport }}{% if race.region %} · {{ race.region }}{% endif %}{% if race.location %} · {{ race.location }}{% endif %}</div>
+  </div>
+  {% if race.courses or race.distances %}<div class="eh-dist">{% for course in race.courses %}<span>{{ course }}</span>{% empty %}{{ race.distances }}{% endfor %}</div>{% endif %}
+</div>
+<!-- /wp:html -->
+
+{% endfor %}{% if week.after %}<!-- wp:paragraph {"className":"eh-after"} -->
+<p class="eh-after">{{ week.after }}</p>
+<!-- /wp:paragraph -->
+
+{% endif %}{% endfor %}<!-- wp:paragraph {"className":"eh-foot"} -->
+<p class="eh-foot">{{ footnote|default:"신청 전에는 주최 측의 최신 공지를 확인해 주세요." }}</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+
+<!-- wp:html -->
+<script>
+(() => {
+  const links = Array.from(document.querySelectorAll('.eh-guide .eh-index a[href^="#schedule-"]'));
+  const headings = links.map(link => document.getElementById(link.getAttribute('href').slice(1)));
+  if (!links.length || headings.some(heading => !heading)) return;
+  let current = -1;
+  function updateIndex() {
+    const line = Math.max(100, window.innerHeight * 0.28);
+    let active = 0;
+    headings.forEach((heading, index) => {
+      if (heading.getBoundingClientRect().top <= line) active = index;
+    });
+    // The last section can be too short to reach the reading line.
+    if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+      active = headings.length - 1;
+    }
+    if (current === active) return;
+    if (current >= 0) links[current].removeAttribute('aria-current');
+    links[active].setAttribute('aria-current', 'location');
+    current = active;
+  }
+  addEventListener('scroll', updateIndex, { passive: true });
+  addEventListener('resize', updateIndex);
+  addEventListener('pageshow', updateIndex);
+  updateIndex();
+})();
+</script>
+<!-- /wp:html -->{% endlanguage %}

@@ -7,6 +7,8 @@ from typing import Any
 import httpx
 from django.conf import settings
 
+from races.services.monthly_cover import monthly_cover_prompt, render_monthly_cover
+
 logger = logging.getLogger(__name__)
 
 SEASON_THEMES = {
@@ -33,10 +35,25 @@ SPORT_SCENES = {
 }
 
 
+def blog_image_prompt(month: int, sports: list[str], aspect: str) -> str:
+    season = SEASON_THEMES.get(month, 'neutral atmosphere')
+    sport_list = [SPORT_SCENES[sport] for sport in sports if sport in SPORT_SCENES]
+    sport_desc = '; '.join(sport_list[:2]) if sport_list else SPORT_SCENES['running']
+    return (
+        f'Cinematic {aspect} landscape photograph. {season}. '
+        f'{sport_desc}. '
+        'Atmospheric depth, volumetric light rays, soft bokeh background. '
+        'Professional sports photography style, dramatic composition. '
+        'NO text, NO logos, NO watermarks, NO overlays. '
+        'People shown ONLY as distant silhouettes. '
+        'Muted, desaturated color palette with one warm accent color.'
+    )
+
+
 class GeminiImageService:
     def __init__(self) -> None:
         self.api_key = getattr(settings, 'GEMINI_API_KEY', '')
-        self.model = getattr(settings, 'GEMINI_IMAGE_MODEL', 'gemini-2.0-flash-exp-image-generation')
+        self.model = settings.GEMINI_IMAGE_MODEL
 
     def generate_blog_image(self, year: int, month: int, sports: list[str], image_type: str = 'monthly') -> str | None:
         """Generate 16:9 featured blog image."""
@@ -51,41 +68,30 @@ class GeminiImageService:
             logger.warning('GEMINI_API_KEY not configured')
             return None
 
-        prompt = self._build_prompt(month, sports, aspect)
+        monthly_cover = image_type == 'monthly' and suffix == 'featured'
+        prompt = monthly_cover_prompt(month, sports) if monthly_cover else blog_image_prompt(month, sports, aspect)
         image_data = self._call_api(prompt)
         if not image_data:
             return None
 
         prefix = '접수중_' if image_type == 'open' else ''
         filename = f'{year}년_{month}월_{prefix}대회일정_{suffix}.png'
+        if monthly_cover:
+            path = Path(settings.BASE_DIR) / 'storage' / 'blog-posts' / filename
+            render_monthly_cover(base64.b64decode(image_data), year, month, path)
+            return str(path)
         return self._save_image(image_data, filename)
-
-    def _build_prompt(self, month: int, sports: list[str], aspect: str) -> str:
-        season = SEASON_THEMES.get(month, 'neutral atmosphere')
-        sport_list = [SPORT_SCENES.get(s, '') for s in sports if s in SPORT_SCENES]
-        sport_desc = '; '.join(sport_list[:2]) if sport_list else SPORT_SCENES['running']
-
-        return (
-            f'Cinematic {aspect} landscape photograph. {season}. '
-            f'{sport_desc}. '
-            f'Atmospheric depth, volumetric light rays, soft bokeh background. '
-            f'Professional sports photography style, dramatic composition. '
-            f'NO text, NO logos, NO watermarks, NO overlays. '
-            f'People shown ONLY as distant silhouettes. '
-            f'Muted, desaturated color palette with one warm accent color.'
-        )
 
     def _call_api(self, prompt: str) -> str | None:
         url = f'https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent'
-        headers = {'Content-Type': 'application/json'}
-        params = {'key': self.api_key}
+        headers = {'x-goog-api-key': self.api_key}
         body = {
             'contents': [{'parts': [{'text': prompt}]}],
             'generationConfig': {'responseModalities': ['TEXT', 'IMAGE']},
         }
 
         try:
-            resp = httpx.post(url, json=body, headers=headers, params=params, timeout=120)
+            resp = httpx.post(url, json=body, headers=headers, timeout=120)
             resp.raise_for_status()
             data = resp.json()
             candidates: list[dict[str, Any]] = data.get('candidates', [])

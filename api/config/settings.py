@@ -197,7 +197,13 @@ TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
 
 # Gemini (image generation)
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_IMAGE_MODEL = os.environ.get('GEMINI_IMAGE_MODEL', 'gemini-2.0-flash-exp-image-generation')
+GEMINI_IMAGE_MODEL = os.environ.get('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image')
+
+# WordPress 월별 대회 일정 초안
+WORDPRESS_BLOG_URL = os.environ.get('WORDPRESS_BLOG_URL', 'https://blog.endurohub.kr')
+WORDPRESS_APP_USERNAME = os.environ.get('WORDPRESS_APP_USERNAME', '')
+WORDPRESS_APP_PASSWORD = os.environ.get('WORDPRESS_APP_PASSWORD', '')
+WORDPRESS_IMAGE_MODEL = os.environ.get('WORDPRESS_IMAGE_MODEL', 'gpt-image-2.6-flare')
 
 # LLM — 자연어 대회 검색 파서
 # provider: 'anthropic'(공식 SDK, Claude) | 'openai'(OpenAI 호환 HTTP, 로컬 LM Studio 등)

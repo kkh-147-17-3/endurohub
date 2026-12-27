@@ -298,6 +298,34 @@ GET  /api/v1/sitemap/                   사이트맵 데이터
 | `backfill_edition` | 데이터 백필 |
 | `fetch_weather` | 날씨 예보 수집 |
 
+### WordPress 월별 대회 일정 초안
+
+API 환경에 `WORDPRESS_APP_USERNAME`과 `WORDPRESS_APP_PASSWORD`를 설정한다. 비밀번호는 WordPress 사용자 프로필에서 발급한 애플리케이션 비밀번호를 사용한다. 계정에는 글 작성과 미디어 업로드 권한이 있어야 한다. 대상은 기본값으로 `https://blog.endurohub.kr`이며, 테스트용 사이트에는 `WORDPRESS_BLOG_URL`을 따로 설정한다. 대상 사이트에는 슬러그가 `race-schedule`인 대회 일정 카테고리가 있어야 한다.
+
+```bash
+python manage.py generate_blog 2027 4 --wordpress --dry-run
+python manage.py generate_blog 2027 4 --background ./background.png
+python manage.py generate_blog 2027 4 --wordpress
+python manage.py generate_blog 2027 4 --wordpress --cover ./cover.jpg
+```
+
+- `--dry-run`은 대회 수만 확인한다. 외부 API와 파일에 쓰지 않는다.
+- WordPress 초안과 로컬 HTML은 `api/templates/races/monthly_guide.html`과 `monthly_guide.css`로 같은 일정표를 만든다. 글 상단은 공용 호수 사진에 글 제목과 생성일을 표시하고, 홈과 목록에서는 월별 대표 이미지를 사용한다. 주차별 목차와 종목별 개수, 대회별 코스, 해당 월 전체 보기 링크가 자동으로 들어간다. 날짜가 미확정인 대회는 마지막 ‘일정 확인 필요’에 모은다. WordPress에서는 본문 안의 스타일과 HTML을 저장할 수 있는 계정이 필요하다.
+- `--wordpress` 실행 전 대상 사이트에 EnduroHub Blog 1.7.0 이상을 적용하고 Rank Math의 사이트맵 기능을 활성화한다. 새 월별 초안은 원제목과 본문 외에 홈 제목과 대표 글 소개문을 같은 요청의 `meta`에 저장한다. 테마가 `_eh_home_excerpt`와 글 제목을 읽어 검색 설명을 만들고, 연월별 포커스 키워드와 SEO 제목을 저장한다. 대표 이미지 대체 텍스트가 비어 있으면 편집 권한이 있는 이미지에만 채운다.
+- 홈 문구는 월별 대회 데이터만으로 만들며 별도 API나 키가 필요 없다. 취소된 대회는 추천 수에서 빼고, 날짜가 미확정인 대회는 날짜 예시와 집중일 집계에서 제외한다. 홈 문구는 글 편집기의 **블로그 홈 문구**에서 수정할 수 있다.
+- 홈 문구 또는 테마의 SEO 저장 확인값(`eh_monthly_seo_ready`)이 없으면 이미 생성된 초안의 편집 주소와 오류를 표시한다. 이 경우 편집 화면에서 누락된 항목을 확인한다. 재실행은 기존 초안의 주소만 반환하며 편집된 값을 덮어쓰지 않는다.
+- `--wordpress`에서 배경과 완성본을 모두 생략하면 기존 `LLM_API_KEY`로 OpenAI 이미지 API를 호출한다. `LLM_PROVIDER=openai`와 이미지 생성 권한이 필요하다. 기본 모델은 `gpt-image-2.6-flare`이고 `WORDPRESS_IMAGE_MODEL`로 설정한다. 별도 `LLM_BASE_URL`을 쓰는 경우 해당 HTTPS 주소가 OpenAI의 이미지 생성 요청을 지원해야 한다. 로컬 `--image`와 `--instagram`은 기존 Gemini 설정을 사용한다.
+- 월별 대표 이미지는 한 종목의 한 장면에 명령에 입력한 연월과 ‘개최 대회’를 Pretendard로 두 줄로 넣는다. 여러 종목이 있으면 목록의 첫 종목을 선택한다. `--sport`는 이미지와 본문 모두 해당 종목으로 한정한다.
+- 별도 에이전트가 만든 글자 없는 배경은 `--background`로 지정한다. 이미지 API 호출 없이 1536×864 WebP를 `storage/blog-posts/`에 저장한다. `--wordpress`를 함께 지정하면 초안에 연결한다. 문구가 이미 있는 완성본은 `--wordpress --cover`로 JPEG, PNG, WebP 파일을 그대로 사용한다. 두 옵션은 함께 쓸 수 없다.
+- 같은 연월·종목·지역으로 다시 실행하면 기존 초안의 편집 주소를 알려준다. 이미 공개됐거나 검토 대기 중인 같은 슬러그의 글은 유지한다. 이미지 업로드 이후 글 생성만 실패한 경우 재실행 시 이미지를 재사용한다. 새 글은 항상 초안으로 만들며, 실행 결과에 관리자 편집 주소가 나온다.
+- `--wordpress`를 빼면 로컬 출력만 만든다. `--format markdown`으로 Markdown을 선택하거나 `--output`으로 파일 위치를 지정할 수 있다. `--wordpress`와 `--output`을 함께 사용하면 로컬에도 저장한다.
+
+Docker Compose로 실행할 경우 API 이미지에 변경을 반영한 뒤, 자격 증명이 들어 있는 환경 파일을 저장소 밖에 두고 일회성 API 컨테이너에만 전달한다.
+
+```bash
+docker compose run --rm --no-deps --env-from-file /path/to/blog.env api python manage.py generate_blog 2027 4 --wordpress
+```
+
 ---
 
 ## 11. 기술 스택 요약 (`requirements.txt`)

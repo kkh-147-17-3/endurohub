@@ -3,10 +3,102 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+require_once __DIR__ . '/review.php';
+require_once __DIR__ . '/search-ui.php';
+require_once __DIR__ . '/brand.php';
+require_once __DIR__ . '/monthly-seo.php';
+
 function eh_blog_fonts() {
     wp_enqueue_style('eh-blog-fonts', get_theme_file_uri('assets/fonts/fonts.css'), [], '1.3.0');
 }
 add_action('enqueue_block_assets', 'eh_blog_fonts');
+
+function eh_blog_home_fields() {
+    return ['_eh_home_title' => '홈 제목', '_eh_home_excerpt' => '대표 글 소개문'];
+}
+
+add_action('init', static function () {
+    foreach (eh_blog_home_fields() as $key => $label) {
+        register_post_meta('post', $key, [
+            'type' => 'string',
+            'single' => true,
+            'description' => $label,
+            'show_in_rest' => true,
+            'sanitize_callback' => 'sanitize_text_field',
+            'auth_callback' => static function ($allowed, $meta_key, $post_id, $user_id) {
+                return user_can($user_id, 'edit_post', $post_id);
+            },
+        ]);
+    }
+});
+
+add_action('add_meta_boxes_post', static function () {
+    add_meta_box('eh-home-copy', '블로그 홈 문구', 'eh_blog_home_box', 'post', 'side');
+});
+
+function eh_blog_home_box($post) {
+    wp_nonce_field('eh_save_home_' . $post->ID, 'eh_home_nonce');
+    foreach (eh_blog_home_fields() as $key => $label) {
+        $value = get_post_meta($post->ID, $key, true);
+        echo '<p><label for="' . esc_attr($key) . '">' . esc_html($label) . '</label>';
+        if ($key === '_eh_home_title') {
+            echo '<input type="text" class="widefat" id="_eh_home_title" name="_eh_home_title" value="' . esc_attr($value) . '">';
+        } else {
+            echo '<textarea class="widefat" rows="4" id="_eh_home_excerpt" name="_eh_home_excerpt">' . esc_textarea($value) . '</textarea>';
+        }
+        echo '</p>';
+    }
+    echo '<p class="description">홈 제목은 모바일 대회 후기 목록에서도 사용합니다. 소개문은 홈 대표 글에만 표시합니다. 비워 두면 원래 제목과 요약을 사용합니다.</p>';
+}
+
+add_action('save_post_post', static function ($id) {
+    $nonce = $_POST['eh_home_nonce'] ?? null;
+    if (!is_string($nonce) || !wp_verify_nonce(wp_unslash($nonce), 'eh_save_home_' . $id) ||
+        wp_is_post_autosave($id) || wp_is_post_revision($id) || !current_user_can('edit_post', $id)) {
+        return;
+    }
+    foreach (eh_blog_home_fields() as $key => $label) {
+        if (!isset($_POST[$key]) || !is_string($_POST[$key])) {
+            continue;
+        }
+        $value = sanitize_text_field(wp_unslash($_POST[$key]));
+        if ($value === '') {
+            delete_post_meta($id, $key);
+        } else {
+            update_post_meta($id, $key, wp_slash($value));
+        }
+    }
+});
+
+// The review list reuses the short home title only at mobile widths.
+function eh_blog_home_text($html, $block, $instance) {
+    $classes = explode(' ', $block['attrs']['className'] ?? '');
+    $id = $instance->context['postId'] ?? 0;
+    $title = $block['blockName'] === 'core/post-title';
+    $review = $title && in_array('eh-review-title', $classes, true);
+    $home = in_array('eh-home-text', $classes, true) && is_front_page();
+    if (!$id || (!$home && !$review) ||
+        post_password_required($id) || get_post_type($id) !== 'post') {
+        return $html;
+    }
+    $text = get_post_meta($id, $title ? '_eh_home_title' : '_eh_home_excerpt', true);
+    if (!is_string($text) || trim($text) === '') {
+        return $html;
+    }
+    // Preserve the block wrapper, heading level, permalink and accessibility attributes.
+    if ($review) {
+        return preg_replace_callback('~(<a\b[^>]*>)(.*?)(</a>)~is', static function ($match) use ($text) {
+            return $match[1] . '<span class="full-title">' . $match[2] . '</span>' .
+                '<span class="mobile-title">' . esc_html($text) . '</span>' . $match[3];
+        }, $html, 1) ?? $html;
+    }
+    $pattern = $title ? '~(<a\b[^>]*>).*?(</a>)~is' : '~(<p\b[^>]*>).*?(</p>)~is';
+    return preg_replace_callback($pattern, static function ($match) use ($text) {
+        return $match[1] . esc_html($text) . $match[2];
+    }, $html, 1) ?? $html;
+}
+add_filter('render_block_core/post-title', 'eh_blog_home_text', 10, 3);
+add_filter('render_block_core/post-excerpt', 'eh_blog_home_text', 10, 3);
 
 function eh_blog_card($post, $label, $title) {
     $image = get_the_post_thumbnail($post, 'large', ['alt' => '']);

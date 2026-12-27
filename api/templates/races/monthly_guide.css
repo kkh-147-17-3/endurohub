@@ -1,0 +1,167 @@
+/* Limit Kadence overrides to individual articles with this layout. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.2.5/files/barlow-condensed-latin-600-normal.woff2") format("woff2")}
+body:has(.eh-guide){margin:0;background:#090e0d}
+body.single-post:has(.eh-guide) :is(#masthead,.content-wrap>.post-thumbnail,.entry-content-wrap>.entry-header){display:none}
+body.single-post:has(.eh-guide) :is(#primary,.content-container,.content-wrap,.single-entry,.entry-content-wrap,.entry-content){
+  max-width:none;width:100%;margin:0;padding:0;box-shadow:none;background:#090e0d
+}
+body.single-post:has(.eh-guide) :is(.entry-footer,.post-navigation,.entry-related,.site-footer,.site-bottom-footer-wrap,.site-middle-footer-wrap){background:#101715;color:#d3dbd7}
+body.single-post:has(.eh-guide) :is(.post-navigation,.site-footer,.entry-related) :is(a,h2,h3,span){color:#d3dbd7}
+body.single-post:has(.eh-guide) .entry-related .entry{background:#18201d}
+body.single-post:has(.eh-guide) .post-navigation{max-width:1160px;margin:auto;padding:20px}
+.eh-guide.eh-guide{
+  --mint:#83eaa4;--line:#37443e;--paper:#090e0d;--muted:#c9cfcc;--white:#f5f6f5;
+  --page:min(89%,1216px);--bar:var(--wp-admin--admin-bar--height,0px);
+  max-width:none;width:100%;margin:0;padding:0;background:var(--paper);color:var(--white);
+  font:400 18px/1.55 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  letter-spacing:-.02em;word-break:keep-all;overflow-wrap:anywhere;text-align:left
+}
+.eh-guide.eh-guide *{box-sizing:border-box}
+.eh-guide :where(h1,h2,p,nav,aside,details,summary,form,div){
+  font-family:inherit;margin:0;padding:0;max-width:none
+}
+.eh-guide.eh-guide a{color:inherit;text-decoration:none}
+.eh-guide.eh-guide :is(a,summary,button,input):focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.eh-guide.eh-guide a:hover{color:var(--mint)}
+.eh-guide.eh-guide .eh-bar,.eh-guide.eh-guide .eh-body,.eh-guide.eh-guide .eh-hero>div{width:var(--page);margin-inline:auto}
+.eh-guide .eh-bar{height:64px;display:flex;align-items:center;gap:64px;position:relative;z-index:3}
+.eh-guide .eh-logo{display:inline-flex;align-items:center;gap:4px;font-weight:900;font-size:27px;letter-spacing:-.04em;white-space:nowrap}
+.eh-guide .eh-logo img{display:block;width:clamp(110px,35vw,155px);height:auto}
+.eh-guide .eh-logo b{color:var(--mint);font-size:.815em;font-weight:800;margin-left:4px}
+.eh-guide .eh-bar nav{display:flex;gap:40px;font-size:19px;font-weight:650;height:100%}
+.eh-guide .eh-bar nav a{display:flex;align-items:center;border-block:3px solid transparent}
+.eh-guide .eh-bar nav a[aria-current]{color:var(--mint);border-bottom-color:currentColor}
+.eh-guide .eh-bar details{margin-left:auto;position:relative}
+.eh-guide .eh-bar summary{cursor:pointer;list-style:none;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end}
+.eh-guide summary::-webkit-details-marker{display:none}
+.eh-guide summary img{filter:invert(1);display:block;width:24px;height:24px}
+.eh-guide .eh-bar .eh-menu,.eh-guide .eh-drawer nav{display:none}
+.eh-guide .eh-bar .eh-drawer{position:absolute;top:calc(100% + 8px);right:0;background:#15201c;width:min(89vw,360px);padding:18px;border:1px solid var(--line);border-radius:10px}
+.eh-guide .eh-bar form{display:flex;gap:8px}
+.eh-guide form :is(input,button){font:inherit;font-size:16px;line-height:1.2;min-height:44px;padding:10px;border-radius:6px}
+.eh-guide form input{min-width:0;flex:1;background:#fff;color:#141c18}
+.eh-guide form button{background:#087856;color:#fff;border:none;cursor:pointer}
+.eh-guide .eh-hero{width:100%;position:relative;isolation:isolate;display:flex;align-items:center;aspect-ratio:3.8;min-height:242px}
+.eh-guide .eh-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 65%;z-index:-1;max-width:none}
+.eh-guide .eh-hero h1{font-size:clamp(38px,4.55vw,72px);line-height:1.16;letter-spacing:-.036em;font-weight:830;color:white;text-shadow:0 1px 6px #07141270}
+.eh-guide .eh-hero small{display:block;font-weight:550;font-size:18px;word-spacing:7px;color:white;margin-top:12px;text-shadow:0 1px 4px #071412}
+.eh-guide.eh-guide .eh-body{padding:30px 0 72px;display:grid;grid-template-columns:17.5% minmax(0,1fr);column-gap:5%;grid-template-rows:auto 1fr}
+.eh-guide .eh-body .eh-count{grid-column:2;display:flex;align-items:center;gap:20px;font-size:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.eh-guide .eh-count strong{flex:none;font-size:22px;color:var(--mint);font-weight:780}
+.eh-guide .eh-count span{border-left:1px solid #63716c;line-height:1.4;padding-left:20px}
+.eh-guide .eh-body .eh-side{grid-row:1/3;grid-column:1;position:sticky;top:calc(24px + var(--bar));align-self:start;padding-top:15px}
+.eh-guide .eh-side b{font-size:17px;color:var(--muted);font-weight:650}
+.eh-guide .eh-side .eh-index{display:flex;flex-direction:column;gap:4px;border-bottom:1px solid var(--line);padding:10px 0 20px}
+.eh-guide .eh-index a{display:flex;align-items:center;min-height:42px;border-left:3px solid transparent;padding-left:20px;font-size:18px}
+.eh-guide .eh-index a[aria-current="location"],
+.eh-guide:not(:has(.eh-index a[aria-current],.eh-weeks h2:target)) .eh-index a:first-child{font-weight:700;color:var(--mint);border-color:currentColor}
+.eh-guide .eh-side .eh-all{display:flex;align-items:center;justify-content:center;background:#087856;color:white;font-size:18px;line-height:1.3;font-weight:720;border-radius:8px;min-height:52px;margin-top:26px;padding:8px;text-align:center}
+.eh-guide .eh-side .eh-all:hover{color:#fff;background:#08694c}
+.eh-guide .eh-weeks{grid-column:2;min-width:0}
+.eh-guide .eh-weeks h2{color:var(--white);font-size:clamp(30px,3vw,40px);font-weight:800;letter-spacing:-.035em;line-height:1.23;margin:56px 0 8px;scroll-margin-top:calc(var(--bar) + 26px)}
+.eh-guide .eh-weeks h2:first-child{margin-top:25px}
+.eh-guide .eh-weeks .eh-note{font-size:20px;line-height:1.5;margin-bottom:8px}
+.eh-guide .eh-weeks .eh-race{display:grid;position:relative;grid-template-columns:13.25% minmax(0,1fr) auto;align-items:center;padding:20px 0;min-height:108px;border-bottom:1px solid var(--line)}
+.eh-guide .eh-race:is(:hover,:focus-within) a{color:var(--mint);text-decoration:underline;text-underline-offset:5px}
+.eh-guide .eh-race time,.eh-guide .eh-pending{font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px;color:var(--mint);line-height:1}
+.eh-guide .eh-race time b,.eh-guide .eh-race .eh-dist{font:600 56px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.eh-guide .eh-race .eh-info{border-left:1px solid var(--line);padding-inline:clamp(16px,2.25vw,32px);line-height:1.3}
+.eh-guide .eh-info a{font-size:clamp(21px,2.1vw,28px);font-weight:780;letter-spacing:-.028em}
+.eh-guide .eh-info a:after{content:"";position:absolute;inset:0}
+.eh-guide .eh-info div{margin-top:6px;font-size:18px;color:var(--muted);line-height:1.45}
+.eh-guide .eh-info small{font-size:14px;display:inline-block;color:#f4bd88;font-weight:600}
+.eh-guide .eh-race .eh-dist{display:flex;justify-content:flex-end;align-items:center;gap:8px 20px;flex-wrap:wrap;max-width:235px;font-size:26px;line-height:1.25;font-family:"Barlow Condensed","Pretendard Variable",sans-serif}
+.eh-guide .eh-dist span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.eh-guide .eh-day-rest{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.eh-guide .eh-race .eh-dist span:last-child:not(:first-child){font-size:.92em}
+.eh-guide .eh-weeks :is(.eh-after,.eh-foot){margin-top:18px;color:var(--muted);font-size:17px;line-height:1.7}
+.eh-guide .eh-weeks .eh-foot{margin-top:36px;font-size:15px}
+@media(max-width:1080px){
+  .eh-guide.eh-guide{--page:92%}
+  .eh-guide .eh-race .eh-dist{gap:6px 12px;max-width:170px;font-size:22px}
+  .eh-guide .eh-race time b{font-size:44px}
+  .eh-guide .eh-race time,.eh-guide .eh-pending{gap:7px;font-size:18px}
+  .eh-guide .eh-info div{font-size:16px}
+  .eh-guide .eh-index a,.eh-guide .eh-side .eh-all{font-size:16px}
+}
+@media(max-width:860px){
+  .eh-guide.eh-guide{--page:90%}
+  .eh-guide .eh-bar{height:58px;gap:0}
+  .eh-guide .eh-logo{font-size:22px}
+  .eh-guide .eh-bar .eh-menu{display:block}
+  .eh-guide .eh-bar>nav,.eh-guide .eh-bar .eh-search,.eh-guide .eh-side>b{display:none}
+  .eh-guide .eh-drawer nav{display:flex;gap:16px;justify-content:space-between;margin-bottom:14px;font-size:16px}
+  .eh-guide .eh-drawer nav a{min-height:44px}
+  .eh-guide .eh-hero{aspect-ratio:3;min-height:192px}
+  .eh-guide .eh-hero img{object-position:78% 60%}
+  .eh-guide .eh-hero h1{font-size:clamp(23px,6.85vw,40px)}
+  .eh-guide .eh-hero small{margin-top:9px;font-size:14px}
+  .eh-guide.eh-guide .eh-body{display:block;padding:0 0 44px}
+  .eh-guide .eh-body .eh-count{gap:14px;font-size:15px;padding:14px 0}
+  .eh-guide .eh-count strong{font-size:17px}
+  .eh-guide .eh-count span{padding-left:14px}
+  .eh-guide .eh-body .eh-side{position:static;padding:0}
+  .eh-guide .eh-side .eh-index{flex-direction:row;justify-content:space-between;flex-wrap:wrap;gap:4px;padding:0}
+  .eh-guide .eh-index a{min-height:55px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:3px 3px 0;font-size:clamp(13px,3.86vw,17px)}
+  .eh-guide .eh-index:has(a:nth-child(6)) a{padding-inline:0;font-size:clamp(13px,3.55vw,17px)}
+  .eh-guide .eh-side .eh-all{margin-top:16px;min-height:46px}
+  .eh-guide .eh-weeks h2,.eh-guide .eh-weeks h2:first-child{font-size:28px;margin:36px 0 6px}
+  .eh-guide .eh-weeks .eh-note{font-size:17px;margin-bottom:13px}
+  .eh-guide .eh-weeks .eh-race{grid-template-columns:92px minmax(0,1fr)}
+  .eh-guide .eh-race .eh-dist{grid-column:2;justify-content:flex-start;padding:8px 0 0 17px;max-width:none;gap:6px 20px}
+}
+@media(max-width:600px){
+  .eh-guide .eh-hero{aspect-ratio:2.1;min-height:164px}
+  .eh-guide .eh-hero>div{padding-top:10%}
+  .eh-guide .eh-hero img{object-position:76% 50%}
+  .eh-guide .eh-weeks .eh-note{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:0}
+  .eh-guide .eh-weeks .eh-race{display:block;padding:14px 0 18px}
+  .eh-guide .eh-race time b{font-size:36px}
+  .eh-guide .eh-race .eh-info{padding:0;border:0;margin-top:5px}
+  .eh-guide .eh-info a{font-size:20px}
+  .eh-guide .eh-info div{margin-top:4px;font-size:16px}
+  .eh-guide .eh-race .eh-dist{padding:8px 0 0;gap:6px 21px;font-size:21px}
+  .eh-guide .eh-weeks .eh-after{font-size:16px}
+}
+@media(max-width:360px){
+  .eh-guide .eh-body .eh-count{font-size:13px;gap:10px}
+  .eh-guide .eh-count span{padding-left:10px}
+  .eh-guide .eh-count strong{font-size:15px}
+  .eh-guide .eh-index a{padding-inline:0}
+}
+@media(min-width:1081px){
+  .eh-guide .eh-race .eh-dist{min-width:198px;justify-content:flex-start;font-size:29px}
+  .eh-guide .eh-race time b{font-family:"Pretendard Variable",sans-serif;font-size:54px;font-weight:800;letter-spacing:-.055em}
+  .eh-guide .eh-hero h1{font-size:clamp(48px,4.8vw,72px);letter-spacing:-.022em}
+}
+@media(max-width:600px){
+  .eh-guide .eh-hero h1{font-size:clamp(23px,7.45vw,38px)}
+  .eh-guide .eh-hero>div{padding-top:15%}
+  .eh-guide .eh-race time b{font-family:"Pretendard Variable",sans-serif;font-weight:800;letter-spacing:-.05em;font-size:34px}
+}
+/* Classic themes add a flow wrapper to the core Group block. */
+.eh-guide.eh-guide .wp-block-group__inner-container{display:contents}
+.eh-guide.eh-guide .wp-block-group__inner-container > :is(.eh-race,.eh-hero,.eh-bar,.eh-weeks,.eh-side,.eh-body,.eh-count){margin-block:0}
+.eh-guide.eh-guide .eh-weeks :is(h2,p){font-family:inherit;color:var(--white)}
+.eh-guide.eh-guide .eh-weeks :is(.eh-after,.eh-foot){color:var(--muted)}
+@media(min-width:783px) and (max-width:1110px){
+  .admin-bar .eh-guide.eh-guide{padding-top:54px}
+}
+.eh-guide .eh-dist span{font-family:"Barlow Condensed","Pretendard Variable",sans-serif!important}
+.eh-guide .eh-index a.scroll-ignore{scroll-margin-top:24px}
+@media(min-width:861px){
+  .eh-guide .eh-race .eh-dist{width:clamp(166px,16vw,210px)}
+  .eh-guide .eh-race .eh-dist span{font-size:clamp(20px,2.1vw,28px)}
+}
+
+/* The photo guide already includes its own masthead, title, byline and banner. */
+body.single-post.wp-theme-endurohub-blog:has(.eh-guide) .wp-site-blocks > header,
+body.single-post.wp-theme-endurohub-blog main:has(.eh-guide) > :is(.eh-meta,.wp-block-post-title,.wp-block-post-featured-image){display:none}
+body.single-post.wp-theme-endurohub-blog main:has(.eh-guide){padding-top:0!important;margin-block-start:0}
+body.single-post.wp-theme-endurohub-blog main > .wp-block-post-content:has(.eh-guide){
+  margin-inline:calc(-1 * var(--wp--style--root--padding-left,0px)) calc(-1 * var(--wp--style--root--padding-right,0px))!important;
+  width:auto!important
+}
+.wp-theme-endurohub-blog .eh-guide.eh-guide{padding-top:0}
+.wp-theme-endurohub-blog .eh-guide .eh-bar{min-height:0}

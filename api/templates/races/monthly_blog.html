@@ -1,0 +1,37 @@
+{% load i18n %}{% language "ko" %}<!-- wp:paragraph {"style":{"typography":{"fontSize":"22px","lineHeight":"1.5"}}} -->
+<p style="font-size:22px;line-height:1.5"><strong>{% if lead %}{{ lead }}{% elif busiest %}{{ busiest.0|date:"n월 j일 l" }}에만 {{ busiest.1 }}개 대회가 열려요.{% else %}{{ month }}월에는 어떤 대회에 나가 볼까요?{% endif %}</strong></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>{% if intro %}{{ intro }}{% else %}달력에서 비워 둔 날짜를 찾고, 같은 날 열리는 대회의 장소와 코스를 비교해 보세요. 대회 이름을 누르면 상세 안내로 연결됩니다.{% endif %}</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph {"style":{"color":{"background":"#e8f5ef","text":"#075741"},"spacing":{"padding":{"top":"14px","right":"18px","bottom":"14px","left":"18px"}},"typography":{"fontSize":"16px"}}} -->
+<p class="has-text-color has-background" style="color:#075741;background-color:#e8f5ef;padding-top:14px;padding-right:18px;padding-bottom:14px;padding-left:18px;font-size:16px"><strong>총 {{ count }}개</strong>　{% for sport, races in sections %}{{ sport }} {{ races|length }}개{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+<!-- /wp:paragraph -->
+
+{% for week in weeks %}<!-- wp:heading {"anchor":"schedule-{{ forloop.counter }}","style":{"spacing":{"margin":{"top":"40px","bottom":"12px"}},"typography":{"fontSize":"26px"}}} -->
+<h2 class="wp-block-heading" id="schedule-{{ forloop.counter }}" style="margin-top:40px;margin-bottom:12px;font-size:26px">{{ week.heading }}</h2>
+<!-- /wp:heading -->
+
+{% if week.note %}<!-- wp:paragraph -->
+<p>{{ week.note }}</p>
+<!-- /wp:paragraph -->
+
+{% endif %}{% for race in week.races %}{% ifchanged race.day %}{% if race.day %}<!-- wp:paragraph {"style":{"color":{"background":"#133e35","text":"#ffffff"},"spacing":{"padding":{"top":"8px","right":"14px","bottom":"8px","left":"14px"}},"typography":{"fontSize":"15px"}}} -->
+<p class="has-text-color has-background" style="color:#ffffff;background-color:#133e35;padding-top:8px;padding-right:14px;padding-bottom:8px;padding-left:14px;font-size:15px"><strong>{{ race.day|date:"n월 j일 l" }}</strong></p>
+<!-- /wp:paragraph -->
+
+{% endif %}{% endifchanged %}<!-- wp:paragraph {"style":{"typography":{"fontSize":"16px","lineHeight":"1.7"},"spacing":{"margin":{"top":"16px","bottom":"16px"}}}} -->
+<p style="margin-top:16px;margin-bottom:16px;font-size:16px;line-height:1.7"><strong><a href="{{ race.url }}">{{ race.title }}</a></strong>{% if race.notice and race.notice != week.heading %} · <strong>{{ race.notice }}</strong>{% endif %}<br>{{ race.sport }}{% if race.region %} · {{ race.region }}{% endif %}{% if race.location %} · {{ race.location }}{% endif %}{% if race.distances %}<br><strong>코스</strong>　{{ race.distances }}{% endif %}</p>
+<!-- /wp:paragraph -->
+
+{% endfor %}{% endfor %}<!-- wp:paragraph -->
+<p>대회 이름을 누르면 참가비와 접수 일정을 볼 수 있어요. 신청 전에는 주최 측의 최신 공지도 확인해 주세요.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:buttons -->
+<div class="wp-block-buttons"><!-- wp:button {"style":{"color":{"background":"#087856","text":"#ffffff"},"border":{"radius":"8px"}}} -->
+<div class="wp-block-button"><a class="wp-block-button__link has-text-color has-background wp-element-button" href="{{ search_url }}" style="border-radius:8px;color:#ffffff;background-color:#087856">엔듀로허브에서 {{ month }}월 대회 찾기</a></div>
+<!-- /wp:button --></div>
+<!-- /wp:buttons -->{% endlanguage %}
