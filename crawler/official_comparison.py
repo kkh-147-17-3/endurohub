@@ -150,6 +150,31 @@ def _new_entry(candidate: Candidate, links: list[str]) -> dict:
     }
 
 
+def _unresolved_post(report: dict, event: OfficialRace) -> bool:
+    for row in report.get("review", []):
+        other = row.get("event") or row
+        if (row.get("reporters") and other.get("discipline") == event.discipline
+                and other.get("title") and _same_title(event, other["title"])):
+            return True
+    return False
+
+
+def scheduled_proposals(report: dict) -> list[dict]:
+    """Use a separate checksummed calendar proposal only after social comparison."""
+    proposals = []
+    for item in report["new"]:
+        matches = [row for row in report["calendar_new"]
+                   if all(row.get(k) == item.get(k) for k in ("event", "organizer", "source_url"))]
+        if (len(matches) == 1 and item.get("reporters") and not item.get("matches")
+                and not item.get("reason") and not item.get("changes")
+                and not _unresolved_post(report, OfficialRace.model_validate(item["event"]))
+                and not _social_conflict(OfficialRace.model_validate(item["event"]), item)):
+            proposals.append(matches[0])
+        else:
+            proposals.append(item)
+    return proposals
+
+
 def _course_key(name: str) -> str:
     compact = "".join(normalize("NFKC", name).casefold().split())
     return re.sub(r"(?<=\d)km$", "k", compact)

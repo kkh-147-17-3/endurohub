@@ -1,6 +1,102 @@
 from crawler.instagram_links import normalize_link, source_info
 
 
+def test_recheck_requires_fresh_official_and_exact_prior_observations():
+    from crawler.recheck_organizers import recheck
+    from crawler.official_extract import OfficialRace
+
+    url = "https://www.osk.run/46"
+    event = OfficialRace(title="2027 울릉도 국제 트레일러닝 대회", discipline="trail_running", event_date="2027-07-18",
+                         event_evidence="대회명", amateur_evidence="만 18세 이상", location="울릉도 해담길 일대").model_dump()
+    item = dict(event=event, source_url=url, sources=[url, "https://www.osk.run/48"], matches=[], changes={})
+    held = dict(source_url=url, title=event["title"], event_date=event["event_date"], reason="대회 또는 참가 근거가 공식 원문과 불일치")
+    post = dict(source_url="https://www.instagram.com/p/DhSH0uDu0aI/", title="2027 UiiT 울릉도 국제 트레일러닝 대회",
+                location="울릉도", discipline="trail_running", event_date="2027-07-18", reporters=["osk_kr"],
+                reason="인스타그램 공지와 일치하는 주최사 공식 대회 페이지 확인 필요")
+    saved = {"new": [], "review": [held, post]}
+    current = {"new": [item]}
+    assert recheck(saved, current) == [item]
+    assert not recheck(saved, {"new": []})
+    for diff in (dict(event_date="2027-07-19"), dict(location="강원"), dict(matches=[{"id": 1}]),
+                 dict(registration_updates=[{"phase": "additional"}])):
+        assert not recheck({"new": [], "review": [held, dict(post, **diff)]}, current)
+
+
+def test_osk_quotes_original_evidence_without_rewriting_dates():
+    from unittest.mock import patch
+    from dataclasses import replace
+    from crawler.official_extract import Assessment, OfficialRace, assess
+    from crawler.official_source import OfficialPage
+
+    title = "2027 울릉도 국제 트레일러닝 대회"
+    text = ("▣ 대회명 : " + title + " ▣ 일 시 : 2027. 7. 18. (일) 오전 7시 ▣ 장 소 : 울릉도 해담길 일대 (출발 : 울릉군공설운동장)"
+            " ▣ 코스길이: 16km / 40km ▣ 참가비: 16km : 549,000 / 40km : 599,000 원 ▣ 주최 / 주관: OSK아웃도어스포츠코리아 ▣ "
+            "1. 참가 자격 만 18세 이상의 건강한 성인에 한하여 대회 신청 자격이 주어집니다. "
+            "기상 악화로 인한 대회 취소 및 중단 천재지변 및 기상 악화로 인해 대회 취소가 가능")
+    page = OfficialPage("trail_running", "OSK", "https://www.osk.run/46", title, text,
+                        event_date="2027-07-18", evidence_urls=("https://www.osk.run/48",))
+    event = OfficialRace(title=title, discipline="trail_running", event_date=page.event_date, location="울릉도",
+                         region="경북", event_evidence="2027 울릉도 대회 개최", amateur_evidence="만 18세 이상 성인")
+    with patch("crawler.official_extract._extract", return_value=Assessment(decision="amateur", reason="", event=event)):
+        result = assess(page)
+        assert result.event and result.event.amateur_evidence in text and result.event.event_evidence in text
+        assert [row.fee for row in result.event.distances] == [549000, 599000]
+        assert assess(replace(page, evidence_urls=())).decision == "review"
+        assert assess(replace(page, text=text + " 대회 취소 확정")).decision == "review"
+        assert assess(replace(page, text=text.replace("18세", "17세"))).decision == "review"
+
+
+def test_disagreeing_social_claim_blocks_independent_auto():
+    from crawler.official_comparison import scheduled_proposals
+    from crawler.official_extract import OfficialRace
+
+    event = OfficialRace(title="울릉도 국제 트레일러닝 대회", discipline="trail_running", event_date="2027-07-18",
+                         amateur_evidence="일반인", event_evidence="개최", location="울릉도").model_dump()
+    official = {"event": event, "organizer": "OSK", "source_url": "https://www.osk.run/46"}
+    observed = dict(official, reporters=["osk_kr"])
+    report = {"new": [observed], "calendar_new": [official]}
+    for conflict in ({"location": "다른 장소"}, {"event_date": "2027-07-21"}):
+        report["review"] = [dict(event, **conflict, reporters=["osk_kr"])]
+        assert scheduled_proposals(report) == [observed]
+    report["review"] = []
+    observed["registration_updates"] = [{"phase": "additional"}]
+    assert scheduled_proposals(report) == [observed]
+    observed.pop("registration_updates")
+    report["calendar_new"] = []
+    assert scheduled_proposals(report) == [observed]
+
+
+def test_scheduled_import_uses_independent_calendar_only():
+    import os
+    from datetime import date
+    from unittest.mock import patch
+    from crawler.official_preview import run
+    from crawler.official_extract import OfficialRace
+    from crawler.instagram_preview import Candidate
+    from crawler.celery_app import queue_review_report
+
+    url = "https://www.osk.run/46"
+    event = OfficialRace(title="2027 울릉도 국제 트레일러닝 대회", discipline="trail_running",
+                         event_date="2027-07-18", location="울릉도", region="경북",
+                         amateur_evidence="일반인", event_evidence="울릉도")
+    official = Candidate(event, url, "OSK")
+    post = "https://www.instagram.com/p/abc/"
+    lead = Candidate(event, post, "", username="osk_kr")
+    with patch.dict(os.environ, LLM_API_KEY="dummy", LLM_PROVIDER="openai"), \
+            patch("crawler.official_preview._collect", side_effect=lambda *a: [(official, (url + "/rules",))]), \
+            patch("crawler.official_preview.read_race_rows", return_value=[]), \
+            patch("crawler.official_preview._instagram_leads", return_value=[lead]), \
+            patch("crawler.celery_app.app.send_task") as send:
+        report = run(sports={"trail_running"}, years={2027}, event_from=date(2026, 12, 27), instagram_posts=5)
+        assert report["new"][0]["reporters"] == ["osk_kr"]
+        queue_review_report(report, scheduled=True)
+        sent = send.call_args.kwargs["args"][0]["new"][0]
+        assert sent["sources"] == [url, url + "/rules"] and not sent.get("reporters")
+        assert sent["event"] == report["new"][0]["event"]
+        assert sent["approval_id"] != report["new"][0]["approval_id"]
+        assert post in report["new"][0]["sources"]
+
+
 def test_profile_link_reuses_only_matching_guide_not_unrelated_xc_race():
     from datetime import date
     from crawler.instagram_preview import Candidate, PostLink

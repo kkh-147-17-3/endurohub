@@ -56,6 +56,9 @@ def queue_review_report(report: dict, *, scheduled: bool = False) -> bool:
         payload["db_write"] = False
         payload.setdefault("new", [])
         payload.setdefault("changes", [])
+        if report.get("calendar_new"):
+            from .official_comparison import scheduled_proposals
+            payload["new"] = scheduled_proposals(report)
     app.send_task(task, args=[payload], queue="celery",
                   ignore_result=True, argsrepr="(race review report,)")
     return True

@@ -96,6 +96,35 @@ def _fee_in_text(fee: int, text: str) -> bool:
     return any(re.search(rf"(?<![\d.]){re.escape(amount)}\s*(?:원|krw)", prices) for amount in amounts)
 
 
+def _osk_guide(page: OfficialPage) -> Assessment | None:
+    """Read the labeled fields and linked eligibility clause, including the two package fees."""
+    notices = page.text.replace("기상 악화로 인한 대회 취소 및 중단 천재지변", "천재지변")
+    notices = notices.replace("기상 악화로 인해 대회 취소가 가능", "")
+    if (page.url != "https://www.osk.run/46" or "https://www.osk.run/48" not in page.evidence_urls
+            or page.discipline != "trail_running" or "울릉도 국제 트레일러닝" not in page.title
+            or not page.event_date or page.event_end_date or page.status != "unknown"
+            or page.text.count("▣ 대회명") != 1 or page.text.count("▣ 참가비:") != 1
+            or re.search(r"대회\s*(?:취소|연기|잠정|일정\s*변경\s*확정)|접수\s*마감|등록\s*마감", notices)):
+        return None
+    year, month, day = map(int, page.event_date.split("-"))
+    evidence = f"▣ 대회명 : {page.title} ▣ 일 시 : {year}. {month}. {day}."
+    eligibility = "만 18세 이상의 건강한 성인에 한하여 대회 신청 자격이 주어집니다."
+    fees = re.search(r"▣ 코스길이: 16km / 40km ▣ 참가비: 16km : ([\d,]+) / 40km : ([\d,]+) 원 ▣", page.text)
+    if (evidence not in page.text or "참가 자격 " + eligibility not in page.text
+            or "▣ 장 소 : 울릉도 해담길 일대 (출발 : 울릉군공설운동장)" not in page.text
+            or "▣ 주최 / 주관: OSK아웃도어스포츠코리아" not in page.text or not fees
+            or not all(re.fullmatch(r"\d{1,3},\d{3}", amount) for amount in fees.groups())):
+        return None
+    race = OfficialRace(
+        title=page.title, discipline="trail_running", event_date=page.event_date,
+        region="경북", location="울릉도 해담길 일대 (출발 : 울릉군공설운동장)",
+        host_organizer="OSK아웃도어스포츠코리아", event_evidence=evidence, amateur_evidence=eligibility,
+        distances=[DistanceFee(name=course, fee=int(price.replace(",", "")))
+                   for course, price in zip(("16km", "40km"), fees.groups())],
+    )
+    return Assessment(decision="amateur", event=race, reason="")
+
+
 def assess(page: OfficialPage, images: tuple[bytes, ...] = (), *,
            deadline_update: VerifiedRegistrationDeadline | None = None) -> Assessment:
     if page.registration_conflict:
@@ -115,6 +144,8 @@ def assess(page: OfficialPage, images: tuple[bytes, ...] = (), *,
         return _review("추가 모집과 일반 접수 정보 구분 필요")
     if _RESTRICTED.search(payload["text"]) or _EXCLUDED.search(payload["text"]) or _PRO_ONLY.search(payload["text"]):
         return _review("공식 안내에 참가 제한 또는 선발전 문구가 있음")
+    if guide := _osk_guide(page):
+        return guide
     result = _extract(prompt + json.dumps(payload, ensure_ascii=False), Assessment, images)
     race = result.event
     if result.decision != "amateur":

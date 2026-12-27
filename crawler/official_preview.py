@@ -289,6 +289,8 @@ def _assess_page(
         version = "official-swimming-documents-v2" if sport == "swimming" else "official-v5"
         if urlsplit(page.url).hostname == "korea50k.com":
             version = "official-korea50k-age-v1"
+        if page.url == "https://www.osk.run/46":
+            version = "official-osk-regulations-v1"
         inputs = [version, materials, [hashlib.sha256(image).hexdigest() for image in images]]
         if deadline_update:
             inputs += ["registration-deadline-notice-v1", asdict(deadline_update)]
@@ -439,6 +441,8 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
         verified.extend(_collect(sport, years, lower, limit, cache, report, now))
         for issue in report["issues"][start:]:
             issue.setdefault("discipline", sport)
+    # Capture the calendar before any link or post can affect a proposal.
+    calendar = list(verified)
     leads = []
     post_links: list[PostLink] = []
     if instagram_posts:
@@ -454,6 +458,9 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
     if leads:
         leads = _verify_posts(leads, verified, rows, years, lower, cache, report, now.date())
     report.update(compare(verified, leads, rows, now.date(), report["review"]))
+    if instagram_posts:
+        independent = compare(calendar, [], rows, now.date(), [])["new"]
+        report["calendar_new"] = independent
     report["discipline_counts"] = _discipline_counts(report, sports)
     report["status"] = "partial" if report["issues"] else "ok"
     if report["issues"] and not verified and not report["review"] and not report["excluded"]:

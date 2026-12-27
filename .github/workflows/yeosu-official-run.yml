@@ -6,7 +6,7 @@ on:
       mode:
         description: Check courses, run once, inspect results, or review missing organizer races
         type: choice
-        options: [preview, repair, crawl, status, recrawl, results, review, publish]
+        options: [preview, repair, crawl, status, recrawl, results, review, publish, recheck]
         default: preview
       preview_fingerprint:
         description: Required for repair or publish
@@ -52,6 +52,10 @@ jobs:
               marker=.deploy-backups/official-recheck-20261227.started
             fi
             case "$MODE" in
+              recheck)
+                bash scripts/deploy-db-backup.sh "$PWD/.deploy-backups" "$REVISION"
+                docker compose exec -T crawler-worker python -m crawler.recheck_organizers
+                ;;
               preview|repair|review|publish)
                 if [[ "$MODE" == review || "$MODE" == publish ]]; then
                   docker compose exec -T crawler-worker python - < scripts/check-reviewed-organizers.py
