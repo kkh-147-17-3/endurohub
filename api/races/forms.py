@@ -364,6 +364,7 @@ STATUS_CHOICES = [
     ('upcoming', '예정'),
     ('registration_open', '접수중'),
     ('registration_closed', '접수마감'),
+    ('cancelled', '대회 취소'),
 ]
 
 SOURCE_CHOICES = [

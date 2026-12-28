@@ -13,6 +13,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from races.admin import RaceAdmin
+from races.forms import RaceAdminForm
 from races.models import Race
 from races.services.recommendations import popular_recommendations
 
@@ -133,6 +134,13 @@ class RaceCancellationTests(APITestCase):
             self.assertNotIn('scheduleUnderReview', found)
             self.assertFalse(Race.objects.by_status('upcoming').filter(pk=race.pk).exists())
             self.assertTrue(Race.objects.by_status('cancelled').filter(pk=race.pk).exists())
+
+    def test_admin_edit_preserves_the_stored_cancelled_status(self) -> None:
+        race = self.race('cancelled-edit', status='cancelled')
+        self.assertInHTML(
+            '<option value="cancelled" selected>대회 취소</option>',
+            str(RaceAdminForm(instance=race)['status']),
+        )
 
     def test_manual_cancellation_remains_cancelled_after_race_date(self) -> None:
         race = self.race(

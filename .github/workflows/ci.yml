@@ -97,6 +97,9 @@ jobs:
       - name: Verify timeline decisions and date synchronization
         run: python manage.py test races.tests.test_timeline --noinput
 
+      - name: Verify cancellations on legacy PostgreSQL race tables
+        run: python manage.py test races.tests.test_cancellation_migration --noinput
+
       - name: Verify Instagram review intake and decisions on PostgreSQL
         run: python manage.py test races.tests.test_instagram_review_intake races.tests.test_instagram_review_admin races.tests.test_instagram_review_decision --noinput
 
