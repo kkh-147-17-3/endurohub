@@ -1,7 +1,21 @@
+from hashlib import sha256
+from pathlib import Path
+
+
 def compatible(operation):
     kind = type(operation).__name__
     if kind in ('CreateModel', 'AlterModelOptions', 'AlterModelManagers'):
         return True
+    if kind == 'RunPython':
+        # Both slots already understand cancelled. This reviewed expansion
+        # preserves every existing status and does not rewrite any race.
+        code = getattr(operation, 'code', None)
+        if (getattr(code, '__module__', None) != 'races.migrations.0030_allow_cancelled_race_status'
+                or code.__name__ != 'allow_cancelled'):
+            return False
+        # Pin the entire file (including helpers), normalizing checkout line endings.
+        source = Path(code.__code__.co_filename).read_text(encoding='utf-8')
+        return sha256(source.encode()).hexdigest() == '947356d1860dc7c612c62538485ac33add65df7344e8bb6e76aff585cabf515b'
     if kind != 'AddField':
         return False
     field = operation.field

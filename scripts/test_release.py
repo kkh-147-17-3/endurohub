@@ -109,6 +109,26 @@ class Release(unittest.TestCase):
         self.assertFalse(migration_gate.compatible(column))
         for name in ('RemoveField','DeleteModel','RenameField','RunSQL','RunPython','AlterField'):
             self.assertFalse(migration_gate.compatible(type(name, (), {})()))
+
+    def test_only_the_reviewed_cancellation_expansion_is_compatible(self):
+        import migration_gate
+        from types import SimpleNamespace
+
+        # The release checks run without Django on the deployment host.
+        name = '0030_allow_cancelled_race_status'
+        path = Path('api/races/migrations') / (name + '.py')
+        function = SimpleNamespace(__module__='races.migrations.' + name, __name__='allow_cancelled',
+                                   __code__=SimpleNamespace(co_filename=str(path)))
+        operation = type('RunPython', (), {'code': function})()
+        self.assertTrue(migration_gate.compatible(operation))
+        with patch.object(Path, 'read_text', return_value='changed migration'):
+            self.assertFalse(migration_gate.compatible(operation))
+        function.__name__ = 'different_operation'
+        self.assertFalse(migration_gate.compatible(operation))
+        function.__name__ = 'allow_cancelled'
+        function.__module__ = 'other.migrations.' + name
+        self.assertFalse(migration_gate.compatible(operation))
+
     def test_existing_automation(self):
         for path in [*Path('.github/workflows').glob('*.yml'), *Path('scripts').glob('*.sh')]:
             text = path.read_text(encoding='utf-8')
