@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planCourses, planSplits, planText } from '../src/lib/tools/race-pace.ts';
+import { matchesPlanDistance, planCourses, planSplits, planText } from '../src/lib/tools/race-pace.ts';
+
+test('a transferred goal matches the measured distance including a half marathon stored in metres', () => {
+    assert.equal(matchesPlanDistance(10000, 10), true);
+    assert.equal(matchesPlanDistance(5000, 10), false);
+    assert.equal(matchesPlanDistance(9999, 10), false);
+    assert.equal(matchesPlanDistance(21097.5, 21.0975), true);
+    assert.equal(matchesPlanDistance(21098, 21.0975), true);
+    assert.equal(matchesPlanDistance(21000, 21.0975), false);
+});
 
 const race = { sport: 'running', raceDate: '2027-03-01', startTime: '08:00:00', status: 'registration_closed' };
 const options = [

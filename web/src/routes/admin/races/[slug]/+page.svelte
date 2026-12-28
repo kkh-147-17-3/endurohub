@@ -3,6 +3,7 @@
     import { goto } from '$app/navigation';
     import { onDestroy } from 'svelte';
     import EditableField from '$lib/components/admin/EditableField.svelte';
+    import { REGISTRATION_STATUSES } from '$lib/calendar-filters';
     import DistancesEditor from '$lib/components/admin/DistancesEditor.svelte';
     import GiveawaysEditor from '$lib/components/admin/GiveawaysEditor.svelte';
     import ImageGalleryAdmin from '$lib/components/admin/ImageGalleryAdmin.svelte';
@@ -10,6 +11,7 @@
     let { data } = $props();
     const listHref = listReturnHref('/admin/races');
     let race = $derived<any>(data.race);
+    const statusLabel = $derived(REGISTRATION_STATUSES.find(item => item.value === race.status)?.label);
     let raceId = $derived(data.race.id);
     type SaveTarget = { slug: string; locked_fields?: string[]; lockedFields?: string[] };
     let writes = $derived({
@@ -124,7 +126,16 @@
                 <EditableField label="제목" field="title" value={race.title} save={saveField} locked={isLocked('title')} onUnlock={unlockField} />
                 <EditableField label="슬러그" field="slug" value={race.slug} save={saveField} />
                 <EditableField label="회차 (edition)" field="edition" value={race.edition} save={saveField} placeholder="예: 12회" />
-                <EditableField label="상태" field="status" value={race.status} save={saveField} placeholder="upcoming / cancelled 등" />
+                <div>
+                    <EditableField label="상태" field="status" value={race.status} displayText={statusLabel ?? '상태 확인 필요'}
+                        save={saveField} placeholder="upcoming / cancelled 등" />
+                    {#if race.status}
+                        <details class="status-code">
+                            <summary>상태 코드</summary>
+                            <code>{race.status}</code>
+                        </details>
+                    {/if}
+                </div>
             </div>
 
             <h2>일정</h2>
@@ -196,6 +207,8 @@
 </div>
 
 <style>
+    .status-code { margin-top: 4px; font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+    .status-code summary { cursor: pointer; padding-block: 6px; }
     .page-head {
         display: flex;
         flex-wrap: wrap;

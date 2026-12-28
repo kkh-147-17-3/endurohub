@@ -20,6 +20,7 @@
 
     let nickname = $state('');
     let content = $state('');
+    const hintId = $props.id();
     let password = $state('');
     let isSubmitting = $state(false);
     let errors = $state<Record<string, string>>({});
@@ -105,16 +106,20 @@
                 maxlength="50"
                 bind:value={nickname}
             />
-            <input
-                type="password"
-                class="text-input"
-                class:error={errors.password}
-                placeholder="비밀번호 (수정/삭제용)" aria-label="수정 또는 삭제용 비밀번호"
-                minlength="4"
-                maxlength="50"
-                required
-                bind:value={password}
-            />
+            <div class="password-field">
+                <input
+                    type="password"
+                    class="text-input"
+                    class:error={errors.password}
+                    placeholder="비밀번호" aria-label="수정 또는 삭제용 비밀번호"
+                    aria-describedby={hintId}
+                    minlength="4"
+                    maxlength="50"
+                    required
+                    bind:value={password}
+                />
+                <p id={hintId}>댓글을 수정하거나 삭제할 때 사용합니다.</p>
+            </div>
         </div>
     {/if}
 
@@ -158,13 +163,20 @@
         gap: 10px;
     }
     .meta-row {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+        align-items: start;
         gap: 8px;
     }
+    .password-field p {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--text-muted);
+        word-break: keep-all;
+    }
     .text-input {
-        flex: 1;
-        min-width: min(120px, 100%);
+        width: 100%;
+        min-width: 0;
         min-height: 42px;
         border: 1px solid var(--line-control);
         border-radius: var(--r-2);

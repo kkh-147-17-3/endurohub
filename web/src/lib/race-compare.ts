@@ -67,6 +67,18 @@ export function feeText(fee: Distance['fee']): string {
 	return fee === 0 ? '무료' : fee.toLocaleString('ko-KR') + '원';
 }
 
+export function comparisonFees(race: Race, course?: Distance) {
+	if (!course) return [];
+	if (course.feeOptions?.length) return course.feeOptions;
+	const entries = race.entryGuide?.entries;
+	if (!entries?.length) return [];
+	// Some single-course guides list ticket types without repeating their distance.
+	if (race.distances?.length === 1 && entries.every(entry => entry.meters == null)) return entries;
+	const meters = course.distanceMeter;
+	if (!meters || race.distances?.filter(row => row.distanceMeter === meters).length !== 1) return [];
+	return entries.filter(entry => entry.meters === meters);
+}
+
 export function officialSite(value: Race['officialUrl']): string | null {
 	if (!value) return null;
 	try {

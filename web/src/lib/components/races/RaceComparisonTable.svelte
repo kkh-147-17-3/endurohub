@@ -3,9 +3,10 @@
 	import { guestFavorites, updateGuestFavorites } from '$lib/guest-favorites-store';
 	import { clientApiFetch } from '$lib/api.client';
 	import { formatDate, formatDateDay } from '$lib/date';
+	import { arenaMinFee } from '$lib/arena';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import ComparisonShare from './ComparisonShare.svelte';
-	import { comparisonPath, courseLabel, datesOverlap, feeText, officialSite, type ComparisonItem } from '$lib/race-compare';
+	import { comparisonFees, comparisonPath, courseLabel, datesOverlap, feeText, officialSite, type ComparisonItem } from '$lib/race-compare';
 	import type { FavoriteToggleResponse, Race } from '$lib/types';
 
 	let { items, onsaved, oncourse }: {
@@ -89,7 +90,25 @@
 			<tr>
 				<th scope="row">참가비</th>
 				{#each columns as {distance, race} (race.id)}
-					<td class="fee" aria-live="polite">{race.scheduleUnderReview ? '확인 필요' : feeText(distance?.fee)}</td>
+					{@const fees = comparisonFees(race, distance)}
+					<td class="fee" aria-live="polite">
+						{#if race.scheduleUnderReview}
+							확인 필요
+						{:else if fees.length > 1 || distance?.feeOptions?.length}
+							<dl>
+								{#each fees as fee}
+									<div><dt>{fee.name}</dt><dd>{feeText(fee.price)}</dd></div>
+								{/each}
+							</dl>
+						{:else if distance && !fees.length && race.minimumCondition}
+							{@const from = distance.fee != null && distance.fee > 0 && distance.fee === arenaMinFee(race)}
+							{feeText(distance.fee) + (from ? '부터' : '')}
+							<span>{race.minimumCondition}</span>
+							<a class="more" href={raceCanonicalPath(race.slug)}>참가 조건 확인</a>
+						{:else}
+							{feeText(fees[0]?.price ?? distance?.fee)}
+						{/if}
+					</td>
 				{/each}
 			</tr>
 			<tr>
@@ -175,13 +194,17 @@
 	thead th:first-child { z-index: 2; }
 	.sport, td span, .warning { display: block; font-weight: 600; font-size: 13px; margin-top: 3px; color: var(--text-muted); }
 	.fee { font-size: 17px; font-weight: 700; color: var(--text-strong); }
+	.fee dl, .fee dd { margin: 0; }
+	.fee dl > div + div { margin-top: 8px; }
+	.fee dt { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+	.fee .more { font-size: 13px; }
 	.warning, [role="alert"] { color: var(--caution); }
 	.open, .more { color: var(--text-accent); }
 	.more { display: block; padding: 6px 0; text-align: left; font-weight: 600; cursor: pointer; }
 	.more:hover, th a:hover { text-decoration: underline; }
 	.eh-select { width: 100%; height: 38px; padding: 0 6px; font-size: 14px; appearance: auto; }
 	@media (max-width: 660px) {
-		table { min-width: 320px; font-size: 13px; }
+		table { font-size: 13px; }
 		th, td { padding: 10px 8px; }
 		th:first-child { width: 72px; font-size: 12px; }
 		thead th, .fee { font-size: 14px; }

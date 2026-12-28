@@ -190,9 +190,21 @@
             <Field type="email" name="email" label="이메일" autocomplete="email" placeholder="you@example.com" bind:value={email} required />
             <fieldset class="consents">
                 <legend class="eh-field__label">가입 동의</legend>
-                <label><input type="checkbox" bind:checked={terms} required /><span><a href="/terms" target="_blank" rel="noopener">서비스 이용약관</a>에 동의합니다 <small>필수</small></span></label>
-                <label><input type="checkbox" bind:checked={privacy} required /><span><a href="/privacy" target="_blank" rel="noopener">개인정보 수집·이용 및 처리방침</a>을 확인했습니다 <small>필수</small></span></label>
-                <label><input type="checkbox" bind:checked={updates} /><span>대회 일정과 이벤트 소식 이메일을 받습니다 <small>선택</small></span></label>
+                <label>
+                    <input type="checkbox" bind:checked={terms} required />
+                    <small>필수</small>
+                    <span><a href="/terms" target="_blank" rel="noopener">서비스 이용약관</a>에 동의합니다</span>
+                </label>
+                <label>
+                    <input type="checkbox" bind:checked={privacy} required />
+                    <small>필수</small>
+                    <span><a href="/privacy" target="_blank" rel="noopener">개인정보 수집·이용 및 처리방침</a>을 확인했습니다</span>
+                </label>
+                <label>
+                    <input type="checkbox" bind:checked={updates} />
+                    <small>선택</small>
+                    <span>대회 일정과 이벤트 소식 이메일을 받습니다</span>
+                </label>
             </fieldset>
             <Button type="submit" variant="signal" fullWidth disabled={!canSend || !!pending || (email.trim() === sentTo && secondsRemaining > 0)}>
                 {pending === 'send' ? '발송 중…' : '인증 코드 보내기'}
@@ -306,7 +318,9 @@
     .consents legend { padding-block: var(--value-gap); }
     .consents label { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--text-body-sm); }
     .consents input { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 3px; accent-color: var(--accent); }
-    .consents small { margin-left: 4px; color: var(--text-muted); font-size: var(--text-caption); }
+    .consents small { flex: none; font-weight: 600; line-height: 22px; color: var(--text-muted); font-size: var(--text-caption); }
+    .consents input:required + small { color: var(--text-strong); }
+    .consents span { word-break: keep-all; overflow-wrap: anywhere; }
     .consents a, .text-link { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
     .text-link { width: fit-content; font-size: var(--text-body-sm); }
     .code-input { font-variant-numeric: tabular-nums; letter-spacing: 0.15em; }

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import '$lib/styles/tools.css';
+	import { goto } from '$app/navigation';
+	import Button from '$lib/components/eh/Button.svelte';
 	import { FilterChip, StatBlock } from '$lib/components/eh';
 	import RunningTimeField from './RunningTimeField.svelte';
 	import Prefill from '$lib/components/eh/Prefill.svelte';
@@ -86,6 +88,9 @@
 						</tbody>
 					</table>
 				{/if}
+				<Button variant="secondary" onclick={() => goto('/tools/race-plan', {
+					state: { planGoal: { km, seconds: sec } }
+				})}>이 기록으로 구간표 만들기</Button>
 			{:else}
 				<p class="tool-empty">목표 시간을 입력하면 페이스와 통과 시간을 확인할 수 있습니다.</p>
 			{/if}

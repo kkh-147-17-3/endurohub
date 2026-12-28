@@ -12,17 +12,39 @@ const sea = { ...spring, id: 2, slug: '바다', title: '바다 수영', sport: '
 const trail = { ...spring, id: 3, slug: '산길', title: '산길 트레일러닝', sport: 'trail_running', sportLabel: '트레일러닝',
     distances: [{ name: '42.195km', distanceMeter: 42195, fee: 128000 }, { name: '10km', distanceMeter: 10000 }] };
 const sharedPath = comparisonPath([{ race: sea, course: 0 }, { race: spring, course: 1 }]);
+const regional = { ...spring, id: 4, slug: 'geumsan', title: '금산 마라톤',
+    distances: [{ name: '10km', distanceMeter: 10000, fee: 50000 }, { name: '5km', distanceMeter: 5000, fee: 15000 }],
+    minimumCondition: '최저가는 금산군민 5km 기준',
+    entryGuide: { entries: [
+        { name: '5km 금산군민', meters: 5000, price: 15000 },
+        { name: '5km 타지역', meters: 5000, price: 40000 },
+        { name: '10km', meters: 10000, price: 50000 }
+    ] },
+};
+const tickets = { ...spring, id: 5, slug: 'tickets', title: '참가권 선택 대회',
+    distances: [
+        { name: '19km', fee: 50000, feeOptions: [
+            { name: '당일권', price: 50000, general: true }, { name: '숙박 포함', price: 70000, general: true }
+        ] },
+        { name: '걷기', fee: 0, feeOptions: [{ name: '주민 한정', price: 0, general: false }] },
+    ],
+};
+const partial = { ...regional, id: 6, slug: 'partial', entryGuide: undefined };
+const pending = { ...regional, id: 7, slug: 'pending', scheduleUnderReview: true };
 
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
-        const results = [spring, sea, trail].map(race => ({ ...race, isFavorited: !!token }));
+        const conditional = new URL(req.url, 'http://fixture.local').searchParams.get('name') === '요금';
+        const results = (conditional ? [regional, tickets, trail] : [spring, sea, trail])
+            .map(race => ({ ...race, isFavorited: !!token }));
         if (path === '/api/v1/races/favorites/preview/' && req.method === 'POST') {
             let body = '';
             req.on('data', chunk => body += chunk);
             req.on('end', () => {
                 const { ids } = JSON.parse(body);
                 if (ids.includes(500)) return res.writeHead(503).end('{}');
+                results.push(regional, tickets, partial, pending);
                 res.end(JSON.stringify({ results: results.filter(row => ids.includes(row.id)), aliases: {},
                     missing: ids.filter(id => !results.some(row => row.id === id)) }));
             });
@@ -55,6 +77,10 @@ test('compare is discoverable from tools and search without changing the default
     const comparing = await html('/races?compare=1');
     assert.match(comparing, /봄 마라톤 비교 선택/);
     assert.match(comparing, /바다 수영 비교 선택/);
+    // A click before hydration would be discarded when the selection store attaches.
+    const choices = comparing.match(/<input\b[^>]*aria-label="[^"]+ 비교 선택"[^>]*>/g) ?? [];
+    assert.equal(choices.length, 3);
+    assert.ok(choices.every(tag => /\bdisabled\b/.test(tag)), 'selection waits for the comparison controls to mount');
     assert.match(comparing, /compare=1(?:&amp;|&)page=2/);
     assert.match(comparing, /noindex/);
     assert.ok(!comparing.includes('관심 대회에서 추가'));
@@ -313,6 +339,71 @@ test('shared URL renders the exact courses in order and uses the viewer’s own 
     const calls = server.requests.slice(before).filter(r => r.path.startsWith('/api/v1/races/'));
     assert.deepEqual(calls.map(r => r.token), ['', 'personal']);
     assert.ok(calls.every(r => r.path === '/api/v1/races/favorites/preview/'));
+});
+
+test('shared comparison lists every reviewed price for just the chosen distance', async () => {
+    const fees = async course => {
+        const table = await html(comparisonPath([{ race: regional, course }, { race: spring, course: 0 }]));
+        return table.split('>참가비</th>')[1].split('</td>')[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    };
+    const five = await fees(1);
+    assert.match(five, /금산군민 15,000원/);
+    assert.match(five, /타지역 40,000원/);
+    assert.doesNotMatch(five, /50,000원/);
+    assert.equal(await fees(0), '50,000원');
+});
+
+test('partial prices link to their condition and pending races disclose no prices', async () => {
+    const table = await html(comparisonPath([{ race: partial, course: 1 }, { race: pending, course: 1 }]));
+    const [limited, held] = table.split('>참가비</th>')[1].split('</td>');
+    assert.match(limited, /15,000원부터/);
+    assert.match(limited, /최저가는 금산군민 5km 기준/);
+    assert.match(limited, /href="\/races\/partial"/);
+    assert.match(held, /확인 필요/);
+    assert.doesNotMatch(held, /15,000|40,000|금산군민/);
+});
+
+test('conditional prices follow course changes in the dialog and the shared comparison', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/races?compare=1&name=요금', { waitUntil: 'networkidle' });
+    const races = [regional, tickets, trail];
+    for (const race of races) await page.getByLabel(race.title + ' 비교 선택').check();
+    await page.getByRole('button', { name: '비교표 보기' }).click();
+    await page.getByLabel(regional.title + ' 코스').selectOption('1');
+    const table = page.getByRole('region', { name: '코스별 비교' });
+    const fees = table.locator('.fee');
+    const verify = async () => {
+        assert.match(await fees.nth(0).innerText(), /금산군민\s*15,000원\s*5km 타지역\s*40,000원/);
+        assert.match(await fees.nth(1).innerText(), /당일권\s*50,000원\s*숙박 포함\s*70,000원/);
+        for (const width of [320, 390, 1280]) {
+            await page.setViewportSize({ width, height: 844 });
+            assert.ok(await table.evaluate(el => el.scrollWidth <= el.clientWidth), String(width));
+            assert.ok(await fees.locator('dd').evaluateAll(values => values.every(value => {
+                const range = document.createRange();
+                range.selectNodeContents(value);
+                return range.getClientRects().length === 1;
+            })), 'each price fits on one line at ' + width);
+        }
+        await page.getByLabel(regional.title + ' 코스').selectOption('0');
+        assert.equal(await fees.nth(0).innerText(), '50,000원');
+        await page.getByLabel(tickets.title + ' 코스').selectOption('1');
+        assert.match(await fees.nth(1).innerText(), /^주민 한정\s*무료$/);
+    };
+    await verify();
+    const path = comparisonPath(races.map(race => ({ race, course: race === regional ? 1 : 0 })));
+    await page.goto(server.baseUrl + path, { waitUntil: 'networkidle' });
+    await verify();
+
+    const pair = comparisonPath([{ race: regional, course: 1 }, { race: tickets, course: 0 }]);
+    await page.goto(server.baseUrl + pair, { waitUntil: 'networkidle' });
+    await verify();
 });
 
 test('invalid, deleted, changed and unavailable comparison data have distinct recovery paths', async () => {

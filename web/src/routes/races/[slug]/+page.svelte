@@ -120,6 +120,7 @@
         && !form && !underReview && !data.canonicalSlug && race.raceDate ? data.canonicalRacePath : undefined);
 
     const badgeStatus = $derived(dsBadgeStatus(race.status, race.daysUntilRegistrationEnd));
+    const showClosingDate = $derived(badgeStatus === 'closing' && !!registrationHint && !race.registrationReview && !inProgress);
     const isCancelled = $derived(race.status === 'cancelled');
     const distanceList = $derived((race.publishedCourses ?? race.distances ?? []) as Distance[]);
     const paceCourses = $derived(planCourses(race, distanceList, today));
@@ -178,7 +179,7 @@
     async function revealPacePlan(hash: string) {
         if (hash !== '#pace-plan' || !paceCourses.length) return;
         await tick();
-        pacePlan?.reveal();
+        pacePlan?.reveal(page.state.planGoal);
     }
 
     afterNavigate(({ from, type, delta }) => {
@@ -214,6 +215,14 @@
     const aiSummary = $derived(race.aiSummary?.trim() || '');
 
     const archived = $derived(!underReview && race.status === 'finished');
+    const badgeLabel = $derived.by(() => {
+        if (underReview) return reviewLabel;
+        if (race.registrationReview) return '접수 확인 필요';
+        if (inProgress) return '대회 진행 중';
+        if (archived) return '대회 종료';
+        if (showClosingDate) return deadline === 0 ? '오늘 접수 마감' : '접수 ' + registrationHint;
+        return BADGE_LABELS[badgeStatus];
+    });
     const registrationClosed = $derived(!underReview && !inProgress && race.status === 'registration_closed');
     const upcoming = $derived(!underReview && !race.registrationReview && !inProgress && race.status === 'upcoming');
     const validOfficialUrl = $derived(officialSite(confirmed?.url ?? null) ?? officialSite(race.officialUrl));
@@ -716,7 +725,8 @@
 {/snippet}
 
 <div id="race-info">
-    <div class="v-container rd-grid">
+    <div class="v-container rd-grid" class:rd-grid--simple={!hasVenue && (!timelineItems.length || underReview)}
+        class:rd-grid--fees={showCourseTable && !guide && !underReview && !isCancelled}>
         <section id="race-top" class="rd-hero" data-ssr-race={publicDocument}>
             <div class="rd-hero__top">
                 {#if listReturn}
@@ -742,12 +752,12 @@
                 <div class="rd-profile__text">
                     <div class="rd-title-row">
                         <h1 class="eh-h1 rd-hero__title">{race.title}</h1>
-                        <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{underReview ? reviewLabel : race.registrationReview ? '접수 확인 필요' : inProgress ? '대회 진행 중' : archived ? '대회 종료' : BADGE_LABELS[badgeStatus]}</Badge>
+                        <Badge status={underReview ? 'closing' : inProgress ? 'live' : badgeStatus}>{badgeLabel}</Badge>
                     </div>
                     <div class="rd-hero__meta">
                         <a href={sportLandingPath(race.sport)}>{race.sportLabel}</a>
                         {#if race.region && !underReview}<span>{race.region}</span>{/if}
-                        {#if registrationHint}<strong class="rd-deadline">{registrationHint}</strong>{/if}
+                        {#if registrationHint && !showClosingDate && !race.registrationReview}<strong class="rd-deadline">{registrationHint}</strong>{/if}
                         {#if race.raceDate && !data.canonicalSlug && (!underReview || confirmed?.date)}
                             <a class="rd-back" href={'/races/year/' + race.raceDate.slice(0, 4)}>{race.raceDate.slice(0, 4)}년 전체 일정</a>
                         {/if}
@@ -1541,6 +1551,19 @@
         }
         .rd-main:has(:global(#pace-plan)) > :global(*) { grid-column: 1; }
         .rd-main:has(:global(#pace-plan)) > :global(.plan) { grid-column: 1 / -1; }
+        .rd-grid--simple {
+            max-width: 900px;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas: 'hero' 'basics' 'rail' 'main';
+            grid-template-rows: auto;
+        }
+        .rd-grid--simple.rd-grid--fees {
+            max-width: var(--container-max);
+            grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+            grid-template-areas: 'hero basics' 'rail rail' 'main main';
+        }
+        .rd-grid--simple .rd-main:has(:global(#pace-plan)) { grid-template-columns: minmax(0, 1fr); }
+        .rd-grid--simple .rd-rail { padding-inline: var(--sp-5); }
     }
     .rd-sh {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;

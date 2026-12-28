@@ -17,7 +17,7 @@
 
 <section class="year-overview" aria-labelledby="year-overview-title">
 	<div class="summary">
-		<h2 id="year-overview-title">월별 달력 <span>연간 {overview.total.toLocaleString('ko-KR')}개</span></h2>
+		<h2 id="year-overview-title">월별 달력</h2>
 		<dl>
 			{#each overview.sports as { sport, count } (sport)}
 				<div><dt>{sportLabels[sport]}</dt><dd>{count.toLocaleString('ko-KR')}개</dd></div>
@@ -46,7 +46,6 @@
 	.summary, dl, dl div { display: flex; flex-wrap: wrap; align-items: baseline; }
 	.summary { justify-content: space-between; gap: 6px var(--sp-4); }
 	h2 { font-size: var(--text-h3); font-weight: var(--w-heading); color: var(--text-strong); }
-	h2 span { font-size: 14px; color: var(--text-accent); margin-left: var(--sp-1); }
 	dl { gap: var(--sp-1) var(--sp-3); font-size: var(--text-caption); color: var(--text-muted); }
 	dl div { gap: var(--sp-1); }
 	dd { font-weight: var(--w-strong); color: var(--text-body); }

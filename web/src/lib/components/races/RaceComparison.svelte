@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { trackRaceAction } from '$lib/analytics';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import CalendarRaceList from '$lib/components/calendar/CalendarRaceList.svelte';
 	import Button from '$lib/components/eh/Button.svelte';
 	import { MAX_COMPARISONS, refreshCourse, toggleRace } from '$lib/race-compare';
@@ -8,16 +8,22 @@
 	import { getComparison } from './comparison-context';
 	import RaceComparisonTable from './RaceComparisonTable.svelte';
 
-	let { rows = $bindable(), favorites = false, showSport = true }: {
+	let { rows = $bindable(), favorites = false, showSport = true, byDeadline = false, latestFirst = false }: {
 		rows: Race[];
 		favorites?: boolean;
 		showSport?: boolean;
+		byDeadline?: boolean;
+		latestFirst?: boolean;
 	} = $props();
 	const selection = getComparison();
 	const count = $derived(selection.items.length);
 	// Visible races have checkboxes. Keep picks from other pages removable.
 	const picks = $derived(selection.items.filter(item => !rows.some(row => row.id === item.race.id)));
 	let dialog: HTMLDialogElement;
+	let ready = $state(false);
+
+	// A server-rendered checkbox cannot update the selection until its handler is attached.
+	onMount(() => { ready = true; });
 
 	export function openTable() {
 		dialog.showModal();
@@ -60,12 +66,12 @@
 		{@const checked = selection.items.some(item => item.race.id === race.id)}
 		<label class="eh-row" class:favorites>
 			<input type="checkbox" {checked} aria-label={race.title + ' 비교 선택'}
-				disabled={!checked && count >= MAX_COMPARISONS}
+				disabled={!ready || (!checked && count >= MAX_COMPARISONS)}
 				onchange={() => selection.items = toggleRace(selection.items, race)} />
 		</label>
 	{/snippet}
-	<CalendarRaceList showYear {rows} {showSport} panel={!favorites} groupByDate={!favorites} latestFirst={!favorites}
-		separateDays={!favorites} trailingAction={checkbox} />
+	<CalendarRaceList showYear {rows} {showSport} {byDeadline} panel={!favorites} groupByDate={!favorites} {latestFirst}
+		separateDays={!favorites} inlineSingleDates={!favorites} trailingAction={checkbox} />
 {/if}
 
 <dialog bind:this={dialog} aria-label="대회 비교표">

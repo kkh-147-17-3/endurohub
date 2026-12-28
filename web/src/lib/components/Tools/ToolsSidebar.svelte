@@ -8,7 +8,7 @@
     const tools = [
         { name: '페이스 계산기', href: '/tools/pace-calculator', key: 'pace-calculator' },
         { name: '훈련 플랜', href: '/tools/training-plan', key: 'training-plan' },
-        { name: 'VO₂max 계산기', href: '/tools/vo2max', key: 'vo2max' },
+        { name: 'VDOT 계산기', href: '/tools/vo2max', key: 'vo2max' },
         { name: '대회 기록 예측기', href: '/tools/race-predictor', key: 'race-predictor' },
         { name: '러닝 용어 사전', href: '/running-terms', key: 'glossary' },
     ];

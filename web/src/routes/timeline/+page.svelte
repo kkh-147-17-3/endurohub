@@ -297,7 +297,10 @@
         <div class="guest">
             <section aria-labelledby="suggestions">
                 <div class="section-head">
-                    <h2 id="suggestions" class="eh-h2">{isCurrentSeason ? '접수 중인 대회' : year + '년 대회'}</h2>
+                    <div>
+                        <h2 id="suggestions" class="eh-h2">{isCurrentSeason ? '지금 접수 중인 대회' : year + '년 대회'}</h2>
+                        {#if isCurrentSeason}<p class="scope-note">선택 연도와 관계없이 표시합니다.</p>{/if}
+                    </div>
                     <Button variant="secondary" size="sm" href={'/races/year/' + year}>연간 일정</Button>
                 </div>
                 {#if data.seasonUnavailable}
@@ -578,7 +581,9 @@
     .year strong { font-size: var(--text-h3); }
     .section-head, .reminder, .toolbar { justify-content: space-between; }
     .section-head { margin-bottom: var(--sp-3); }
-    .guest .section-head { min-height: 34px; }
+    .guest .section-head { min-height: 34px; align-items: flex-start; }
+    .guest { padding-top: var(--sp-4); }
+    .scope-note { font-size: var(--text-caption); color: var(--text-muted); margin-top: var(--value-gap); }
     h2 span, time span {
         font-size: var(--text-caption); font-weight: var(--w-body); color: var(--text-muted); letter-spacing: var(--track-body);
     }

@@ -114,7 +114,8 @@
 				<CalendarRaceList rows={races} showYear showSport={false} hideSingleCount />
 				{#if openFilterCount !== null || total > races.length}
 					<div class="more">
-						<Button variant="secondary" fullWidth href={searchUrl}>
+						<Button variant="secondary" fullWidth
+							href={total > races.length ? searchUrl + '&period=upcoming&ordering=race_date' : searchUrl}>
 							{total > races.length ? '전체 ' + total.toLocaleString('ko-KR') + '개 대회 보기' : '상세 조건으로 대회 검색'}
 						</Button>
 					</div>

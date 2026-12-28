@@ -66,85 +66,49 @@
             <p class="eh-body mp-lead">계정 정보와 알림 설정을 한곳에서 관리합니다.</p>
         </header>
 
-        <!-- ── 01 · Identity strip ── -->
-        <div class="identity">
-            <!-- Avatar + name -->
-            <div class="id-main">
-                <div class="id-row">
-                    {#if user.profileImage}
-                        <img src={user.profileImage} alt={nickname || '프로필'} class="id-avatar id-avatar--img" />
-                    {:else}
-                        <span class="id-avatar">{initials}</span>
-                    {/if}
-                    <span>
-                        <span class="id-name">{nickname || '닉네임 미설정'}</span>
-                        <span class="id-email">{user.email || '이메일 미등록'}</span>
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <!-- ── 이메일 미인증 안내 ── -->
-        {#if !user.emailVerified}
-            <div class="alert-bar">
-                <div class="alert-body">
-                    <span class="eh-micro" style="color: var(--danger)">필수 안내</span>
-                    <div class="alert-title">이메일 인증이 필요합니다</div>
-                    <p class="alert-desc">인증을 완료하면 계정 관련 안내와 알림을 받을 수 있습니다.</p>
-                </div>
-                <a href="/auth/onboarding" class="alert-cta">인증하기 →</a>
-            </div>
-        {/if}
-
-        <!-- ── 01 · 계정 정보 ── -->
-        <section class="mp-section">
-            <div class="v-sechead">
-                <h2 class="eh-h3">계정 정보</h2>
-            </div>
-
-            <div class="v-table" style="margin-top: var(--sp-4)">
-                <div class="info-row">
-                    <span class="eh-micro info-key">EMAIL</span>
-                    <span class="info-val">
-                        {user.email || '미등록'}
-                        {#if user.emailVerified}
-                            <span class="badge ok" style="margin-left: var(--sp-2)">인증됨</span>
-                        {/if}
-                    </span>
-                    <span></span>
-                </div>
-                <div class="info-row">
-                    <span class="eh-micro info-key">NICKNAME</span>
-                    <span class="info-val">
-                        {nickname || '미설정'}
-                        <span class="info-note">커뮤니티 표시 이름</span>
-                    </span>
-                    <Button variant="secondary" size="sm" disabled={editingNickname}
-                        onclick={() => { nextNickname = nickname; nicknameError = ''; editingNickname = true; }}>닉네임 변경</Button>
-                </div>
-                {#if editingNickname}
-                    <form class="nickname-edit" onsubmit={saveNickname}>
-                        <Field label="새 닉네임" bind:value={nextNickname} autocomplete="nickname" required
-                            minlength="2" maxlength="50" disabled={nicknameBusy} hint="한글, 영문, 숫자, 밑줄과 하이픈을 사용할 수 있습니다." />
-                        {#if nicknameError}<p class="status-bar err" role="alert">{nicknameError}</p>{/if}
-                        <div>
-                            <Button variant="ghost" disabled={nicknameBusy} onclick={() => editingNickname = false}>취소</Button>
-                            <Button type="submit" variant="signal" disabled={nicknameBusy || nextNickname.trim().length < 2}>
-                                {nicknameBusy ? '저장 중…' : '변경 저장'}
-                            </Button>
-                        </div>
-                    </form>
-                {:else if savedNickname}
-                    <p class="status-bar ok" role="status">닉네임을 변경했습니다.</p>
+        <section class="identity" aria-label="계정 정보">
+            <div class="id-row">
+                {#if user.profileImage}
+                    <img src={user.profileImage} alt="" class="id-avatar id-avatar--img" />
+                {:else}
+                    <span class="id-avatar" aria-hidden="true">{initials}</span>
                 {/if}
-                <div class="info-row info-row--last">
-                    <span class="eh-micro info-key">PASSWORD</span>
-                    <span class="info-val">
-                        <span class="info-note">소셜 로그인 계정 — 비밀번호 없음</span>
-                    </span>
-                    <span></span>
+                <div class="id-main">
+                    <h2 class="id-name">{nickname || '닉네임 미설정'}</h2>
+                    <div class="id-email">
+                        <span>{user.email || '이메일 미등록'}</span>
+                        {#if user.emailVerified}<span class="badge ok">인증됨</span>{/if}
+                    </div>
                 </div>
+                <Button variant="secondary" size="sm" disabled={editingNickname}
+                    onclick={() => { nextNickname = nickname; nicknameError = ''; editingNickname = true; }}>닉네임 변경</Button>
             </div>
+            {#if editingNickname}
+                <form class="nickname-edit" onsubmit={saveNickname}>
+                    <Field label="새 닉네임" bind:value={nextNickname} autocomplete="nickname" required
+                        minlength="2" maxlength="50" disabled={nicknameBusy} hint="한글, 영문, 숫자, 밑줄과 하이픈을 사용할 수 있습니다." />
+                    {#if nicknameError}<p class="status-bar err" role="alert">{nicknameError}</p>{/if}
+                    <div>
+                        <Button variant="ghost" disabled={nicknameBusy} onclick={() => editingNickname = false}>취소</Button>
+                        <Button type="submit" variant="signal" disabled={nicknameBusy || nextNickname.trim().length < 2}>
+                            {nicknameBusy ? '저장 중…' : '변경 저장'}
+                        </Button>
+                    </div>
+                </form>
+            {:else if savedNickname}
+                <p class="status-bar ok" role="status">닉네임을 변경했습니다.</p>
+            {/if}
+            <p class="account-note">소셜 로그인 계정은 별도 비밀번호가 없습니다.</p>
+            {#if !user.emailVerified}
+                <div class="alert-bar">
+                    <div class="alert-body">
+                        <span class="eh-micro" style="color: var(--danger)">필수 안내</span>
+                        <div class="alert-title">이메일 인증이 필요합니다</div>
+                        <p class="alert-desc">인증을 완료하면 계정 관련 안내와 알림을 받을 수 있습니다.</p>
+                    </div>
+                    <a href="/auth/onboarding" class="alert-cta">인증하기</a>
+                </div>
+            {/if}
         </section>
 
         <section class="mp-section" id="personal-records">
@@ -316,8 +280,6 @@
         display: flex;
         flex-direction: column;
         gap: var(--sp-3);
-        padding-bottom: var(--sp-6);
-        border-bottom: var(--border-rule);
     }
     .mp-lead {
         color: var(--text-muted);
@@ -326,30 +288,20 @@
     }
 
     /* ── Identity strip ── */
-    .identity {
-        border: 1px solid var(--ink-900);
-        background: var(--paper-0);
-    }
-    .identity > div {
-        padding: 22px 24px;
-        min-height: 116px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: var(--sp-2);
-    }
-
+    .identity { display: grid; gap: var(--sp-3); }
     .id-row {
-        overflow-wrap: anywhere;
-        display: flex;
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr) auto;
+        gap: var(--sp-3);
         align-items: center;
-        gap: 14px;
+        overflow-wrap: anywhere;
     }
+    .account-note { color: var(--text-muted); font-size: 13px; margin-left: calc(52px + var(--sp-3)); }
     .id-avatar {
         width: 52px;
         height: 52px;
         flex: none;
-        border: 1.5px solid var(--ink-900);
+        border: var(--border-hair);
         border-radius: var(--r-1);
         display: grid;
         place-items: center;
@@ -371,8 +323,11 @@
         color: var(--text-strong);
     }
     .id-email {
-        display: block;
-        font-size: 12px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--sp-2);
+        font-size: 14px;
         color: var(--text-muted);
         margin-top: 4px;
     }
@@ -430,34 +385,7 @@
     .alert-cta:hover { background: color-mix(in oklch, var(--danger) 85%, black); }
 
     /* ── Section wrapper ── */
-    .mp-section { display: flex; flex-direction: column; }
-
-    /* ── Account info table ── */
-    .info-row {
-        display: grid;
-        grid-template-columns: 110px minmax(0, 1fr) auto;
-        align-items: center;
-        gap: var(--sp-5);
-        padding: 16px 22px;
-        border-bottom: var(--border-hair);
-    }
-    .info-row--last { border-bottom: 0; }
-    .info-key { color: var(--text-faint); }
-    .info-val {
-        overflow-wrap: anywhere;
-        font-size: var(--text-body-sm);
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        gap: var(--sp-2);
-        flex-wrap: wrap;
-        min-width: 0;
-        color: var(--text-strong);
-    }
-    .info-note {
-        font-size: 12px;
-        color: var(--text-faint);
-    }
+    .mp-section { display: flex; flex-direction: column; --border-rule: var(--border-hair); }
 
     /* ── Shortcuts grid ── */
     .shortcuts {
@@ -670,12 +598,10 @@
     }
     @media (max-width: 768px) {
         .mp-wrap { padding-top: var(--sp-6); }
-        .info-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); padding-inline: var(--sp-2); }
-        .info-val, .id-name, .id-email { overflow-wrap: anywhere; }
-        .id-row > span { min-width: 0; }
-        .info-key { display: none; }
+        .mp-page { gap: var(--sp-8); }
     }
     @media (max-width: 540px) {
-        .shortcuts { grid-template-columns: 1fr 1fr; }
+        .id-row { grid-template-columns: 52px minmax(0, 1fr); }
+        .id-row :global(.eh-btn) { grid-column: 2; justify-self: start; }
     }
 </style>

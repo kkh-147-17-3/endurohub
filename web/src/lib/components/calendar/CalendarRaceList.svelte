@@ -14,9 +14,12 @@
 		noHead = false,
 		groupByDate = true,
 		latestFirst = false,
+		byDeadline = false,
+		compareStarts = false,
 		separateDays = false,
 		showYear = false,
 		hideSingleCount = false,
+		inlineSingleDates = false,
 		panel = true,
 		showSport = true,
 		showRegistrationStatus = true,
@@ -29,9 +32,12 @@
 		noHead?: boolean;
 		groupByDate?: boolean;
 		latestFirst?: boolean;
+		byDeadline?: boolean;
+		compareStarts?: boolean;
 		separateDays?: boolean;
 		showYear?: boolean;
 		hideSingleCount?: boolean;
+		inlineSingleDates?: boolean;
 		panel?: boolean;
 		showSport?: boolean;
 		showRegistrationStatus?: boolean;
@@ -47,21 +53,57 @@
 	const dateGroups = $derived.by(() => {
 		const groups = new Map<string, Race[]>();
 		for (const race of rows) {
-			const date = race.scheduleUnderReview ? '' : race.raceDate ?? '';
+			const key = byDeadline ? race.registrationEnd : race.raceDate;
+			const date = race.scheduleUnderReview || (byDeadline && !canRegister(race)) ? '' : key ?? '';
 			const group = groups.get(date);
 			if (group) group.push(race);
 			else groups.set(date, [race]);
 		}
-		return [...groups].sort(([left], [right]) => {
+		const ordered = [...groups].sort(([left], [right]) => {
 			if (!left) return right ? 1 : 0;
 			if (!right) return -1;
 			return latestFirst ? right.localeCompare(left) : left.localeCompare(right);
 		});
+
+		// Single dates share a chronological list until a date needs its own heading.
+		const sections: { date: string; races: Race[]; inline: boolean }[] = [];
+		for (const [date, races] of ordered) {
+			const inline = inlineSingleDates && !!date && races.length === 1;
+			const previous = sections.at(-1);
+			if (inline && previous?.inline) previous.races.push(races[0]);
+			else sections.push({ date, races, inline });
+		}
+		return sections;
 	});
+
+	function scheduled(race: Race): boolean {
+		return !!race.raceDate && !race.scheduleUnderReview && race.status !== 'cancelled';
+	}
+
+	function startLabel(value?: string | null) {
+		return value?.trim().match(/^((?:[01]\d|2[0-3]):[0-5]\d)(?::00)?$/)?.[1];
+	}
+
+	// Never promote a meeting time, a wave or a multi-day event's first start to a common start.
+	function sharedStart(race: Race): string | null {
+		if (!scheduled(race) || race.startTimeReview || race.periodRace ||
+			(race.raceEndDate && race.raceEndDate !== race.raceDate)) return null;
+		const time = startLabel(race.startTime);
+		if (!time) return null;
+		const courses = race.publishedCourses ?? race.distances ?? [];
+		if (courses.some(course => course.selectableDays?.length || course.waves?.length ||
+			(course.startTime && startLabel(course.startTime) !== time))) return null;
+		return time;
+	}
 
 	function distanceLabel(race: Race): string {
 		const labels = (race.distances ?? []).map((distance) => {
-			if (distance.name?.trim()) return distance.name.trim();
+			const name = distance.name?.trim();
+			if (name) {
+				return race.sport === 'swimming' || race.sport === 'cycling'
+					? name.replace(/^(\d+(?:\.\d+)?)\s*km?$/i, '$1km')
+					: name;
+			}
 			if (distance.distanceMeter != null && distance.distanceMeter > 0) {
 				return Number((distance.distanceMeter / 1000).toFixed(4)) + 'km';
 			}
@@ -69,7 +111,6 @@
 		}).filter(Boolean);
 		return [...new Set(labels)].join(' · ');
 	}
-
 
 	function badge(race: Race): { status: DsBadgeStatus; label: string } {
 		if (race.status === 'cancelled') return { status: 'cancelled', label: '대회 취소' };
@@ -96,9 +137,11 @@
 {#snippet raceRows(items: Race[], showDate: boolean)}
 	{@const fullDate = showDate && showYear}
 	{@const shortDate = showDate && !showYear}
-	<ul class="rows" class:agenda={fullDate} class:eh-panel={grouped && separateDays}>
+	{@const showStarts = compareStarts && items.filter(scheduled).length > 1}
+	<ul class="rows" class:agenda={fullDate && !grouped} class:eh-panel={grouped && separateDays}>
 		{#each items as race (race.id)}
 			{@const registration = badge(race)}
+			{@const start = showStarts ? sharedStart(race) : null}
 			{@const details = [
 				!race.scheduleUnderReview && isRegion(race.region) ? race.region : '',
 				showSport ? sportLabels[race.sport] ?? race.sportLabel : '',
@@ -110,14 +153,16 @@
 				{@render action?.(race)}
 				<a class="race-row eh-row" class:full-date={fullDate} href={raceCanonicalPath(race.slug)} onclick={onraceclick}>
 					{#if fullDate}
-						{#if race.raceDate && !race.scheduleUnderReview}
-							{@const [year, month, day] = race.raceDate.split('-').map(Number)}
-							{@const weekday = formatDateDay(race.raceDate)}
-							<time class="date-column eh-data" datetime={race.raceDate}>
-								<span class="compact-date">{formatDate(race.raceDate)} ({weekday})</span>
+						{@const date = byDeadline ? race.registrationEnd : race.raceDate}
+						{#if date && !race.scheduleUnderReview}
+							{@const [year, month, day] = date.split('-').map(Number)}
+							{@const weekday = formatDateDay(date)}
+							<time class="date-column eh-data" datetime={date}>
+								<span class="compact-date">{formatDate(date)} ({weekday})</span>
 								<span class="month">{year}년 {month}월</span>
 								<strong>{day}</strong>
 								<span>{weekday}요일</span>
+								{#if byDeadline}<span class="deadline-label">접수 마감</span>{/if}
 							</time>
 						{:else}
 							<span class="date-column">미정</span>
@@ -132,11 +177,18 @@
 							{/if}
 						{/if}
 						<span class="row-name">{race.title}</span>
+						{#if start}<time class="row-start eh-data" datetime={start}>{start} 출발</time>{/if}
 						{#if shortDate && race.raceDate && !race.scheduleUnderReview}
 							<span class="row-weekday">{formatDateDay(race.raceDate)}</span>
 						{/if}
-						{#if !race.scheduleUnderReview && race.raceDate && race.raceEndDate && race.raceEndDate > race.raceDate}
-							<span class="row-details"><time datetime={race.raceEndDate}>{formatDate(race.raceEndDate)}</time>까지</span>
+						{#if byDeadline && race.raceDate && !race.scheduleUnderReview}
+							<span class="row-details race-day">
+								<time datetime={race.raceDate}>{formatDate(race.raceDate)} ({formatDateDay(race.raceDate)})</time>{#if race.raceEndDate && race.raceEndDate > race.raceDate} ~ <time datetime={race.raceEndDate}>{formatDate(race.raceEndDate)} ({formatDateDay(race.raceEndDate)})</time>{/if} 개최
+							</span>
+						{:else if !race.scheduleUnderReview && race.raceDate && race.raceEndDate && race.raceEndDate > race.raceDate}
+							<span class="row-details">
+								<time datetime={race.raceEndDate}>{formatDate(race.raceEndDate)}</time>까지
+							</span>
 						{/if}
 						{#if fullDate && details.length}
 							<span class="row-details detail-groups">
@@ -151,7 +203,9 @@
 					</span>
 					{#if showRegistrationStatus || registration.status !== 'open' || (deadline != null && deadline >= 0)}
 						<span class="row-status">
-							{#if fullDate && registration.status === 'closing' && deadline != null && deadline >= 0}
+							{#if byDeadline && deadline != null && deadline >= 0}
+								<Badge status="closing">{deadline === 0 ? '오늘' : 'D-' + deadline}</Badge>
+							{:else if registration.status === 'closing' && deadline != null && deadline >= 0}
 								<Badge status="closing">{deadline === 0 ? '오늘 접수 마감' : '접수 마감 D-' + deadline}</Badge>
 							{:else}
 								{#if showRegistrationStatus || registration.status !== 'open'}
@@ -171,30 +225,40 @@
 {/snippet}
 
 {#if grouped}
-	<div class="race-list" class:eh-panel={!separateDays} class:separate-days={separateDays}>
-		{#each dateGroups as [date, races], index (date)}
+	<div class="race-list" class:eh-panel={!separateDays} class:separate-days={separateDays} class:compact={inlineSingleDates}>
+		{#each dateGroups as { date, races, inline }, index (date)}
 			{@const target = jumpDay !== undefined && Number(date.slice(-2)) === jumpDay}
-			<section class="day-group" aria-labelledby={listId + '-' + (date || 'undated')}
-				id={target ? 'calendar-list-day' : undefined} tabindex="-1">
-				<div class="day-heading">
-					<h3 id={listId + '-' + (date || 'undated')}>
-						{#if date}
-							<time class="eh-data" datetime={date}>{showYear ? formatDate(date) : formatDateShort(date)} <span>{formatDateDay(date)}요일</span></time>
-						{:else}일정 확인 필요{/if}
-					</h3>
-					{#if !hideSingleCount || races.length > 1}<span class="day-count eh-data">{races.length}개 대회</span>{/if}
-					{#if target && index > 0}
-						<a class="list-start" href="#calendar-list" onclick={(event) => {
-							const list = event.currentTarget.closest<HTMLElement>('#calendar-list');
-							if (!list) return;
-							event.preventDefault();
-							list.scrollTop = 0;
-							list.focus({ preventScroll: true });
-						}}>월 처음으로</a>
-					{/if}
-				</div>
-				{@render raceRows(races, false)}
-			</section>
+			{#if inline}
+				{@render raceRows(races, true)}
+			{:else}
+				<section class="day-group" aria-labelledby={listId + '-' + (date || 'undated')}
+					id={target ? 'calendar-list-day' : undefined} tabindex="-1">
+					<div class="day-heading">
+						<h3 id={listId + '-' + (date || 'undated')}>
+							{#if date}
+								<time class="eh-data" datetime={date}>{showYear ? formatDate(date) : formatDateShort(date)} <span>{formatDateDay(date)}요일</span></time>{byDeadline ? ' 접수 마감' : ''}
+							{:else if byDeadline}마감일 확인 필요{:else}일정 확인 필요{/if}
+						</h3>
+						{#if (!hideSingleCount && !inlineSingleDates) || races.length > 1}<span class="day-count eh-data">{races.length}개 대회</span>{/if}
+						{#if target && index > 0}
+							<a class="list-start" href="#calendar-list" onclick={(event) => {
+								const list = event.currentTarget.closest<HTMLElement>('#calendar-list');
+								if (!list) return;
+								event.preventDefault();
+								// The selected-day jump can temporarily constrain the list to its last day.
+								list.style.removeProperty('max-height');
+								list.scrollTop = 0;
+								list.focus({ preventScroll: true });
+								// Once expanded, the page itself can scroll past the first date.
+								if (list.getBoundingClientRect().top < parseFloat(getComputedStyle(list).scrollMarginTop)) {
+									list.scrollIntoView({ block: 'start' });
+								}
+							}}>월 처음으로</a>
+						{/if}
+					</div>
+					{@render raceRows(races, false)}
+				</section>
+			{/if}
 		{/each}
 	</div>
 {:else if noHead}
@@ -253,6 +317,9 @@
 	.row-date--unknown, .row-weekday, .row-details { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 	.row-weekday { grid-row: 2; }
 	.row-fee { font-variant-numeric: tabular-nums; }
+	.row-start { color: var(--text-accent); font-size: 13px; font-weight: 700; white-space: nowrap; }
+	.race-day { color: var(--text-body); font-size: 13px; font-weight: 600; }
+	.race-day time { white-space: nowrap; }
 	.row-status { flex: none; display: grid; justify-items: end; gap: 4px; }
 	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
 	.row-deadline { color: var(--text-muted); font-size: 12px; font-weight: 500; }
@@ -269,6 +336,7 @@
 		font-size: var(--text-body-sm); font-weight: 600; line-height: 1.25; white-space: nowrap;
 	}
 	.month { grid-column: 1 / -1; color: var(--text-accent); font-weight: 700; }
+	.deadline-label { grid-column: 1 / -1; font-size: 12px; }
 	.compact-date { display: none; font-size: 16px; }
 	.date-column strong { color: var(--text-strong); font-size: var(--text-h2); }
 	.full-date .row-name {
@@ -288,7 +356,8 @@
 			gap: 6px var(--sp-2); padding: 14px var(--sp-2); margin-inline-start: calc(-1 * var(--sp-2));
 		}
 		.date-column { display: block; width: auto; border: 0; }
-		.date-column > :not(.compact-date) { display: none; }
+		.date-column > :not(.compact-date, .deadline-label) { display: none; }
+		.deadline-label { margin-left: 4px; }
 		.compact-date { display: inline; }
 		.full-date .row-status { grid-area: 1 / 2; display: flex; align-items: center; flex-wrap: wrap; }
 		.full-date .row-status :global(.eh-badge) { padding: 3px 7px; font-size: 12px; }
@@ -302,6 +371,7 @@
 			grid-area: 1 / 1; align-items: flex-start; margin-inline-end: calc(-1 * var(--sp-2));
 		}
 		.separate-days .with-trailing .row-status { margin-top: 38px; }
+		.compact .with-trailing .full-date .row-status { margin: 0 46px 0 0; }
 	}
 	@media (max-width: 480px) {
 		.race-list.eh-panel, .rows.eh-panel { padding-inline: 14px; }

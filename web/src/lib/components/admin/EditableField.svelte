@@ -7,6 +7,7 @@
     let {
         label,
         value,
+        displayText,
         field,
         type = 'text',
         placeholder = '',
@@ -16,6 +17,7 @@
     }: {
         label: string;
         value: string | number | null;
+        displayText?: string;
         field: string;
         type?: FieldType;
         placeholder?: string;
@@ -105,7 +107,7 @@
         }
     }
 
-    let displayValue = $derived(value == null || value === '' ? '—' : String(value));
+    let displayValue = $derived(value == null || value === '' ? '—' : displayText ?? String(value));
 </script>
 
 <div class="field" class:editing class:locked>

@@ -207,6 +207,8 @@
 		background: var(--bg-section); border-radius: var(--r-2);
 	}
 	.week-bar {
+		/* Keep the absolutely positioned screen-reader label inside the scrolling chart. */
+		position: relative;
 		flex: 1 0 23px; min-height: 126px; border-radius: var(--r-1); display: grid; align-content: end;
 		gap: 4px; padding: 0 0 3px; background: transparent; color: var(--text-muted); text-align: center;
 	}

@@ -91,9 +91,21 @@ before(async () => {
         if (path === '/api/v1/races/') {
             const q = new URL(req.url, 'http://fixture.local').searchParams;
             calls.push(q);
-            const results = q.get('name') === sample.title
+            let results = q.get('name') === sample.title
                 ? ['phases', 'winter', 'multiday', 'review'].map(slug => fixtures.find(race => race.slug === slug))
                 : q.get('period') === 'all' ? fixtures.filter(race => race.slug === 'cancelled') : [];
+            if (q.get('name') === '마감순') {
+                // The public API sorts by deadline before pagination only for closing_soon=true.
+                results = [
+                    { ...sample, id: 31, slug: 'soonest', title: '여수 대회', raceDate: '2027-03-27',
+                        registrationEnd: '2026-12-29', daysUntilRegistrationEnd: 1 },
+                    { ...sample, id: 32, slug: 'later', title: '인천 대회', raceDate: '2027-04-11',
+                        registrationEnd: '2026-12-30', daysUntilRegistrationEnd: 2 },
+                    { ...sample, id: 33, slug: 'together', title: '대전 대회', raceDate: '2027-04-18',
+                        registrationEnd: '2026-12-30', daysUntilRegistrationEnd: 2 },
+                ];
+                if (q.get('closing_soon') !== 'true') results.reverse();
+            }
             res.end(JSON.stringify({
                 count: results.length, results, filters: { regions: ['서울', '지역'], sports: [{ value: 'trail_running', label: '트레일러닝' }],
                     distanceCategories: { trailRunning: [{ value: 'short', label: '20km 이하' }] } },
@@ -142,6 +154,30 @@ test('search keeps the latest race dates first in the list and comparison mode',
         await render(path);
         assert.equal(calls.at(-1).get('ordering'), '-race_date', path);
     }
+});
+
+test('closing soon alone orders the search and comparison by deadline before pagination', async () => {
+    for (const mode of ['', '&compare=1']) {
+        const n = calls.length;
+        const { body } = await render('/races?name=마감순&region=서울&status=closing_soon&page=2' + mode);
+        assert.equal(calls.length, n + 1);
+        const query = calls.at(-1);
+        assert.equal(query.get('closing_soon'), 'true');
+        assert.deepEqual(query.getAll('status'), ['closing_soon']);
+        assert.equal(query.get('page'), '2');
+        assert.equal(query.get('region'), '서울');
+        const main = body.split('<main')[1].split('</main>')[0];
+        assert.match(main, /href="\/races\/soonest"[\s\S]*href="\/races\/later"/);
+        const first = main.match(/href="\/races\/soonest"[^>]*>([\s\S]*?)<\/a>/)[1];
+        assert.match(first, /<time[^>]+datetime="2026-12-29"[\s\S]*접수 마감/);
+        assert.match(first, /datetime="2027-03-27"[^<]*<\/time> 개최/);
+        assert.match(main, /<h3[^>]*>\s*<time[^>]+datetime="2026-12-30"[^<]*<span[^>]*>[^<]*<\/span><\/time> 접수 마감<\/h3>/);
+        assert.doesNotMatch(main, /1개 대회/);
+    }
+    const { body } = await render('/races?name=마감순&status=closing_soon&status=upcoming');
+    assert.equal(calls.at(-1).has('closing_soon'), false);
+    assert.equal(calls.at(-1).get('ordering'), '-race_date');
+    assert.match(body, /href="\/races\/later"[\s\S]*href="\/races\/soonest"/);
 });
 
 test('closing search filters with X discards the draft and reopening starts at the applied conditions', {

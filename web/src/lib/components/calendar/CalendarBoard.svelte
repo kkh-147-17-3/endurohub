@@ -88,6 +88,7 @@
 	});
 	const jumpDay = $derived(calendarListDay(racesByDay.keys(), selected));
 	const dayRaces = $derived(racesByDay.get(selected) ?? []);
+	let calendarGrid = $state<HTMLElement>();
 	let dayHeading = $state<HTMLElement>();
 	let monthList = $state<HTMLElement>();
 	let focusedDay = $state<number | null>(null);
@@ -96,9 +97,14 @@
 		return basePath + (params.size ? '?' + params : '');
 	}
 
-	function applyFilters(changes: Partial<CalendarFilters>) {
+	async function applyFilters(changes: Partial<CalendarFilters>) {
 		const params = applyCalendarFilters(page.url.searchParams, filters, changes, racesGrouped, initialView);
-		return goto(calendarUrl(params), { noScroll: true, keepFocus: true });
+		const top = calendarGrid?.getBoundingClientRect().top;
+		await goto(calendarUrl(params), { noScroll: true, keepFocus: true });
+		// Adding or removing filter chips above the grid moves it even with noScroll.
+		if (!changes.view && !noMatches && calendarGrid && top !== undefined) {
+			window.scrollBy({ top: calendarGrid.getBoundingClientRect().top - top, behavior: 'instant' });
+		}
 	}
 
 	async function changeView(view: 'cal' | 'list') {
@@ -224,7 +230,7 @@
 			{#if filters.view === 'cal'}
 				<div class="calendar-layout" in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}>
 					<span class="sr-only" id={viewId + '-keys'}>방향키로 날짜를 이동하고 Enter로 선택하세요.</span>
-					<div class="eh-panel calendar" aria-label={year + '년 ' + month + '월 달력'} role="group"
+					<div class="eh-panel calendar" bind:this={calendarGrid} aria-label={year + '년 ' + month + '월 달력'} role="group"
 						aria-describedby={viewId + '-keys'}
 						onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusedDay = null; }}>
 						{#each weekdays as day (day)}
@@ -261,7 +267,7 @@
 						</div>
 						<div class="eh-panel agenda-body">
 							{#if dayRaces.length}
-								<CalendarRaceList rows={dayRaces} noHead {showSport} onraceclick={openRace} />
+								<CalendarRaceList rows={dayRaces} noHead compareStarts {showSport} onraceclick={openRace} />
 							{:else if hasFilters && matchingDay}
 								<div class="empty">
 									<p>이날은 조건에 맞는 대회가 없습니다.</p>
@@ -281,7 +287,7 @@
 					{#key `${year}-${month}`}
 						<details class="month-list" id="calendar-list" open>
 							<summary class="eh-row eh-row--wide">{month}월 전체 대회 목록 <span>{listRaces.length}개</span></summary>
-							<CalendarRaceList rows={listRaces} {showSport} separateDays onraceclick={(event) => openRace(event, true)} />
+							<CalendarRaceList rows={listRaces} {showSport} compareStarts separateDays onraceclick={(event) => openRace(event, true)} />
 						</details>
 					{/key}
 				{/if}
@@ -292,7 +298,7 @@
 			{#if filters.view === 'list'}
 				<section id="calendar-list" bind:this={monthList} in:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }} aria-label={month + '월 대회 목록'} tabindex="-1">
 					{#if listRaces.length}
-						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} showYear separateDays onraceclick={(event) => openRace(event, true)} />
+						<CalendarRaceList rows={listRaces} {jumpDay} {showSport} compareStarts showYear separateDays onraceclick={(event) => openRace(event, true)} />
 					{:else if !hasFilters}
 						<p class="eh-panel empty">이번 달에 등록된 대회가 없습니다.</p>
 					{/if}

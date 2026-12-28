@@ -91,6 +91,7 @@
 	}
 	const filteredRaces = $derived(monthRaces.filter((race) => matches(race, filters)));
 	const groups = $derived(splitYearSchedule(filteredRaces, referenceDate));
+	const showPeriodCounts = $derived(groups.upcoming.length > 0 && groups.past.length > 0);
 	const period = $derived(schedulePeriod(groups, page.url.searchParams.get('period'), year < reference[0]));
 
 	let draft = $state<Filters>({ ...empty });
@@ -157,7 +158,10 @@
 
 <div class="v-container eh-page year-page" data-ssr-year={pending ? year : undefined}>
 	<header class="eh-page-head">
-		<h1 class="eh-h1">{year}년 대회 일정</h1>
+		<div class="year-title">
+			<h1 class="eh-h1">{year}년 대회 일정</h1>
+			<span>연간 {overview.total.toLocaleString('ko-KR')}개</span>
+		</div>
 		<p>기준일 <time datetime={referenceDate}>{reference[0]}년 {reference[1]}월 {reference[2]}일</time> <span>한국 시간</span></p>
 		{#if !active.length}
 			<ScheduleYears months={publicMonths} currentYear={year} />
@@ -171,10 +175,10 @@
 	<div class="eh-panel year-toolbar">
 		<div class="month-tools">
 			<Select ariaLabel="월 선택" options={monthOptions} value={month ? String(month) : 'all'} accent onchange={(event) => setMonth((event.target as HTMLSelectElement).value)} />
-			{#each [-1, 1] as step (step)}
+			{#each month ? [-1, 1] : [] as step (step)}
 				{@const boundary = (month === 1 && step < 0) || (month === 12 && step > 0)}
 				<IconButton label={boundary ? (year + step) + '년 ' + (step > 0 ? '1월' : '12월') + ' 대회 보기' : step < 0 ? '이전 달' : '다음 달'}
-					size="sm" variant="outline" disabled={month === 0}
+					size="sm" variant="outline"
 					href={boundary ? adjacentYearHref(step) : undefined} onclick={() => setMonth(String(month + step))}>
 					<svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={step < 0 ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></svg>
 				</IconButton>
@@ -211,7 +215,9 @@
 	<div class="results-heading">
 		<div>
 			<h2 class="eh-h2">{month ? month + '월 대회' : '연간 대회'}</h2>
-			<p>목록 {filteredRaces.length.toLocaleString('ko-KR')}개</p>
+			{#if filteredRaces.length !== overview.total}
+				<p>결과 {filteredRaces.length.toLocaleString('ko-KR')}개</p>
+			{/if}
 		</div>
 		<div class="result-links">
 			{#if month === 12}
@@ -223,14 +229,14 @@
 
 	<Tabs mode="group" label="대회 기간" controls="year-results" activeId={period} onchange={setPeriod}
 		items={[
-			{ id: 'upcoming', label: '다가오는 대회', disabled: !groups.upcoming.length && period !== 'upcoming', count: groups.upcoming.length.toLocaleString('ko-KR') + '개' },
-			{ id: 'past', label: '지난 대회', disabled: !groups.past.length && period !== 'past', count: groups.past.length.toLocaleString('ko-KR') + '개' }
+			{ id: 'upcoming', label: '다가오는 대회', disabled: !groups.upcoming.length && period !== 'upcoming', count: showPeriodCounts ? groups.upcoming.length.toLocaleString('ko-KR') + '개' : null },
+			{ id: 'past', label: '지난 대회', disabled: !groups.past.length && period !== 'past', count: showPeriodCounts ? groups.past.length.toLocaleString('ko-KR') + '개' : null }
 		]} />
 	<p class="status-note">접수 상태는 수집 당시 기준입니다.</p>
 
 	<section id="year-results" aria-labelledby="year-results-title">
 		<div class="period-heading" aria-live="polite">
-			<h3 id="year-results-title">{period === 'upcoming' ? '다가오는 대회' : '지난 대회'}</h3>
+			<h3 id="year-results-title" class="sr-only">{period === 'upcoming' ? '다가오는 대회' : '지난 대회'}</h3>
 			<p>{period === 'upcoming' ? '기준일 포함, 가까운 날짜순' : '최근 날짜순'}</p>
 		</div>
 		{#if groups[period].length}
@@ -247,6 +253,8 @@
 
 <style>
 	.eh-page-head time + span { margin-left: var(--caption-gap); }
+	.year-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+	.year-title span { color: var(--text-accent); font-size: 15px; font-weight: var(--w-strong); }
 	.year-toolbar {
 		display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-2);
 		padding: 10px 12px;
@@ -268,7 +276,6 @@
 	.results-heading a:hover { text-decoration: underline; }
 	.status-note { margin: var(--sp-3) 0; color: var(--text-muted); font-size: 13px; }
 	.period-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--caption-gap); margin-bottom: var(--sp-3); }
-	.period-heading h3 { color: var(--text-strong); font-size: 17px; font-weight: 700; }
 	.period-heading p { color: var(--text-muted); font-size: 13px; }
 	.empty { padding: var(--sp-6) var(--sp-3); text-align: center; color: var(--text-muted); font-size: 14px; }
 

@@ -3,6 +3,7 @@
     import { enhance } from '$app/forms';
     import { page } from '$app/stores';
     import RaceTagSelector from '$lib/components/RaceTagSelector.svelte';
+    import PostTitleInput from '$lib/components/PostTitleInput.svelte';
     import RichEditor from '$lib/components/RichEditor.svelte';
     import { track } from '$lib/analytics';
 
@@ -146,16 +147,7 @@
                     제목 <em class="required">*</em>
                     <span class="label-hint">{title.length} / 100</span>
                 </label>
-                <input
-                    type="text"
-                    id="title"
-                    name="title"
-                    class="eh-input"
-                    placeholder="제목을 입력하세요"
-                    maxlength="100"
-                    required
-                    bind:value={title}
-                />
+                <PostTitleInput bind:value={title} />
                 {#if errors.title}<p class="eh-field__hint">{errors.title}</p>{/if}
             </div>
         </div>

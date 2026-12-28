@@ -5,7 +5,7 @@
 	import { tick } from 'svelte';
 	import { courseLabel } from '$lib/race-compare';
 	import { durationLabel, fmtTime, readRunningTime } from '$lib/tools';
-	import { type planCourses, planSplits, type PaceCard } from '$lib/tools/race-pace';
+	import { matchesPlanDistance, type planCourses, planSplits, type PaceCard, type PlanGoal } from '$lib/tools/race-pace';
 	import type { Distance, Race } from '$lib/types';
 	import RunningTimeField from '../Tools/RunningTimeField.svelte';
 	import PaceCardActions from '../Tools/PaceCardActions.svelte';
@@ -18,6 +18,7 @@
 	const uid = $props.id();
 	let launch = $state<HTMLButtonElement>();
 	let open = $state(false);
+	let transferred = $state<PlanGoal>();
 
 	function expand() {
 		if (open) return;
@@ -25,7 +26,12 @@
 		trackRaceAction('plan_open');
 	}
 
-	export async function reveal() {
+	export async function reveal(goal?: PlanGoal) {
+		if (goal && !open && !transferred && Number.isSafeInteger(goal.seconds) && goal.seconds > 0) {
+			transferred = goal;
+			const match = options.findIndex(option => matchesPlanDistance(option.meters, goal.km));
+			if (match >= 0) selectCourse(match);
+		}
 		expand();
 		await tick();
 		launch?.focus({ preventScroll: true });
@@ -35,6 +41,7 @@
 	let selection = $state(0);
 	const course = $derived(options[selection] ?? options[0]);
 	const km = $derived(course?.meters / 1000);
+	const manualOnly = $derived(transferred && course && !matchesPlanDistance(course.meters, transferred.km));
 	let start = $derived(course?.start ?? '');
 	let time = $state('');
 	let highlight = $state(-1);
@@ -42,6 +49,16 @@
 	const reading = $derived(time ? readRunningTime(time, km) : { seconds: NaN });
 	let byPace = $state(true);
 	let draft = $state<string[]>();
+
+	function selectCourse(index: number) {
+		selection = index;
+		time = transferred && matchesPlanDistance(options[index].meters, transferred.km)
+			? fmtTime(transferred.seconds) : '';
+		draft = undefined;
+		highlight = -1;
+		showAll = false;
+	}
+
 	const pace = $derived(Math.round(reading.seconds / km));
 	const parts = $derived(draft ?? (Number.isFinite(pace)
 		? [Math.floor(pace / 60), pace % 60].map(n => String(n).padStart(2, '0'))
@@ -117,13 +134,7 @@
 						<div class="course">
 							<label class="eh-field">
 								<span class="eh-field__label">참가 코스</span>
-								<select class="eh-input" value={selection} onchange={(event) => {
-									selection = Number(event.currentTarget.value);
-									time = '';
-									draft = undefined;
-									highlight = -1;
-										showAll = false;
-								}}>
+								<select class="eh-input" value={selection} onchange={(event) => selectCourse(Number(event.currentTarget.value))}>
 									{#each options as option, i}
 										<option value={i}>{courseLabel(courses[option.index], option.index, courses)}</option>
 									{/each}
@@ -134,6 +145,12 @@
 								<input class="eh-input" type="time" step={course.start.length > 5 ? 1 : 60} bind:value={start} />
 							</label>
 						</div>
+						{#if transferred && manualOnly && !time}
+							<p class="tool-note" role="status">
+								{transferred.km}km {fmtTime(transferred.seconds)} 기록은 적용하지 않았습니다.
+								{km}km 목표를 직접 입력해 주세요.
+							</p>
+						{/if}
 						{#if !start}<p class="tool-note">출발 시각을 입력하면 지점별 예상 시각도 표시됩니다.</p>{/if}
 						<div class="modes" role="group" aria-label="입력 방식">
 							<button type="button" aria-pressed={!byPace} onclick={() => byPace = false}>목표 완주 시간</button>
@@ -166,12 +183,14 @@
 								<RunningTimeField label="목표 완주 시간" bind:time {reading} onedit={() => draft = undefined} />
 							{/key}
 						{/if}
-						<div class="presets" class:quick={byPace}>
-							<span>{byPace ? '빠른 선택' : '페이스로 입력'}</span>
-							{#each (byPace ? [240, 270, 300, 330, 360, 390, 420] : [300, 330, 360]) as value}
-								<button type="button" aria-pressed={pace === value} onclick={() => setPace(value)}>{fmtTime(value)}{byPace ? '' : '/km'}</button>
-							{/each}
-						</div>
+						{#if !manualOnly}
+							<div class="presets" class:quick={byPace}>
+								<span>{byPace ? '빠른 선택' : '페이스로 입력'}</span>
+								{#each (byPace ? [240, 270, 300, 330, 360, 390, 420] : [300, 330, 360]) as value}
+									<button type="button" aria-pressed={pace === value} onclick={() => setPace(value)}>{fmtTime(value)}{byPace ? '' : '/km'}</button>
+								{/each}
+							</div>
+						{/if}
 						{#if byPace}
 							<div role="status" class="estimate">
 								<span>예상 완주 시간</span>

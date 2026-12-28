@@ -12,6 +12,7 @@
 	let today = $state(kstTodayStr());
 	let update = $state.raw<Update | null>(null);
 	let loaded = $state(false);
+	let empty = $state(false);
 	const loading = $derived(!loaded && Boolean(memberId || $guestFavorites.ids.length));
 
 	function nextUpdate(race: Race, asOf: string): Update | null {
@@ -56,6 +57,7 @@
 		const ids = memberId ? null : $guestFavorites.ids;
 		update = null;
 		loaded = false;
+		empty = false;
 		if (ids && !ids.length) return;
 		const asOf = today;
 		const midnight = Date.parse(asOf + 'T00:00:00+09:00') + dayMs;
@@ -68,6 +70,7 @@
 			: clientApiFetch<{ results: Race[] }>('/me/favorites/races/?all=1', { signal: controller.signal });
 		request.then(({ results }) => {
 			if (!active || !Array.isArray(results)) return;
+			empty = results.length === 0;
 			update = results.map(race => nextUpdate(race, asOf))
 				.filter((item): item is Update => item !== null)
 				.sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority)[0] ?? null;
@@ -96,6 +99,8 @@
 			<span class="placeholder-date"></span>
 			<span class="placeholder-title"></span>
 		</div>
+	{:else if empty || (!memberId && !$guestFavorites.ids.length && !$guestFavorites.unavailable)}
+		<span class="race hint">대회 상세에서 ‘관심 대회 저장’을 누르세요.</span>
 	{:else}
 		<span class="race summary">저장한 일정</span>
 	{/if}
@@ -111,6 +116,7 @@
 	.race, .all { display: flex; align-items: center; min-height: 44px; }
 	.race { min-width: 0; flex: 1; gap: var(--sp-3); color: var(--text-strong); font-size: 15px; line-height: 20px; }
 	.summary { font-weight: 700; }
+	.hint { color: var(--text-muted); word-break: keep-all; text-wrap: balance; }
 	.placeholder span { display: block; height: 12px; background: var(--line); border-radius: var(--r-1); }
 	.placeholder-date { flex: none; width: 66px; }
 	.placeholder-title { width: 144px; max-width: 100%; }

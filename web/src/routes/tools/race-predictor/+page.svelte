@@ -5,6 +5,7 @@
 	import { untrack } from 'svelte';
 	import RunningRecordInput from '$lib/components/Tools/RunningRecordInput.svelte';
 	import ToolsShell from '$lib/components/arena/ToolsShell.svelte';
+	import Button from '$lib/components/eh/Button.svelte';
 	import { STD_DISTANCES, fmtPace, fmtTime, paceTarget, readRunningTime, type PaceTarget } from '$lib/tools';
 
 	let { data } = $props();
@@ -31,14 +32,19 @@
 	}
 </script>
 
-<ToolsShell currentPath={page.url.pathname}>
+<ToolsShell currentPath={page.url.pathname} showPlanLink={false}>
 	<div class="v-container tool-page tool-layout">
 		<RunningRecordInput bind:km bind:time bind:edited {reading} prefill={pf} label="기준 완주 기록">
 			<p class="tool-note">Riegel 공식(지수 1.06)을 적용합니다. 동일한 훈련 상태에서 평탄한 코스를 달린다고 가정합니다.</p>
 		</RunningRecordInput>
 
 		<section class="eh-panel tool-panel" aria-labelledby="prediction-result">
-			<h2 id="prediction-result" class="eh-h2">거리별 예상 기록</h2>
+			<div class="result-head">
+				<h2 id="prediction-result" class="eh-h2">거리별 예상 기록</h2>
+				{#if rows.length}
+					<Button href="/tools/race-plan" size="sm" variant="secondary">구간표 만들기</Button>
+				{/if}
+			</div>
 			{#if rows.length}
 				<table class="tool-table">
 					<thead><tr><th scope="col">거리</th><th scope="col">예상 기록</th><th scope="col">페이스/km</th><th scope="col">구간표</th></tr></thead>
@@ -64,6 +70,9 @@
 </ToolsShell>
 
 <style>
+	.result-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+	.result-head h2 { margin: 0; }
+	.result-head :global(.eh-btn) { min-height: 40px; }
 	.splits {
 		min-height: 36px;
 		min-width: 46px;

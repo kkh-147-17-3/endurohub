@@ -62,6 +62,26 @@ before(async () => {
             id: 1, title: '서울 테스트달리기', slug, raceDate: date, region: '서울',
             sport: 'running', sportLabel: '마라톤', status: 'upcoming', distances: [], distanceCategoryValues: ['short'],
         }] };
+        if (y === year - 3) {
+            const race = racesGrouped[date][0];
+            const later = date.slice(0, -2) + '05';
+            racesGrouped[date] = [
+                { ...race, slug: 'morning', title: '투데이 마라톤', startTime: '09:00:00' },
+                { ...race, id: 2, slug: 'afternoon', title: '노을 마라톤', region: '경기', startTime: '15:00' },
+                { ...race, id: 3, slug: 'review-time', startTime: '13:00:00', startTimeReview: true },
+                { ...race, id: 4, slug: 'cancelled', startTime: '14:00:00', status: 'cancelled' },
+                { ...race, id: 5, slug: 'multi', startTime: '07:00:00', raceEndDate: later },
+                { ...race, id: 6, slug: 'staggered', startTime: '08:00:00', distances: [
+                    { name: '10km', startTime: '08:00' }, { name: '5km', startTime: '08:30' }
+                ] },
+                { ...race, id: 7, slug: 'no-start', gatheringTime: '06:30' },
+            ];
+            racesGrouped[later] = [
+                { ...race, id: 8, slug: 'single', raceDate: later, startTime: '10:00' },
+                { ...race, id: 9, slug: 'unsure', raceDate: later, startTime: '12:00', scheduleUnderReview: true },
+                { ...race, id: 10, slug: 'removed', raceDate: later, startTime: '11:00', status: 'cancelled' },
+            ];
+        }
         if (y === year - 2) {
             const later = date.slice(0, -2) + '26';
             racesGrouped[later] = [
@@ -211,12 +231,36 @@ test('home reserves the favorites update after the calendar for guests and loadi
         assert.ok(update);
         assert.match(update, new RegExp('aria-busy="' + busy + '"'));
         assert.match(update, /href="\/mypage\/favorites"[^>]*>관심 대회 전체 보기<\/a>/);
+        if (!busy) assert.match(update, /대회 상세에서 ‘관심 대회 저장’/);
+        else assert.doesNotMatch(update, /관심 대회 저장/);
         const agenda = html.indexOf('id="calendar-day"');
         assert.ok(agenda >= 0 && html.indexOf(update) > agenda);
     }
     for (const path of [archive, '/?sport=running']) {
         assert.doesNotMatch(await calendarHtml(path), slot);
     }
+});
+
+test('the calendar shows saving instructions for empty favorites, not saved races or a failed lookup', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileCalendar(t);
+    await page.context().addCookies([{ name: 'auth_token', value: 'personal', url: server.baseUrl }]);
+    const slot = page.getByRole('complementary', { name: '관심 대회 소식' });
+    const saved = { title: '저장한 마라톤', slug: 'saved-run', status: 'registration_open',
+        registrationEnd: kstTodayStr(), raceDate: kstTodayStr() };
+    let response = { json: { results: [] } };
+    await page.route(url => url.pathname === '/api/v1/me/favorites/races/', route => route.fulfill(response));
+    await page.goto(server.baseUrl + '/', { waitUntil: 'networkidle' });
+    assert.match(await slot.innerText(), /관심 대회 저장/);
+    response = { json: { results: [saved] } };
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await slot.getByRole('link', { name: /저장한 마라톤/ }).count(), 1);
+    assert.doesNotMatch(await slot.innerText(), /관심 대회 저장/);
+    response = { status: 503, json: { detail: 'unavailable' } };
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.doesNotMatch(await slot.innerText(), /관심 대회 저장/);
+    assert.equal(await slot.getByRole('link', { name: '관심 대회 전체 보기' }).count(), 1);
 });
 
 test('both calendar views keep an existing name filter in the zero-result action', async () => {
@@ -256,6 +300,18 @@ test('reviewing a schedule hides its deadline and excludes the race from the act
     assert.match(open.replace(/<[^>]*>/g, ''), /1개 대회/);
     assert.doesNotMatch(open, /href="\/races\/uncertain"/);
     assert.match(open, /href="\/races\/confirmed"/);
+});
+
+test('same-day calendar choices expose only confirmed shared starts across the agenda and both lists', async () => {
+    const url = '/calendar?month=2&year=' + (year - 3) + '&day=4';
+    for (const view of ['', '&view=list', '&region=경기']) {
+        const html = (await calendarHtml(url + view)).split('<main')[1].split('</main>')[0];
+        const starts = [...html.matchAll(/<a\b[^>]*href="\/races\/([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
+            .flatMap(([, slug, row]) => [...row.matchAll(/<time[^>]*datetime="(\d\d:\d\d)"[^>]*>([^<]*)<\/time>/g)]
+                .map(([, time, text]) => [slug, time, text.trim()]));
+        const pair = [['morning', '09:00', '09:00 출발'], ['afternoon', '15:00', '15:00 출발']];
+        assert.deepEqual(starts, view === '' ? [...pair, ...pair] : view === '&view=list' ? pair : [], view);
+    }
 });
 
 test('the full month list starts expanded on home and archive calendars', async () => {
@@ -694,12 +750,34 @@ test('returning to this month takes the current input even before pressing searc
     assert.equal(await page.getByRole('link', { name: '전체 기간에서 찾기' }).count(), 0);
 });
 
+test('returning to the month start works again after scrolling down the expanded list', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileCalendar(t);
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 440 });
+        await page.goto(server.baseUrl + `/calendar?month=12&year=${year - 3}&day=5`, { waitUntil: 'networkidle' });
+        await page.getByRole('tab', { name: '리스트' }).click();
+        const list = page.locator('section#calendar-list');
+        const start = list.getByRole('link', { name: '월 처음으로' });
+        await start.click();
+        await start.scrollIntoViewIfNeeded();
+        const first = list.getByRole('heading').first();
+        assert.ok((await first.boundingBox()).y < 0, 'the first date has scrolled off screen');
+        await start.click();
+        const heading = await first.boundingBox();
+        const banner = await page.getByRole('banner').boundingBox();
+        assert.ok(heading.y >= banner.y + banner.height && heading.y + heading.height <= 440,
+            `the first date should be visible below the header at ${width}px, y=${heading.y}`);
+    }
+});
+
 test('switching to the list starts at the selected day and keeps earlier races accessible', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
     const page = await mobileCalendar(t);
     const path = `/calendar?month=12&year=${year - 2}&day=26`;
-    for (const width of [390, 1180]) {
+    for (const width of [390, 320, 1180, 1280]) {
         await page.setViewportSize({ width, height: 844 });
         await page.goto(server.baseUrl + path, { waitUntil: 'networkidle' });
         await page.getByRole('tab', { name: '리스트' }).click();
@@ -718,6 +796,10 @@ test('switching to the list starts at the selected day and keeps earlier races a
         assert.equal(await list.evaluate(el => el.scrollTop), 0);
         await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
         await selected.getByRole('link', { name: '월 처음으로' }).click();
+        assert.deepEqual(await list.evaluate(el => ({
+            top: el.scrollTop, fullyExpanded: el.clientHeight >= el.scrollHeight,
+            focused: document.activeElement === el,
+        })), { top: 0, fullyExpanded: true, focused: true }, `month start at ${width}px`);
         assert.ok(await list.getByRole('link', { name: /서울 테스트달리기/ }).evaluate(el =>
             el.getBoundingClientRect().top >= el.closest('#calendar-list').getBoundingClientRect().top));
     }
@@ -769,6 +851,8 @@ test('mobile calendar previews filters, commits only on apply, and preserves mon
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(page.url(), server.baseUrl + path);
 
+    const day = main.locator('button[data-day="26"]');
+    const top = await day.evaluate(el => el.getBoundingClientRect().top);
     await details.click();
     await (await openStatusChoice(dialog)).click();
     await dialog.getByRole('button', { name: /^종목/ }).click();
@@ -777,6 +861,12 @@ test('mobile calendar previews filters, commits only on apply, and preserves mon
     assert.equal(page.url(), server.baseUrl + path);
     await dialog.getByRole('button', { name: '결과 1개 보기' }).click();
     await page.waitForURL(url => url.searchParams.get('status') === 'registration_open');
+    await main.locator('#calendar-day a[href="/races/confirmed"]').waitFor();
+    assert.equal(await day.getAttribute('aria-pressed'), 'true');
+    await page.waitForFunction(expected => {
+        const selected = document.querySelector('button[data-day="26"]');
+        return selected && Math.abs(selected.getBoundingClientRect().top - expected) < 2;
+    }, top);
     await main.getByRole('tab', { name: '리스트' }).click();
     await page.waitForURL(url => url.searchParams.get('view') === 'list');
     const applied = new URL(page.url());

@@ -113,7 +113,7 @@
         return qs ? `${url.pathname}?${qs}` : url.pathname;
     }
 
-    const bare = $derived(currentPath.startsWith('/auth/'));
+    const bare = $derived(currentPath.startsWith('/auth/') || currentPath.startsWith('/admin/'));
     const returnTo = $derived(page.url.pathname + page.url.search + page.url.hash);
 
     const errorPage = $derived(!!page.error);
@@ -373,7 +373,7 @@
 <ProgressBar active={!!$navigating} />
 <ToastHost />
 
-{#if popupOpen && popupBanner && !errorPage}
+{#if popupOpen && popupBanner && !errorPage && !bare}
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
@@ -409,7 +409,7 @@
                 <a href="/tools/race-plan">구간표 만들기</a>
                 <a href="/tools/pace-calculator">페이스 계산기</a>
                 <a href="/tools/training-plan">훈련 플랜</a>
-                <a href="/tools/vo2max">VO2max</a>
+                <a href="/tools/vo2max">VDOT 계산기</a>
                 <a href="/tools/race-predictor">기록 예측</a>
                 <a href="/running-terms">러닝 용어</a>
             </div>

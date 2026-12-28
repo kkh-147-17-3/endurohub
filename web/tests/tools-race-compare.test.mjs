@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { toggleRace, refreshCourse, courseLabel, datesOverlap, feeText, officialSite, comparisonHref, comparisonPath, parseComparison, resolveComparison } from '../src/lib/race-compare.ts';
+import { toggleRace, refreshCourse, courseLabel, datesOverlap, feeText, comparisonFees, officialSite, comparisonHref, comparisonPath, parseComparison, resolveComparison } from '../src/lib/race-compare.ts';
 
 test('comparison retains order and course, limits to three and toggles by race id across pages', () => {
     const rows = [1, 2, 3, 4].map(id => ({ id, title: '마라톤' }));
@@ -61,6 +61,17 @@ test('reloading a list preserves distinct divisions, including duplicate or miss
     assert.equal(refreshCourse(item, { distances: null }), 0);
     const mixed = { distances: [{ fee: 0 }, { fee: 10000 }] };
     assert.equal(refreshCourse({ race: mixed, course: 1 }, mixed), 1);
+});
+
+test('reviewed tickets without a distance apply only to a single selected course', () => {
+    const trail = { name: '19km', distanceMeter: 19000 };
+    const entries = [{ name: '19km 당일권', price: 50000 }, { name: '19km 1박 2일권', price: 70000 }];
+    const race = { distances: [trail], entryGuide: { entries } };
+    assert.deepEqual(comparisonFees(race, trail), entries);
+    assert.deepEqual(comparisonFees(race, undefined), []);
+    assert.deepEqual(comparisonFees({ ...race, distances: [trail, { distanceMeter: 10000 }] }, trail), []);
+    const other = { ...race, entryGuide: { entries: [{ name: '다른 코스', meters: 10000, price: 20000 }] } };
+    assert.deepEqual(comparisonFees(other, trail), []);
 });
 
 test('comparison links carry only public choices and restore the chosen course after reordering', () => {

@@ -2,6 +2,16 @@ import type { Distance, Race } from '../types';
 
 type PlanRace = Pick<Race, 'sport' | 'raceDate' | 'startTime' | 'scheduleUnderReview' | 'status'>;
 
+export interface PlanGoal {
+	km: number;
+	seconds: number;
+}
+
+export function matchesPlanDistance(meters: number, km: number) {
+	// A half marathon can be published as 21,097.5 m or stored as whole metres.
+	return meters === km * 1000 || meters === Math.round(km * 1000);
+}
+
 function clock(value?: string | null) {
 	const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value?.trim() ?? '');
 	if (!match) return '';

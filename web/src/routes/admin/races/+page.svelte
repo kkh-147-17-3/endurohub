@@ -52,7 +52,7 @@
                     <th class="date-col">대회일</th>
                     <th>지역</th>
                     <th class="sport-col">종목</th>
-                    <th class="status-col">검수</th>
+                    <th class="status-col">검수 및 수정</th>
                 </tr>
             </thead>
             <tbody>
@@ -78,6 +78,7 @@
                             {:else}
                                 <span class="unverified">미확인</span>
                             {/if}
+                            <a class="edit" href={`/admin/races/${r.slug}`} aria-label={r.title + ' 수정'}>수정</a>
                         </td>
                     </tr>
                 {/each}
@@ -185,7 +186,21 @@
     .thumb-col { width: 60px; }
     .date-col { width: 110px; white-space: nowrap; }
     .sport-col { width: 100px; }
-    .status-col { width: 80px; text-align: center; white-space: nowrap; }
+    .status-col { width: 120px; text-align: right; white-space: nowrap; }
+    .edit {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 40px;
+        min-width: 42px;
+        margin-left: 6px;
+        font-size: 14px;
+        font-weight: 650;
+        color: var(--text-accent);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
     .thumb-col img {
         width: 44px;
         height: 44px;
@@ -254,6 +269,7 @@
         tbody .race-info { grid-area: 1 / 1 / 2 / 3; }
         tbody .title { font-size: 15px; color: var(--text-strong); }
         tbody .status-col { grid-column: 3; grid-row: 1; text-align: right; }
+        .edit { display: flex; margin-left: auto; justify-content: flex-end; }
         tbody .sport-col { text-align: right; }
         tbody .date-col, tbody .sport-col, tbody .status-col { width: auto; }
         tbody .empty { grid-column: 1 / -1; }

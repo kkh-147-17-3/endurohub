@@ -20,7 +20,23 @@ before(async () => {
 		const query = new URL(req.url, 'http://fixture.local').searchParams;
 		const sport = query.get('sport');
 		const open = query.get('status') === 'registration_open';
-		if (sport === 'cycling' && open) res.writeHead(503).end('{}');
+		if (sport === 'running' && !open) {
+			// As in the API, apply the date range and ordering before cutting 20-row pages.
+			const upcoming = Array.from({ length: 25 }, (_, i) => ({
+				...sample, sport, id: i + 1, slug: 'run-' + i, title: '마라톤 ' + i,
+				raceDate: '2027-01-' + String(i + 1).padStart(2, '0'), raceEndDate: null
+			}));
+			const rows = query.get('period') === 'all'
+				? [{ ...upcoming[0], slug: 'past', id: 26, raceDate: '2026-01-01', status: 'finished' }, ...upcoming]
+				: upcoming;
+			if (query.get('ordering') === '-race_date') rows.reverse();
+			const offset = query.get('page') === '2' ? 20 : 0;
+			res.end(JSON.stringify({
+				count: rows.length, results: rows.slice(offset, offset + 20), next: offset ? null : '?page=2',
+				previous: offset ? '?page=1' : null, filters: { sports: [], regions: [], distanceCategories: {} },
+				applied: { sport: [sport], status: [], region: [], distanceCategory: [] },
+			}));
+		} else if (sport === 'cycling' && open) res.writeHead(503).end('{}');
 		else if (sport === 'swimming') res.end(JSON.stringify({ count: 0, results: [] }));
 		else if (sport === 'trail_running') res.end(JSON.stringify(open
 			? { count: 7, results: [sample] } : { count: 23, results: preview }));
@@ -74,6 +90,32 @@ test('an empty schedule keeps the sport in the archive link and retains course i
 	assert.match(main, /href="\/races\?sport=swimming&(?:amp;)?period=all"/);
 	assert.ok(main.includes('오픈워터') && main.includes('<summary'));
 	assert.ok(!main.includes('접수 중 0개'));
+});
+
+test('the counted sport link carries the upcoming schedule through search, comparison and page two', async () => {
+	const { main } = await landing('/running');
+	const href = main.replace(/<!--[\s\S]*?-->/g, '').match(/<a\b[^>]*href="([^"]+)"[^>]*>\s*전체 25개 대회 보기/)?.[1];
+	assert.ok(href, 'counted schedule link');
+	const url = new URL(href.replaceAll('&amp;', '&'), server.baseUrl);
+	assert.equal(url.pathname, '/races');
+	assert.equal(url.searchParams.get('sport'), 'running');
+	const read = async target => {
+		const response = await fetch(target);
+		assert.equal(response.status, 200, server.getLogs());
+		return (await response.text()).split('<main')[1].split('</main>')[0]
+			.replace(/<!--[\s\S]*?-->/g, '').replaceAll('&amp;', '&');
+	};
+	const slugs = html => [...html.matchAll(/href="\/races\/([^"/?]+)"/g)].map(match => match[1]);
+	const list = await read(url);
+	assert.equal(list.match(/<span[^>]*role="status"[^>]*>\s*(\d+개 대회)/)?.[1], '25개 대회');
+	assert.ok(list.includes('다가오는 대회'));
+	assert.deepEqual(slugs(list), slugs(main));
+	assert.equal(list.match(/<ul\b[^>]*class="rows\b/g)?.length, 1);
+	const pageTwo = list.match(/<a\b[^>]*href="([^"]+)"[^>]*rel="next"[^>]*>다음<\/a>/)?.[1];
+	assert.ok(pageTwo);
+	assert.deepEqual(slugs(await read(new URL(pageTwo, url))), ['run-20', 'run-21', 'run-22', 'run-23', 'run-24']);
+	url.searchParams.set('compare', '1');
+	assert.deepEqual(slugs(await read(url)), slugs(main));
 });
 
 test('the schedule and search remain available when the optional open total fails', async () => {

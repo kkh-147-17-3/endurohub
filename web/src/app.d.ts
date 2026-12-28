@@ -56,6 +56,7 @@ declare global {
 			raceListReturn?: string;
 			raceTitle?: string;
 			paceTarget?: import('$lib/tools').PaceTarget;
+			planGoal?: import('$lib/tools/race-pace').PlanGoal;
 		}
 		// interface Platform {}
 	}

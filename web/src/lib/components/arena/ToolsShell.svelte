@@ -10,16 +10,18 @@
 	let {
 		children,
 		currentPath,
+		showPlanLink = true,
 	}: {
 		children: Snippet;
 		currentPath: string;
+		showPlanLink?: boolean;
 	} = $props();
 
 	const tool = $derived(getToolPage(currentPath));
 	const isGlossary = $derived(currentPath === '/running-terms');
 	const tabs = [
 		{ id: 'pace', label: '페이스 계산', href: '/tools/pace-calculator' },
-		{ id: 'vo2', label: 'VDOT', href: '/tools/vo2max' },
+		{ id: 'vo2', label: 'VDOT 계산기', href: '/tools/vo2max' },
 		{ id: 'predict', label: '기록 예측', href: '/tools/race-predictor' },
 		{ id: 'plan', label: '훈련 플랜', href: '/tools/training-plan' },
 		{ id: 'glossary', label: '용어 사전', href: '/running-terms' },
@@ -43,7 +45,9 @@
 			{#if tool || isGlossary}<a href="/tools" class="back-link">‹ 러닝 도구</a>{/if}
 			<div class="title-row">
 				<h1 class="eh-h1">{tool?.h1 ?? (isGlossary ? '러닝 용어 사전' : '러닝 도구')}</h1>
-				<Button href="/tools/race-plan" size="sm" variant="signal">구간표 만들기</Button>
+				{#if showPlanLink}
+					<Button href="/tools/race-plan" size="sm" variant="signal">구간표 만들기</Button>
+				{/if}
 			</div>
 			{#if tool}<p class="intro">{tool.intro}</p>{:else if isGlossary}<p class="intro">마라톤과 러닝에서 자주 쓰이는 용어를 찾아보세요.</p>{/if}
 		</div>

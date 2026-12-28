@@ -1,11 +1,22 @@
 <script lang="ts">
 	import type { Snapshot } from '@sveltejs/kit';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { fmtTime } from '$lib/tools';
 	import type { PageProps } from './$types';
 	import { formatDate, formatDateDay } from '$lib/date';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import Button from '$lib/components/eh/Button.svelte';
 
 	let { data }: PageProps = $props();
+	const goal = $derived(page.state.planGoal);
+
+	function chooseRace(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+		if (!goal || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+		event.preventDefault();
+		// Keep the goal with this navigation, out of shared URLs and request logs.
+		void goto(event.currentTarget.href, { state: { planGoal: goal } });
+	}
 	let query = $state('');
 	const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, '');
 	const keyword = $derived(normalize(query));
@@ -28,7 +39,11 @@
 	<div class="eh-page-head">
 		<a href="/tools" class="back">‹ 러닝 도구</a>
 		<h1 class="eh-h1">구간표 만들기</h1>
-		<p>참가할 대회를 선택하세요. 목표 완주 시간을 입력하면 구간별 예상 통과 시각을 확인하고 공유할 수 있어요.</p>
+		{#if goal}
+			<p><strong>{goal.km}km {fmtTime(goal.seconds)}</strong> 목표를 같은 거리의 코스에만 적용합니다. 참가할 대회를 선택하세요.</p>
+		{:else}
+			<p>참가할 대회를 선택하세요. 목표 완주 시간을 입력하면 구간별 예상 통과 시각을 확인하고 공유할 수 있어요.</p>
+		{/if}
 	</div>
 	{#if data.races.length}
 		<label class="eh-field">
@@ -40,7 +55,7 @@
 			<ul class="eh-panel" data-sveltekit-preload-data="off">
 				{#each matches as race (race.slug)}
 					<li>
-						<a class="eh-row" href={raceCanonicalPath(race.slug) + '#pace-plan'}>
+						<a class="eh-row" href={raceCanonicalPath(race.slug) + '#pace-plan'} onclick={chooseRace}>
 							<div class="where">
 								<time datetime={race.date}>{formatDate(race.date)} ({formatDateDay(race.date)})</time>
 								{#if race.region}<span>{race.region}</span>{/if}

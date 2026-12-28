@@ -47,7 +47,7 @@ export interface RaceGuide {
 	cutoff?: string;
 	untimed?: boolean;
 	operator?: string;
-	entries: { name: string; price: number; note?: string }[];
+	entries: { name: string; meters?: number; price: number; note?: string }[];
 	notes: string[];
 	sources: { label: string; url: string }[];
 }

@@ -98,8 +98,9 @@ test('the year overview counts by sport and start month without presenting uncer
     const html = await schedule(y);
     const overview = html.split('id="year-overview-title"')[1].split('</section>')[0];
     const text = overview.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(text, /연간 2개/);
-    assert.match(html, /목록 2개/);
+    assert.match(html.split('</header>')[0], /연간 2개/);
+    assert.doesNotMatch(text, /연간 2개/);
+    assert.doesNotMatch(html, /목록 2개|결과 2개|aria-label="(?:이전|다음) 달"/);
     assert.equal(links(html.split('id="year-results"')[1].split('</section>')[0]).length, 2);
     assert.match(html.split('id="year-others-title"')[1], /일정 확인 필요/);
     assert.match(text, /마라톤 1개/);

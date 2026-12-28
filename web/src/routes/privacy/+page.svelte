@@ -1,4 +1,5 @@
 <script lang="ts">
+    import PolicyContents from '$lib/components/PolicyContents.svelte';
     import ShareMeta from '$lib/components/ShareMeta.svelte';
 
     const dateStr = '2026.09.03';
@@ -109,19 +110,7 @@
             </p>
         </header>
 
-        <div class="toc">
-            <h2 class="arena-kicker">목차 · {sections.length}</h2>
-            <ol class="toc-list">
-                {#each sections as s}
-                    <li>
-                        <a href={`#sec-${s.num}`} class="toc-link">
-                            <span class="toc-num">{s.num}</span>
-                            <span class="toc-title">{s.title}</span>
-                        </a>
-                    </li>
-                {/each}
-            </ol>
-        </div>
+        <PolicyContents {sections} />
 
         <div class="sections">
             {#each sections as s}
@@ -218,58 +207,6 @@
     }
 
     /* Table of contents */
-    .toc {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        padding: 22px 20px;
-        background: var(--arena-paper-alt);
-        border: 1px solid var(--arena-line);
-    }
-    .toc-list {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 0;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    @media (min-width: 720px) {
-        .toc-list {
-            grid-template-columns: 1fr 1fr;
-        }
-    }
-    .toc-link {
-        display: flex;
-        align-items: baseline;
-        gap: 12px;
-        padding: 8px 0;
-        text-decoration: none;
-        color: var(--arena-ink);
-        border-top: 1px dashed transparent;
-    }
-    .toc-link:hover {
-        color: var(--arena-accent-deep);
-    }
-    .toc-num {
-        font-family: var(--arena-f-mono);
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        color: var(--arena-ink-mute);
-        flex-shrink: 0;
-        min-width: 26px;
-    }
-    .toc-link:hover .toc-num {
-        color: var(--arena-accent-deep);
-    }
-    .toc-title {
-        font-family: var(--arena-f-body);
-        font-size: 13px;
-        line-height: 1.4;
-        word-break: keep-all;
-    }
-
     /* Sections */
     .sections {
         display: flex;
@@ -296,7 +233,7 @@
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 1.5px;
-        color: var(--arena-accent-deep);
+        color: var(--text-accent);
         flex-shrink: 0;
     }
     .sec-title {
@@ -365,7 +302,7 @@
         font-weight: 600;
     }
     .contact-val:hover {
-        color: var(--arena-accent-deep);
+        color: var(--text-accent);
     }
 
     @media (max-width: 719px) {

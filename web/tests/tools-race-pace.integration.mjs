@@ -81,6 +81,46 @@ test('race-specific pace card updates after edits, shares only current values an
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
 });
 
+test('only explicit transfer fills matching courses and a different course requires a new goal', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const server = await startPlanServer();
+    t.after(() => server.close());
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/tools', { waitUntil: 'networkidle' });
+    const send = page.getByRole('button', { name: '이 기록으로 구간표 만들기' });
+    assert.equal(await send.count(), 0);
+    await page.getByRole('button', { name: '페이스 계산', exact: true }).click();
+    await send.click();
+    await page.waitForURL(server.baseUrl + '/tools/race-plan');
+    assert.match(await page.locator('.picker').innerText(), /10km 50:00/);
+    await page.getByRole('link', { name: /한강 달리기/ }).click();
+    await page.waitForURL(server.baseUrl + '/races/river#pace-plan');
+    const minutes = page.getByLabel('목표 페이스 분');
+    const seconds = page.getByLabel('목표 페이스 초');
+    const course = page.locator('.plan select');
+    assert.equal(await minutes.inputValue(), '05');
+    assert.equal(await seconds.inputValue(), '00');
+    await course.selectOption({ index: 1 });
+    assert.equal(await minutes.inputValue(), '');
+    assert.equal(await seconds.inputValue(), '');
+    assert.match(await page.locator('.plan').innerText(), /5km 목표를 직접 입력/);
+    assert.equal(await page.locator('.plan .presets button').count(), 0);
+    await page.getByRole('button', { name: '목표 완주 시간', exact: true }).click();
+    assert.equal(await page.locator('.plan .presets button').count(), 0);
+    await page.getByRole('button', { name: '목표 페이스', exact: true }).click();
+    await minutes.fill('06');
+    await seconds.fill('00');
+    assert.match(await page.locator('.estimate').innerText(), /30:00/);
+    await course.selectOption({ index: 0 });
+    assert.match(await page.locator('.estimate').innerText(), /50:00/);
+});
+
 const planRace = {
     id: 71, slug: 'river', title: '한강 달리기', raceDate: '2099-05-02', region: '서울',
     sport: 'running', sportLabel: '러닝', status: 'upcoming', statusLabel: '예정',
@@ -260,6 +300,7 @@ test('tool menu opens the inline race plan and edits survive reviewing the race 
     const start = page.getByLabel('내 출발 시각');
     await start.waitFor();
     assert.equal(await start.inputValue(), '08:00');
+    assert.equal(await page.getByLabel('목표 페이스 분').inputValue(), '');
     assert.equal(await launch.getAttribute('aria-expanded'), 'true');
     assert.ok(await launch.evaluate(node => {
         const box = node.getBoundingClientRect();

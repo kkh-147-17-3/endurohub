@@ -62,6 +62,33 @@ test('anonymous training page contains the full public example without requiring
     assert.equal(text.includes('춘천 마라톤'), false);
 });
 
+test('the training chart keeps all 16 weeks reachable without scrolling the page sideways', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    const chart = page.getByRole('group', { name: '주간 부하 지수' });
+    const last = chart.getByRole('button', { name: /^16\s*주차/ });
+    for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(server.baseUrl + '/tools/training-plan', { waitUntil: 'networkidle' });
+        assert.equal(await chart.getByRole('button').count(), 16);
+        const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport, `${width}px`);
+        await last.press('Enter');
+        assert.equal(await last.getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.evaluate(() => window.scrollX), 0);
+        assert.ok(await last.evaluate(el => {
+            const bar = el.getBoundingClientRect(), bounds = el.parentElement.getBoundingClientRect();
+            return bar.left >= bounds.left && bar.right <= bounds.right;
+        }), `16주차 must be visible at ${width}px`);
+    }
+});
+
 test('signed-in calculators use the saved record without leaking it into search metadata', async () => {
     const pace = await getPage('/tools/pace-calculator', 'personal');
     assert.ok(pace.includes('50:00'));

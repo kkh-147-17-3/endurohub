@@ -51,20 +51,23 @@
 	image="/images/og-notice.png"
 />
 
-{#snippet noticeRow(notice: NoticeListItem, pinned = false)}
+{#snippet noticeRow(notice: NoticeListItem)}
 	{@const isCoffeeEvent = notice.href === COFFEE_EVENT.href}
 	<a class="notice-row eh-row eh-row--wide" href={notice.href ?? '/notice/' + notice.id}>
 		<div class="notice-copy">
-			<div class="notice-tags">
+			{#if notice.pinned}
+				<span class="tag">고정 공지</span>
+			{:else if data.activeTab === 'all' || isCoffeeEvent}
 				<span class="tag tag--{notice.category}" class:ended={isCoffeeEvent && data.coffeePhase === '종료'}>
-					{CAT_LABEL[notice.category]}{isCoffeeEvent ? ' ' + data.coffeePhase : ''}
+					{#if data.activeTab === 'all'}{CAT_LABEL[notice.category]}{/if}
+					{#if isCoffeeEvent}{data.coffeePhase}{/if}
 				</span>
-				{#if pinned}<span class="tag">고정 공지</span>{/if}
-			</div>
+			{/if}
 			<h2>{notice.title}</h2>
 		</div>
 		<div class="notice-meta eh-data">
 			{#if isCoffeeEvent}
+				{#if notice.pinned}<span>이벤트 {data.coffeePhase}</span>{/if}
 				<span>참여 기간 <time datetime={COFFEE_EVENT.start}>{formatDate(COFFEE_EVENT.start)}</time>–<time datetime={COFFEE_EVENT.end}>{formatDateShort(COFFEE_EVENT.end)}</time></span>
 			{/if}
 			<span>게시일 {notice.date.replace(/[-·]/g, '.')}</span>
@@ -85,7 +88,7 @@
 
 	{#if pinned.length || list.length}
 		<div class="eh-panel notice-list">
-			{#each pinned as notice (notice.id)}{@render noticeRow(notice, true)}{/each}
+			{#each pinned as notice (notice.id)}{@render noticeRow(notice)}{/each}
 			{#each list as notice (notice.id)}{@render noticeRow(notice)}{/each}
 		</div>
 	{:else}
@@ -108,8 +111,7 @@
 		.notice-row:hover h2 { color: var(--text-accent); }
 	}
 	.notice-copy { display: grid; gap: var(--caption-gap); }
-	.notice-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-	.tag { padding: 3px 8px; border-radius: var(--r-pill); background: var(--paper-100); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+	.tag { justify-self: start; padding: 3px 8px; border-radius: var(--r-pill); background: var(--paper-100); color: var(--text-muted); font-size: 12px; font-weight: 600; }
 	.tag--urgent { color: var(--danger); background: var(--danger-bg); }
 	.tag--racenews { color: var(--info); background: var(--info-bg); }
 	.tag--event:not(.ended) { color: var(--positive); background: var(--positive-bg); }
@@ -119,8 +121,8 @@
 	.empty-state { text-align: center; padding: var(--sp-8) var(--sp-3); color: var(--text-muted); font-size: 14px; }
 	@media (max-width: 600px) {
 		.notice-list { padding-inline: 14px; }
-		.notice-row { grid-template-columns: minmax(0, 1fr) 16px; gap: 6px 8px; padding-block: 14px; }
+		.notice-row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 14px; }
 		.notice-meta { grid-column: 1; }
-		.notice-row svg { grid-area: 1 / 2 / 3 / 3; }
+		.notice-row svg { display: none; }
 	}
 </style>

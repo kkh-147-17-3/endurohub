@@ -178,7 +178,7 @@
         {/if}
     </div>
     {#if comparing}
-        <RaceComparison bind:this={comparison} bind:rows={results} showSport={!sportTitle()} />
+        <RaceComparison bind:this={comparison} bind:rows={results} showSport={!sportTitle()} byDeadline={closingSoon} latestFirst={data.latestFirst} />
     {/if}
     {#if results.length === 0}
         <div class="eh-panel empty">
@@ -193,11 +193,16 @@
             {/if}
         </div>
     {:else}
-        {#if !comparing}<CalendarRaceList showYear latestFirst separateDays rows={results} showSport={!sportTitle()} />{/if}
+        {#if !comparing}<CalendarRaceList showYear inlineSingleDates latestFirst={data.latestFirst} byDeadline={closingSoon} separateDays rows={results} showSport={!sportTitle()} />{/if}
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
-                <a class="pager__edge" class:disabled={!info.hasPrevious} href={pageHref(info.currentPage - 1)} aria-disabled={!info.hasPrevious} tabindex={!info.hasPrevious ? -1 : undefined}>← 이전</a>
+                {#if info.hasPrevious}
+                    <a class="pager__edge" href={pageHref(info.currentPage - 1)} rel="prev">이전</a>
+                {:else}
+                    <span class="pager__edge disabled" aria-disabled="true">이전</span>
+                {/if}
+                <span class="pager__position eh-data" aria-current="page">{info.currentPage} / {info.lastPage}</span>
                 <div class="pager__nums">
                     {#each pageItems as item, i (item === 'gap' ? `gap-${i}` : item)}
                         {#if item === 'gap'}
@@ -207,7 +212,11 @@
                         {/if}
                     {/each}
                 </div>
-                <a class="pager__edge" class:disabled={!info.hasNext} href={pageHref(info.currentPage + 1)} aria-disabled={!info.hasNext} tabindex={!info.hasNext ? -1 : undefined}>다음 →</a>
+                {#if info.hasNext}
+                    <a class="pager__edge" href={pageHref(info.currentPage + 1)} rel="next">다음</a>
+                {:else}
+                    <span class="pager__edge disabled" aria-disabled="true">다음</span>
+                {/if}
             </nav>
             <p class="pager__info eh-micro eh-data">{info.from}–{info.to} / {info.total.toLocaleString()}</p>
         {/if}
@@ -217,6 +226,7 @@
 <style>
     .month-warning { margin-bottom: var(--sp-3); color: var(--text-body); }
     .month-warning a { color: var(--text-accent); text-decoration: underline; }
+    .races-page { max-width: 920px; }
     .races-page .eh-page-head { display: flex; align-items: center; justify-content: space-between; }
     .back-link {
         display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px;
@@ -277,6 +287,7 @@
         align-items: center;
         gap: 4px;
     }
+    .pager__position { display: none; }
     .pager__edge,
     .pager__num {
         display: inline-flex;
@@ -319,5 +330,11 @@
         text-align: center;
         color: var(--text-faint);
         margin: 10px 0 0;
+    }
+    @media (max-width: 640px) {
+        .pager { gap: var(--sp-4); flex-wrap: nowrap; }
+        .pager__nums { display: none; }
+        .pager__position { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; }
+        .pager__edge { min-width: 64px; height: 44px; font-size: 14px; }
     }
 </style>

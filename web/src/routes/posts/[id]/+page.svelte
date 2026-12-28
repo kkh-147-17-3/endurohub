@@ -46,8 +46,7 @@
 
     // First char of nickname → avatar initial
     const authorInit = $derived((post.nickname?.trim()?.[0]) || '·');
-    // sport from first tagged race
-    const postSport = $derived(post.taggedRaces?.[0]?.sport ?? null);
+    const mixedSports = $derived(new Set(post.taggedRaces?.map(race => race.sport)).size > 1);
 
     // ── Modal / UI state ────────────────────────────────────────────
     const uid = $props.id();
@@ -254,10 +253,8 @@
         <article class="eh-panel reading">
             <!-- ── Article header ──────────────────────────── -->
             <header class="post-hd">
-                <div class="tags">
-                    {#if categoryLabel}<span class="cat">{categoryLabel}</span>{/if}
-                    {#if postSport}<SportTag sport={dsSport(postSport)} />{/if}
-
+                <div class="title-row">
+                    <h1>{post.title}</h1>
                     <div class="hd-right">
                         <div class="menu-wrap" use:menuButton={(next: boolean) => (menuOpen = next)}>
                             <button
@@ -287,8 +284,6 @@
                     </div>
                 </div>
 
-                <h1>{post.title}</h1>
-
                 <div class="byline">
                     <span class="who"><span class="av">{authorInit}</span>{post.nickname}</span>
                     <span class="eh-data">{post.createdAtFormatted}</span>
@@ -296,19 +291,6 @@
                     <span class="eh-data">댓글 {post.commentCount}</span>
                 </div>
             </header>
-
-            <!-- ── Race record (tagged races) ──────────────── -->
-            {#if post.taggedRaces && post.taggedRaces.length > 0}
-                <section class="record" aria-label="태그된 대회">
-                    <div class="eh-micro">태그된 대회</div>
-                    {#each post.taggedRaces as race (race.id)}
-                        <div class="race-line">
-                            <a href="/races/{race.slug}">{race.title} ↗</a>
-                            <SportTag sport={dsSport(race.sport)} muted />
-                        </div>
-                    {/each}
-                </section>
-            {/if}
 
             <!-- ── Body ────────────────────────────────────── -->
             <div class="body prose">{@html formatPostContent(post.content)}</div>
@@ -329,6 +311,20 @@
                             </button>
                         {/each}
                     </div>
+                </section>
+            {/if}
+
+            {#if post.taggedRaces?.length}
+                <section class="record" aria-labelledby="related-races">
+                    <h2 id="related-races">관련 대회</h2>
+                    <ul>
+                        {#each post.taggedRaces as race (race.id)}
+                            <li>
+                                <a href="/races/{race.slug}">{race.title}</a>
+                                {#if mixedSports}<SportTag sport={dsSport(race.sport)} muted />{/if}
+                            </li>
+                        {/each}
+                    </ul>
                 </section>
             {/if}
 
@@ -461,20 +457,10 @@
     .post-hd {
         padding: 0 0 var(--sp-4);
     }
-    .post-hd .tags {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-    }
-    .hd-right {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-left: auto;
-    }
+    .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
     .post-hd h1 {
-        margin: var(--heading-gap) 0 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
         max-width: 760px;
         font-size: clamp(24px, 3vw, 34px);
         font-weight: var(--w-display);
@@ -482,17 +468,6 @@
         line-height: 1.22;
         color: var(--text-strong);
         text-wrap: pretty;
-    }
-    .cat {
-        font-size: var(--text-micro);
-        font-weight: var(--w-strong);
-        letter-spacing: var(--track-micro);
-        text-transform: uppercase;
-        padding: 2px 7px;
-        border: 1px solid var(--line);
-        border-radius: var(--r-2);
-        color: var(--text-muted);
-        white-space: nowrap;
     }
     .byline {
         display: flex;
@@ -531,36 +506,15 @@
     }
 
     /* ── Race record ───────────────────────────── */
-    .record {
-        border-radius: var(--r-2);
-        background: var(--bg-section);
-        margin-top: var(--sp-2);
-        padding: 14px;
-    }
-    .race-line {
-        --tagged-race-line: calc(17px * var(--leading-tight));
-        display: flex;
-        align-items: flex-start;
-        gap: 12px;
-        margin-top: 8px;
-    }
-    .race-line a {
-        min-width: 0;
-        font-size: 17px;
-        font-weight: 700;
-        line-height: var(--tagged-race-line);
-        color: var(--text-strong);
-        text-decoration: none;
-        letter-spacing: var(--track-heading);
-        overflow-wrap: anywhere;
-    }
-    .race-line :global(.eh-sport) { flex: none; min-height: var(--tagged-race-line); }
-    .race-line a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .record { margin-top: var(--sp-6); }
+    .record h2 { color: var(--text-muted); font-size: 14px; font-weight: 600; }
+    .record li { display: flex; align-items: baseline; gap: var(--sp-2); margin-top: var(--sp-2); }
+    .record a { font-size: 15px; color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 
     /* ── Body prose (matches design `.md`) ─────── */
     .body {
         max-width: 720px;
-        padding: 30px 0 0;
+        padding-top: var(--sp-1);
         font-size: 15.5px;
         line-height: 1.78;
         color: var(--text-strong);

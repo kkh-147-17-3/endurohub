@@ -77,9 +77,13 @@ test('guest season filters before pagination and keeps prior years browseable', 
     assert.equal(queries.at(-1).get('status'), 'registration_open');
     assert.equal(queries.at(-1).has('month_to'), false);
     assert.match(html, /새해 대회/);
+    assert.match(html, /지금 접수 중인 대회/);
+    assert.match(html, /선택 연도와 관계없이 표시/);
     assert.doesNotMatch(html, /마감된 대회|확인 필요 대회/);
     assert.match(html, /href="\/races\?status=registration_open"/);
-    assert.match(await render('/timeline?year=' + (year - 1)), /지난 시즌/);
+    const previous = await render('/timeline?year=' + (year - 1));
+    assert.match(previous, /지난 시즌/);
+    assert.doesNotMatch(previous, /선택 연도와 관계없이 표시/);
     assert.equal(queries.at(-1).has('status'), false);
     assert.equal(queries.at(-1).get('month_to'), (year - 1) + '-12');
 });
@@ -152,7 +156,8 @@ test('only the known event has a date range and guests see the correct phase', a
     const html = await render('/notice?tab=event');
     assert.equal(html.match(/참여 기간/g)?.length, 1);
     assert.match(html, /게시일 2026\.09\.03/);
-    assert.ok(html.includes('이벤트 ' + coffeeEventPhase(today)));
+    assert.match(html, new RegExp('class="tag tag--event[^"]*"[^>]*>\\s*' + coffeeEventPhase(today) + '\\s*</span>'));
+    assert.ok((await render('/notice')).includes('이벤트 ' + coffeeEventPhase(today)));
     const detail = await render(COFFEE_EVENT.href);
     assert.ok(detail.includes('스타벅스 카페 아메리카노 T 이벤트 ' + coffeeEventPhase(today)));
     assert.equal(detail.includes('src="/coffee-coupon-event.html"'), coffeeEventPhase(today) === '진행 중');

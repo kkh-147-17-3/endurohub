@@ -126,7 +126,7 @@
             {#if searchInput}
                 <div class="search-banner">
                     <span>“{searchInput}”</span>
-                    <button type="button" onclick={clearSearch}>검색 지우기 ×</button>
+                    <button type="button" onclick={clearSearch}>검색 지우기</button>
                 </div>
             {/if}
 
@@ -142,7 +142,7 @@
                 <div class="empty">
                     <p>{searchInput ? '검색 결과가 없습니다.' : '아직 작성된 글이 없습니다.'}</p>
                     {#if searchInput}
-                        <Button variant="secondary" onclick={clearSearch}>검색 지우기</Button>
+                        <p>검색어를 바꿔 보거나 더 짧은 단어로 검색해 보세요.</p>
                     {:else}
                         <Button href="/posts/create" variant="secondary">첫 글 작성하기</Button>
                     {/if}
@@ -211,7 +211,8 @@
     .search-input { width: 100%; min-width: 0; }
     .search-form :global(.eh-btn) { padding-inline: 14px; }
     .search-banner { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-3); font-size: 13px; color: var(--text-muted); }
-    .search-banner button { color: var(--text-accent); }
+    .search-banner span { min-width: 0; overflow-wrap: anywhere; }
+    .search-banner button { min-height: 36px; color: var(--text-accent); }
     .feed-head {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
         gap: var(--caption-gap); padding: var(--sp-4) 0 var(--sp-2); border-bottom: var(--border-hair);
@@ -256,7 +257,7 @@
     .tagged-race, .unanswered { color: var(--text-accent); font-size: 13px; font-weight: 600; }
     .post-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; color: var(--text-muted); font-size: 12px; }
     .pag-wrap { padding-block: var(--sp-4); }
-    .empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; font-size: 14px; color: var(--text-muted); }
+    .empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; font-size: 14px; color: var(--text-muted); text-align: center; word-break: keep-all; }
     .rail { display: grid; gap: var(--sp-4); }
     .rail-box { padding: var(--sp-4); }
     .rail-box h2 { margin-bottom: var(--sp-2); }
