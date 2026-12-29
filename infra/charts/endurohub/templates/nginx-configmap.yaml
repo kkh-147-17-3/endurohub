@@ -65,6 +65,19 @@ data:
         "B"       1;
     }
 
+    # nginx/conf.d/default.conf와 동일하게 메인 사이트 이미지에만 적용한다.
+    map $uri $image_policy {
+        default "";
+        ~*^/(?:(?:storage|static|images|brand|icons|_app/immutable)/.+|[^/]+)\.(?:apng|avif|bmp|gif|heic|heif|ico|jfif|jpe?g|jxl|png|svgz?|tiff?|webp)$ same-site;
+        ~^/og/races/[^/]+/?$ same-site;
+    }
+
+    map "$image_policy:$http_sec_fetch_site" $image_hotlink {
+        default              0;
+        same-site:cross-site 1;
+        ~^same-site:         $invalid_referer;
+    }
+
     # ── 관측성: JSON 구조화 access log ──
     log_format json_analytics escape=json '{'
         '"time":"$time_iso8601",'
@@ -99,6 +112,12 @@ data:
         if ($block_request) {
             return 403;
         }
+
+        valid_referers none server_names *.endurohub.kr;
+        if ($image_hotlink) {
+            return 403;
+        }
+        add_header Cross-Origin-Resource-Policy $image_policy;
 
         client_max_body_size 20M;
 
@@ -151,6 +170,7 @@ data:
             alias /var/www/static/;
             expires 30d;
             add_header Cache-Control "public, immutable";
+            add_header Cross-Origin-Resource-Policy $image_policy;
         }
 
         # Uploaded media files
@@ -158,6 +178,7 @@ data:
             alias /var/www/media/;
             expires 30d;
             add_header Cache-Control "public";
+            add_header Cross-Origin-Resource-Policy $image_policy;
         }
 
         # SvelteKit immutable assets
@@ -165,6 +186,7 @@ data:
             proxy_pass http://web:3000;
             expires 1y;
             add_header Cache-Control "public, immutable";
+            add_header Cross-Origin-Resource-Policy $image_policy;
         }
 
         # SvelteKit (all other routes)

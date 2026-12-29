@@ -33,12 +33,30 @@ docker compose exec -T "$ACTIVE_API" python manage.py migrate --check
 - .deploy-backups/rollout.* 로그와 pending-switch.json을 확인한다. 완료 마커나 라우팅 파일을 직접 수정하지 않는다. 전체 compose up/down, orphan 삭제, 일괄 이미지 정리는 운영 DB와 롤백에 필요한 컨테이너를 손상시킬 수 있다.
 - 단일 호스트, Nginx 자체, 공유 DB나 Redis 장애는 별도 복구가 필요하다. 워커 교체 중 대기열 처리가 잠시 지연될 수 있다.
 
+## 이미지 외부 삽입 차단
+
+메인 사이트는 업로드한 이미지, 웹 정적 이미지, 대회 공유 카드 경로에서 외부 사이트의 요청을 403으로 거절한다. 주소창에 직접 입력한 요청, 출처 헤더가 없는 공유 미리보기 서버, 엔듀로허브 블로그에서는 이미지를 읽을 수 있다. 별도 공개 호스트인 `cdn.endurohub.kr`에는 이 정책을 적용하지 않는다.
+
+배포 후 [Cloudflare에서 기존 이미지 캐시를 삭제](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/)할 때는 무단 삽입에 쓰인 실제 URL과 쿼리 문자열을 확인한다. 변경 전 캐시는 만료되거나 삭제되기 전까지 새 응답 헤더가 없다. 새 캐시가 200을 반환하더라도 [Cross-Origin-Resource-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Resource-Policy)가 `same-site`이면 지원 브라우저가 외부 페이지의 일반 이미지 삽입을 막는다. 공개 파일을 다른 서버에 복사해서 제공하는 경우에는 이 정책이 적용되지 않는다.
+
+운영 서버에서 아래 명령으로 Cloudflare를 거치지 않고 Nginx를 검사한다. 첫 요청은 200과 `Cross-Origin-Resource-Policy: same-site`, 나머지 두 요청은 403이 나와야 한다. 기본 curl 사용자 에이전트는 기존 크롤러 차단 대상이므로 별도 값을 쓴다.
+
+```bash
+image=http://127.0.0.1/images/home-hero.webp
+curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -e 'https://blog.endurohub.kr/' "$image"
+curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -e 'https://outside.invalid/' "$image"
+curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -H 'Sec-Fetch-Site: cross-site' "$image"
+```
+
 ## 검증
 
 ```bash
 python3 -B scripts/test_release.py
 python3 -B scripts/test_blue_green.py
 python3 -B scripts/test_nginx_hosts.py
+python3 -B scripts/test_nginx_images.py
+# Helm과 PyYAML이 있으면 운영 차트에서 렌더링한 설정으로도 같은 요청을 검사한다.
+ENDUROHUB_TEST_HELM=helm python3 -B scripts/test_nginx_images.py
 python3 -B scripts/test_sitemap_rollout.py
 bash scripts/test_web_assets.sh
 ```
