@@ -35,15 +35,24 @@ docker compose exec -T "$ACTIVE_API" python manage.py migrate --check
 
 ## 이미지 외부 삽입 차단
 
-메인 사이트는 업로드한 이미지, 웹 정적 이미지, 대회 공유 카드 경로에서 외부 사이트의 요청을 403으로 거절한다. 주소창에 직접 입력한 요청, 출처 헤더가 없는 공유 미리보기 서버, 엔듀로허브 블로그에서는 이미지를 읽을 수 있다. 별도 공개 호스트인 `cdn.endurohub.kr`에는 이 정책을 적용하지 않는다.
+메인 사이트는 업로드 이미지, 정적 이미지, 대회 공유 카드의 외부 삽입을 403으로 거절한다. 엔듀로허브와 블로그, 직접 열기, 출처가 없는 검색봇과 공유 미리보기 서버는 허용한다. 출처를 생략한 외부 브라우저 요청은 최상위 문서 이동(`navigate`와 `document`)만 허용한다. 공유용 `cdn.endurohub.kr`에는 적용하지 않는다.
 
-배포 후 [Cloudflare에서 기존 이미지 캐시를 삭제](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/)할 때는 무단 삽입에 쓰인 실제 URL과 쿼리 문자열을 확인한다. 변경 전 캐시는 만료되거나 삭제되기 전까지 새 응답 헤더가 없다. 새 캐시가 200을 반환하더라도 [Cross-Origin-Resource-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Resource-Policy)가 `same-site`이면 지원 브라우저가 외부 페이지의 일반 이미지 삽입을 막는다. 공개 파일을 다른 서버에 복사해서 제공하는 경우에는 이 정책이 적용되지 않는다.
+검색 결과의 미리보기와 원본 열기는 HTTPS 출처가 구글(`google.com`, `google.co.kr` 및 각각의 `www`, `images` 호스트) 또는 네이버 검색(`search.naver.com`, `m.search.naver.com`)일 때 허용한다. 이 응답에는 `Cross-Origin-Resource-Policy: cross-origin`과 `Cache-Control: private, no-store`를 적용한다. 일반 이미지는 `same-site`를 유지하고 두 응답 모두 `Vary: Referer`를 보낸다. 네이버 블로그·카페나 봇 이름에 대한 예외는 없다. 출처 헤더만으로 서버가 파일을 복사해 재게시하는 행위까지 막을 수는 없다.
 
-운영 서버에서 아래 명령으로 Cloudflare를 거치지 않고 Nginx를 검사한다. 첫 요청은 200과 `Cross-Origin-Resource-Policy: same-site`, 나머지 두 요청은 403이 나와야 한다. 기본 curl 사용자 에이전트는 기존 크롤러 차단 대상이므로 별도 값을 쓴다.
+[Cloudflare의 기본 캐시](https://developers.cloudflare.com/cache/concepts/cache-control/)는 `Vary: Referer`로 응답을 분리하지 않는다. `endurohub.kr`의 Cache Rules에서 다음 조건에 **Bypass cache**를 적용한다. 규칙 이름은 `EnduroHub - bypass shared image cache for external requests`다. 이미지 캐시를 강제하는 규칙보다 뒤에 두어 외부 요청에 Nginx의 판단이 적용되도록 한다.
+
+```text
+(http.host in {"www.endurohub.kr" "endurohub.kr"} and (http.request.uri.path.extension in {"apng" "avif" "bmp" "gif" "heic" "heif" "ico" "jfif" "jpg" "jpeg" "jxl" "png" "svg" "svgz" "tif" "tiff" "webp"} or starts_with(http.request.uri.path, "/og/races/")) and (http.request.headers["sec-fetch-site"][0] eq "cross-site" or (http.referer ne "" and not (http.referer wildcard "https://www.endurohub.kr/*" or http.referer wildcard "https://endurohub.kr/*" or http.referer wildcard "https://blog.endurohub.kr/*"))))
+```
+
+배포 후 [경로별로 캐시를 삭제](https://developers.cloudflare.com/cache/how-to/purge-cache/purge_by_prefix/)한다. 두 메인 호스트의 업로드 이미지, 정적 이미지, 공유 카드에 한정하고 공개 CDN은 제외한다. 같은 URL을 자사에서 먼저 요청해 캐시를 채운 뒤 검색 출처에서 200과 `cross-origin`, 외부 사이트에서 403, 다시 자사에서 200과 `same-site`를 확인한다.
+
+운영 서버에서 아래 명령으로 Cloudflare를 거치지 않고 Nginx를 검사한다. 처음 두 요청은 각각 200과 `same-site`, 200과 `cross-origin`을 반환하고 나머지는 403이 나와야 한다. 기본 curl 사용자 에이전트는 기존 크롤러 차단 대상이므로 별도 값을 쓴다.
 
 ```bash
 image=http://127.0.0.1/images/home-hero.webp
 curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -e 'https://blog.endurohub.kr/' "$image"
+curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -H 'Sec-Fetch-Site: cross-site' -e 'https://search.naver.com/' "$image"
 curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -e 'https://outside.invalid/' "$image"
 curl -sSI -A 'EnduroHub image check' -H 'Host: www.endurohub.kr' -H 'Sec-Fetch-Site: cross-site' "$image"
 ```

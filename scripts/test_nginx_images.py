@@ -55,7 +55,10 @@ class ImageHotlinking(unittest.TestCase):
             file = root / 'files' / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(contents)
-        (root / 'web.conf').write_text('server { listen 3000; listen 8000; return 200 "web data"; }')
+        (root / 'web.conf').write_text(
+            'server { listen 3000; listen 8000; '
+            'add_header Cache-Control "public, max-age=300, s-maxage=300"; return 200 "web data"; }'
+        )
         (root / 'compose.yml').write_text("""
 services:
   web:
@@ -98,11 +101,29 @@ services:
 
     def test_external_sites_cannot_embed_the_poster(self):
         for referer in ('https://outside.invalid/', 'https://www.endurohub.kr.outside.invalid/',
-                        'https://endurohub.kr@outside.invalid/', 'https://outside.invalid/endurohub.kr/'):
+                        'https://endurohub.kr@outside.invalid/', 'https://outside.invalid/endurohub.kr/',
+                        'https://runxel.com/', 'https://m.blog.naver.com/', 'https://cafe.naver.com/',
+                        'https://sites.google.com/', 'https://my.naver.com/', 'https://docs.google.com/',
+                        'https://www.google.com.outside.invalid/', 'https://search.naver.com@outside.invalid/',
+                        'https://www.google.com:443@outside.invalid/', 'https://www.google.com:8080/',
+                        'https://outside.invalid/https://m.search.naver.com/'):
             with self.subTest(referer=referer):
                 status, _, body = self.get(self.poster, Referer=referer)
                 self.assertEqual(status, 403)
                 self.assertNotIn(b'poster data', body)
+
+    def test_search_crawlers_fetch_public_images_without_user_agent_exemptions(self):
+        for agent in ('Googlebot-Image/1.0', 'Googlebot/2.1', 'Mozilla/5.0 (compatible; Yeti/1.1)'):
+            for path in (self.poster, '/og/races/spring-run'):
+                with self.subTest(agent=agent, path=path):
+                    crawler = {'User-Agent': agent}
+                    status, headers, body = self.get(path, **crawler)
+                    self.assertEqual(status, 200)
+                    self.assertTrue(body)
+                    self.assertEqual(headers['Cross-Origin-Resource-Policy'], 'same-site')
+                    status, _, rejected = self.get(path, **crawler, **self.external)
+                    self.assertEqual(status, 403)
+                    self.assertNotIn(body, rejected)
 
     def test_cross_site_embed_without_referer_is_still_blocked(self):
         status, _, body = self.get(self.poster, **{
@@ -110,6 +131,46 @@ services:
         })
         self.assertEqual(status, 403)
         self.assertNotIn(b'poster data', body)
+
+    def test_search_results_can_open_the_original_image(self):
+        for referer in ('https://www.google.com/', 'https://www.google.co.kr/search?q=run',
+                        'https://images.google.com/', 'https://search.naver.com/',
+                        'https://m.search.naver.com/search.naver?where=image'):
+            with self.subTest(referer=referer):
+                status, _, body = self.get(self.poster, **{
+                    'Referer': referer, 'Sec-Fetch-Site': 'cross-site',
+                    'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document',
+                })
+                self.assertEqual((status, body), (200, b'poster data'))
+
+    def test_private_search_click_can_open_an_image_but_cannot_embed_it(self):
+        for dest, mode, expected in (('document', 'navigate', 200), ('iframe', 'navigate', 403),
+                                     ('image', 'no-cors', 403), ('empty', 'cors', 403)):
+            with self.subTest(dest=dest):
+                status, headers, body = self.get(self.poster, **{
+                    'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': mode, 'Sec-Fetch-Dest': dest,
+                })
+                self.assertEqual(status, expected)
+                if expected == 200:
+                    self.assertEqual(body, b'poster data')
+                    self.assertEqual(headers['Cross-Origin-Resource-Policy'], 'same-site')
+                else:
+                    self.assertNotIn(b'poster data', body)
+
+    def test_search_previews_are_viewable_and_never_cached_as_public_images(self):
+        for path in (self.poster, *self.uploads, *self.web_images):
+            for referer in ('https://www.google.com/', 'https://m.search.naver.com/'):
+                with self.subTest(path=path, referer=referer):
+                    status, headers, body = self.get(path, **{
+                        'Referer': referer, 'Sec-Fetch-Site': 'cross-site',
+                        'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image',
+                    })
+                    self.assertEqual(status, 200)
+                    self.assertTrue(body)
+                    self.assertEqual(headers.get_all('Cross-Origin-Resource-Policy'), ['cross-origin'])
+                    self.assertEqual(headers.get_all('Cache-Control'), ['private, no-store'])
+                    self.assertNotIn('Expires', headers)
+                    self.assertNotIn('Access-Control-Allow-Origin', headers)
 
     def test_uploads_with_original_image_extensions_are_protected(self):
         for path in self.uploads:
@@ -146,6 +207,20 @@ services:
                 status, headers, _ = self.get(path, Referer='https://blog.endurohub.kr/')
                 self.assertEqual(status, 200)
                 self.assertEqual(headers.get_all('Cross-Origin-Resource-Policy'), ['same-site'])
+
+    def test_cached_image_responses_vary_by_referer_without_changing_page_caching(self):
+        for path in (self.poster, *self.web_images):
+            with self.subTest(path=path):
+                status, headers, _ = self.get(path)
+                self.assertEqual(status, 200)
+                self.assertIn('Referer', headers.get_all('Vary', []))
+                self.assertIn('public', ', '.join(headers.get_all('Cache-Control', [])))
+        for path in ('/races/spring-run', '/api/v1/races/'):
+            with self.subTest(path=path):
+                status, headers, _ = self.get(path, Referer='https://www.google.com/')
+                self.assertEqual(status, 200)
+                self.assertNotIn('Referer', headers.get_all('Vary', []))
+                self.assertEqual(headers.get_all('Cache-Control'), ['public, max-age=300, s-maxage=300'])
 
     def test_cdn_and_non_image_urls_remain_public(self):
         status, headers, body = self.get('/images/home-hero.jpg', host='cdn.endurohub.kr', **self.external)

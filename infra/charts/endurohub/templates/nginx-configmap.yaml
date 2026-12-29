@@ -66,16 +66,51 @@ data:
     }
 
     # nginx/conf.d/default.conf와 동일하게 메인 사이트 이미지에만 적용한다.
-    map $uri $image_policy {
-        default "";
-        ~*^/(?:(?:storage|static|images|brand|icons|_app/immutable)/.+|[^/]+)\.(?:apng|avif|bmp|gif|heic|heif|ico|jfif|jpe?g|jxl|png|svgz?|tiff?|webp)$ same-site;
-        ~^/og/races/[^/]+/?$ same-site;
+    # 검색 결과의 원본 링크와 미리보기만 예외다. 임의의 하위 도메인이나 봇 이름은 신뢰하지 않는다.
+    map $http_referer $image_source_policy {
+        default same-site;
+        ~*^https://(?:(?:www\.|images\.)?google\.(?:com|co\.kr)|(?:m\.)?search\.naver\.com)(?::443)?(?:/|$) cross-origin;
     }
 
-    map "$image_policy:$http_sec_fetch_site" $image_hotlink {
-        default              0;
-        same-site:cross-site 1;
-        ~^same-site:         $invalid_referer;
+    map $uri $image_policy {
+        default "";
+        ~*^/(?:(?:storage|static|images|brand|icons|_app/immutable)/.+|[^/]+)\.(?:apng|avif|bmp|gif|heic|heif|ico|jfif|jpe?g|jxl|png|svgz?|tiff?|webp)$ $image_source_policy;
+        ~^/og/races/[^/]+/?$ $image_source_policy;
+    }
+
+    # 출처가 생략된 검색 링크도 최상위 문서로 열 수 있다. iframe·이미지는 계속 차단한다.
+    map "$image_policy:$http_sec_fetch_site:$http_sec_fetch_mode:$http_sec_fetch_dest" $image_hotlink {
+        default                                0;
+        same-site:cross-site:navigate:document $invalid_referer;
+        ~^same-site:cross-site:                1;
+        ~^same-site:                           $invalid_referer;
+    }
+
+    # 검색 예외 응답은 공유 캐시와 브라우저에 저장하지 않는다.
+    map $image_policy $file_expires {
+        default 30d;
+        cross-origin off;
+    }
+    map $image_policy $bundle_expires {
+        default 1y;
+        cross-origin off;
+    }
+    map $image_policy $upload_cache {
+        default public;
+        cross-origin "private, no-store";
+    }
+    map $image_policy $immutable_cache {
+        default "public, immutable";
+        cross-origin "private, no-store";
+    }
+    map $image_policy $web_cache {
+        default $upstream_http_cache_control;
+        cross-origin "private, no-store";
+    }
+
+    map $image_policy $image_vary {
+        default Referer;
+        "" "";
     }
 
     # ── 관측성: JSON 구조화 access log ──
@@ -118,6 +153,7 @@ data:
             return 403;
         }
         add_header Cross-Origin-Resource-Policy $image_policy;
+        add_header Vary $image_vary;
 
         client_max_body_size 20M;
 
@@ -168,30 +204,39 @@ data:
         # Django static files
         location /static/ {
             alias /var/www/static/;
-            expires 30d;
-            add_header Cache-Control "public, immutable";
+            expires $file_expires;
+            add_header Cache-Control $immutable_cache;
             add_header Cross-Origin-Resource-Policy $image_policy;
+            add_header Vary $image_vary;
         }
 
         # Uploaded media files
         location /storage/ {
             alias /var/www/media/;
-            expires 30d;
-            add_header Cache-Control "public";
+            expires $file_expires;
+            add_header Cache-Control $upload_cache;
             add_header Cross-Origin-Resource-Policy $image_policy;
+            add_header Vary $image_vary;
         }
 
         # SvelteKit immutable assets
         location /_app/immutable/ {
             proxy_pass http://web:3000;
-            expires 1y;
-            add_header Cache-Control "public, immutable";
+            proxy_hide_header Cache-Control;
+            proxy_hide_header Expires;
+            expires $bundle_expires;
+            add_header Cache-Control $immutable_cache;
             add_header Cross-Origin-Resource-Policy $image_policy;
+            add_header Vary $image_vary;
         }
 
         # SvelteKit (all other routes)
         location / {
             proxy_pass http://web:3000;
+            proxy_hide_header Cache-Control;
+            add_header Cache-Control $web_cache always;
+            add_header Cross-Origin-Resource-Policy $image_policy;
+            add_header Vary $image_vary;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
