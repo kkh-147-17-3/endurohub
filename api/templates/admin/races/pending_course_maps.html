@@ -1,0 +1,25 @@
+<div class="pending-table">
+    <table aria-label="코스도 전체 교체">
+        <thead>
+            <tr>{% for label, photos in galleries %}<th scope="col">{{ label }} {{ photos|length }}장</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+            <tr>
+                {% for label, photos in galleries %}
+                    <td>
+                        {% for photo in photos %}
+                            <a href="{{ photo.url }}" target="_blank" rel="noopener noreferrer">
+                                {% if photo.thumb %}
+                                    <img src="{{ photo.thumb }}" alt="{{ label }} 코스도 {{ forloop.counter }}" loading="lazy" width="120">
+                                {% else %}
+                                    {{ label }} 코스도 {{ forloop.counter }} 열기
+                                {% endif %}
+                            </a>
+                        {% empty %}없음{% endfor %}
+                    </td>
+                {% endfor %}
+            </tr>
+        </tbody>
+    </table>
+    <p>승인하면 코스도 전체를 교체합니다. {% if source %}<a href="{{ source }}" target="_blank" rel="noopener noreferrer">공식 요강 열기</a>{% endif %}</p>
+</div>

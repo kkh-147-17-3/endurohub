@@ -6,11 +6,12 @@ proxies browser requests through its own server endpoints, validates the
 크롤러(crawler-worker)도 같은 bearer 인증으로 이 API를 사용한다.
 """
 from decimal import Decimal
+from urllib.parse import urljoin
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from rest_framework import serializers as drf_serializers
 from rest_framework import status
@@ -27,11 +28,12 @@ from .models import Race, RaceAlias, race_text_errors, schedule_errors
 from .resolution import resolve_race
 from .serializers import RaceSerializer
 from .services.field_sources import is_roadrun, owner, remember
+from .services.course_refresh import review_course_maps
 from .services.period_races import PeriodRace, queue_period
 from .services.organizer_reviews import CHECK_FIELDS, queue_checks
 from .services.enrichment import (
-    calendar_detail, cancellation_pending, conditional_event, course_audit, enrichment_url, generic_gift, identity, matches_target,
-    merge_official, queue_image_review, same_registration,
+    calendar_detail, cancellation_pending, conditional_event, course_audit, course_snapshot, enrichment_url,
+    generic_gift, identity, matches_target, merge_official, pending_cancellations, queue_image_review, same_registration,
 )
 
 
@@ -185,6 +187,7 @@ class RaceAdminEnrichTargetsView(APIView):
             Race.objects.filter(not_finished)
             .filter(has_url)
             .filter(auto_update_enabled=True)
+            .annotate(cancelling=Exists(pending_cancellations().filter(race_id=OuterRef('pk'))))
             .order_by('race_date')
         )
         if ids := request.query_params.get('ids'):
@@ -207,14 +210,20 @@ class RaceAdminEnrichTargetsView(APIView):
                     and not {'registration_end','registration_end_time','start_time','gathering_time','status'}.issubset(
                         race.locked_fields or [])):
                 missing.append('schedule')
-            audit = course_audit(race) if request.query_params.get('version') == '2' else None
-            if not missing and not audit:
+            audit = course_audit(race) if request.query_params.get('version') == '2' and not race.cancelling else None
+            # The organizer can replace a map without any change to our local files.
+            course_refresh = course_snapshot(race) if official and not race.cancelling else None
+            links = ([urljoin(settings.APP_URL, url) for url in race._resolve_image_urls(race.course_images)]
+                     if course_refresh and race.course_images else [])
+            if not missing and not audit and not course_refresh:
                 continue
             report = race.collection_report or {}
             known_media = report.get('media') if official and report.get('identity') == identity(race) else None
             targets.append({
                 **({'previous_media': known_media} if known_media else {}),
                 **({'course_audit': audit} if audit else {}),
+                **({'course_refresh': course_refresh} if course_refresh else {}),
+                **({'course_links': links} if links else {}),
                 **({'calendar_detail': guide} if official and (guide := calendar_detail(race)) else {}),
                 'identity': identity(race) if official else None,
                 'id': race.id,
@@ -259,6 +268,33 @@ class CourseAuditView(APIView):
         if not race or not queue_image_review(race, values['token'], set(values['exclude'])):
             return Response(status=status.HTTP_409_CONFLICT)
         return Response({'review': bool(values['exclude'])})
+
+
+class CourseRefresh(drf_serializers.Serializer):
+    token = drf_serializers.CharField(max_length=64)
+    identity = drf_serializers.CharField(max_length=64)
+    detail_url = drf_serializers.URLField(max_length=500)
+    images = drf_serializers.ListField(child=drf_serializers.ImageField(), min_length=1, max_length=20)
+    link_digests = drf_serializers.ListField(
+        child=drf_serializers.RegexField(r'^[a-f0-9]{64}$'), required=False,
+    )
+
+
+class CourseRefreshView(APIView):
+    authentication_classes = []
+    permission_classes = [IsAdminBearer]
+
+    @transaction.atomic
+    def post(self, request: Request, slug: str) -> Response:
+        serializer = CourseRefresh(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        race = Race.objects.select_for_update().filter(slug=slug).first()
+        values = serializer.validated_data
+        if (not race or not matches_target(race, values['identity'], values['detail_url'])
+                or course_snapshot(race) != values['token'] or cancellation_pending(race)
+                or race.organizer_event_review):
+            return Response(status=status.HTTP_409_CONFLICT)
+        return Response({'review': review_course_maps(race, values)})
 
 
 class FeeOption(drf_serializers.Serializer):
@@ -330,6 +366,7 @@ class OrganizerCheck(drf_serializers.Serializer):
 
 
 class OfficialObservation(drf_serializers.Serializer):
+    course_refresh = drf_serializers.CharField(max_length=64, required=False)
     race_end_date = drf_serializers.DateField(required=False)
     period_race = PeriodRace(required=False)
     conditional_fees = drf_serializers.BooleanField(required=False)
@@ -396,6 +433,9 @@ class RaceEnrichmentView(APIView):
                 return Response(status=status.HTTP_409_CONFLICT)
         queue_checks(race, checks)
         allowed = set(_missing_enrich_fields(race, official=True))
+        # Venue corrections change the identity. Only renew a still-current gallery.
+        gallery = values.pop('course_refresh', None)
+        renew = gallery and gallery == course_snapshot(race)
         changed = [] if 'report' in values else merge_official(race, values, allowed)
         saved = [f for f in changed if f not in ('official_evidence','organizer_review','registration_status_checked_at')]
         pending = list(race.pending_changes.filter(status='pending').values_list('field_name',flat=True))
@@ -416,6 +456,7 @@ class RaceEnrichmentView(APIView):
             })
         confirmed = 'official_evidence' in changed and not values.get('provisional_date', False)
         return Response({'changed': saved, 'pending': pending, 'confirmed': confirmed,
+                         **({'course_refresh': course_snapshot(race)} if renew and 'location' in changed else {}),
                          'identity': identity(race)})
 
 

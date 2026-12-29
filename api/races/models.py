@@ -1096,12 +1096,18 @@ class RacePendingChange(models.Model):
             locked = locked or race.is_field_locked('course_images') or race.is_field_locked('course_image_uploads')
         disabled = self.source in {'crawler', 'roadrun', 'reg_status', 'organizer', 'official_verification'} and not race.auto_update_enabled
         extra = self.organizer_data or {}
+        replace_maps = self.source == 'organizer' and self.field_name == 'course_image_uploads'
         if self.source == 'organizer':
             from .services.enrichment import identity
             unsafe |= (race.computed_status in ('finished', 'cancelled') or extra.get('identity') != identity(race)
                        or self.field_name == 'registration_end' and (
                            race.is_field_locked('registration_end_time')
                            or extra.get('previous_time') != str(race.registration_end_time)))
+        if replace_maps:
+            from .services.enrichment import cancellation_pending, course_snapshot
+            unsafe |= (not new_value or not extra.get('course_snapshot')
+                       or extra['course_snapshot'] != course_snapshot(race)
+                       or cancellation_pending(race) or bool(race.organizer_event_review))
         if self.source == 'organizer' and extra.get('check'):
             from .services.organizer_reviews import reviewable
             unsafe |= (not reviewable(race, self.field_name, extra['check'])
@@ -1136,6 +1142,10 @@ class RacePendingChange(models.Model):
                 return False
         setattr(race, self.field_name, new_value)
         fields = [self.field_name]
+        if replace_maps and race.course_images:
+            # The reviewed files replace the entire gallery, including legacy links.
+            race.course_images = []
+            fields.append('course_images')
         if self.field_name == 'period_race':
             from .services.period_races import apply_period
             fields.extend(apply_period(race, cast(dict[str, Any], new_value)))

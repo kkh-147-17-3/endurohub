@@ -6,6 +6,7 @@ from typing import Any
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 from django.conf import settings
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from races.models import Race, RacePendingChange
@@ -138,13 +139,18 @@ def generic_gift(value: str) -> bool:
     return ''.join(value.split()) in {'완주기념품', '기념품', '사은품', '참가기념품', '완주품', '참가품', '대회기념품'}
 
 
-def course_audit(race: Race) -> dict[str, Any] | None:
-    if (not race.auto_update_enabled or not (race.course_images or race.course_image_uploads)
+def course_snapshot(race: Race) -> str | None:
+    """Bind an observation to this edition and both parts of its displayed gallery."""
+    if (not race.auto_update_enabled or race.organizer_event_review or not (race.course_images or race.course_image_uploads)
             or {'course_images', 'course_image_uploads'}.intersection(race.locked_fields or [])):
         return None
     paths = [identity(race), race.course_images, race.course_image_uploads]
-    token = hashlib.sha256(json.dumps(paths).encode()).hexdigest()
-    if token == race.course_audit_token:
+    return hashlib.sha256(json.dumps(paths).encode()).hexdigest()
+
+
+def course_audit(race: Race) -> dict[str, Any] | None:
+    token = course_snapshot(race)
+    if not token or token == race.course_audit_token:
         return None
     urls = [urljoin(settings.APP_URL, url) for url in race.course_image_srcs]
     if len(urls) != len(race.course_images or []) + len(race.course_image_uploads or []):
@@ -154,7 +160,8 @@ def course_audit(race: Race) -> dict[str, Any] | None:
 
 def queue_image_review(race: Race, token: str, exclude: set[int]) -> bool:
     audit = course_audit(race)
-    if not audit or audit['token'] != token or not exclude.issubset(range(len(audit['urls']))):
+    if (not audit or audit['token'] != token or not exclude.issubset(range(len(audit['urls'])))
+            or race.computed_status in {'cancelled', 'finished'} or cancellation_pending(race)):
         return False
     offset = 0
     for field in ('course_images', 'course_image_uploads'):
@@ -399,10 +406,14 @@ def merge_schedule(race: Race, values: dict[str, Any]) -> list[str]:
     return changed
 
 
-def cancellation_pending(race: Race) -> bool:
-    return race.pending_changes.filter(
+def pending_cancellations() -> QuerySet[RacePendingChange]:
+    return RacePendingChange.objects.filter(
         source='organizer', status='pending', field_name='status', new_value='cancelled',
-    ).exists()
+    )
+
+
+def cancellation_pending(race: Race) -> bool:
+    return pending_cancellations().filter(race=race).exists()
 
 
 def _queue_cancellation(race: Race, values: dict[str, Any]) -> list[str]:

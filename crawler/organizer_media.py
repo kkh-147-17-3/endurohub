@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from . import config
 
-VERSION = f"organizer-media-2:{config.EXTRACTION_MODEL}"
+VERSION = f"organizer-media-3:{config.EXTRACTION_MODEL}"
 
 
 KIT = re.compile(
@@ -74,9 +74,11 @@ def observe(race, state, field, url, stage, result, *, digest=None):
 
 def cached(race, field, digest):
     """The caller still downloads the bytes. A changed URL or filename is not evidence of change."""
+    reusable = {"IMAGE_REJECTED", "NOT_ANNOUNCED"}
+    if field == "course_images" and race.get("courseRefresh"):
+        reusable.add("COLLECTED")
     for item in race.get("previousMedia", []):
         if (item.get("field") == field and item.get("digest") == digest
-                and item.get("version") == VERSION
-                and item.get("result") in {"IMAGE_REJECTED", "NOT_ANNOUNCED"}):
+                and item.get("version") == VERSION and item.get("result") in reusable):
             return item["result"]
     return None

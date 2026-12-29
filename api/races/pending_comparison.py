@@ -1,9 +1,12 @@
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
 
+from django.conf import settings
 from django.template.loader import render_to_string
 
+from .image_utils import get_thumb_path
 from .models import RacePendingChange
 
 
@@ -106,7 +109,31 @@ def comparison_data(field: str, before_value: Any, after_value: Any) -> dict[str
     }
 
 
+def _map_links(paths: list[Any]) -> list[dict[str, str]]:
+    links = []
+    for path in paths:
+        if not isinstance(path, str):
+            continue
+        if path.startswith(('https://', 'http://')):
+            # Do not contact an external image host until the reviewer opens its link.
+            links.append({'url': path})
+        elif re.fullmatch(r'[\w./-]+', path) and not path.startswith('/') and '..' not in path:
+            thumb = (get_thumb_path(path) or path).replace('\\', '/')
+            links.append({'url': f'{settings.STORAGE_URL}{path}', 'thumb': f'{settings.STORAGE_URL}{thumb}'})
+    return links
+
+
 def comparison_table(change: RacePendingChange) -> str | None:
+    evidence = change.organizer_data or {}
+    if change.field_name == 'course_image_uploads' and change.source == 'organizer' and evidence.get('course_snapshot'):
+        old, new = _decode(change.old_value), _decode(change.new_value)
+        previous = evidence.get('previous_links', [])
+        url = evidence.get('url')
+        if isinstance(old, list) and isinstance(new, list) and isinstance(previous, list):
+            return render_to_string('admin/races/pending_course_maps.html', {
+                'galleries': [('기존', _map_links(previous + old)), ('교체안', _map_links(new))],
+                'source': url if isinstance(url, str) and url.startswith(('https://', 'http://')) else '',
+            })
     data = comparison_data(change.field_name, change.old_value, change.new_value)
     if data is None:
         return None

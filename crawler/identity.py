@@ -59,6 +59,11 @@ END_FIELD = re.compile(
 COURSE = re.compile(r"(?<!\S)(풀|하프|full|half|\d+(?:\.\d+)?\s*k(?:m)?)\s*코스\s*[:：]\s*", re.I)
 
 
+def _image_title(title):
+    # Rock'n Run prints its English event name on the map. Keep any season and edition.
+    return "".join(title_parts(title)).replace("jangsutrailrace", "장수트레일레이스")
+
+
 def image_title_matches(title, race):
     """An explicitly named poster can use a shortened title, but not another edition."""
     years = set(YEAR.findall(title))
@@ -67,8 +72,8 @@ def image_title_matches(title, race):
     editions = set(EDITION.findall(title))
     if editions and EDITION.search(race["title"]) and editions != set(EDITION.findall(race["title"])):
         return False
-    printed = "".join(title_parts(title))
-    expected = "".join(title_parts(race["title"]))
+    printed = _image_title(title)
+    expected = _image_title(race["title"])
     return bool(printed and expected and (printed in expected or expected in printed))
 
 

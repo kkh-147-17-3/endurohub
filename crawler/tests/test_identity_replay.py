@@ -136,6 +136,21 @@ def test_only_navigate_the_selected_series_and_season(session, number, own_path)
         assert session.race["_report"]["schedule"] == "PREVIOUS_EDITION"
 
 
+def test_jangsu_map_printed_in_english_is_matched_to_the_korean_spring_edition(session, monkeypatch):
+    from crawler.tests.identity_replay import IMAGES, IMAGE_REVIEWS
+
+    asset = "https://cdn.imweb.me/thumbnail/20261127/778ee29db729d.png"
+    monkeypatch.setitem(IMAGE_REVIEWS, IMAGES[asset]["sha256"], dict(
+        kind="course", has_map=True, has_route=True, is_bib=False,
+        event_title="JANGSU TRAIL RACE", edition_year=None,
+    ))
+    payload, downloads = session.crawl(757, fields=("course_images",))
+    assert_local(session)
+    assert payload["detailUrl"] == "https://rocknrun.kr/JTR"
+    assert "https://rocknrun.kr/JTR_course" in session.pages
+    assert [image[1] for image in downloads.get("course", [])] == [session.read(IMAGES[asset]["sha256"])]
+
+
 @pytest.mark.parametrize("number,venue", [
     (758, "여의도 한강공원 너른들판 / 여의도 한강공원 물빛무대 앞 광장"),
     (802, "보산역 한미우호의광장"),

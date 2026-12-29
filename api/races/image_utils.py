@@ -68,8 +68,10 @@ def process_image(rel_path: str) -> dict[str, str] | None:
         with Image.open(src) as img:
             converted: Image.Image = img.convert('RGBA') if img.mode == 'RGBA' else img.convert('RGB')
 
-            # Save WebP full-size
-            converted.save(str(webp_path), 'WEBP', quality=WEBP_QUALITY)
+            # An original WebP already occupies this path. Re-encoding it would
+            # change its content every time we compare it with the organizer.
+            if webp_path != src or img.format != 'WEBP':
+                converted.save(str(webp_path), 'WEBP', quality=WEBP_QUALITY)
 
             # Save thumbnail
             thumb_dir.mkdir(parents=True, exist_ok=True)

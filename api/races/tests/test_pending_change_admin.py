@@ -4,7 +4,7 @@ from datetime import date, datetime
 from bs4 import BeautifulSoup, Tag
 from django.contrib import admin
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -46,6 +46,25 @@ class PendingChangeAdminTests(TestCase):
         for cell in self.comparisons(change):
             self.assertIsNone(cell.select_one('.pending-table'))
             self.assertIn('변경된 종목 없음', cell.get_text())
+
+    @override_settings(STORAGE_URL='/storage/')
+    def test_course_replacement_shows_old_and_new_maps_with_their_official_source(self) -> None:
+        change = self.race.pending_changes.create(
+            field_name='course_image_uploads', source='organizer',
+            old_value=json.dumps(['races/course/old.png']),
+            new_value=json.dumps(['races/course/long.png', 'races/course/short.png']),
+            organizer_data={'course_snapshot': 'gallery', 'url': 'https://club.example/guide',
+                            'previous_links': ['https://club.example/other.png']},
+        )
+        for cell in self.comparisons(change):
+            table = cell.select_one('table[aria-label="코스도 전체 교체"]')
+            assert table is not None
+            self.assertEqual([a.get('href') for a in table.select('a')], [
+                'https://club.example/other.png', '/storage/races/course/old.png',
+                '/storage/races/course/long.png', '/storage/races/course/short.png',
+            ])
+            self.assertEqual(len(table.select('img[alt]')), 3)
+            self.assertIsNotNone(cell.select_one('a[href="https://club.example/guide"]'))
 
     def test_reordered_waves_show_only_the_start_with_a_changed_fee(self) -> None:
         course = {'name': '10km', 'distance_meter': 10000}

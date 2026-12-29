@@ -231,6 +231,25 @@ class EnrichmentTests(TestCase):
             self.assertEqual(upload().status_code, 409)
             save.assert_called_once()
 
+    def test_existing_course_is_rechecked_at_the_organizer_even_after_a_clean_audit(self) -> None:
+        Race.objects.filter(pk=self.race.pk).update(
+            course_image_uploads=['races/course/old.png'], giveaways=['메달'],
+            locked_fields=['distances', 'giveaway_images'],
+        )
+        target = self.target()
+        audit = target['courseAudit']
+        self.assertEqual(self.client.post('/api/v1/admin/races/island/course-audit/', {
+            'token': audit['token'], 'exclude': [],
+        }, content_type='application/json').status_code, 200)
+        again = self.client.get('/api/v1/admin/races/enrich-targets/?version=2').json()['targets']
+        self.assertEqual(len(again), 1)
+        self.assertEqual(again[0]['missing'], [])
+        self.assertNotIn('courseAudit', again[0])
+        self.assertEqual(again[0]['courseRefresh'], target['courseRefresh'])
+        for lock in ('course_images', 'course_image_uploads'):
+            Race.objects.filter(pk=self.race.pk).update(locked_fields=[lock])
+            self.assertNotIn('courseRefresh', self.target())
+
     def test_existing_photo_stays_until_review_and_original_path_is_retained(self) -> None:
         paths = ['races/course/road.jpg', 'races/course/map.jpg']
         Race.objects.filter(pk=self.race.pk).update(course_image_uploads=paths)

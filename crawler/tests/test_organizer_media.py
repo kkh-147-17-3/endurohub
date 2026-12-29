@@ -75,6 +75,22 @@ def test_do_not_pay_again_for_identical_rejected_image_but_retry_failures(monkey
     assert state["downloads"]["giveaway"] and calls.call_count == 2
 
 
+def test_refresh_reuses_confirmed_maps_only_while_the_bytes_match(monkeypatch):
+    only_maps = {"course_images"}
+    _, race = scan(monkeypatch, "코스도", "course", fields=only_maps.copy())
+    race["courseRefresh"] = "gallery"
+    race["previousMedia"] = race.pop("_media")
+    calls = MagicMock(return_value="course")
+    monkeypatch.setattr(enrich, "classify_image", calls)
+    first, _ = scan(monkeypatch, "코스도", race=race, fields=only_maps.copy())
+    assert first["downloads"]["course"][0][1] == b"raw"
+    calls.assert_not_called()
+    assert race["_media"][-1]["stage"] == "cache"
+    changed, _ = scan(monkeypatch, "코스도", race=race, fields=only_maps.copy(), body=b"changed map")
+    assert changed["downloads"]["course"][0][1] == b"changed map"
+    calls.assert_called_once()
+
+
 def test_do_not_treat_generic_gift_award_or_kit_size_as_photo():
     assert not guides.participant_gift("대회 기념품")
     assert not organizer_media.kit_page("시상 및 기념품")

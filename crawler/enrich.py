@@ -35,6 +35,7 @@ MAX_GIVEAWAYS = 10
 FEE_MIN, FEE_MAX = 1_000, 2_000_000        # 참가비 상식 범위 (원)
 COURSE_IMG_KEYWORDS = ("코스", "course", "map", "지도")
 ICON_MIN_SIDE = 80                          # 렌더 크기가 이보다 작으면 아이콘으로 보고 배제
+MAX_COURSE_MAPS = 20                       # 한 번에 검토할 수 있는 코스도 수
 
 _SYSTEM = (
     "너는 대회 공식 페이지에서 누락된 정보를 찾아 채우는 추출기다.\n"
@@ -369,17 +370,46 @@ def _below_image_minimum(page, url):
         return False
 
 
+def _image_files(kind, downloads):
+    return [("images", (f"{kind}_{i}{name[name.rfind('.'):]}", data, mime))
+            for i, (name, data, mime) in enumerate(downloads)]
+
+
+def _incomplete_courses(race):
+    failures = {"IMAGE_DOWNLOAD_FAILED", "IMAGE_DECODE_FAILED", "IMAGE_MODEL_FAILED", "PENDING_REVIEW",
+                "NOT_ANNOUNCED", "NAVIGATION_LIMIT", "PAGE_LOAD_FAILED"}
+    reasons = [race.get("_report", {}).get("course_images")]
+    reasons.extend(item["result"] for item in race.get("_media", []) if item.get("field") == "course_images")
+    return next((reason for reason in reasons if reason in failures), None)
+
+
+def _review_course_maps(race, proof, downloads):
+    data = {"token": race["courseRefresh"], "identity": proof["identity"], "detailUrl": proof["detailUrl"]}
+    if race.get("courseLinks"):
+        # Only the crawler can fetch public URLs. The API compares stored originals locally.
+        data["linkDigests"] = []
+        for url in race["courseLinks"]:
+            previous = _download_image(url, race["officialUrl"])
+            if not previous:
+                return "IMAGE_DOWNLOAD_FAILED"
+            data["linkDigests"].append(hashlib.sha256(previous[1]).hexdigest())
+    response = requests.post(
+        _api(f"/api/v1/admin/races/{race['slug']}/course-refresh/"), headers=_headers(),
+        data=data, files=_image_files("course", downloads), timeout=120,
+    )
+    response.raise_for_status()
+    return "PENDING_REVIEW" if response.json()["review"] else "UNCHANGED"
+
+
 def _upload_course_images(slug: str, downloads: list[tuple[str, bytes, str]],
                           kind: str = "course", proof: dict | None = None) -> None:
-    files = [("images", (f"{kind}_{i}{name[name.rfind('.'):]}", data, mime))
-             for i, (name, data, mime) in enumerate(downloads)]
     headers, form = _headers(), {"kind": kind}
     if proof:
         headers["X-EnduroHub-Enrich"] = "2"
         form.update(identity=proof["identity"], detailUrl=proof["detailUrl"])
     resp = requests.post(_api(f"/api/v1/admin/races/{slug}/images/"),
                          headers=headers, data=form,
-                         files=files, timeout=120)
+                         files=_image_files(kind, downloads), timeout=120)
     resp.raise_for_status()
 
 
@@ -923,14 +953,22 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
             ranked.append((priority, img["w"] * img["h"], url, context, role or ""))
     # Repeated cards share one slot. Keep the best context for each URL.
     candidates = {}
+    refresh = race.get("courseRefresh") and "course_images" in fields
     for _, _, url, context, role in sorted(ranked, reverse=True):
+        if len(candidates) >= 6 and not (refresh and role == "course_images"):
+            continue
         candidates.setdefault(url, (context, role))
-        if len(candidates) == 6:
-            break
     seen = state.setdefault("seen", set())
     for url, (context, role) in candidates.items():
         field = role if role in fields else None
-        if len(seen) >= 18 or url in seen:
+        if url in seen:
+            continue
+        if refresh and field == "course_images":
+            if state.get("course_candidates", 0) >= MAX_COURSE_MAPS:
+                state["report"]["course_images"] = "NAVIGATION_LIMIT"
+                continue
+            state["course_candidates"] = state.get("course_candidates", 0) + 1
+        elif len(seen) >= 18:
             continue
         seen.add(url)
         image = _course_svg_png(svgs[url], url) if url in svgs else inline.get(url) or _page_image(page, url)
@@ -939,13 +977,15 @@ def _classify_images(page: Page, race: dict, remaining: set[str], state: dict, c
                 continue
             organizer_media.observe(race, state, field, url, "download", "IMAGE_DOWNLOAD_FAILED")
             continue
-        key = (race["identity"], config.EXTRACTION_MODEL, "map-v3", hashlib.sha256(image[1]).digest())
+        key = (race["identity"], organizer_media.VERSION, hashlib.sha256(image[1]).digest())
         hashes = state.setdefault("classified", set())
         if key in hashes:
             continue
         prompt = f"{race['title']}\n{race['raceDate']} {context}"
         digest = key[-1].hex()
         if prior := organizer_media.cached(race, field, digest):
+            if prior == "COLLECTED":
+                state["downloads"].setdefault("course", []).append(image)
             organizer_media.observe(race, state, field, url, "cache", prior, digest=digest)
             hashes.add(key)
             continue
@@ -1736,6 +1776,9 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                 and (not rows or not all(r.get("fee") for r in rows))):
             fees = _candidate_links(page, {"fee"}, detail, race, specific=True)
         images = remaining.intersection({"course_images", "giveaway_images"})
+        if race.get("courseRefresh") and "course_images" in race["missing"]:
+            # A guide can show one map and link all the other distances separately.
+            images.add("course_images")
         scan_names = "giveaways" in race["missing"]
         if images or scan_names:
             labels = {}
@@ -1744,7 +1787,11 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
             for child in children:
                 if not _related_page(detail, child):
                     continue
+                label = labels.get(child, "")
+                section = organizer_media.image_field(label) or organizer_media.image_field(urlparse(child).path)
                 if not _visit(page, child, race, state):
+                    if race.get("courseRefresh") and section == "course_images":
+                        state["report"]["course_images"] = "NAVIGATION_LIMIT" if state.get("limited") else "PAGE_LOAD_FAILED"
                     continue
                 text = _page_text(page)
                 if re.search(r"코스\s*(?:안내|지도|도)?\s*준비\s*중|코스는\s*확정되는\s*대로", text):
@@ -1753,7 +1800,6 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                     continue
                 if (_related_page(detail, page.url) and
                         (not re.search(r"대\s*회\s*명|대회일시", text) or _matches_event(text, race))):
-                    label = labels.get(child, "")
                     if organizer_media.kit_page(label):
                         if re.search(r"사이즈|치수|size", label, re.I):
                             if scan_names and not state["payload"].get("giveaways"):
@@ -1765,7 +1811,6 @@ def _official_detail(page: Page, race: dict, remaining: set[str], state: dict, c
                             organizer_media.not_announced(race, state, "giveaway_images", page.url, text)
                             continue
                     if images:
-                        section = organizer_media.image_field(label) or organizer_media.image_field(urlparse(child).path)
                         state["section"] = section
                         # Distance tabs each carry their own map. A match must not retire later tabs.
                         wanted = images & {section} if section else images.copy()
@@ -1993,7 +2038,7 @@ def _patch(race: dict, payload: dict) -> dict:
     return {"changed": list(payload)}
 
 
-def _audit_courses(race: dict, dry_run: bool) -> None:
+def _audit_courses(race: dict, dry_run: bool) -> str | None:
     audit = race["courseAudit"]
     exclude = []
     for index, url in enumerate(audit["urls"]):
@@ -2001,7 +2046,8 @@ def _audit_courses(race: dict, dry_run: bool) -> None:
         if not image:
             return
         kind = classify_image(image[1], race["title"], race.get("raceDate"))
-        if kind == "unknown":
+        # "other" also covers a route whose printed title could not be matched.
+        if kind == "unknown" or (race.get("courseRefresh") and kind == "other"):
             return
         if kind != "course":
             exclude.append(index)
@@ -2012,6 +2058,7 @@ def _audit_courses(race: dict, dry_run: bool) -> None:
                          json={"token": audit["token"], "exclude": exclude},
                          headers=_headers(), timeout=30)
     resp.raise_for_status()
+    return "PENDING_REVIEW" if exclude else "UNCHANGED"
 
 
 def field_results(race, payload, uploads, result):
@@ -2080,7 +2127,12 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
         browser = p.chromium.launch()
         for race in targets:
             summary["total"] += 1
-            if race.get("courseAudit"):
+            refresh = race.get("identity") and race.get("courseRefresh")
+            maps_only = refresh and not race["missing"]
+            if refresh:
+                # Look for a full replacement before considering an exclusion-only audit.
+                race = {**race, "missing": [*race["missing"], "course_images"]}
+            elif race.get("courseAudit"):
                 try:
                     _audit_courses(race, dry_run)
                 except Exception:
@@ -2096,6 +2148,11 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
             page = context.new_page()
             try:
                 payload, downloads = enrich_race(page, race, cache)
+                incomplete = _incomplete_courses(race) if refresh else None
+                if incomplete:
+                    # Never turn a partially read gallery into a smaller replacement.
+                    downloads.pop("course", None)
+                    race.setdefault("_report", {})["course_images"] = incomplete
                 if not payload and not downloads:
                     if not dry_run:
                         record_result(race, {}, field_results(race, {}, {}, {}))
@@ -2109,13 +2166,27 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
                                 json.dumps(payload, ensure_ascii=False)[:200])
                     applied = bool(downloads or set(payload).difference({"identity","detailUrl","sources","notice","reviewNotices"}))
                 else:
-                    result = _patch(race, payload) if payload else {}
+                    if refresh and payload.get("location"):
+                        payload = {**payload, "courseRefresh": refresh}
+                    proof_only = maps_only and set(payload) <= {"identity", "detailUrl", "sources", "corroboratingUrl"}
+                    result = _patch(race, payload) if payload and not proof_only else {}
                     if race.get("identity") and "location" in result.get("changed", []):
                         # The venue is part of the optimistic concurrency token.
                         race["identity"] = payload["identity"] = result["identity"]
+                        if refresh and result.get("courseRefresh"):
+                            race["courseRefresh"] = result["courseRefresh"]
+                    course_result = None
+                    if refresh and downloads.get("course"):
+                        course_result = _review_course_maps(race, payload, downloads.pop("course"))
+                    elif (refresh and race.get("courseAudit") and not incomplete
+                          and payload.get("identity") == race["identity"] and not payload.get("cancellation")
+                          and "location" not in result.get("changed", [])):
+                        course_result = _audit_courses(race, dry_run=False)
                     for kind, files in downloads.items():
                         _upload_course_images(race["slug"], files, kind, payload if race.get("identity") else None)
                     outcomes = field_results(race, payload, downloads, result)
+                    if course_result:
+                        outcomes["course_images"] = course_result
                     record_result(race, payload, outcomes)
                     applied = bool(result.get("changed")) or "SAVED" in outcomes.values()
                     logger.info("  [%s] 항목별 결과 %s", race["slug"], outcomes)
