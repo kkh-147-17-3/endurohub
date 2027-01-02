@@ -44,4 +44,4 @@ jobs:
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/annual/node_modules/playwright-core/index.mjs"
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_EXECUTABLE_PATH"
-          node --experimental-strip-types --test tests/year-schedule.integration.mjs tests/race-guides.integration.mjs tests/auth-indexing.integration.mjs tests/calendar-canonical.integration.mjs
+          node --experimental-strip-types --test tests/year-schedule.integration.mjs tests/race-guides.integration.mjs tests/auth-indexing.integration.mjs tests/calendar-canonical.integration.mjs tests/chunk-recovery.integration.mjs

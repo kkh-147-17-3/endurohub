@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/sveltekit';
 import type { HandleClientError } from '@sveltejs/kit';
-import { pendingHomeSchedule, pendingYearSchedule, pendingRaceDetail } from '$lib/year-recovery';
+import { keepServerPage } from '$lib/server-page';
 import { env } from '$env/dynamic/public';
 
 if (env.PUBLIC_SENTRY_DSN) {
@@ -13,14 +13,10 @@ if (env.PUBLIC_SENTRY_DSN) {
 	});
 }
 
-const reportClientError: HandleClientError = ({ error, event, status, message }) => {
+const reportClientError: HandleClientError = ({ error, message }) => {
 	console.error(error);
-	const homeSchedule = pendingHomeSchedule(document, event.url, status);
-	if (homeSchedule) return { message, homeSchedule };
-	const yearSchedule = pendingYearSchedule(document, event.url, status);
-	if (yearSchedule) return { message, yearSchedule };
-	const raceDetail = pendingRaceDetail(document, event.url, status);
-	return raceDetail ? { message, raceDetail } : { message };
+	// Kit clears the page as soon as this hook settles, so never settle for a kept page.
+	return keepServerPage(document) ? new Promise<never>(() => {}) : { message };
 };
 
 export const handleError = env.PUBLIC_SENTRY_DSN

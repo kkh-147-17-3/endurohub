@@ -56,7 +56,7 @@ test('the home page keeps its public schedule and canonical when the route scrip
     assert.match(await page.title(), /국내 지구력 스포츠 대회 캘린더 - 엔듀로허브/);
     assert.equal(await page.locator('head meta[content*="noindex" i]').count(), 0);
     assert.deepEqual(await page.locator('head link[rel="canonical"]').evaluateAll(els => els.map(el => el.href)), [app + '/']);
-    assert.equal(await page.locator('main h1').innerText(), '전국 지구력 대회 일정');
+    assert.equal(await page.locator('main h1').innerText(), `${year}년 ${month}월 대회 일정`);
     await page.locator('#calendar-list > summary').click();
     assert.equal(await page.locator('#calendar-list a[href^="/races/event"]').isVisible(), true);
 });

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -51,8 +50,6 @@
 		registrations, recommendations, regions = [], basePath = '/', initialView = 'cal'
 	}: Props = $props();
 
-	let pending = $state(true);
-	onMount(() => { pending = false; });
 	const viewId = $props.id();
 	const viewTabs = [
 		{ id: 'cal', label: '캘린더', panelId: `${viewId}-cal` },
@@ -223,7 +220,7 @@
 	{/if}
 {/snippet}
 
-<div class="v-container eh-page calendar-page" data-screen-label="월간 캘린더" data-ssr-home={pending && basePath === '/' ? '' : undefined}>
+<div class="v-container eh-page calendar-page" data-screen-label="월간 캘린더">
 	<header class="eh-page-head">
 		<div class="head-title">
 			<h1 class="eh-h1">{year}년 {month}월 대회 일정</h1>

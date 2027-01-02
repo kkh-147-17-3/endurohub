@@ -211,7 +211,7 @@ test('year HTML can be recovered only from real indexable schedules', async () =
         assert.doesNotMatch(head, /noindex/i);
         assert.deepEqual([...head.matchAll(/rel="canonical" href="([^"]+)"/g)].map(m => m[1]),
             ['https://www.endurohub.kr' + path]);
-        assert.ok(html.includes('data-ssr-year="' + y + '"'));
+        assert.match(html, /<main[^>]* data-ssr="public"/);
         assert.ok(html.includes('id="year-results"'));
         assert.match(html, /class="(?:race-row|archive)\b/);
     }
@@ -225,7 +225,7 @@ test('nonexistent years and outages retain the server status and noindex', async
         const head = html.split('</head>')[0];
         assert.match(head, /<meta name="robots" content="noindex"/);
         assert.doesNotMatch(head, /rel="canonical"/);
-        assert.doesNotMatch(html, /data-ssr-year/);
+        assert.doesNotMatch(html, /data-ssr="public"/);
     }
 });
 
@@ -253,7 +253,7 @@ test('a failed yearly route import leaves the canonical schedule readable in Chr
         return route.continue();
     });
     await page.goto(server.baseUrl + path);
-    await page.getByText('필터를 사용하려면', { exact: false }).first().waitFor({ timeout: 7000 });
+    await page.getByRole('link', { name: '페이지를 새로고침하세요.' }).waitFor({ timeout: 7000 });
     assert.ok(blocked > 0);
     assert.equal(await page.title(), year + '년 마라톤 대회 일정과 접수 정보 - 엔듀로허브');
     assert.deepEqual(await page.locator('head link[rel="canonical"]').evaluateAll(els => els.map(el => el.href)),
