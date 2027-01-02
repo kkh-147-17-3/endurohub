@@ -1,6 +1,6 @@
 # API와 웹 Blue-Green 배포
 
-master 푸시가 Deploy를 실행한다. GitHub Actions의 deploy-production 그룹과 서버의 flock으로 중복 실행을 막는다. 기존 서버의 Compose 프로젝트, Nginx, 외부 네트워크, DB, Redis, 공유 볼륨, 성공 커밋 기록이 준비된 환경을 대상으로 한다.
+master 푸시가 Deploy를 실행한다. GitHub Actions의 `deploy-master` 그룹(`cancel-in-progress: true`)이 이전 Deploy 실행을 즉시 취소하고, 서버의 `rollout.lock`은 `flock -w 900`으로 대기해 이미 분리 실행 중인 롤아웃이 안전하게 끝난 뒤 최신 커밋을 배포한다. 수동 롤백과 운영 워크플로(`deploy-production`)는 master 푸시로 취소되지 않으며 같은 서버 잠금으로 직렬화된다. 기존 서버의 Compose 프로젝트, Nginx, 외부 네트워크, DB, Redis, 공유 볼륨, 성공 커밋 기록이 준비된 환경을 대상으로 한다.
 
 ## 전환 과정
 
