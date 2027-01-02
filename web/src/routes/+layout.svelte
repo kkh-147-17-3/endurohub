@@ -377,7 +377,9 @@
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
-<main class="eh-main" class:eh-public={!!activeNavId || errorPage || page.route.id?.startsWith('/(sports)/')}>
+<!-- data-ssr: a public page that may outlive a failed first load (keepServerPage). Later navigations never match. -->
+<main class="eh-main" class:eh-public={!!activeNavId || errorPage || page.route.id?.startsWith('/(sports)/')}
+    data-ssr={!mounted && page.status === 200 && !bare && !currentPath.startsWith('/mypage') ? '' : undefined}>
     {@render children()}
 </main>
 
