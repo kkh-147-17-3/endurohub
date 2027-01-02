@@ -131,6 +131,12 @@ test('search toggle keeps the comparison actions and first race in place across 
     const title = main.getByRole('region', { name: '2027.04.04 일요일' }).getByText(spring.title, { exact: true });
     for (const width of [1172, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
+        // The preceding comparison interaction may leave the page scrolled. Reset
+        // the sticky toolbar and let the responsive layout settle before measuring.
+        await page.evaluate(async () => {
+            window.scrollTo(0, 0);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         const toggle = await enter.boundingBox();
         const first = await title.boundingBox();
         const stays = async (locator, box, name) => {
@@ -152,6 +158,7 @@ test('search toggle keeps the comparison actions and first race in place across 
             const fill = await label.evaluate(el => getComputedStyle(el).backgroundColor);
             assert.notEqual(fill, 'rgba(0, 0, 0, 0)', 'the checkbox must have its own background');
             await check.hover();
+            await label.evaluate(async el => Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => {}))));
             assert.notEqual(await label.evaluate(el => getComputedStyle(el).backgroundColor), fill);
         }
         await check.check();

@@ -5,13 +5,15 @@
     import { raceCanonicalPath } from '$lib/seo/race-url';
     import type { HomeRaceRecord, HomeReview, LikeToggleResponse } from '$lib/types';
 
+    interface Props {
+        reviews?: HomeReview[];
+        records?: HomeRaceRecord[];
+    }
+
     let {
         reviews = [],
         records = [],
-    }: {
-        reviews?: HomeReview[];
-        records?: HomeRaceRecord[];
-    } = $props();
+    }: Props = $props();
 
     const activityId = $props.id();
     const reviewPreviewSize = 2;
@@ -88,7 +90,7 @@
     {@const difficulty = review.courseDifficulty && difficultyLabel[review.courseDifficulty]}
     <li class="eh-panel review-card">
         <div class="review-card__heading">
-            <h3 class="activity-race"><a href={raceCanonicalPath(review.race.slug) + '#reviews'}>{review.race.title}</a></h3>
+            <h3 class="activity-race"><a href={`${raceCanonicalPath(review.race.slug)}#reviews`}>{review.race.title}</a></h3>
             <span class="review-rating eh-data" role="img" aria-label={`5점 만점에 ${review.rating}점`}>
                 <span aria-hidden="true">★</span> {review.rating.toFixed(1)}
             </span>
@@ -122,13 +124,13 @@
                 aria-disabled={likingId !== null}
                 aria-pressed={like.liked}
                 aria-label={`${review.nickname}님의 리뷰에 공감`}
-                aria-describedby={activityId + '-like-' + review.id}
+                aria-describedby={`${activityId}-like-${review.id}`}
             >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
                     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z" />
                 </svg>
                 <span class="eh-data" aria-hidden="true">{like.count}</span>
-                <span id={activityId + '-like-' + review.id} class="sr-only" aria-live="polite">공감 {like.count}명</span>
+                <span id={`${activityId}-like-${review.id}`} class="sr-only" aria-live="polite">공감 {like.count}명</span>
             </button>
         </div>
     </li>
@@ -136,7 +138,7 @@
 
 {#snippet recordRow(record: HomeRaceRecord)}
     <li>
-        <a class="record-row eh-row" class:record-row--mine={record.me} href={raceCanonicalPath(record.race.slug) + '#records'}>
+        <a class="record-row eh-row" class:record-row--mine={record.me} href={`${raceCanonicalPath(record.race.slug)}#records`}>
             <div class="record-row__race">
                 <h3 class="activity-race">{record.race.title}</h3>
                 <div class="activity-meta">

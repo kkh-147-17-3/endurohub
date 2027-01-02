@@ -26,10 +26,14 @@
 	import { calendarProps, denseCalendarProps, denseCalendarRaces, races, records, reviews, runningRaces } from './fixtures';
 	import type { ComparisonVersion, Scenario } from './scenarios';
 
-	let { version = 'after', scenario = 'primitives' }: { version?: ComparisonVersion; scenario?: Scenario } = $props();
+	interface Props {
+		version?: ComparisonVersion;
+		scenario?: Scenario;
+	}
+
+	let { version = 'after', scenario = 'primitives' }: Props = $props();
 	let chosenSport = $state<DsSport>('run');
-	const Badge = $derived(version === 'before' ? BeforeBadge : AfterBadge);
-	const SportTag = $derived(version === 'before' ? BeforeSportTag : AfterSportTag);
+		const SportTag = $derived(version === 'before' ? BeforeSportTag : AfterSportTag);
 	const HomeCommunity = $derived(version === 'before' ? BeforeHomeCommunity : AfterHomeCommunity);
 	const HistoricalCalendar = $derived(scenario === 'calendar-height' ? BeforeDensityCalendar : BeforeCalendarBoard);
 	const CalendarRaceList = $derived(version === 'before' ? BeforeDateGroupList : AfterCalendarRaceList);
@@ -62,7 +66,7 @@
 		<section aria-labelledby="sample-statuses">
 			<h2 id="sample-statuses">접수 상태</h2>
 			<div class="sample-row">
-				{#each statuses as status}<Badge {status} />{/each}
+				{#each statuses as status}{#if version === 'before'}<BeforeBadge status={status === 'finished' ? 'closed' : status} />{:else}<AfterBadge {status} />{/if}{/each}
 			</div>
 		</section>
 		<section aria-labelledby="sample-filters">

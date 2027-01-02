@@ -1,13 +1,21 @@
 <script lang="ts">
 	import { previewStoryId, scenarios, viewports, type ComparisonVersion, type PreviewViewport, type Scenario } from './scenarios';
 
+	interface Props {
+		scenario?: Scenario;
+		viewport?: PreviewViewport;
+		theme?: 'light' | 'dark';
+		standalone?: boolean;
+		previewDocument?: string;
+	}
+
 	let {
 		scenario = 'date-groups',
 		viewport = 'mobile',
 		theme = 'light',
 		standalone = false,
 		previewDocument = ''
-	}: { scenario?: Scenario; viewport?: PreviewViewport; theme?: 'light' | 'dark'; standalone?: boolean; previewDocument?: string } = $props();
+	}: Props = $props();
 
 	const scenarioKeys = Object.keys(scenarios) as Scenario[];
 	const viewportKeys = Object.keys(viewports) as PreviewViewport[];

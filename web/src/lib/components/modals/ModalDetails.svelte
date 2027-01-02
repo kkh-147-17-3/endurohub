@@ -2,11 +2,13 @@
     import type { Snippet } from 'svelte';
     import type { NoticeMeta } from './NoticeModal.svelte';
 
-    let { description, meta = [], children }: {
+    interface Props {
         description: Snippet;
         meta?: NoticeMeta[];
         children?: Snippet;
-    } = $props();
+    }
+
+    let { description, meta = [], children }: Props = $props();
 </script>
 
 <div class="details">

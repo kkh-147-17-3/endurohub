@@ -9,9 +9,9 @@ export const arenaSportCode: Record<Sport, string> = {
 };
 
 export const arenaSportShort: Record<Sport, string> = {
-    running: '러닝',
+    running: '마라톤',
     swimming: '수영',
-    cycling: '사이클',
+    cycling: '자전거',
     triathlon: '철인3종',
     trail_running: '트레일러닝',
 };
@@ -88,9 +88,7 @@ export function arenaFeeRange(race: Race): { min: number | null; max: number | n
 export function arenaFeeShort(fee: number | null): string {
     if (fee == null) return '—';
     if (fee === 0) return '무료';
-    if (fee >= 10000) return `₩${M(fee / 10000)}만`;
-    if (fee >= 1000) return `₩${M(fee / 1000)}천`;
-    return `₩${fee}`;
+    return `${fee.toLocaleString('ko-KR')}원`;
 }
 
 /** Price shown on race lists. A missing fee and a free course are distinct. */
@@ -98,8 +96,8 @@ export function raceListFee(race: Race, style: 'short' | 'full' = 'short'): stri
     if (race.scheduleUnderReview || race.status === 'cancelled') return '';
     const { min, max } = arenaFeeRange(race);
     if (min == null) return '';
-    const format = style === 'full' ? (v: number) => v.toLocaleString('ko-KR') + '원' : arenaFeeShort;
-    if (min === 0) return max ? '무료~' + format(max) : '무료';
+    const format = style === 'full' ? (v: number) => `${v.toLocaleString('ko-KR')}원` : arenaFeeShort;
+    if (min === 0) return max ? `무료~${format(max)}` : '무료';
     return format(min) + (max != null && max > min ? (style === 'full' ? '부터' : '~') : '');
 }
 

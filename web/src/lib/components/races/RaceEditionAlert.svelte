@@ -5,12 +5,14 @@
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import { Button } from '$lib/components/eh';
 
-	let { slug, subscribed, editionStatus, onlogin }: {
+	interface Props {
 		slug: string;
 		subscribed: boolean;
 		editionStatus: 'waiting' | 'announced' | 'paused';
 		onlogin: (event: MouseEvent) => void;
-	} = $props();
+	}
+
+	let { slug, subscribed, editionStatus, onlogin }: Props = $props();
 
 	let saved = $state<boolean | null>(null);
 	let busy = $state(false);
@@ -25,7 +27,7 @@
 		const next = !active;
 		try {
 			const result = await clientApiFetch<{ subscribed: boolean }>(
-				raceCanonicalPath(slug) + '/edition-alert/', { method: next ? 'PUT' : 'DELETE' },
+				`${raceCanonicalPath(slug)}/edition-alert/`, { method: next ? 'PUT' : 'DELETE' },
 			);
 			if (result.subscribed !== next) throw new Error('Unexpected subscription response');
 			saved = next;
@@ -42,7 +44,7 @@
 		<Button variant="secondary" disabled={busy} onclick={change}>다음 회차 알림 해지</Button>
 	{:else if editionStatus === 'waiting'}
 		{#if !user}
-			<Button variant="secondary" href={loginHref(page.url.pathname + '#edition-alert')} onclick={onlogin}>다음 회차 알림 받기</Button>
+			<Button variant="secondary" href={loginHref(`${page.url.pathname}#edition-alert`)} onclick={onlogin}>다음 회차 알림 받기</Button>
 		{:else if !user.emailVerified || !user.email}
 			<Button variant="secondary" href="/auth/onboarding">이메일 인증 후 알림 신청</Button>
 		{:else if !user.emailUpdatesOptIn}

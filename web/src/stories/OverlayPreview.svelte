@@ -16,7 +16,12 @@
 	import currentComponents from '$lib/styles/eh-components.css?raw';
 	import { notify } from '$lib/notify';
 
-	let { owner = false, notice }: { owner?: boolean; notice?: 'success' | 'error' } = $props();
+	interface Props {
+		owner?: boolean;
+		notice?: 'success' | 'error';
+	}
+
+	let { owner = false, notice }: Props = $props();
 	const layout = $derived(page.data as LayoutData);
 	const path = $derived(page.url.pathname);
 	const images = ['/images/home-hero.webp', '/images/home-hero-mobile.webp'];
@@ -33,7 +38,7 @@
 	const posts = $derived(communityData(page.url).results);
 	const comment = {
 		id: 1, postId: 1, isReply: false, parentId: null, nickname: '겨울러너', content: '토요일 일정에 참여하고 싶어요.',
-		createdAt: referenceDate + 'T02:30:00Z', createdAtFormatted: referenceDate
+		createdAt: `${referenceDate}T02:30:00Z`, createdAtFormatted: referenceDate
 	};
 	const post = $derived({
 		...posts[0], isOwner: owner, imageSrcs: images, commentCount: 2,
@@ -66,7 +71,7 @@
 		<PostCreate data={{ ...layout, races: Object.values(yearData.races).flat().map(r => ({ ...r, raceDate: r.raceDate ?? '' })) }} form={null} />
 	{:else if path === '/posts/1'}
 		<PostDetail data={{ ...layout, post, hasLiked: false, prevPost: null, nextPost: posts[1],
-			sidebar: { popularPosts: posts, upcomingRaces: [], sameRacePosts: [] } }} />
+			sidebar: { popularPosts: posts, recentPosts: posts, upcomingRaces: [], sameRacePosts: [] } }} />
 	{:else if path === '/timeline'}
 		<TimelinePreview {layout} {races} today={referenceDate} />
 	{:else if path === '/races/winter-han-river-half'}

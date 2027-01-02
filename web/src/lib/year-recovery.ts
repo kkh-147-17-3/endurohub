@@ -26,7 +26,7 @@ export function restoreHomeSchedule(host: HTMLElement, list: HTMLElement) {
 export function pendingYearSchedule(doc: Document, url: URL, status: number): HTMLElement | undefined {
 	const year = /^\/races\/year\/([1-9]\d{3})$/.exec(url.pathname)?.[1];
 	if (!year || !initialPublicPage(doc, url, status)) return;
-	const content = doc.querySelector<HTMLElement>('main > [data-ssr-year="' + year + '"]');
+	const content = doc.querySelector<HTMLElement>(`main > [data-ssr-year="${year}"]`);
 	if (!content?.querySelector('#year-results') || !content.querySelector('a.race-row, .archive a')) return;
 	return content;
 }

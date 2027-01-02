@@ -45,7 +45,7 @@
 </script>
 
 <svelte:head>
-	<title>스타벅스 카페 아메리카노 T 이벤트 {data.phase} · ENDUROHUB</title>
+	<title>스타벅스 카페 아메리카노 T 이벤트 {data.phase} - 엔듀로허브</title>
 	<meta name="description" content={description} />
 </svelte:head>
 
@@ -68,7 +68,11 @@
 
 	<section class="event-overview" aria-labelledby="event-title">
 		<div class="event-overview-copy">
-			<p class="section-label">2026년 9월 회원 이벤트</p>
+			<div class="event-tags">
+				<span class="event-tag event-tag--kind">이벤트</span>
+				<span class="event-tag">{data.phase}</span>
+				<span class="section-label">2026년 9월 회원 이벤트</span>
+			</div>
 			<h1 id="event-title">{ended ? '커피 쿠폰 이벤트가 종료됐습니다' : '대회 리뷰와 완주 기록을 남겨 주세요'}</h1>
 			<p class="event-lede">
 				{#if ended}
@@ -81,7 +85,7 @@
 			<dl class="event-facts">
 				<div>
 					<dt>참여 기간</dt>
-					<dd><time datetime={COFFEE_EVENT.start}>{formatDate(COFFEE_EVENT.start)}</time>–<time datetime={COFFEE_EVENT.end}>{formatDateShort(COFFEE_EVENT.end)}</time></dd>
+					<dd><time datetime={COFFEE_EVENT.start}>{formatDate(COFFEE_EVENT.start)}</time> ~ <time datetime={COFFEE_EVENT.end}>{formatDateShort(COFFEE_EVENT.end)}</time></dd>
 				</div>
 				<div>
 					<dt>추첨 경품</dt>
@@ -184,13 +188,13 @@
 			<div class="login-prompt">
 				<p>로그인하면 내 리뷰와 대회 기록을 바로 확인할 수 있어요.</p>
 				<SignInForm returnTo={COFFEE_EVENT.href}>
-					<button type="submit">로그인하고 확인하기</button>
+					<button type="submit" class="eh-btn eh-btn--signal eh-btn--md">로그인하고 확인하기</button>
 				</SignInForm>
 			</div>
 		{/if}
 	</section>
 
-	<section class="event-comments" aria-label="이벤트 공지 댓글">
+	<section class="event-comments eh-panel" aria-label="이벤트 공지 댓글">
 		<CommentList
 			comments={notice.comments || []}
 			commentEndpoint={`/notices/${notice.id}/comments/`}
@@ -203,12 +207,13 @@
 	.event-page {
 		padding-block: var(--sp-5) var(--sp-12);
 	}
+	.event-comments { max-width: var(--container-max); margin: var(--sp-6) auto 0; padding: var(--sp-6); }
 
 	.crumb {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-2);
-		max-width: 1280px;
+		max-width: var(--container-max);
 		margin: 0 auto var(--sp-4);
 		color: var(--text-faint);
 		font-size: 12px;
@@ -227,15 +232,21 @@
 
 	.event-overview {
 		display: grid;
-		grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.75fr);
+		grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
 		gap: var(--sp-6);
-		max-width: 1280px;
+		max-width: var(--container-max);
 		margin: 0 auto var(--sp-6);
 		padding: var(--sp-6);
 		border: var(--border-hair);
 		border-radius: var(--r-panel);
 		background: var(--surface-card);
 	}
+	.event-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+	.event-tag {
+		display: inline-flex; align-items: center; padding: 3px 8px; border-radius: var(--r-1);
+		background: var(--paper-100); color: var(--text-muted); font-size: var(--text-xs); font-weight: 700;
+	}
+	.event-tag--kind { background: var(--info-bg); color: var(--info); }
 
 	.event-overview h1 {
 		margin: 0;
@@ -280,7 +291,11 @@
 	}
 
 	.event-how {
-		align-self: end;
+		align-self: start;
+		padding: var(--sp-5);
+		background: var(--bg-section);
+		border: var(--border-hair);
+		border-radius: var(--r-2);
 	}
 
 	.event-how h2 {
@@ -304,7 +319,7 @@
 		margin: 14px 0 0;
 		padding: 0;
 		list-style: none;
-		border-top: 2px solid var(--ink-900);
+		border-top: var(--border-hair);
 	}
 
 	.event-how li {
@@ -344,7 +359,7 @@
 
 	.event-note {
 		margin: 14px 0 0;
-		color: var(--accent-strong);
+		color: var(--text-accent);
 		font-size: 12px;
 		font-weight: 700;
 		line-height: 1.55;
@@ -352,26 +367,27 @@
 
 	.participation {
 		display: grid;
-		grid-template-columns: minmax(0, 0.85fr) minmax(420px, 1.15fr);
+		grid-template-columns: minmax(0, 0.85fr) minmax(380px, 1.15fr);
 		gap: var(--sp-6);
-		max-width: 1280px;
+		max-width: var(--container-max);
 		margin: var(--sp-6) auto 0;
-		padding: clamp(28px, 4vw, 48px);
-		border: 1px solid var(--ink-900);
-		background: var(--paper-0);
+		padding: var(--sp-6);
+		border: var(--border-hair);
+		border-radius: var(--r-panel);
+		background: var(--surface-card);
 	}
 
 	.section-label {
-		margin: 0 0 10px;
-		color: var(--accent);
+		margin: 0;
+		color: var(--text-muted);
 		font-size: 12px;
-		font-weight: 700;
+		font-weight: 600;
 	}
 
 	.participation h2 {
 		margin: 0;
 		color: var(--text-strong);
-		font-size: clamp(26px, 3vw, 40px);
+		font-size: var(--text-h3);
 		letter-spacing: -0.04em;
 		line-height: 1.15;
 	}
@@ -385,7 +401,7 @@
 	}
 
 	.condition-list {
-		border-top: 2px solid var(--ink-900);
+		border-top: var(--border-hair);
 	}
 
 	.condition {
@@ -456,29 +472,16 @@
 
 	.login-prompt {
 		align-self: center;
-		padding: 24px;
-		background: var(--paper-50);
+		padding: var(--sp-5);
+		background: var(--bg-section);
+		border: var(--border-hair);
+		border-radius: var(--r-2);
 	}
 
 	.login-prompt p {
-		margin: 0 0 18px;
+		margin: 0 0 var(--sp-4);
 		color: var(--text-muted);
 		font-size: 14px;
-	}
-
-	.login-prompt button {
-		border: 0;
-		cursor: pointer;
-		font-family: inherit;
-		display: inline-flex;
-		min-height: 42px;
-		align-items: center;
-		padding: 0 18px;
-		background: var(--ink-900);
-		color: var(--paper-0);
-		font-size: 13px;
-		font-weight: 700;
-		text-decoration: none;
 	}
 
 	.current {
@@ -501,10 +504,7 @@
 		}
 
 		.event-comments {
-			max-width: 860px;
-			margin: var(--sp-8) auto 0;
-			padding-top: var(--sp-6);
-			border-top: var(--border-rule);
+			padding: var(--sp-4);
 		}
 
 

@@ -8,8 +8,8 @@ function dateLine(start: string, end: string | null) {
 	if (!end || end <= start) return first;
 
 	const [endYear, endMonth, endDay] = end.split('-').map(Number);
-	const yearLabel = year === endYear ? '' : endYear + '년 ';
-	const monthLabel = year === endYear && month === endMonth ? '' : endMonth + '월 ';
+	const yearLabel = year === endYear ? '' : `${endYear}년 `;
+	const monthLabel = year === endYear && month === endMonth ? '' : `${endMonth}월 `;
 	return `${first}~${yearLabel}${monthLabel}${endDay}일(${formatDateDay(end)})`;
 }
 
@@ -46,7 +46,7 @@ export function raceImageUrl(appUrl: string, race: Race): string {
 	// Keep Korean slugs encoded exactly once. Refresh cached social artwork when
 	// the public schedule or registration state changes, even between revisions.
 	const state = race.scheduleUnderReview && race.status !== 'cancelled' ? 'review' : race.status;
-	const path = '/og/races/' + encodeURIComponent(race.slug);
+	const path = `/og/races/${encodeURIComponent(race.slug)}`;
 	const revision = [state, race.updatedAt].filter(Boolean).join('-');
 	return shareImageUrl(appUrl, path, revision);
 }

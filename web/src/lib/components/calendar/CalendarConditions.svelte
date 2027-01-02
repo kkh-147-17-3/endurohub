@@ -11,7 +11,7 @@
 	type Month = Pick<CalendarResponse, 'year' | 'month'>;
 	type MonthData = Pick<CalendarResponse, 'year' | 'month' | 'previousMonth' | 'nextMonth' | 'racesGrouped'>;
 
-	let { current, options, filters, startOnMonth, monthUrl, onapply, onclose }: {
+	interface Props {
 		current: MonthData;
 		options: FilterOptions;
 		filters: CalendarFilters;
@@ -19,7 +19,9 @@
 		monthUrl: (target: Month, values: CalendarFilters) => string;
 		onapply: (target: Month, values: CalendarFilters) => Promise<void>;
 		onclose: () => void;
-	} = $props();
+	}
+
+	let { current, options, filters, startOnMonth, monthUrl, onapply, onclose }: Props = $props();
 
 	// Mount a fresh draft on every open. Closing without applying leaves the URL untouched.
 	let draft = $state(untrack(() => ({ ...filters })));
@@ -90,13 +92,13 @@
 </script>
 
 <RaceFilterSheet bind:element={sheet} onclose={() => closeSheet()}>
-	<RaceFilterFields {options} selected={selection} period={selected.year + '년 ' + selected.month + '월'}
+	<RaceFilterFields {options} selected={selection} period={`${selected.year}년 ${selected.month}월`}
 		periodActive={!!preview} bind:expanded onchange={changes => draft = { ...draft, ...calendarChanges(changes) }}>
 		<div class="months">
 			{#each [selected.previousMonth, selected.nextMonth] as target, index}
 				<Button variant="secondary" disabled={loading || !target} aria-label={index ? '다음 달' : '이전 달'}
 					onclick={() => changeMonth(target)}>
-					{target ? target.year + '년 ' + target.month + '월' : index ? '다음 달' : '이전 달'}
+					{target ? `${target.year}년 ${target.month}월` : index ? '다음 달' : '이전 달'}
 				</Button>
 			{/each}
 		</div>
@@ -114,7 +116,7 @@
 			<Button variant="signal" href={raceSearchHref(draft, 'all')}>전체 기간에서 찾기</Button>
 		{:else}
 			<Button variant="signal" onclick={() => closeSheet(true)} disabled={loading}>
-				<span aria-live="polite">{loading ? '불러오는 중' : '결과 ' + count.toLocaleString() + '개 보기'}</span>
+				<span aria-live="polite">{loading ? '불러오는 중' : `결과 ${count.toLocaleString()}개 보기`}</span>
 			</Button>
 		{/if}
 	{/snippet}

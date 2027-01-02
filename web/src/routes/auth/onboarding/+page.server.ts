@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	}
 
 	// Decide where the flow should open based on what's still missing.
-	let startStep = 0; // 0 EMAIL · 1 NICKNAME · 2 SPORT · 3 REGION · 4 RECORDS
+	let startStep = 0; // 0 email, 1 nickname, 2 interests, 3 records
 	if (user) {
 		if (!user.emailVerified) startStep = 0;
 		else if (!user.nickname) startStep = 1;
@@ -71,7 +71,7 @@ export const actions: Actions = {
 	sendEmail: async ({ request, locals, cookies }) => {
 		const pendingToken = cookies.get('pending_social_token') || '';
 		if (!locals.authToken && !pendingToken) {
-			redirect(303, '/auth/login');
+			redirect(303, loginHref(authReturnPath(cookies.get(AUTH_RETURN_COOKIE))));
 		}
 
 		const formData = await request.formData();
@@ -100,7 +100,7 @@ export const actions: Actions = {
 	verifyEmail: async ({ request, locals, cookies, url }) => {
 		const pendingToken = cookies.get('pending_social_token') || '';
 		if (!locals.authToken && !pendingToken) {
-			redirect(303, '/auth/login');
+			redirect(303, loginHref(authReturnPath(cookies.get(AUTH_RETURN_COOKIE))));
 		}
 
 		const formData = await request.formData();
@@ -148,9 +148,9 @@ export const actions: Actions = {
 	},
 
 	// STEP 02 — set the community nickname.
-	setNickname: async ({ request, locals }) => {
+	setNickname: async ({ request, locals, cookies }) => {
 		if (!locals.authToken) {
-			redirect(303, '/auth/login');
+			redirect(303, loginHref(authReturnPath(cookies.get(AUTH_RETURN_COOKIE))));
 		}
 
 		const formData = await request.formData();
@@ -171,12 +171,13 @@ export const actions: Actions = {
 	// STEPS 03–05 — persist sports/regions, save the collected records, and finish onboarding.
 	complete: async ({ request, locals, cookies, url }) => {
 		if (!locals.authToken) {
-			redirect(303, '/auth/login');
+			redirect(303, loginHref(authReturnPath(cookies.get(AUTH_RETURN_COOKIE))));
 		}
 
 		const formData = await request.formData();
 		const sportsRaw = (formData.get('preferred_sports') as string) || '';
 		const regionsRaw = (formData.get('preferred_regions') as string) || '';
+		const nationwide = parseCheckboxValue(formData.get('nationwide'));
 		const recordsRaw = (formData.get('records') as string) || '';
 
 		const preferredSports = sportsRaw ? sportsRaw.split(',').filter(Boolean) : [];
@@ -194,7 +195,7 @@ export const actions: Actions = {
 
 		const result = await apiFetch<OnboardingResponse | ApiErrors>('/auth/onboarding/', {
 			method: 'POST',
-			body: { preferred_sports: preferredSports, preferred_regions: preferredRegions },
+			body: { preferred_sports: preferredSports, preferred_regions: preferredRegions, nationwide },
 			authToken: locals.authToken,
 		});
 

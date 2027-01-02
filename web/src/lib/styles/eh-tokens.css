@@ -48,7 +48,7 @@
   --bg-inverse: var(--ink-900);
   --surface-card: var(--paper-0);
   --surface-raised: var(--paper-0);
-  --surface-glass: rgba(255, 255, 255, 0.88);
+  --surface-glass: #ffffff;
   --overlay-backdrop: rgb(16 19 18 / 42%);
   --viewer-backdrop: rgb(5 9 7 / 96%);
 
@@ -82,7 +82,8 @@
   --font-size-body: 16px;
   --text-body-sm: 14px;
   --text-caption: 13px;
-  --text-micro: 11px;
+  --text-micro: 12px;
+  --text-xs: 12px; --text-sm: 13px; --text-base: 14px; --text-md: 15px; --text-lg: 16px;
 
   --w-display: 800;
   --w-heading: 700;
@@ -140,7 +141,9 @@
   --dur-base: 200ms;
 
   /* ---- Layout ---- */
-  --container-max: 1088px;
+  --container-max: 1200px;
+  --container-reading: 760px; --container-auth: 560px; --container-interest: 640px;
+  --z-sticky: 10; --z-nav: 40; --z-tabbar: 50; --z-progress: 60; --z-modal: 80; --z-toast: 100;
   --container-pad: 24px;
   --container-pad-mobile: 16px;
   --grid-gutter: 24px;
@@ -156,8 +159,8 @@
 [data-theme="dark"] {
   --ink-900: #f2f3f0;
   --ink-700: #c9cec9;
-  --ink-500: #939994;
-  --ink-400: #9ca8a0;
+  --ink-500: #a7b0aa;
+  --ink-400: #858f88;
   --ink-300: #585d58;
 
   --paper-0: #181b1a;
@@ -186,7 +189,7 @@
   --bg-inverse: var(--ink-900);
   --surface-card: var(--paper-0);
   --surface-raised: var(--paper-100);
-  --surface-glass: rgba(18, 20, 19, 0.82);
+  --surface-glass: #141817;
 
   --text-strong: var(--ink-900);
   --text-body: var(--ink-700);
@@ -216,32 +219,8 @@
 }
 
 /* ============================================================
-   Legacy bridge — the codebase's earlier "--arena-*" tokens now
-   resolve to the official DS palette, so pages not yet rebuilt
-   inherit the new system instead of the old oklch values.
-   ============================================================ */
-:root,
-[data-theme="dark"] {
-  --arena-paper: var(--paper-0);
-  --arena-paper-alt: var(--paper-50);
-  --arena-paper-deep: var(--paper-100);
-  --arena-ink: var(--ink-900);
-  --arena-ink-soft: var(--ink-500);
-  --arena-ink-mute: var(--ink-400);
-  --arena-line: var(--line);
-  --arena-line-soft: var(--line);
-  --arena-accent: var(--accent);
-  --arena-accent-deep: var(--accent-strong);
-  --arena-urgent: var(--danger);
-
-  --arena-f-display: var(--font-sans);
-  --arena-f-body: var(--font-sans);
-  --arena-f-mono: var(--font-mono);
-}
-
-/* ============================================================
    DS base — typography defaults + selection + focus.
-   Scoped to body so it cooperates with Tailwind/daisyUI preflight.
+   Scoped to body so it cooperates with Tailwind preflight.
    ============================================================ */
 body {
   font-family: var(--font-sans);

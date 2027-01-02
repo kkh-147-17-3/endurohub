@@ -102,6 +102,7 @@ class ProfilePreferencesSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class OnboardingSerializer(serializers.Serializer[dict[str, Any]]):
+    nationwide = serializers.BooleanField(required=False, default=False)
     preferred_sports = serializers.ListField(
         child=serializers.CharField(max_length=20),
         required=False,
@@ -129,6 +130,11 @@ class OnboardingSerializer(serializers.Serializer[dict[str, Any]]):
             if region not in REGIONS:
                 raise serializers.ValidationError(f'유효하지 않은 지역입니다: {region}')
         return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs['nationwide'] and attrs['preferred_regions']:
+            raise serializers.ValidationError({'preferred_regions': ['전국과 개별 지역을 함께 선택할 수 없습니다.']})
+        return attrs
 
 
 class RaceRecordSerializer(serializers.ModelSerializer[RaceRecord]):

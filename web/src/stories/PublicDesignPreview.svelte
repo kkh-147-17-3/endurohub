@@ -4,11 +4,15 @@
 	import CapsulePreview from './CapsulePreview.svelte';
 	import { calendarProps, comparisonDate } from './fixtures';
 
-	let { view }: { view: 'year' | 'tools' | 'pace' | 'pace-page' | 'vdot' | 'predictor' | 'plan' | 'glossary' } = $props();
+	interface Props {
+		view: 'year' | 'tools' | 'pace' | 'pace-page' | 'vdot' | 'predictor' | 'plan' | 'glossary';
+	}
+
+	let { view }: Props = $props();
 	const referenceDate = comparisonDate.slice(0, 10);
 	const novemberRaces = Object.values(calendarProps.racesGrouped).flat();
 	const schedule = {
-		year: 2026, referenceDate, totalCount: novemberRaces.length, races: { '11': novemberRaces }
+		year: 2026, archiveYears: [2026, 2025], referenceDate, totalCount: novemberRaces.length, races: { '11': novemberRaces }
 	};
 </script>
 

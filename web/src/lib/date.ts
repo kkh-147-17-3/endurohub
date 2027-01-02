@@ -10,7 +10,7 @@ export function kstTodayStr(): string {
 }
 
 function parse(date: string): Date {
-    return new Date(date + 'T00:00:00');
+    return new Date(`${date}T00:00:00`);
 }
 
 /** "2025년 03월 15일" */

@@ -2,7 +2,8 @@ import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import { apiFetch } from '$lib/api';
 import { kstTodayStr } from '$lib/date';
-import type { RaceYearlyResponse } from '$lib/types';
+import { sitemapYears } from '$lib/seo/sitemap-years';
+import type { RaceYearlyResponse, SitemapResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	// 숫자 접두사만 읽는 parseInt는 /2026foo, /+2026, /02026 같은 서로 다른
@@ -15,9 +16,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	// Django versions the shared yearly cache on race edits. A process-local
 	// copy would keep serving the previous version to anonymous visitors.
-	const data = await apiFetch<RaceYearlyResponse>(`/races/year/${year}/`, {
-		authToken: locals.authToken || undefined,
-	});
+	const [data, sitemap] = await Promise.all([
+		apiFetch<RaceYearlyResponse>(`/races/year/${year}/`, {
+			authToken: locals.authToken || undefined,
+		}),
+		apiFetch<SitemapResponse>('/sitemap/', { signal: AbortSignal.timeout(1500) }).catch(() => null),
+	]);
 
 	// 대회가 한 건도 없는 연도는 404. 이 라우트는 어떤 숫자든 200 을 돌려주기 때문에
 	// /races/year/2031, /2036, /2019 처럼 데이터가 없는 연도가 본문 460자짜리 페이지로
@@ -31,5 +35,5 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		error(404, `${year}년에 등록된 대회가 없습니다.`);
 	}
 
-	return { ...data, referenceDate };
+	return { ...data, referenceDate, archiveYears: sitemap ? sitemapYears(sitemap) : [] };
 };

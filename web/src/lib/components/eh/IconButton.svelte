@@ -1,6 +1,17 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
+	interface Props {
+		label: string;
+		variant?: 'plain' | 'outline';
+		size?: 'sm' | 'md';
+		active?: boolean;
+		disabled?: boolean;
+		href?: string;
+		onclick?: (e: MouseEvent) => void;
+		children: Snippet;
+	}
+
 	let {
 		label,
 		variant = 'plain',
@@ -10,16 +21,7 @@
 		href = undefined,
 		onclick = undefined,
 		children
-	}: {
-		label: string;
-		variant?: 'plain' | 'outline';
-		size?: 'sm' | 'md';
-		active?: boolean;
-		disabled?: boolean;
-		href?: string;
-		onclick?: (e: MouseEvent) => void;
-		children: Snippet;
-	} = $props();
+	}: Props = $props();
 
 	const cls = $derived(
 		[

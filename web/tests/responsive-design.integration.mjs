@@ -74,7 +74,7 @@ test('sport distances use km without changing race or course names', options, as
         const distances = await race.locator('.row-details').first().innerText();
         assert.ok(distances.includes(km + 'km'));
         assert.ok(distances.includes(km + 'K 챌린지'));
-        assert.equal(await race.locator('.row-status').innerText(), '접수 마감 D-2');
+        assert.match(await race.locator('.row-status').innerText(), /접수 중\s+마감 D-2/);
     }
 });
 
@@ -97,7 +97,7 @@ test('the predictor links from its results and tool navigation uses the same VDO
     const page = await open(t, '/tools/race-predictor');
     const result = page.locator('section[aria-labelledby="prediction-result"]');
     assert.equal(await result.getByRole('link', { name: '구간표 만들기' }).getAttribute('href'), '/tools/race-plan');
-    assert.equal(await result.getByRole('button', { name: /구간표 보기/ }).count(), 4);
+    assert.equal(await result.getByRole('button', { name: /페이스 계산 보기/ }).count(), 4);
     const links = await page.locator('a[href="/tools/vo2max"]').allInnerTexts();
     // The guide link also includes a description on the following line.
     assert.ok(links.length >= 2 && links.every(label => label.split('\n')[0].trim() === 'VDOT 계산기'));
@@ -169,7 +169,7 @@ test('notices only show useful categories and the password hint remains availabl
 
 test('onboarding keeps required labels by their boxes and optional consent stays optional', options, async t => {
     const page = await open(t, '/auth/onboarding', 390, { pending_social_token: 'fixture' });
-    const checks = page.locator('.consents input');
+    const checks = page.locator('.consents input:not([data-consent-all])');
     assert.deepEqual(await checks.evaluateAll(items => items.map(el => [
         el.labels[0].innerText.trim().slice(0, 2), el.required,
         Math.abs(el.labels[0].querySelector('small').getBoundingClientRect().y - el.getBoundingClientRect().y) < 7

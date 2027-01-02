@@ -1,4 +1,12 @@
-import type { Sport } from '$lib/types';
+import type { Race, Sport } from '$lib/types';
+
+/** A single event start does not establish the day of every trail course. */
+export function showTrailDateGuide(race: Race): boolean {
+    if (race.sport !== 'trail_running' || !race.raceDate || !race.raceEndDate || race.raceEndDate <= race.raceDate
+        || race.scheduleUnderReview || race.status === 'cancelled' || race.status === 'finished') return false;
+    const courses = race.publishedCourses ?? race.distances ?? [];
+    return new Set(courses.map(c => typeof c === 'string' ? c : c.name?.trim() || c.distanceMeter).filter(Boolean)).size > 1;
+}
 
 export const sportStyles: Record<Sport, {
     hoverBorder: string;

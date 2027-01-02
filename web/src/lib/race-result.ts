@@ -76,7 +76,7 @@ export function raceCourseOptions(
             const key = JSON.stringify([code, name, start]);
             const occurrence = (occurrences.get(key) ?? 0) + 1;
             occurrences.set(key, occurrence);
-            code = code.slice(0, 11) + '@' + divisionId(name, start, occurrence);
+            code = `${code.slice(0, 11)}@${divisionId(name, start, occurrence)}`;
             if (start) label += ` (${start} 출발)`;
             if (occurrence > 1) label += ` (${occurrence})`;
         }

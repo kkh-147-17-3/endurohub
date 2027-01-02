@@ -23,15 +23,15 @@ export function changeSearchFilters(applied: Filters, changes: Partial<Filters>)
 
 export function searchPeriod(filters: Filters, params: URLSearchParams): SearchPeriod {
 	if (filters.monthFrom || filters.monthTo) return 'range';
-	return params.get('period') === 'upcoming' && !filters.status.includes('finished') ? 'upcoming' : 'all';
+	return params.get('period') !== 'all' && !filters.status.includes('finished') ? 'upcoming' : 'all';
 }
 
 export function monthRangeLabel(applied: Filters): string {
 	const { monthFrom, monthTo } = applied;
 	if (monthFrom && monthFrom === monthTo) return monthFrom.replace('-', '.');
-	if (!monthTo) return monthFrom ? monthFrom.replace('-', '.') + '부터' : '';
-	if (!monthFrom) return monthTo.replace('-', '.') + '까지';
-	return monthFrom.replace('-', '.') + ' – ' + monthTo.replace('-', '.');
+	if (!monthTo) return monthFrom ? `${monthFrom.replace('-', '.')}부터` : '';
+	if (!monthFrom) return `${monthTo.replace('-', '.')}까지`;
+	return `${monthFrom.replace('-', '.')} – ${monthTo.replace('-', '.')}`;
 }
 
 function filterParams(values: Filters): URLSearchParams {
@@ -51,10 +51,10 @@ function filterParams(values: Filters): URLSearchParams {
 export function searchHref(values: Filters, period: SearchPeriod, comparing = false): string {
 	const params = filterParams(values);
 	if (comparing) params.set('compare', '1');
-	if (!values.monthFrom && !values.monthTo && period === 'upcoming' && !values.status.includes('finished')) {
-		params.set('period', 'upcoming');
+	if (!values.monthFrom && !values.monthTo && (period === 'all' || values.status.includes('finished'))) {
+		params.set('period', 'all');
 	}
-	return '/races' + (params.size ? '?' + params : '');
+	return `/races${params.size ? `?${params}` : ''}`;
 }
 
 /** The API defaults to upcoming. Count previews never paginate or record a search. */
@@ -62,7 +62,7 @@ export function searchCountPath(values: Filters, period: SearchPeriod): string {
 	const params = filterParams(values);
 	if (period === 'all') params.set('period', 'all');
 	params.set('count_only', '1');
-	return '/races/?' + params;
+	return `/races/?${params}`;
 }
 
 /** A change to the search interval keeps other filters and restarts pagination. */
@@ -75,5 +75,5 @@ export function periodHref(url: URL, period: 'all' | 'upcoming', nameDraft?: str
 		else params.delete('name');
 	}
 	params.set('period', period);
-	return '/races?' + params;
+	return `/races?${params}`;
 }

@@ -2,8 +2,13 @@
     // ENDUROHUB v2 — page-load progress bar.
     // A thin indeterminate accent rule pinned to the bottom edge of the sticky
     // nav header, shown while a client navigation is in flight. Driven by the
-    // `active` prop (the layout passes `!!$navigating`).
-    let { active = false }: { active?: boolean } = $props();
+    // `active` prop (the layout passes `!!navigating.to`).
+
+    interface Props {
+        active?: boolean;
+    }
+
+    let { active = false }: Props = $props();
 
     // ms — keep the bar up at least this long so a fast nav doesn't flash a
     // single frame and read as a glitch.

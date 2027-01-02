@@ -7,7 +7,12 @@
 	import { arenaDday, arenaFeeRange, arenaFeeShort } from '$lib/arena';
 	import type { Race } from '$lib/types';
 
-	let { races, showSport = true }: { races: Race[]; showSport?: boolean } = $props();
+	interface Props {
+		races: Race[];
+		showSport?: boolean;
+	}
+
+	let { races, showSport = true }: Props = $props();
 
 	// ── Row helpers (PC table layout) ─────────────────────────────────────────
 	const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -57,7 +62,7 @@
 					{:else if status === 'cancelled'}
 						<Badge status="cancelled" />
 					{:else}
-						<Badge status="closed" />
+						<Badge status={status === "finished" ? "finished" : "closed"} />
 					{/if}
 				</span>
 			</a>

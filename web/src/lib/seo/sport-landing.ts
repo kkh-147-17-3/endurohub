@@ -100,8 +100,8 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		lede: '대회마다 참가할 수 있는 거리가 다릅니다. 여름에는 야간 대회도 있으니 코스별 출발 시각과 제한 시간을 확인하세요.',
 		season: '주로 3~4월과 9~11월에 열립니다.',
 		distances: [
-			{ label: '5km', note: '첫 대회로 가장 많이 선택하는 거리' },
-			{ label: '10km', note: '참가 인원이 가장 많은 대중적인 거리' },
+			{ label: '5km', spec: '5,000m', note: '첫 대회로 가장 많이 선택하는 거리' },
+			{ label: '10km', spec: '10,000m', note: '참가 인원이 가장 많은 대중적인 거리' },
 			{ label: '하프', spec: '21.0975km', note: '풀코스 전 단계. 12~16주 준비를 권장' },
 			{ label: '풀코스', spec: '42.195km', note: '표준 마라톤 거리. 컷오프는 5시간 안팎이 일반적' },
 			{ label: '울트라', spec: '50km 이상', note: '표준 거리가 없고 대회마다 코스가 다름' },
@@ -326,8 +326,8 @@ export function sportMetadata(
 	}
 	if (!years.size) {
 		return {
-			title: content.label + ' 대회 일정과 거리별 참가 가이드',
-			description: '현재 일정이 확인된 ' + content.label + ' 예정 대회가 없습니다. 지난 대회와 주요 개최 시기, 거리별 특징을 확인하세요.',
+			title: `${content.label} 대회 일정과 거리별 참가 가이드`,
+			description: `현재 일정이 확인된 ${content.label} 예정 대회가 없습니다. 지난 대회와 주요 개최 시기, 거리별 특징을 확인하세요.`,
 		};
 	}
 	const year = [...years].sort().join('·');

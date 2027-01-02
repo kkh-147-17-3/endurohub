@@ -33,12 +33,12 @@ export function raceTimeline(race: Pick<Race, 'registrationStart' | 'registratio
 	if (race.raceDate) items.push({ date: race.raceDate, label: multi ? '대회 시작' : '대회일', bold: true });
 	if (multi && race.raceEndDate) items.push({ date: race.raceEndDate, label: '대회 종료', bold: true });
 
-	const key = (item: Item) => item.date + 'T' + (item.at ?? '00:00');
+	const key = (item: Item) => `${item.date}T${item.at ?? '00:00'}`;
 	let assigned = false;
 	const today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
 	return items.sort((a, b) => key(a).localeCompare(key(b))).map(item => {
 		const end = item.phase?.end || item.date;
-		const done = Date.parse(end.slice(0, 10) + 'T' + (item.at || '23:59') + ':59.999+09:00') < now;
+		const done = Date.parse(`${end.slice(0, 10)}T${item.at || '23:59'}:59.999+09:00`) < now;
 		const current = !done && !assigned;
 		if (current) assigned = true;
 		const hint = item.date > today ? '다음 일정' : item.date === today ? '오늘' : '진행 중';

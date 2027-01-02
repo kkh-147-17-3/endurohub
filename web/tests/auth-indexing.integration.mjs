@@ -35,6 +35,14 @@ test('legacy login URLs stay available but carry a single noindex directive and 
     }
 });
 
+test('noindex policy pages omit canonical while retaining their robots directive', async () => {
+    for (const path of ['/privacy', '/terms']) {
+        const { head } = await getPage(path);
+        assert.match(head, /<meta\b[^>]*name="robots"[^>]*content="noindex"/i, path);
+        assert.doesNotMatch(head, /rel="canonical"/i, path);
+    }
+});
+
 test('public tools keep their canonical URLs and submit return paths without crawlable login variants', async () => {
     for (const path of tools) {
         const { html, head, headers } = await getPage(path);

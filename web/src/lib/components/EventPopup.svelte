@@ -5,7 +5,12 @@
 	import { dismissFor, type EventBanner as EventBannerData } from '$lib/popup';
 	import { page } from '$app/state';
 
-	let { banner, onClose }: { banner: EventBannerData; onClose: () => void } = $props();
+	interface Props {
+		banner: EventBannerData;
+		onClose: () => void;
+	}
+
+	let { banner, onClose }: Props = $props();
 	let open = $state(true);
 	let dontShow = $state(false);
 	const hasAction = $derived(banner.targetUrl && banner.targetUrl !== page.url.pathname && banner.ctaLabel);
@@ -26,7 +31,7 @@
 			<div class="event-dismiss">
 				<label>
 					<input type="checkbox" bind:checked={dontShow} />
-					{banner.dismissDays === 1 ? '오늘 하루 보지 않기' : banner.dismissDays + '일 동안 보지 않기'}
+					{banner.dismissDays === 1 ? '오늘 하루 보지 않기' : `${banner.dismissDays}일 동안 보지 않기`}
 				</label>
 				<Button variant="secondary" onclick={close}>닫기</Button>
 			</div>

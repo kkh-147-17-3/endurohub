@@ -7,23 +7,27 @@
 	import ToolGuide from '$lib/components/Tools/ToolGuide.svelte';
 	import { getToolPage } from '$lib/seo/tool-pages';
 
+	interface Props {
+		children: Snippet;
+		currentPath: string;
+		showPlanLink?: boolean;
+	}
+
 	let {
 		children,
 		currentPath,
 		showPlanLink = true,
-	}: {
-		children: Snippet;
-		currentPath: string;
-		showPlanLink?: boolean;
-	} = $props();
+	}: Props = $props();
 
 	const tool = $derived(getToolPage(currentPath));
+	const isRacePlan = $derived(currentPath === '/tools/race-plan');
 	const isGlossary = $derived(currentPath === '/running-terms');
 	const tabs = [
 		{ id: 'pace', label: '페이스 계산', href: '/tools/pace-calculator' },
 		{ id: 'vo2', label: 'VDOT 계산기', href: '/tools/vo2max' },
 		{ id: 'predict', label: '기록 예측', href: '/tools/race-predictor' },
 		{ id: 'plan', label: '훈련 플랜', href: '/tools/training-plan' },
+		{ id: 'race-plan', label: '구간표 만들기', href: '/tools/race-plan' },
 		{ id: 'glossary', label: '용어 사전', href: '/running-terms' },
 	];
 </script>
@@ -40,18 +44,18 @@
 {/if}
 
 <div class="tools-shell">
-	<div class="v-container tool-head" class:with-tabs={tool || isGlossary}>
+	<div class="v-container tool-head" class:with-tabs={tool || isGlossary || isRacePlan}>
 		<div class="eh-page-head">
-			{#if tool || isGlossary}<a href="/tools" class="back-link">‹ 러닝 도구</a>{/if}
+			{#if tool || isGlossary || isRacePlan}<a href="/tools" class="back-link">‹ 러닝 도구</a>{/if}
 			<div class="title-row">
-				<h1 class="eh-h1">{tool?.h1 ?? (isGlossary ? '러닝 용어 사전' : '러닝 도구')}</h1>
-				{#if showPlanLink}
+				<h1 class="eh-h1">{tool?.h1 ?? (isGlossary ? '러닝 용어 사전' : isRacePlan ? '구간표 만들기' : '러닝 도구')}</h1>
+				{#if showPlanLink && !isRacePlan}
 					<Button href="/tools/race-plan" size="sm" variant="signal">구간표 만들기</Button>
 				{/if}
 			</div>
 			{#if tool}<p class="intro">{tool.intro}</p>{:else if isGlossary}<p class="intro">마라톤과 러닝에서 자주 쓰이는 용어를 찾아보세요.</p>{/if}
 		</div>
-		{#if tool || isGlossary}
+		{#if tool || isGlossary || isRacePlan}
 			<Tabs mode="navigation" label="러닝 도구" items={tabs} activeId={tabs.find((tab) => tab.href === currentPath)?.id ?? ''} />
 		{/if}
 	</div>
@@ -78,5 +82,5 @@
 	@media (max-width: 340px) {
 		.tool-head :global(.eh-tabs) { margin-inline: calc(-1 * var(--sp-2)); max-width: calc(100% + var(--sp-4)); }
 	}
-	@media (max-width: 800px) { .tool-head { padding-top: var(--sp-5); } }
+	@media (max-width: 768px) { .tool-head { padding-top: var(--sp-5); } }
 </style>

@@ -693,7 +693,10 @@ class OnboardingView(APIView):
         if preferred_sports:
             profile.preferred_sports = preferred_sports
             updated_fields.append('preferred_sports')
-        if preferred_regions:
+        if serializer.validated_data['nationwide']:
+            profile.preferred_regions = []
+            updated_fields.append('preferred_regions')
+        elif preferred_regions:
             profile.preferred_regions = preferred_regions
             updated_fields.append('preferred_regions')
 

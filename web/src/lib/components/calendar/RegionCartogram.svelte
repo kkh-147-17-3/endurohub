@@ -4,7 +4,13 @@
 	import { arenaDday, arenaDdayLabel, arenaDistLabel } from '$lib/arena';
 	import { dsSport, SPORT_META } from '$lib/components/eh/meta';
 
-	let { races, month, showSport = true }: { races: Race[]; month: number; showSport?: boolean } = $props();
+	interface Props {
+		races: Race[];
+		month: number;
+		showSport?: boolean;
+	}
+
+	let { races, month, showSport = true }: Props = $props();
 
 	// ── 17 시도 canonical list ────────────────────────────────────────
 	type Sido =
@@ -246,7 +252,7 @@
 		gap: 2px 5px;
 		flex-wrap: wrap;
 		color: var(--text-muted);
-		font-size: 9px;
+		font-size: var(--text-xs);
 		line-height: 1.3;
 	}
 	.tile-sports > span {

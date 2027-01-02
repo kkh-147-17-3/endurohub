@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
 import { APP_URL } from '$lib/env';
-import { AUTH_RETURN_COOKIE, authReturnPath } from '$lib/auth-return';
+import { AUTH_RETURN_COOKIE, authReturnPath, raceContext } from '$lib/auth-return';
 import type { OAuthLoginResponse } from '$lib/types';
 
 const providerHosts: Record<string, string> = {
@@ -13,20 +13,6 @@ const providerHosts: Record<string, string> = {
 
 function returnFrom(url: URL) {
 	return authReturnPath(url.searchParams.get('next') ?? url.searchParams.get('redirect'));
-}
-
-function raceContext(path: string) {
-	const match = /^\/races\/([^/?#]+)#(reviews|edition-alert|registration-alert)$/.exec(path);
-	if (!match) return null;
-	try {
-		const title = decodeURIComponent(match[1]).replace(/-+/g, ' ').trim();
-		if (!title || /[/\\#?\x00-\x1f]/.test(title)) return null;
-		const action = match[2] === 'reviews' ? '리뷰와 기록 작성'
-			: match[2] === 'edition-alert' ? '다음 회차 알림 신청' : '접수 알림 설정';
-		return { title, action };
-	} catch {
-		return null;
-	}
 }
 
 export const load: PageServerLoad = ({ url }) => {
@@ -44,8 +30,8 @@ export const actions: Actions = {
 
 		let target: URL;
 		try {
-			const redirectUri = (APP_URL.replace(/\/$/, '') || url.origin) + '/auth/' + provider + '/callback';
-			const result = await apiFetch<OAuthLoginResponse>('/auth/' + provider + '/login/', {
+			const redirectUri = `${APP_URL.replace(/\/$/, '') || url.origin}/auth/${provider}/callback`;
+			const result = await apiFetch<OAuthLoginResponse>(`/auth/${provider}/login/`, {
 				method: 'POST',
 				body: { redirect_uri: redirectUri }
 			});

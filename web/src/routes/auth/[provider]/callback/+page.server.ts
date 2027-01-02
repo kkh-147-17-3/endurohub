@@ -12,13 +12,15 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 	const error = url.searchParams.get('error');
 	const returnTo = authReturnPath(cookies.get(AUTH_RETURN_COOKIE));
 	const retryHref = loginHref(returnTo);
+	const providerName = ({ kakao: '카카오', naver: '네이버', google: 'Google' } as Record<string, string>)[provider] || '소셜';
+	const context = { retryHref, returnTo, providerName };
 
 	if (error) {
-		return { retryHref, error: '소셜 로그인이 취소되었습니다.' };
+		return { ...context, error: '소셜 로그인이 취소되었습니다.' };
 	}
 
 	if (!code) {
-		return { retryHref, error: '인증 코드가 없습니다.' };
+		return { ...context, error: '인증 코드가 없습니다.' };
 	}
 
 	const appUrl = APP_URL.replace(/\/$/, '') || url.origin;
@@ -36,7 +38,7 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 		);
 
 		if ('error' in result) {
-			return { retryHref, error: (result as { error: string }).error };
+			return { ...context, error: (result as { error: string }).error };
 		}
 
 		if ('pendingToken' in result) {
@@ -105,6 +107,6 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 		if (err && typeof err === 'object' && 'status' in err) {
 			throw err;
 		}
-		return { retryHref, error: '로그인 처리 중 오류가 발생했습니다.' };
+		return { ...context, error: '로그인 처리 중 오류가 발생했습니다.' };
 	}
 };

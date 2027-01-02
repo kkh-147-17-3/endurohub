@@ -524,8 +524,10 @@ export interface PostDetailResponse {
 	nextPost: { id: number; title: string } | null;
 	sidebar: {
 		popularPosts: Post[];
+		recentPosts: Post[];
 		upcomingRaces: Array<{
 			id: number;
+			slug: string;
 			title: string;
 			sport: Sport;
 			sportLabel: string;
@@ -543,6 +545,7 @@ export interface PostListResponse extends PaginatedResponse<Post> {
 		popularPosts: Post[];
 		upcomingRaces: Array<{
 			id: number;
+			slug: string;
 			title: string;
 			sport: Sport;
 			sportLabel: string;

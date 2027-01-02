@@ -3,9 +3,7 @@
     import Dialog from '../eh/Modal.svelte';
 
     // Compatibility for callers that supply their own title in the body.
-    let {
-        onClose, children, foot, maxWidth = '520px', labelledby, label, closeLabel, padded = true
-    }: {
+    interface Props {
         onClose: () => void;
         children: Snippet;
         foot?: Snippet;
@@ -16,7 +14,11 @@
         padded?: boolean;
         /** Retained for callers. The shared close button always has an opaque header. */
         closeTone?: 'default' | 'inverse' | 'overlay';
-    } = $props();
+    }
+
+    let {
+        onClose, children, foot, maxWidth = '520px', labelledby, label, closeLabel, padded = true
+    }: Props = $props();
 </script>
 
 <Dialog open {labelledby} title={labelledby ? '' : label || '안내'} {maxWidth} {closeLabel} onclose={onClose} footer={foot}>

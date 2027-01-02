@@ -98,7 +98,7 @@
 </script>
 
 <svelte:head>
-    <title>{race.title} · 편집 · Admin</title>
+    <title>{race.title} - 편집 - 엔듀로허브</title>
 </svelte:head>
 
 <div class="page">
@@ -216,17 +216,17 @@
         gap: 16px;
         margin-bottom: 24px;
         padding-bottom: 12px;
-        border-bottom: 1px solid var(--arena-line, #ddd);
+        border-bottom: 1px solid var(--line, #ddd);
     }
     .back {
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         font-size: 12px;
-        color: var(--arena-ink-soft, #555);
+        color: var(--text-muted, #555);
         text-decoration: none;
     }
-    .back:hover { color: var(--arena-ink, #111); }
+    .back:hover { color: var(--text-strong, #111); }
     h1 {
-        font-family: var(--arena-f-display, system-ui);
+        font-family: var(--font-sans, system-ui);
         font-size: 22px;
         font-weight: 700;
         margin: 0;
@@ -235,10 +235,10 @@
     }
     .saved {
         padding: 2px 8px;
-        background: var(--arena-accent, #22c55e);
+        background: var(--accent, #22c55e);
         color: #fff;
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         animation: fadeOut 1.5s forwards;
     }
     .lock-summary {
@@ -246,7 +246,7 @@
         background: #fef3c7;
         color: #92400e;
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         border: 1px solid #fbbf24;
         border-radius: 2px;
     }
@@ -261,13 +261,13 @@
     }
     .spacer { flex: 1; }
     .ext {
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         font-size: 11px;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
         text-decoration: none;
         letter-spacing: 0.3px;
     }
-    .ext:hover { color: var(--arena-ink, #111); }
+    .ext:hover { color: var(--text-strong, #111); }
 
     .layout {
         display: grid;
@@ -278,12 +278,12 @@
         .layout { grid-template-columns: minmax(0, 1fr) 460px; }
     }
     h2 {
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         font-size: 11px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 1.5px;
-        color: var(--arena-ink-soft, #555);
+        color: var(--text-muted, #555);
         margin: 24px 0 8px;
     }
     .col-main h2:first-child { margin-top: 0; }

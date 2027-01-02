@@ -28,6 +28,6 @@ export function calendarRequest(url: URL, today: string) {
 	const status: 301 | 302 = dated && (!complete || canonical === '/') ? 302 : 301;
 	return {
 		year: rawYear, month: rawMonth, canonical, status,
-		redirectTo: target === url.pathname + (original ? '?' + original : '') ? null : target
+		redirectTo: target === `${url.pathname}${original ? `?${original}` : ''}` ? null : target
 	};
 }

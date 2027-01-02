@@ -31,7 +31,7 @@ export function comparisonHref(url: URL, enabled: boolean): string {
 	const query = new URLSearchParams(url.search);
 	if (enabled) query.set('compare', '1');
 	else query.delete('compare');
-	return url.pathname + (query.size ? '?' + query : '');
+	return `${url.pathname}${query.size ? `?${query}` : ''}`;
 }
 
 export function datesOverlap(a: Race, b: Race): boolean {
@@ -41,19 +41,19 @@ export function datesOverlap(a: Race, b: Race): boolean {
 }
 
 export function courseLabel(course: Distance, index: number, courses: Distance[] = []): string {
-	const km = course.distanceMeter && course.distanceMeter > 0 ? course.distanceMeter / 1000 + 'km' : '';
+	const km = course.distanceMeter && course.distanceMeter > 0 ? `${course.distanceMeter / 1000}km` : '';
 	const name = course.name?.trim();
 	const matches = courses.filter(c => c.name?.trim() === name);
 	if (matches.length > 1 && km && matches.filter(c => c.distanceMeter === course.distanceMeter).length === 1) {
-		return name ? name + ' (' + km + ')' : km;
+		return name ? `${name} (${km})` : km;
 	}
-	if (matches.length > 1) return (name || km || '코스') + ' ' + (index + 1);
-	return name || km || '코스 ' + (index + 1);
+	if (matches.length > 1) return `${name || km || '코스'} ${index + 1}`;
+	return name || km || `코스 ${index + 1}`;
 }
 
 export function displayCourseName(sport: Race['sport'], name: string) {
 	return sport === 'running' && /^21\.0975\s*(km|k|㎞)$/i.test(name?.trim() ?? '')
-		? '하프 (' + name + ')' : name;
+		? `하프 (${name})` : name;
 }
 
 export function courseDistanceDetail(label: string, meters: Distance['distanceMeter']) {
@@ -64,7 +64,7 @@ export function courseDistanceDetail(label: string, meters: Distance['distanceMe
 
 export function feeText(fee: Distance['fee']): string {
 	if (fee == null || !Number.isFinite(fee) || fee < 0) return '미확인';
-	return fee === 0 ? '무료' : fee.toLocaleString('ko-KR') + '원';
+	return fee === 0 ? '무료' : `${fee.toLocaleString('ko-KR')}원`;
 }
 
 export function comparisonFees(race: Race, course?: Distance) {
@@ -116,7 +116,7 @@ export function comparisonPath(items: ComparisonItem[]): string | null {
 		else return null;
 	}
 	const picks = tokens.join('-');
-	return parseComparison(picks) ? '/races/compare/' + picks : null;
+	return parseComparison(picks) ? `/races/compare/${picks}` : null;
 }
 
 export function parseComparison(picks: string): SharedPick[] | null {

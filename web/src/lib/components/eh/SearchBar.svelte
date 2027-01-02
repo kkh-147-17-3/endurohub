@@ -1,4 +1,14 @@
 <script lang="ts">
+	interface Props {
+		placeholder?: string;
+		value?: string;
+		shortcutHint?: string;
+		name?: string;
+		ariaLabel?: string;
+		onsubmit?: (value: string) => void;
+		oninput?: (e: Event) => void;
+	}
+
 	let {
 		placeholder = '대회, 지역, 거리 검색',
 		value = $bindable(''),
@@ -7,15 +17,7 @@
 		ariaLabel = undefined,
 		onsubmit = undefined,
 		oninput = undefined
-	}: {
-		placeholder?: string;
-		value?: string;
-		shortcutHint?: string;
-		name?: string;
-		ariaLabel?: string;
-		onsubmit?: (value: string) => void;
-		oninput?: (e: Event) => void;
-	} = $props();
+	}: Props = $props();
 
 	function handleSubmit(e: SubmitEvent) {
 		if (!name || onsubmit) e.preventDefault();

@@ -3,9 +3,7 @@
 	import { Button } from '$lib/components/eh';
 	import { runningTimeParts, type RunningTime } from '$lib/tools';
 
-	let {
-		label, time = $bindable(), reading, error, compact = false, submitted = $bindable(false), onedit
-	}: {
+	interface Props {
 		label: string;
 		time: string;
 		reading: RunningTime;
@@ -13,7 +11,11 @@
 		compact?: boolean;
 		submitted?: boolean;
 		onedit?: () => void;
-	} = $props();
+	}
+
+	let {
+		label, time = $bindable(), reading, error, compact = false, submitted = $bindable(false), onedit
+	}: Props = $props();
 
 	const id = $props.id();
 	const units = ['시간', '분', '초'];
@@ -22,7 +24,7 @@
 	let draft = $state<{ time: string; parts: string[] }>();
 	const parts = $derived(draft?.time === time ? draft.parts : runningTimeParts(time));
 	const message = $derived(!compact || submitted || reading.suggestion ? reading.error ?? error : undefined);
-	const description = $derived([single && id + '-hint', message && id + '-error'].filter(Boolean).join(' ') || undefined);
+	const description = $derived([single && `${id}-hint`, message && `${id}-error`].filter(Boolean).join(' ') || undefined);
 
 	function edit(value: string, next?: string[]) {
 		draft = next ? { time: value, parts: next } : undefined;
@@ -65,21 +67,21 @@
 
 <div class="time-field" class:compact>
 	<div class="heading">
-		<span class="eh-field__label" id={id + '-label'}>{label}</span>
+		<span class="eh-field__label" id={`${id}-label`}>{label}</span>
 		<button type="button" class="switch" onclick={() => switchMode(!single)}>
 			{single ? '시·분·초 입력' : '한 칸 입력'}
 		</button>
 	</div>
 	<div class="time-row">
 		{#if single}
-			<input {id} class="eh-input" placeholder="1:45:00" value={time} aria-labelledby={id + '-label'}
+			<input {id} class="eh-input" placeholder="1:45:00" value={time} aria-labelledby={`${id}-label`}
 				aria-describedby={description} aria-invalid={!!message} oninput={e => edit(e.currentTarget.value)} />
 		{:else}
-			<div class="parts" role="group" aria-labelledby={id + '-label'}>
+			<div class="parts" role="group" aria-labelledby={`${id}-label`}>
 				{#each units as unit, i}
 					<label>
-						<input id={i ? id + '-' + i : id} class="eh-input" inputmode="numeric" placeholder="0"
-							value={parts[i]} maxlength={i ? 2 : undefined} aria-label={label + ' ' + unit}
+						<input id={i ? `${id}-${i}` : id} class="eh-input" inputmode="numeric" placeholder="0"
+							value={parts[i]} maxlength={i ? 2 : undefined} aria-label={`${label} ${unit}`}
 							aria-describedby={description} aria-invalid={!!message && (!reading.invalidUnit || unit === reading.invalidUnit)} onpaste={paste}
 							onfocus={e => e.currentTarget.select()} oninput={e => editPart(i, e.currentTarget)} />
 						<span>{unit}</span>
@@ -90,10 +92,10 @@
 		{#if compact}<Button type="submit" variant="signal">페이스 계산</Button>{/if}
 	</div>
 	{#if single}
-		<p class="tool-note" id={id + '-hint'}>50분은 50:00, 1시간 45분은 1:45:00으로 입력하세요. 숫자만 입력하면 분으로 계산합니다.</p>
+		<p class="tool-note" id={`${id}-hint`}>50분은 50:00, 1시간 45분은 1:45:00으로 입력하세요. 숫자만 입력하면 분으로 계산합니다.</p>
 	{/if}
 	{#if message}
-		<p class="tool-error" id={id + '-error'} role="status">{message}</p>
+		<p class="tool-error" id={`${id}-error`} role="status">{message}</p>
 		{#if reading.suggestion}
 			{@const suggestion = reading.suggestion}
 			<div><Button variant="secondary" onclick={() => correct(suggestion.value)}>{suggestion.label}으로 적용</Button></div>

@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	// The API applies this ordering before pagination. Combined statuses are a union.
 	const params: Record<string, string | string[]> = status.length === 1 && status[0] === 'closing_soon'
 		? { closing_soon: 'true' }
-		: { ordering: '-race_date' };
+		: { ordering: 'race_date' };
 
 	const sport = url.searchParams.getAll('sport');
 	if (sport.length > 0) params.sport = sport;
@@ -33,14 +33,9 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const invalidMonth = !validMonthRange(monthFrom, monthTo);
 	if (!invalidMonth && monthFrom) params.month_from = monthFrom;
 	if (!invalidMonth && monthTo) params.month_to = monthTo;
-	// The API defaults to upcoming only. The search tab includes past races by default.
-	if (!params.month_from && !params.month_to && url.searchParams.get('period') !== 'upcoming') params.period = 'all';
-	// The counted sport link continues the chronological preview, including later pages.
-	if (params.ordering && url.searchParams.get('ordering') === 'race_date'
-		&& url.searchParams.get('period') === 'upcoming' && !params.month_from && !params.month_to
-		&& !status.includes('finished')) {
-		params.ordering = 'race_date';
-	}
+	// Explicit archive and finished searches include past races; bounded ranges are independent.
+	if (!params.month_from && !params.month_to &&
+		(url.searchParams.get('period') === 'all' || status.includes('finished'))) params.period = 'all';
 
 	const page = url.searchParams.get('page');
 	if (page && !invalidMonth) params.page = page;

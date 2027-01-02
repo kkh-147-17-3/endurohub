@@ -4,7 +4,11 @@
 	import type { Race } from '$lib/types';
 	import { observeRecommendation } from './observe-recommendation';
 
-	let { edition }: { edition: Race } = $props();
+	interface Props {
+		edition: Race;
+	}
+
+	let { edition }: Props = $props();
 	const status = $derived(registrationStatus(edition));
 	const start = $derived(edition.registrationStart);
 	const end = $derived(edition.registrationEnd);
@@ -12,7 +16,7 @@
 	function deadline(race: Race) {
 		if (race.daysUntilRegistrationEnd === 0) return '오늘 마감';
 		if (race.daysUntilRegistrationEnd === 1) return '내일 마감';
-		return race.registrationEnd ? formatDateShort(race.registrationEnd) + ' 마감' : '접수 중';
+		return race.registrationEnd ? `${formatDateShort(race.registrationEnd)} 마감` : '접수 중';
 	}
 
 	function registrationStatus(race: Race) {

@@ -89,11 +89,11 @@ export function pickRunningRecordPrefill(records: PrefillRecord[] | null | undef
 }
 
 export const ZONE_INK = {
-    E: 'var(--arena-zone-e)',
-    M: 'var(--arena-zone-m)',
-    T: 'var(--arena-zone-t)',
-    I: 'var(--arena-zone-i)',
-    R: 'var(--arena-zone-r)',
+    E: 'var(--zone-e)',
+    M: 'var(--zone-m)',
+    T: 'var(--zone-t)',
+    I: 'var(--zone-i)',
+    R: 'var(--zone-r)',
 } as const;
 
 export type ZoneKey = keyof typeof ZONE_INK;
@@ -245,7 +245,7 @@ export function durationLabel(seconds: number): string {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor(seconds / 60) % 60;
     const s = seconds % 60;
-    return [h && h + '시간', m && m + '분', s && s + '초'].filter(Boolean).join(' ');
+    return [h && `${h}시간`, m && `${m}분`, s && `${s}초`].filter(Boolean).join(' ');
 }
 
 // A deliberately generous typo check, not a performance threshold. Keep parseTime

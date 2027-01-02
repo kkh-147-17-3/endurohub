@@ -5,3 +5,5 @@ export function trackOutboundClick(_url: string, _label?: string) {}
 
 export function trackRecommendation(_kind: string, _id: number, _position: number, _strategy: string) {}
 export function recordBrowserVisit(_route: string | null) {}
+/** Previews do not send race analytics. */
+export function trackRaceAction(_action: string) {}

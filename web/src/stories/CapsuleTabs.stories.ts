@@ -9,7 +9,7 @@ const meta = {
 	title: '공개 화면/캡슐형 탭',
 	component: CapsulePreview,
 	parameters: { layout: 'fullscreen' },
-	beforeEach: () => usePreviewClock(referenceDate + 'T03:00:00Z')
+	beforeEach: () => usePreviewClock(`${referenceDate}T03:00:00Z`)
 } satisfies Meta<typeof CapsulePreview>;
 
 export default meta;

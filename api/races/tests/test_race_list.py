@@ -100,6 +100,15 @@ class RaceListTests(APITestCase):
         self.assertEqual(self.ids(self.client.get(self.url, params)), [cancelled.id, past.id])
         self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': 2})), [review.id, invalid.id])
 
+    def test_ascending_search_puts_unconfirmed_schedules_after_confirmed_pages(self) -> None:
+        review = self.race('review', schedule_under_review=True)
+        invalid = self.race('invalid', registration_end=self.today + timedelta(days=11))
+        first = self.race('first', race_date=self.today + timedelta(days=20))
+        second = self.race('second', race_date=self.today + timedelta(days=30))
+        params = {'ordering': 'race_date', 'per_page': 2}
+        self.assertEqual(self.ids(self.client.get(self.url, params)), [first.id, second.id])
+        self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': 2})), [review.id, invalid.id])
+
     def test_explicit_current_month_includes_earlier_finished_races(self) -> None:
         self.race('october', race_date=date(2026, 10, 31))
         earlier = self.race('earlier', race_date=date(2026, 11, 1))

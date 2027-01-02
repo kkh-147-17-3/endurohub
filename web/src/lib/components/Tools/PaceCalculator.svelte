@@ -7,23 +7,25 @@
 	import Prefill from '$lib/components/eh/Prefill.svelte';
 	import { STD_DISTANCES, fmtPace, fmtTime, readPaceTime, durationLabel, type PaceTarget, type RecordPrefill } from '$lib/tools';
 
-	let { prefill = null, compact = false, target, km = $bindable(10), time = $bindable('50:00') }: {
+	interface Props {
 		km?: number;
 		time?: string;
 		target?: PaceTarget;
 		prefill?: RecordPrefill | null;
 		compact?: boolean;
-	} = $props();
+	}
+
+	let { prefill = null, compact = false, target, km = $bindable(10), time = $bindable('50:00') }: Props = $props();
 
 	let submitted = $state(false);
-	const showResult = $derived(!compact || submitted);
 	const reading = $derived(readPaceTime(time, km, target));
 	const sec = $derived(reading.seconds);
 	const valid = $derived(Number.isFinite(sec));
+	const showResult = $derived(!compact || valid);
 	const fromPrediction = $derived(target && target.km === km && target.seconds === sec);
 	const pace = $derived(valid ? sec / km : NaN);
 	const speed = $derived(valid ? km / (sec / 3600) : NaN);
-	const distanceLabel = $derived(STD_DISTANCES.find((distance) => Math.abs(distance.km - km) < 0.01)?.label ?? km + 'km');
+	const distanceLabel = $derived(STD_DISTANCES.find((distance) => Math.abs(distance.km - km) < 0.01)?.label ?? `${km}km`);
 	const splits = $derived(
 		valid ? [5, 10, 15, 20, 21.0975, 25, 30, 35, 40, 42.195]
 			.filter((mark) => mark <= km + 0.01)
@@ -40,7 +42,7 @@
 		{#if target}
 			<p class="tool-note">
 				{target.sourceKm === target.km ? '기준 기록' : '예측 기준'}
-				{STD_DISTANCES.find((d) => d.km === target.sourceKm)?.label ?? target.sourceKm + 'km'}
+				{STD_DISTANCES.find((d) => d.km === target.sourceKm)?.label ?? `${target.sourceKm}km`}
 				{durationLabel(target.sourceSeconds)}
 				{#if !fromPrediction}
 					<button type="button" class="restore" onclick={() => {
@@ -81,7 +83,7 @@
 						<tbody>
 							{#each splits as split (split.at)}
 								<tr class:finish={Math.abs(split.at - km) < 0.01}>
-									<th scope="row">{split.at === 21.0975 ? '하프' : split.at === 42.195 ? '풀코스' : split.at + ' km'}</th>
+									<th scope="row">{split.at === 21.0975 ? '하프' : split.at === 42.195 ? '풀코스' : `${split.at} km`}</th>
 									<td class="eh-data">{fmtTime(split.clock)}</td>
 								</tr>
 							{/each}
@@ -106,6 +108,6 @@
 	.result-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--field-gap) var(--sp-3); }
 	.metrics { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-4) var(--sp-6); }
 	@media (min-width: 900px) {
-		.pace-calculator:not(.compact) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); }
+		.pace-calculator { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); }
 	}
 </style>

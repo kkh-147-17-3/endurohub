@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			// Filter before pagination, including next year's races already open for entry.
 			const period = year === currentYear
 				? { status: 'registration_open' }
-				: { month_from: year + '-01', month_to: year + '-12' };
+				: { month_from: `${year}-01`, month_to: `${year}-12` };
 			const data = await apiFetch<RaceListResponse>('/races/', {}, { ...period, per_page: year === currentYear ? 12 : 3 });
 			publicRaces = data.results.filter((race) => year !== currentYear ||
 				(race.status === 'registration_open' && !race.scheduleUnderReview && race.raceDate && race.raceDate >= seasonToday))
@@ -64,6 +64,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		isAuthed,
 		seasonUnavailable,
 		seasonYear: year,
+		explicitYear: url.searchParams.has('year'),
 		latestYear,
 		currentYear,
 		seasonToday,

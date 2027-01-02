@@ -445,7 +445,7 @@ class RaceListView(APIView):
         # Equal-date races need a stable tie-breaker across numbered pages.
         if closing_soon_only:
             qs = qs.order_by('registration_end', 'race_date', 'id')
-        elif request.query_params.get('ordering') == '-race_date':
+        elif request.query_params.get('ordering') in ('race_date', '-race_date'):
             # Match PublicRaceSerializer's undated group before slicing into pages.
             last_day = Coalesce('race_end_date', 'race_date')
             needs_review = (
@@ -457,7 +457,10 @@ class RaceListView(APIView):
                 When(needs_review & ~cancellation_query(), then=None),
                 default=F('race_date'),
             )
-            qs = qs.order_by(displayed_date.desc(nulls_last=True), 'id')
+            sort_date = (displayed_date.desc(nulls_last=True)
+                         if request.query_params.get('ordering') == '-race_date'
+                         else displayed_date.asc(nulls_last=True))
+            qs = qs.order_by(sort_date, 'id')
         else:
             qs = qs.order_by('race_date', 'id')
 

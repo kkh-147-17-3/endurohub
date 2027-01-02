@@ -7,7 +7,7 @@ test('race lists distinguish a free course, mixed pricing and missing fees', () 
 	assert.equal(raceListFee(race), '무료');
 	assert.deepEqual(arenaFeeRange(race), { min: 0, max: 0 });
 	assert.equal(arenaFeeShort(0), '무료');
-	assert.equal(raceListFee({ ...race, distances: [{ fee: 0 }, { fee: 50000 }] }), '무료~₩5만');
+	assert.equal(raceListFee({ ...race, distances: [{ fee: 0 }, { fee: 50000 }] }), '무료~50,000원');
 	assert.equal(raceListFee({ ...race, distances: [{ fee: null }] }), '');
 	assert.equal(raceListFee({ ...race, scheduleUnderReview: true }), '');
 	assert.equal(raceListFee({ ...race, status: 'cancelled' }), '');

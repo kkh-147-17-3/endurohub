@@ -5,15 +5,18 @@
 	import { formatDate, formatDateDay } from '$lib/date';
 	import { arenaMinFee } from '$lib/arena';
 	import { raceCanonicalPath } from '$lib/seo/race-url';
+	import Select from '$lib/components/eh/Select.svelte';
 	import ComparisonShare from './ComparisonShare.svelte';
 	import { comparisonFees, comparisonPath, courseLabel, datesOverlap, feeText, officialSite, type ComparisonItem } from '$lib/race-compare';
 	import type { FavoriteToggleResponse, Race } from '$lib/types';
 
-	let { items, onsaved, oncourse }: {
+	interface Props {
 		items: ComparisonItem[];
 		onsaved: (id: number) => void;
 		oncourse: (id: number, course: number) => void;
-	} = $props();
+	}
+
+	let { items, onsaved, oncourse }: Props = $props();
 	const path = $derived(comparisonPath(items));
 	const changed = $derived(items.some(item => item.course < 0));
 	const columns = $derived(items.map(({ race, course }) => ({
@@ -35,7 +38,7 @@
 		errors[race.id] = '';
 		try {
 			const response = await clientApiFetch<FavoriteToggleResponse>(
-				raceCanonicalPath(race.slug) + '/favorite/', { method: 'PUT' }
+				`${raceCanonicalPath(race.slug)}/favorite/`, { method: 'PUT' }
 			);
 			if (!response.success || !response.favorited) throw new Error('Favorite update failed');
 			onsaved(race.id);
@@ -74,13 +77,9 @@
 					{@const courses = item.race.distances ?? []}
 					<td>
 						{#if courses.length > 1 || (item.course < 0 && courses.length)}
-							<select class="eh-select" aria-label={item.race.title + ' 코스'} value={item.course}
-								onchange={event => oncourse(item.race.id, Number(event.currentTarget.value))}>
-								{#if item.course < 0}<option value={-1} disabled>코스 선택</option>{/if}
-								{#each courses as course, index}
-									<option value={index}>{courseLabel(course, index, courses)}</option>
-								{/each}
-							</select>
+							<Select ariaLabel={`${item.race.title} 코스`} value={String(item.course)}
+								options={[...(item.course < 0 ? [{ value: '-1', label: '코스 선택', disabled: true }] : []), ...courses.map((course, index) => ({ value: String(index), label: courseLabel(course, index, courses) }))]}
+								onchange={event => oncourse(item.race.id, Number((event.currentTarget as HTMLSelectElement).value))} />
 						{:else}
 							{courses.length ? courseLabel(courses[0], 0) : '미확인'}
 						{/if}
@@ -202,7 +201,7 @@
 	.open, .more { color: var(--text-accent); }
 	.more { display: block; padding: 6px 0; text-align: left; font-weight: 600; cursor: pointer; }
 	.more:hover, th a:hover { text-decoration: underline; }
-	.eh-select { width: 100%; height: 38px; padding: 0 6px; font-size: 14px; appearance: auto; }
+	.scroll :global(.eh-select) { width: 100%; min-height: 38px; padding: 0 28px 0 6px; font-size: 14px; }
 	@media (max-width: 660px) {
 		table { font-size: 13px; }
 		th, td { padding: 10px 8px; }
@@ -221,10 +220,10 @@
 		.three th:not(:first-child) { padding-top: 0; }
 		.three th a { display: block; text-wrap: balance; }
 		.three td + td, .three th:nth-child(n+3) { border-inline-start: var(--border-hair); }
-		.three .eh-select { padding-inline: 2px; font-size: 13px; }
+		.three :global(.eh-select) { padding-left: 2px; font-size: 13px; }
 	}
 	@media (max-width: 350px) {
-		.three td:has(.eh-select) { padding-inline: 3px; }
-		.three .eh-select { font-size: 12px; }
+		.three td:has(:global(.eh-select)) { padding-inline: 3px; }
+		.three :global(.eh-select) { font-size: 12px; }
 	}
 </style>

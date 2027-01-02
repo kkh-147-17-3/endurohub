@@ -1,6 +1,6 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import { currentPageFromUrl, getPaginationInfo } from '$lib/pagination';
     import type { PaginatedResponse } from '$lib/types';
 
@@ -12,7 +12,7 @@
 
     let { paginated, showInfo = false, scrollToTop = false }: Props = $props();
 
-    let info = $derived(getPaginationInfo(paginated, currentPageFromUrl($page.url)));
+    let info = $derived(getPaginationInfo(paginated, currentPageFromUrl(page.url)));
 
     let visiblePages = $derived(() => {
         const current = info.currentPage;
@@ -45,7 +45,7 @@
     });
 
     function goToPage(pageNum: number) {
-        const url = new URL($page.url);
+        const url = new URL(page.url);
         url.searchParams.set('page', pageNum.toString());
 
         goto(url.toString(), {
@@ -129,16 +129,16 @@
         flex-direction: column;
         align-items: center;
         gap: 14px;
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
     }
     .pag-info {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 0.5px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
     .pag-info strong {
-        color: var(--arena-ink);
+        color: var(--text-strong);
         font-weight: 500;
     }
     .pag-controls {
@@ -154,26 +154,26 @@
         min-width: 36px;
         height: 36px;
         padding: 0 10px;
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper);
-        color: var(--arena-ink);
-        font-family: var(--arena-f-mono);
+        border: 1px solid var(--line);
+        background: var(--paper-0);
+        color: var(--text-strong);
+        font-family: var(--font-mono);
         font-size: 12px;
         letter-spacing: 0.3px;
         cursor: pointer;
         transition: background 0.1s, border-color 0.1s, color 0.1s;
     }
     .pag-btn:hover:not(:disabled) {
-        border-color: var(--arena-ink);
+        border-color: var(--text-strong);
     }
     .pag-btn:disabled {
         opacity: 0.35;
         cursor: not-allowed;
     }
     .pag-btn.is-active {
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        border-color: var(--arena-ink);
+        background: var(--text-strong);
+        color: var(--paper-0);
+        border-color: var(--text-strong);
     }
     .pag-btn-page {
         min-width: 36px;
@@ -195,17 +195,17 @@
         align-items: center;
         gap: 8px;
         padding: 0 14px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 12px;
         letter-spacing: 0.5px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
     .pag-mobile strong {
-        color: var(--arena-ink);
+        color: var(--text-strong);
         font-weight: 500;
     }
     .pag-mobile-sep {
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
     }
     .pag-ellipsis {
         display: inline-flex;
@@ -213,9 +213,9 @@
         justify-content: center;
         min-width: 24px;
         height: 36px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 12px;
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
         letter-spacing: 1px;
     }
 

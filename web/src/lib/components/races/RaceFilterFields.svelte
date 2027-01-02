@@ -4,7 +4,7 @@
 	import { filterFields, optionLabel, type FilterOptions, type Selection } from '$lib/race-filter-options';
 	import RaceFilterField from './RaceFilterField.svelte';
 
-	let { options, selected, period, periodActive, expanded = $bindable(), onchange, children }: {
+	interface Props {
 		options: FilterOptions;
 		selected: Selection;
 		period: string;
@@ -12,7 +12,9 @@
 		expanded: string | null;
 		onchange: (changes: Partial<Selection>) => void;
 		children: Snippet;
-	} = $props();
+	}
+
+	let { options, selected, period, periodActive, expanded = $bindable(), onchange, children }: Props = $props();
 	const fields = $derived(filterFields(options, selected));
 
 	function toggle(values: string[], value: string) {
@@ -28,7 +30,7 @@
 		{@const values = selected[field.key] ?? []}
 		<RaceFilterField field={field.key} label={field.label} active={values.length > 0} bind:expanded
 			value={values.map(value => optionLabel(field.options, value)).join(', ') || field.empty}>
-			<div class="choices" class:regions={field.key === 'region'} role="group" aria-label={field.label + ' 복수 선택'}>
+			<div class="choices" class:regions={field.key === 'region'} role="group" aria-label={`${field.label} 복수 선택`}>
 				<FilterChip selected={!values.length} onclick={() => onchange({ [field.key]: [] })}>{field.empty}</FilterChip>
 				{#each field.options as option (option.value)}
 					<FilterChip selected={values.includes(option.value)}

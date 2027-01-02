@@ -26,8 +26,8 @@ export function anchoredPopover(panel: HTMLElement, { dismiss, matchWidth, focus
             dismiss();
             return;
         }
-        if (matchWidth) panel.style.width = anchor.width + 'px';
-        panel.style.maxWidth = right - left + 'px';
+        if (matchWidth) panel.style.width = `${anchor.width}px`;
+        panel.style.maxWidth = `${right - left}px`;
         // Keep navigation visible unless the keyboard would leave less than one result.
         const dock = tabbar?.getBoundingClientRect();
         const start = Math.max(top, (header?.getBoundingClientRect().bottom ?? 0) + gap);
@@ -39,9 +39,9 @@ export function anchoredPopover(panel: HTMLElement, { dismiss, matchWidth, focus
             below = bottom - anchor.bottom - gap;
         }
         const flip = below < Math.min(panel.scrollHeight + 2, 320) && above > below;
-        panel.style.maxHeight = Math.min(320, flip ? above : below) + 'px';
-        panel.style.left = Math.max(left, Math.min(anchor.left, right - panel.offsetWidth)) + 'px';
-        panel.style.top = (flip ? anchor.top - gap - panel.offsetHeight : anchor.bottom + gap) + 'px';
+        panel.style.maxHeight = `${Math.min(320, flip ? above : below)}px`;
+        panel.style.left = `${Math.max(left, Math.min(anchor.left, right - panel.offsetWidth))}px`;
+        panel.style.top = `${flip ? anchor.top - gap - panel.offsetHeight : anchor.bottom + gap}px`;
     }
 
     function escape(event: KeyboardEvent) {

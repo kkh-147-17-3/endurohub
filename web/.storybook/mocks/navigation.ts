@@ -14,3 +14,7 @@ export function replaceState(url: string | URL, state: App.PageState = {}) {
     page.url = new URL(url, page.url);
     page.state = state;
 }
+/** Unavailable in the standalone preview, so the calendar shows its retry state. */
+export async function preloadData(_url: string | URL) {
+    return { type: 'loaded' as const, status: 503, data: {} };
+}

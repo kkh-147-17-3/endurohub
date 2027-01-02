@@ -1,11 +1,13 @@
 <script lang="ts">
+    interface Props {
+        value: string[] | null;
+        save: (field: string, val: string[]) => Promise<void>;
+    }
+
     let {
         value,
         save,
-    }: {
-        value: string[] | null;
-        save: (field: string, val: string[]) => Promise<void>;
-    } = $props();
+    }: Props = $props();
 
     function clone(src: string[] | null): string[] {
         return (src ?? []).map((s) => String(s));
@@ -164,8 +166,8 @@
 
 <style>
     .editor {
-        background: var(--arena-paper, #fff);
-        border: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-0, #fff);
+        border: 1px solid var(--line, #ddd);
         padding: 12px;
     }
     .header {
@@ -176,13 +178,13 @@
         margin-bottom: 8px;
     }
     .label {
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         letter-spacing: 1px;
         text-transform: uppercase;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
-    .hint { font-size: 11px; color: var(--arena-ink-mute, #aaa); }
+    .hint { font-size: 11px; color: var(--text-faint, #aaa); }
     .chips {
         all: unset;
         display: flex;
@@ -191,20 +193,20 @@
         align-items: center;
         padding: 6px 8px;
         min-height: 36px;
-        border: 1px solid var(--arena-line, #ddd);
-        background: var(--arena-paper, #fff);
+        border: 1px solid var(--line, #ddd);
+        background: var(--paper-0, #fff);
         cursor: text;
         width: 100%;
         box-sizing: border-box;
     }
-    .chips:focus-within { border-color: var(--arena-ink, #111); }
+    .chips:focus-within { border-color: var(--text-strong, #111); }
     .chip {
         display: inline-flex;
         align-items: center;
         gap: 4px;
         padding: 3px 4px 3px 10px;
-        background: var(--arena-paper-alt, #f4f4f0);
-        border: 1px solid var(--arena-line-soft, #e5e5e5);
+        background: var(--paper-50, #f4f4f0);
+        border: 1px solid var(--line, #e5e5e5);
         border-radius: 14px;
         font-size: 12px;
         line-height: 1.2;
@@ -224,7 +226,7 @@
         line-height: 16px;
         text-align: center;
         border-radius: 50%;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
         font-size: 14px;
     }
     .chip-x:hover:not(:disabled) { background: #ef4444; color: #fff; }
@@ -247,29 +249,29 @@
         margin-top: 8px;
     }
     .count {
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         font-size: 11px;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
     .spacer { flex: 1; }
     .dirty-tag {
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         color: var(--caution);
     }
     .reset, .commit {
         padding: 6px 12px;
         cursor: pointer;
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         letter-spacing: 0.5px;
-        border: 1px solid var(--arena-line, #ddd);
+        border: 1px solid var(--line, #ddd);
     }
-    .reset { background: var(--arena-paper, #fff); }
+    .reset { background: var(--paper-0, #fff); }
     .commit {
-        background: var(--arena-ink, #111);
-        color: var(--arena-paper, #fff);
-        border-color: var(--arena-ink, #111);
+        background: var(--text-strong, #111);
+        color: var(--paper-0, #fff);
+        border-color: var(--text-strong, #111);
     }
     .chip-x:disabled, .reset:disabled, .commit:disabled { opacity: 0.5; cursor: not-allowed; }
     .error {

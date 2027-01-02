@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { track } from '$lib/analytics';
@@ -21,11 +21,11 @@
 	}
 
 	onMount(() => {
-		captureToolUse($page.url.pathname);
+		captureToolUse(page.url.pathname);
 	});
 
 	afterNavigate(() => {
-		captureToolUse($page.url.pathname);
+		captureToolUse(page.url.pathname);
 	});
 </script>
 

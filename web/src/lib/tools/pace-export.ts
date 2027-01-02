@@ -22,8 +22,8 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number): stri
 	for (const word of text.trim().split(/\s+/)) {
 		if (!word) continue;
 		const last = result.at(-1);
-		if (last && ctx.measureText(last + ' ' + word).width <= width) {
-			result[result.length - 1] = last + ' ' + word;
+		if (last && ctx.measureText(`${last} ${word}`).width <= width) {
+			result[result.length - 1] = `${last} ${word}`;
 		} else result.push(word);
 	}
 	return result;
@@ -43,7 +43,7 @@ export async function resultPng(card: PaceCard): Promise<Blob> {
 	const title = lines(ctx, card.race, inside);
 	ctx.font = `500 19px ${font}`;
 	const selected = card.rows[card.highlight];
-	const details = [card.course, '목표 ' + card.goal, card.start && '출발 ' + card.start, selected && card.pace + '/km'];
+	const details = [card.course, `목표 ${card.goal}`, card.start && `출발 ${card.start}`, selected && `${card.pace}/km`];
 	const caption = lines(ctx, details.filter(Boolean).join(' '), inside);
 	const heroTop = 95 + title.length * 32;
 	const tableTop = heroTop + 206 + caption.length * 29;
@@ -80,7 +80,7 @@ export async function resultPng(card: PaceCard): Promise<Blob> {
 	title.forEach((text, i) => write(text, pad, 112 + i * 32, inside, 23, 700, white));
 	if (image) ctx.drawImage(image, 358, heroTop + 3, 224, 140);
 	const heroWidth = image ? 310 : inside;
-	write(selected ? selected.label + ' 응원 지점' + (selected.expected ? ' 예상 시각' : ' 누적 시간') : '목표 페이스 / km',
+	write(selected ? `${selected.label} 응원 지점${selected.expected ? ' 예상 시각' : ' 누적 시간'}` : '목표 페이스 / km',
 		pad, heroTop + 36, heroWidth, 20, 600, muted);
 	write(selected ? selected.expected || selected.elapsed : card.pace, pad, heroTop + 90, heroWidth, 57, 800, accent);
 	caption.forEach((text, i) => write(text, pad, heroTop + 163 + i * 29, inside, 19, 500, white));

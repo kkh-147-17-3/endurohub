@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
 
-	let { open = $bindable(false), index = $bindable(0), images, label }: {
+	interface Props {
 		open?: boolean;
 		index?: number;
 		images: string[];
 		label: string;
-	} = $props();
+	}
+
+	let { open = $bindable(false), index = $bindable(0), images, label }: Props = $props();
 
 	function move(delta: number) {
 		index = Math.max(0, Math.min(images.length - 1, index + delta));
@@ -24,7 +26,7 @@
 <svelte:window onkeydown={open ? onKey : undefined} />
 
 {#if images.length}
-	<Modal bind:open variant="viewer" title={label + ' 확대 보기'}>
+	<Modal bind:open variant="viewer" title={`${label} 확대 보기`}>
 		<div class="frame">
 			<div class="photo">
 				<button tabindex="-1" aria-label="이미지 바깥 닫기" onclick={() => (open = false)}></button>

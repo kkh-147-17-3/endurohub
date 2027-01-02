@@ -94,8 +94,8 @@ test('only explicit transfer fills matching courses and a different course requi
         ? route.continue() : route.abort());
     await page.goto(server.baseUrl + '/tools', { waitUntil: 'networkidle' });
     const send = page.getByRole('button', { name: '이 기록으로 구간표 만들기' });
-    assert.equal(await send.count(), 0);
-    await page.getByRole('button', { name: '페이스 계산', exact: true }).click();
+    assert.equal(await send.count(), 1);
+    assert.match(await page.getByLabel('페이스 계산 결과').innerText(), /5:00/);
     await send.click();
     await page.waitForURL(server.baseUrl + '/tools/race-plan');
     assert.match(await page.locator('.picker').innerText(), /10km 50:00/);

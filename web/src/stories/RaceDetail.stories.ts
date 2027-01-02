@@ -50,8 +50,8 @@ export const CourseGuide: Story = {
 
 const nextYear = new Date().getFullYear() + 1;
 const nextEdition = {
-	...races[0], id: 21, slug: 'han-river-next', title: nextYear + ' 한강 가을 하프 마라톤',
-	raceDate: nextYear + '-11-05', registrationEnd: nextYear + '-10-15', daysUntilRegistrationEnd: null
+	...races[0], id: 21, slug: 'han-river-next', title: `${nextYear} 한강 가을 하프 마라톤`,
+	raceDate: `${nextYear}-11-05`, registrationEnd: `${nextYear}-10-15`, daysUntilRegistrationEnd: null
 };
 
 export const OpenEdition: Story = {
@@ -64,8 +64,8 @@ export const ClosedEdition: Story = {
 	args: {
 		nextEdition: { ...nextEdition, status: 'registration_closed', isRegistrationOpen: false, statusLabel: '접수 마감' },
 		nearbyRaces: ['도심 달빛 하프 마라톤', '한강 나눔 달리기', '평화의 공원 하프 마라톤'].map((title, i) => ({
-			...nextEdition, id: 22 + i, title, slug: 'nearby-' + i,
-			raceDate: nextYear + '-11-' + (12 + i * 7), registrationEnd: nextYear + '-10-' + (14 + i)
+			...nextEdition, id: 22 + i, title, slug: `nearby-${i}`,
+			raceDate: `${nextYear}-11-${12 + i * 7}`, registrationEnd: `${nextYear}-10-${14 + i}`
 		}))
 	}
 };

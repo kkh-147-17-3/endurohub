@@ -11,7 +11,7 @@
   내용·게시기간은 django admin 의 "팝업 배너"에서 편집한다.
 -->
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import type { EventBanner } from '$lib/popup';
 
 	interface Props {
@@ -25,7 +25,7 @@
 
 	// 지금 보고 있는 페이지를 가리키는 링크는 링크가 아니다 — 공지 상세에 붙은
 	// 히어로의 CTA 가 그 공지 자신을 가리키는(cta_url 을 비운) 경우가 그렇다.
-	const isSelf = $derived(banner.targetUrl === $page.url.pathname);
+	const isSelf = $derived(banner.targetUrl === page.url.pathname);
 	const hasLink = $derived(!!banner.targetUrl && !isSelf);
 	const hasButton = $derived(variant === 'page' && hasLink && !!banner.ctaLabel);
 

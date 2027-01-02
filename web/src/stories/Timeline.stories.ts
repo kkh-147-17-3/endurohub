@@ -14,7 +14,7 @@ const meta = {
 		layout: 'fullscreen',
 		viewport: { options: { phone: { name: '모바일 390px', styles: { width: '390px', height: '844px' } } } }
 	},
-	beforeEach: () => usePreviewClock(timelineToday + 'T03:00:00Z'),
+	beforeEach: () => usePreviewClock(`${timelineToday}T03:00:00Z`),
 	args: { toolDate: timelineToday, sportRaces: timelineRaces }
 } satisfies Meta<typeof CapsulePreview>;
 
@@ -46,12 +46,12 @@ function openEditor(name: string): Story {
 			await tick();
 			const trigger = Array.from(canvasElement.querySelectorAll('button'))
 				.find(button => button.textContent?.trim() === name);
-			if (!trigger) throw new Error(name + ' 버튼을 찾을 수 없습니다.');
+			if (!trigger) throw new Error(`${name} 버튼을 찾을 수 없습니다.`);
 			trigger.scrollIntoView({ block: 'center', behavior: 'instant' });
 			trigger.focus({ preventScroll: true });
 			trigger.click();
 			await tick();
-			if (!canvasElement.querySelector('dialog:modal form')) throw new Error(name + ' 화면을 열지 못했습니다.');
+			if (!canvasElement.querySelector('dialog:modal form')) throw new Error(`${name} 화면을 열지 못했습니다.`);
 		}
 	};
 }

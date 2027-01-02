@@ -1,5 +1,9 @@
 <script lang="ts">
-    let { compact = false }: { compact?: boolean } = $props();
+    interface Props {
+        compact?: boolean;
+    }
+
+    let { compact = false }: Props = $props();
 </script>
 
 <span class="brand-logo" class:compact>
