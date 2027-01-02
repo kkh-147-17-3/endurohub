@@ -877,7 +877,7 @@ test('one labelled heart button saves and removes a race across reloads', {
     const save = main.getByRole('button', { name: '관심 대회 저장', exact: true, pressed: false });
     const remove = main.getByRole('button', { name: '관심 대회 해제', exact: true, pressed: true });
     assert.equal(await save.count(), 1);
-    assert.equal((await save.innerText()).trim(), '관심 저장');
+    assert.equal((await save.innerText()).trim(), '관심 등록');
     // Small buttons grow to 40px on touch screens (docs/design-audit/endurohub-design-system-proposal.md).
     assert.ok(await save.evaluate(button => button.offsetWidth >= 44 && button.offsetHeight >= 40));
     assert.equal(await save.locator('svg').getAttribute('fill'), 'none');
