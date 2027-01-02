@@ -255,7 +255,7 @@
 					{:else}
 						<div class="empty">
 							<img src="/images/tools/running.svg" alt="" width="144" height="90" />
-							<p>{byPace ? '목표 페이스를' : '목표 완주 시간을'} 입력하면 구간별 기록을 볼 수 있어요.</p>
+							<p>{byPace ? '목표 페이스를' : '목표 완주 시간을'} 입력하면 구간별 기록을 볼 수 있습니다.</p>
 						</div>
 					{/if}
 				</div>

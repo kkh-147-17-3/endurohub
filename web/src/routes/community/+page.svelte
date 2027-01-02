@@ -266,7 +266,7 @@
     .post-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; color: var(--text-muted); font-size: 12px; }
     .pag-wrap { padding-block: var(--sp-4); }
     .empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; font-size: 14px; color: var(--text-muted); text-align: center; word-break: keep-all; }
-    .rail { display: grid; gap: var(--sp-4); }
+    .rail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
     .rail-box { padding: var(--sp-4) var(--sp-5); }
     .rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
     .rail-head a { font-size: var(--text-xs); font-weight: 600; color: var(--text-accent); text-decoration: none; white-space: nowrap; }

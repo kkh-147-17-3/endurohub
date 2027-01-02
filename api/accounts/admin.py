@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import HttpRequest
 from django.urls import reverse
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin
@@ -17,7 +18,7 @@ class UserProfileAdmin(ModelAdmin):
     list_display = ['nickname', 'user', 'email_verified', 'email_updates_opt_in', 'created_at']
     list_filter = ['email_verified', 'email_updates_opt_in']
     search_fields = ['nickname', 'user__email']
-    readonly_fields = ['created_at', 'updated_at']
+    readonly_fields = ['policies_agreed_at', 'terms_version', 'privacy_version', 'created_at', 'updated_at']
 
 
 @admin.register(RaceRecord)
@@ -53,14 +54,19 @@ class SocialAccountAdmin(ModelAdmin):
     list_filter = ['provider']
     search_fields = ['email', 'provider_uid', 'user__email']
     readonly_fields = ['created_at', 'updated_at']
+    exclude = ['access_token', 'refresh_token']
 
 
 @admin.register(EmailVerification)
 class EmailVerificationAdmin(ModelAdmin):
-    list_display = ['email', 'user', 'code', 'is_used', 'expires_at', 'created_at']
+    list_display = ['email', 'user', 'is_used', 'expires_at', 'created_at']
     list_filter = ['is_used']
     search_fields = ['email']
     readonly_fields = ['created_at']
+    exclude = ['code']
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
 
 
 @admin.register(PendingSocialLogin)
@@ -68,4 +74,8 @@ class PendingSocialLoginAdmin(ModelAdmin):
     list_display = ['provider', 'email', 'created_at', 'verification_expires_at']
     list_filter = ['provider']
     search_fields = ['email', 'provider_uid']
-    readonly_fields = ['token', 'created_at', 'updated_at']
+    readonly_fields = ['created_at', 'updated_at']
+    exclude = ['token', 'access_token', 'refresh_token', 'verification_code']
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False

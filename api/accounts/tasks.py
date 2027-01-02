@@ -26,16 +26,9 @@ def send_weekly_digest_task() -> None:
     from accounts.emails import send_weekly_digest_email
     from accounts.models import UserProfile
 
-    profiles = UserProfile.objects.filter(
-        email_verified=True,
-        email_updates_opt_in=True,
-    ).select_related('user')
-
     sent = 0
     failed = 0
-    for profile in profiles:
-        if not profile.user.email:
-            continue
+    for profile in UserProfile.email_recipients():
         success = send_weekly_digest_email(profile)
         if success:
             sent += 1
@@ -71,6 +64,26 @@ def send_new_races_alert_task() -> None:
         'New races alert completed: new_races=%d, emails_sent=%d',
         count, sent,
     )
+
+
+@shared_task(ignore_result=True)
+def cleanup_expired_auth_task() -> None:
+    """Destroy expired or used codes and abandoned sign-ups, as /privacy promises."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from accounts.models import EmailVerification, PendingSocialLogin
+    from accounts.views import EMAIL_RESEND_WAIT, PENDING_SOCIAL_LOGIN_TTL
+
+    now = timezone.now()
+    codes, _ = EmailVerification.objects.filter(
+        Q(is_used=True) | Q(expires_at__lt=now),
+        created_at__lt=now - EMAIL_RESEND_WAIT,  # newer rows still hold the resend wait
+    ).delete()
+    pending, _ = PendingSocialLogin.objects.filter(
+        created_at__lt=now - PENDING_SOCIAL_LOGIN_TTL,
+    ).delete()
+    logger.info('Auth cleanup completed: codes=%d, pending_logins=%d', codes, pending)
 
 
 @shared_task(ignore_result=True)

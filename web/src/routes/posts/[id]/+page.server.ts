@@ -94,7 +94,7 @@ export const actions: Actions = {
 		);
 
 		if (isApiError(result)) return fail(400, { errors: result.errors });
-		redirect(303, '/posts');
+		redirect(303, '/community');
 	},
 
 	verifyEdit: async ({ params, request, locals }) => {

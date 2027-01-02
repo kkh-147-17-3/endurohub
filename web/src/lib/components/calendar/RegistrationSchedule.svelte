@@ -67,7 +67,7 @@
 	time, span { white-space: nowrap; }
 	time { font-weight: 700; min-width: 60px; font-size: var(--text-xs); }
 	.today { color: var(--text-accent); }
-	.closing { color: var(--status-closing-fg); }
+	.closing { color: var(--caution); }
 	strong { flex: 1; min-width: 0; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 	@media (hover: hover) and (pointer: fine) {
 		a:hover strong, button:hover { text-decoration: underline; text-underline-offset: 3px; }

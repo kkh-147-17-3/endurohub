@@ -52,7 +52,7 @@
 					link.download = imageName;
 					link.click();
 					trackRaceAction('plan_save');
-					message = '이미지 다운로드를 시작했어요.';
+					message = '이미지 다운로드를 시작했습니다.';
 				} finally {
 					// Allow the browser to finish opening the local download.
 					setTimeout(() => URL.revokeObjectURL(href), 30000);
@@ -63,7 +63,7 @@
 				if (outcome === 'shared') trackRaceAction('plan_share');
 				if (outcome === 'copied') {
 					trackRaceAction('plan_copy');
-					message = '구간표를 복사했어요. 원하는 곳에 붙여넣으세요.';
+					message = '구간표를 복사했습니다. 원하는 곳에 붙여넣으세요.';
 				}
 				if (outcome === 'manual') {
 					message = '아래 구간표를 선택해 직접 복사하세요.';
@@ -72,7 +72,7 @@
 			}
 		} catch {
 			if (id !== revision) return;
-			message = '이미지를 저장하지 못했어요. 다시 시도하거나 아래 구간표를 복사하세요.';
+			message = '이미지를 저장하지 못했습니다. 다시 시도하거나 아래 구간표를 복사하세요.';
 			manual = true;
 		} finally {
 			if (id === revision) busy = false;

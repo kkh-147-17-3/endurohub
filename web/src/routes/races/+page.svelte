@@ -244,7 +244,7 @@
     .empty a { margin-top: var(--sp-4); }
     .results-head > span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
     .comparing {
-        position: sticky; top: var(--header-height); z-index: 10; background: var(--bg-section);
+        position: sticky; top: var(--header-height); z-index: var(--z-sticky); background: var(--bg-section);
         padding-block: var(--sp-2);
         margin-block: calc(var(--sp-5) - var(--sp-2)) calc(var(--sp-3) - var(--sp-2));
     }

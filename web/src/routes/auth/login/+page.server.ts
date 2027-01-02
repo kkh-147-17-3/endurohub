@@ -1,8 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { apiFetch } from '$lib/api';
 import { APP_URL } from '$lib/env';
-import { AUTH_RETURN_COOKIE, authReturnPath, raceContext } from '$lib/auth-return';
+import { AUTH_RETURN_COOKIE, OAUTH_STATE_COOKIE, authReturnPath, raceContext } from '$lib/auth-return';
 import type { OAuthLoginResponse } from '$lib/types';
 
 const providerHosts: Record<string, string> = {
@@ -42,6 +43,16 @@ export const actions: Actions = {
 		} catch {
 			return fail(502, { error: '소셜 계정에 연결할 수 없습니다. 다시 시도해 주세요.' });
 		}
+
+		const state = randomBytes(32).toString('base64url');
+		target.searchParams.set('state', state);
+		cookies.set(OAUTH_STATE_COOKIE, `${provider}:${state}`, {
+			path: '/auth',
+			httpOnly: true,
+			secure: url.protocol === 'https:',
+			sameSite: 'lax',
+			maxAge: 60 * 10
+		});
 
 		const path = returnFrom(url);
 		const returnTo = path === '/mypage' && form.get('section') === 'email-settings'

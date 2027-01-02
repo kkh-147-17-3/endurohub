@@ -43,7 +43,7 @@
         border: 1px solid var(--line);
         background: var(--paper-0);
         font-family: var(--font-mono);
-        font-size: 11px;
+        font-size: var(--text-xs);
         color: var(--text-strong);
         text-decoration: none;
         line-height: 1.3;

@@ -56,7 +56,7 @@
         right: 0;
         top: var(--header-height);
         height: 2px;
-        z-index: 60; /* above the nav (z-50) */
+        z-index: var(--z-progress);
         overflow: hidden;
         pointer-events: none;
         background: transparent;

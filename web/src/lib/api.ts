@@ -88,7 +88,6 @@ export async function apiFetch<T>(
 		}
 	}
 
-	console.log(`[apiFetch] ${options.method || 'GET'} ${url}`);
 	let response: Response;
 	try {
 		response = await fetch(url, fetchOptions);

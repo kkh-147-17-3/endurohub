@@ -27,7 +27,7 @@
 				trackRaceAction('compare_share');
 			} else {
 				await navigator.clipboard.writeText(url);
-				message = '비교표 링크를 복사했어요.';
+				message = '비교표 링크를 복사했습니다.';
 				trackRaceAction('compare_copy');
 			}
 		} catch (error) {

@@ -15,7 +15,7 @@
 
 	const omissions = $derived([
 		overview.cancelled && `취소 ${overview.cancelled}개`,
-		overview.underReview && `일정 확인 중 ${overview.underReview}개`
+		overview.underReview && `일정 확인 필요 ${overview.underReview}개`
 	].filter(Boolean).join(', '));
 </script>
 
@@ -51,7 +51,7 @@
 		{/each}
 	</nav>
 	{#if omissions}
-		<p class="omissions">{omissions}는 아래 ‘다른 대회 보기’에서 확인할 수 있습니다.</p>
+		<p class="omissions">{omissions}는 아래 ‘취소·일정 확인 필요’에서 확인할 수 있습니다.</p>
 	{/if}
 </section>
 
@@ -68,15 +68,15 @@
 		display: grid; place-content: center; gap: 2px; min-height: 46px; padding: 4px 2px;
 		border-radius: var(--r-2); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out);
 	}
-	.m-lbl { font-size: 11px; color: var(--text-muted); }
+	.m-lbl { font-size: var(--text-xs); color: var(--text-muted); }
 	.month-tile button:hover, .month-tile button:focus-visible { background: var(--paper-100); }
 	.month-tile button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 	.month-tile button[aria-pressed="true"] .m-lbl,
 	.month-tile button[aria-pressed="true"] strong { color: #fff; }
 	.month-tile strong { color: var(--text-strong); font-size: 15px; font-weight: 700; }
-	.month-tile.empty strong { color: var(--text-faint); font-size: 11px; font-weight: 500; }
+	.month-tile.empty strong { color: var(--text-faint); font-size: var(--text-xs); font-weight: 500; }
 	.month-strip a {
-		padding: 2px 0; font-size: 11px; color: var(--text-faint); text-decoration: none;
+		padding: 4px 0; font-size: var(--text-xs); color: var(--text-faint); text-decoration: none;
 	}
 	.month-strip a:hover, .month-strip a:focus-visible { color: var(--text-accent); text-decoration: underline; }
 	.omissions { margin-top: 6px; color: var(--text-muted); font-size: var(--text-xs); }

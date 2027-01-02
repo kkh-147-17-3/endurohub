@@ -54,7 +54,7 @@ function opened(name: string, path: string, steps: string[], expected = dialog, 
 	};
 }
 
-export const Filter = opened('연간 대회 필터', annual, ['.filter-button']);
+export const Filter = opened('연간 대회 필터', annual, ['.filter-inline']);
 export const MobileMenu = {
 	...opened('전체 메뉴', annual, ['.eh-tabbar__item[aria-haspopup="dialog"]']),
 	globals: { viewport: { value: 'phone', isRotated: false } }

@@ -550,7 +550,7 @@
     .post-hd h1 {
         min-width: 0;
         overflow-wrap: anywhere;
-        max-width: 760px;
+        max-width: var(--container-reading);
         font-size: clamp(24px, 3vw, 34px);
         font-weight: var(--w-display);
         letter-spacing: var(--track-display);
@@ -582,7 +582,7 @@
         border-radius: var(--r-1);
         display: grid;
         place-items: center;
-        font-size: 11px;
+        font-size: var(--text-xs);
         font-weight: 800;
         background: var(--paper-0);
     }
@@ -590,7 +590,7 @@
     /* Overflow menu */
     .menu-wrap { position: relative; }
     .menu-list {
-        position: absolute; top: calc(100% + var(--sp-2)); right: 0; z-index: 20;
+        position: absolute; top: calc(100% + var(--sp-2)); right: 0; z-index: var(--z-sticky);
         list-style: none; margin: 0;
         width: min(152px, calc(100vw - 64px));
     }

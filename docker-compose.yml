@@ -22,6 +22,7 @@ services:
     environment: &api-env
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-api
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://www.endurohub.kr}
       DATABASE_HOST: ${DATABASE_HOST:-localhost}
       DATABASE_PORT: ${DATABASE_PORT:-5432}
       DATABASE_NAME: ${DATABASE_NAME:-endurohub}

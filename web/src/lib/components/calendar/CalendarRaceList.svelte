@@ -227,9 +227,6 @@
 						<span class="row-status">
 							{#if byDeadline && deadline != null && deadline >= 0}
 								<Badge status="closing">{deadline === 0 ? '오늘' : `D-${deadline}`}</Badge>
-							{:else if tabular && !showSport && race.status === 'registration_open' && !race.registrationReview && !race.scheduleUnderReview}
-								<Badge status="open">접수 중</Badge>
-								{#if deadline != null && deadline >= 0}<span class="row-deadline eh-data">{deadline === 0 ? '오늘 마감' : `마감 D-${deadline}`}</span>{/if}
 							{:else if registration.status === 'closing' && deadline != null && deadline >= 0}
 								<Badge status="closing">마감 임박</Badge>
 								<span class="row-deadline eh-data">{deadline === 0 ? '오늘 마감' : `마감 D-${deadline}`}</span>
@@ -365,7 +362,7 @@
 	.race-day { color: var(--text-body); font-size: 13px; font-weight: 600; }
 	.race-day time { white-space: nowrap; }
 	.row-status { flex: none; display: grid; justify-items: end; gap: 4px; }
-	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: 11px; }
+	.row-status :global(.eh-badge) { height: auto; min-height: 22px; padding-inline: 6px; font-size: var(--text-xs); }
 	.row-deadline { color: var(--text-muted); font-size: 12px; font-weight: 500; }
 	.table-head, .table-meta, .table-fee, .table-course { display: none; }
 	.agenda { border-block: var(--border-hair); }

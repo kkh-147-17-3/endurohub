@@ -56,7 +56,7 @@
 </script>
 
 {#if info.lastPage > 1}
-    <nav aria-label="페이지 네비게이션" class="arena-pagination">
+    <nav aria-label="페이지 네비게이션" class="pagination">
         {#if showInfo}
             <div class="pag-info">
                 {#if info.from && info.to}
@@ -124,7 +124,7 @@
 {/if}
 
 <style>
-    .arena-pagination {
+    .pagination {
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -133,7 +133,7 @@
     }
     .pag-info {
         font-family: var(--font-mono);
-        font-size: 11px;
+        font-size: var(--text-xs);
         letter-spacing: 0.5px;
         color: var(--text-muted);
     }
@@ -151,8 +151,8 @@
         align-items: center;
         justify-content: center;
         gap: 6px;
-        min-width: 36px;
-        height: 36px;
+        min-width: 40px;
+        height: 40px;
         padding: 0 10px;
         border: 1px solid var(--line);
         background: var(--paper-0);
@@ -176,7 +176,7 @@
         border-color: var(--text-strong);
     }
     .pag-btn-page {
-        min-width: 36px;
+        min-width: 40px;
         padding: 0;
     }
     .pag-icon {
@@ -212,7 +212,7 @@
         align-items: center;
         justify-content: center;
         min-width: 24px;
-        height: 36px;
+        height: 40px;
         font-family: var(--font-mono);
         font-size: 12px;
         color: var(--text-faint);

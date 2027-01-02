@@ -16,6 +16,8 @@ FIELD_NAMES = {
     'nickname': '닉네임', 'email_verified': '이메일 인증', 'email_updates_opt_in': '소식 수신 동의',
     'distance': '거리', 'is_personal_best': '개인 최고 기록', 'is_public': '공개 여부',
     'record_date': '기록일', 'provider': '로그인 서비스', 'email': '이메일', 'code': '인증 코드',
+    'policies_agreed_at': '약관 동의일시', 'terms_version': '동의한 이용약관',
+    'privacy_version': '동의한 개인정보처리방침', 'failed_attempts': '코드 오입력 횟수',
     'is_used': '사용 여부', 'expires_at': '만료일시', 'verification_expires_at': '인증 만료일시',
     'category': '분류', 'pinned': '상단 고정', 'published_at': '게시일시', 'notice': '공지사항',
     'scheduler': '실행 일정', 'interval': '반복 간격', 'one_off': '한 번만 실행',

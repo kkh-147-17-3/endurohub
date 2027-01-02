@@ -176,17 +176,17 @@
 					{#if ended}
 						{participation.completed ? '같은 대회의 리뷰와 완주 기록이 남아 있습니다.' : '현재 같은 대회의 리뷰와 완주 기록을 함께 찾을 수 없습니다.'}
 					{:else if participation.completed}
-						응모 조건을 모두 완료했어요.
+						응모 조건을 모두 완료했습니다.
 					{:else}
-						참여 기간 안에 두 조건을 모두 완료하면 자동으로 응모돼요.
+						참여 기간 안에 두 조건을 모두 완료하면 자동으로 응모됩니다.
 					{/if}
 				</p>
 			</div>
 		{:else if data.statusUnavailable}
-			<p role="status">리뷰와 완주 기록을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>
+			<p role="status">리뷰와 완주 기록을 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.</p>
 		{:else}
 			<div class="login-prompt">
-				<p>로그인하면 내 리뷰와 대회 기록을 바로 확인할 수 있어요.</p>
+				<p>로그인하면 내 리뷰와 대회 기록을 바로 확인할 수 있습니다.</p>
 				<SignInForm returnTo={COFFEE_EVENT.href}>
 					<button type="submit" class="eh-btn eh-btn--signal eh-btn--md">로그인하고 확인하기</button>
 				</SignInForm>
@@ -277,7 +277,7 @@
 
 	.event-facts dt {
 		color: var(--text-faint);
-		font-size: 11px;
+		font-size: var(--text-xs);
 		font-weight: 700;
 	}
 
@@ -340,7 +340,7 @@
 		border-radius: 50%;
 		color: var(--text-faint);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: var(--text-xs);
 		font-weight: 800;
 	}
 

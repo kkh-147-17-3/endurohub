@@ -43,6 +43,17 @@ test('noindex policy pages omit canonical while retaining their robots directive
     }
 });
 
+test('policy pages number their headings the same way', async () => {
+    for (const path of ['/privacy', '/terms']) {
+        const { html } = await getPage(path);
+        const main = html.split('<main')[1].split('</main>')[0].replace(/<!--[\s\S]*?-->/g, '');
+        const numbers = [...main.matchAll(/<span class="sec-num[^"]*">([^<]+)<\/span>/g)].map(m => m[1]);
+        assert.equal(numbers.length, main.match(/<h2\b/g).length, path);
+        assert.deepEqual(numbers, numbers.map((_, i) => String(i + 1).padStart(2, '0')), path);
+        assert.doesNotMatch(main, /<h2[^>]*>\s*\d+\./, path);
+    }
+});
+
 test('public tools keep their canonical URLs and submit return paths without crawlable login variants', async () => {
     for (const path of tools) {
         const { html, head, headers } = await getPage(path);
@@ -68,7 +79,10 @@ test('a legacy login URL retains the tool return path through the OAuth handoff'
         body: new URLSearchParams({ provider: 'google' }), redirect: 'manual'
     });
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get('location'), authorizeUrl);
+    const location = new URL(response.headers.get('location'));
+    assert.ok(location.searchParams.get('state'));
+    location.search = '';
+    assert.equal(location.href, authorizeUrl);
     const cookie = response.headers.getSetCookie().find(value => value.startsWith(AUTH_RETURN_COOKIE + '='));
     assert.equal(decodeURIComponent(cookie?.split(';')[0] ?? ''), AUTH_RETURN_COOKIE + '=' + path);
 });

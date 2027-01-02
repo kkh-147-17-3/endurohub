@@ -125,26 +125,18 @@
 
             <div class="shortcuts">
                 <a href="/mypage/favorites" class="v-card shortcut">
-                    <span class="sh-num eh-data" aria-hidden="true">01</span>
-                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">관심 대회</span>
                     <span class="sh-meta">저장한 대회 보기</span>
                 </a>
                 <a href="/" class="v-card shortcut">
-                    <span class="sh-num eh-data" aria-hidden="true">02</span>
-                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">캘린더</span>
                     <span class="sh-meta">내 종목 일정 보기</span>
                 </a>
                 <a href="/tools/pace-calculator" class="v-card shortcut">
-                    <span class="sh-num eh-data" aria-hidden="true">03</span>
-                    <span class="sh-arrow" aria-hidden="true">↗</span>
                     <span class="sh-label">페이스 도구</span>
                     <span class="sh-meta">목표 페이스 계산</span>
                 </a>
-                <a href="/posts" class="v-card shortcut">
-                    <span class="sh-num eh-data" aria-hidden="true">04</span>
-                    <span class="sh-arrow" aria-hidden="true">↗</span>
+                <a href="/community" class="v-card shortcut">
                     <span class="sh-label">커뮤니티</span>
                     <span class="sh-meta">훈련 일지 · 자유 게시판</span>
                 </a>
@@ -337,7 +329,7 @@
         align-items: center;
         height: 22px;
         padding: 0 8px;
-        font-size: 11px;
+        font-size: var(--text-xs);
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
@@ -396,33 +388,16 @@
     }
     .shortcut {
         padding: 18px 20px;
-        min-height: 120px;
         display: flex;
         flex-direction: column;
-        position: relative;
         text-decoration: none;
         color: var(--text-strong);
     }
     .shortcut:hover { border-color: var(--ink-900); transform: translateY(-2px); box-shadow: var(--shadow-card-hover); }
-    .sh-num {
-        font-size: var(--text-micro);
-        font-weight: var(--w-strong);
-        letter-spacing: var(--track-micro);
-        color: var(--text-faint);
-    }
-    .sh-arrow {
-        position: absolute;
-        top: 14px;
-        right: 18px;
-        color: var(--text-faint);
-        font-size: 15px;
-    }
-    .shortcut:hover .sh-arrow { color: var(--text-strong); }
     .sh-label {
         font-size: 16px;
         font-weight: 700;
         letter-spacing: var(--track-heading);
-        margin-top: auto;
         color: var(--text-strong);
     }
     .sh-meta {

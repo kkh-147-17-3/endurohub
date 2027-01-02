@@ -129,7 +129,7 @@
 		padding-block: var(--sp-2) var(--sp-12);
 	}
 	.wrap {
-		max-width: 760px;
+		max-width: var(--container-reading);
 		margin: 0 auto;
 	}
 
