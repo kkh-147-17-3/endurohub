@@ -2,6 +2,7 @@
     import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { onMount } from 'svelte';
     import { track } from '$lib/analytics';
+    import { serializeJsonLd } from '$lib/seo/race-event';
     import type { Race, SportOption } from '$lib/types';
     import CalendarBoard from '$lib/components/calendar/CalendarBoard.svelte';
 
@@ -35,7 +36,7 @@
         name="description"
         content="엔듀로허브에서 국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 일정을 캘린더와 리스트로 확인하세요."
     />
-    {@html `<script type="application/ld+json">${JSON.stringify(websiteSchema)}</script>`}
+    {@html `<script type="application/ld+json">${serializeJsonLd(websiteSchema)}</script>`}
 </svelte:head>
 
 <ShareMeta

@@ -7,6 +7,7 @@
     import type { ApiErrors, NicknameSetupResponse } from '$lib/types';
     import PersonalRecords from './PersonalRecords.svelte';
     import { emailOptions } from './email-settings';
+    import { updateUnlessError } from '$lib/form-result';
 
     let { data, form }: PageProps = $props();
 
@@ -14,7 +15,8 @@
     let emailUpdatesOptIn = $derived(form?.preferences?.email_updates_opt_in ?? user.emailUpdatesOptIn ?? false);
     let isSubmitting = $state(false);
     let edited = $state(false);
-    let errorMessage = $derived(Object.values(form?.errors ?? {}).flat()[0]);
+    let requestError = $state('');
+    let errorMessage = $derived(requestError || (!edited && Object.values(form?.errors ?? {}).flat()[0]));
 
     let savedNickname = $state('');
     let nextNickname = $state('');
@@ -153,13 +155,14 @@
                 method="POST"
                 class="notif-form"
                 style="margin-top: var(--sp-4)"
-                onchange={() => edited = true}
+                onchange={() => { edited = true; requestError = ''; }}
                 use:enhance={() => {
                     isSubmitting = true;
-                    return async ({ update }) => {
+                    requestError = '';
+                    return async ({ result, update }) => {
                         try {
-                            await update({ reset: false });
-                            edited = false;
+                            requestError = await updateUnlessError(result, () => update({ reset: false }));
+                            edited = !!requestError;
                         } finally {
                             isSubmitting = false;
                         }
@@ -217,7 +220,7 @@
 
                 {#if !edited && form?.successMessage}
                     <div class="status-bar ok" role="status">{form.successMessage}</div>
-                {:else if !edited && errorMessage}
+                {:else if errorMessage}
                     <div class="status-bar err" role="alert">{errorMessage}</div>
                 {/if}
 

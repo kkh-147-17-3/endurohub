@@ -83,8 +83,11 @@ def check_rate_limit(ip_hash: str, action: str, max_attempts: int, window_second
     Returns (allowed: bool, remaining: int).
     """
     cache_key = f'{action}_rate_limit:{ip_hash}'
-    current = cache.get(cache_key, 0)
-    if current >= max_attempts:
-        return False, 0
-    cache.set(cache_key, current + 1, window_seconds)
-    return True, max_attempts - current - 1
+    # Count first and decide afterwards, so simultaneous requests cannot all read the same value.
+    cache.add(cache_key, 0, window_seconds)
+    try:
+        attempts = cache.incr(cache_key)
+    except ValueError:  # The window ended between the two calls.
+        cache.set(cache_key, 1, window_seconds)
+        attempts = 1
+    return attempts <= max_attempts, max(max_attempts - attempts, 0)

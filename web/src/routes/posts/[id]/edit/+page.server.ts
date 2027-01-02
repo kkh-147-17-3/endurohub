@@ -6,12 +6,12 @@ import type { PostUpdateResponse, PostRacesResponse, ApiErrors } from '$lib/type
 export const load: PageServerLoad = async ({ params, url }) => {
 	const editToken = url.searchParams.get('token');
 	if (!editToken) {
-		redirect(303, `/posts/${params.id}`);
+		redirect(303, `/posts/${encodeURIComponent(params.id)}`);
 	}
 
 	// Fetch post detail and available races in parallel
 	const [postData, racesData] = await Promise.all([
-		apiFetch<{ post: import('$lib/types').Post }>(`/posts/${params.id}/`),
+		apiFetch<{ post: import('$lib/types').Post }>(`/posts/${encodeURIComponent(params.id)}/`),
 		apiFetch<PostRacesResponse>('/posts/races/')
 	]);
 
@@ -61,12 +61,12 @@ export const actions: Actions = {
 		});
 
 		const result = await apiFetch<PostUpdateResponse | ApiErrors>(
-			`/posts/${params.id}/`,
+			`/posts/${encodeURIComponent(params.id)}/`,
 			{ method: 'PUT', body: apiFormData, authToken: locals.authToken }
 		);
 
 		if (isApiError(result)) return fail(400, { errors: result.errors });
 
-		redirect(303, `/posts/${params.id}`);
+		redirect(303, `/posts/${encodeURIComponent(params.id)}`);
 	}
 };

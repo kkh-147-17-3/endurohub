@@ -82,7 +82,8 @@ class NoticeCommentSerializer(serializers.ModelSerializer[NoticeComment]):
     def get_replies(self, obj: NoticeComment) -> Any:
         if obj.parent_id is not None:
             return []
-        replies = obj.replies.select_related('user__profile').order_by('created_at')
+        # Sorting in Python keeps the prefetched rows.
+        replies = sorted(obj.replies.all(), key=lambda reply: reply.created_at)
         return NoticeCommentSerializer(replies, many=True, context=self.context).data
 
     def get_is_owner(self, obj: NoticeComment) -> bool:

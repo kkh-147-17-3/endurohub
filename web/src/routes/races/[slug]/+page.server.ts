@@ -2,7 +2,7 @@ import type { PageServerLoad, Actions } from './$types';
 import { env } from '$env/dynamic/private';
 import { apiFetch, isApiError } from '$lib/api';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { raceCanonicalPath } from '$lib/seo/race-url';
+import { raceApiSegment, raceCanonicalPath } from '$lib/seo/race-url';
 import { firstCardVariant } from '$lib/server/first-card';
 import introductions from '$lib/server/race-intros.json';
 import type {
@@ -13,7 +13,7 @@ import type {
 } from '$lib/types';
 
 export const load: PageServerLoad = async ({ params, locals, url, request, setHeaders }) => {
-	const data = await apiFetch<RaceDetailResponse>(`/races/${params.slug}/`, {
+	const data = await apiFetch<RaceDetailResponse>(`/races/${raceApiSegment(params.slug)}/`, {
 		headers: request.method === 'HEAD' ? { 'X-Forwarded-Method': 'HEAD' } : undefined,
 		clientIp: locals.clientIp,
 		authToken: locals.authToken || undefined,
@@ -78,7 +78,7 @@ export const actions: Actions = {
 		};
 
 		const result = await apiFetch<ReviewCreateResponse | ApiErrors>(
-			`/races/${params.slug}/reviews/`,
+			`/races/${raceApiSegment(params.slug)}/reviews/`,
 			{
 				method: 'POST',
 				body,

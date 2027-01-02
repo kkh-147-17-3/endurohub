@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import date
 from io import StringIO
 from typing import Any
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.test import TransactionTestCase, override_settings
@@ -22,6 +23,8 @@ def course(label: str = '일반', price: int = 50000, *, name: str = '5km') -> d
 @override_settings(ADMIN_SECRET='test')
 class FeeReviewTests(TransactionTestCase):
     def setUp(self) -> None:
+        # Page views are saved on a thread, which locks the SQLite table these tests write to.
+        self.enterContext(patch('races.views.track'))
         invalidate_listings()
         self.addCleanup(invalidate_listings)
         self.race = Race.objects.create(

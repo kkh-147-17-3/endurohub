@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import logging
 import re
 from datetime import date, time
 from pathlib import Path
@@ -14,6 +15,8 @@ from pydantic import BaseModel, Field
 from . import config
 from .llm import _get_llm
 from .timeline_sources import collect
+
+logger = logging.getLogger("marathon_crawler")
 
 
 class Milestone(BaseModel):
@@ -154,6 +157,7 @@ def proposals(race, documents, issues, *, llm=False, notices=None):
                     found[key] = dict(race_id=race['id'], title=race['title'], race_date=race['raceDate'],
                                source=url, **event.model_dump(mode='json'))
         except Exception as exc:
+            config.log_failure(logger, '일정 판독 실패', exc)
             issues.append({'source_url': url, 'message': type(exc).__name__})
 
     for key, row in found.items():

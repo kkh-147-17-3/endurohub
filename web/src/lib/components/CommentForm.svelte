@@ -33,7 +33,6 @@
         const key = draftKey;
         try {
             nickname = localStorage.getItem('nickname') ?? '';
-            password = localStorage.getItem('commentPassword') ?? '';
             content = sessionStorage.getItem(key) ?? '';
         } catch { /* Storage is optional. */ }
     });
@@ -56,7 +55,6 @@
         const submitted = content;
         try {
             if (nickname) localStorage.setItem('nickname', nickname);
-            if (password) localStorage.setItem('commentPassword', password);
         } catch { /* Storage is optional. */ }
 
         try {

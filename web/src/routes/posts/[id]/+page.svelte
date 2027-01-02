@@ -69,12 +69,8 @@
     let menuOpen = $state(false);
 
     // ── Like state ──────────────────────────────────────────────────
-    let hasLiked  = $state(false);
-    let likeCount = $state(0);
-    $effect(() => {
-        hasLiked  = data.hasLiked;
-        likeCount = data.post.likeCount;
-    });
+    let hasLiked  = $derived(data.hasLiked);
+    let likeCount = $derived(data.post.likeCount);
     const pendingLikes = new SvelteSet<number>();
     const isLiking = $derived(pendingLikes.has(post.id));
     let destroyed = false;
@@ -134,10 +130,6 @@
         if (isOwner && !deleting) {
             void submitAction();
             return;
-        }
-        if (!isOwner) {
-            try { password = localStorage.getItem('postPassword') ?? ''; }
-            catch { /* Storage is optional. */ }
         }
         actionOpen = true;
     }

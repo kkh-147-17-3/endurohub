@@ -4,6 +4,7 @@ from html import unescape
 from typing import Any
 from unicodedata import category
 
+from django.db.models import Prefetch
 from django.utils import timezone
 
 from rest_framework import serializers
@@ -60,7 +61,8 @@ class PostCommentSerializer(serializers.ModelSerializer[PostComment]):
     def get_replies(self, obj: PostComment) -> Any:
         if obj.parent_id is not None:
             return []
-        replies = obj.replies.all().order_by('created_at')
+        # Sorting in Python keeps the prefetched rows.
+        replies = sorted(obj.replies.all(), key=lambda reply: reply.created_at)
         return PostCommentSerializer(replies, many=True, context=self.context).data
 
 
@@ -118,7 +120,9 @@ class PostSerializer(serializers.ModelSerializer[Post]):
             return None
         root_comments = obj.comments.filter(
             parent_id__isnull=True
-        ).prefetch_related('replies').order_by('-created_at')
+        ).select_related('user__profile').prefetch_related(
+            Prefetch('replies', PostComment.objects.select_related('user__profile').order_by('created_at')),
+        ).order_by('-created_at')
         return PostCommentSerializer(root_comments, many=True, context=self.context).data
 
     def get_is_owner(self, obj: Post) -> bool:

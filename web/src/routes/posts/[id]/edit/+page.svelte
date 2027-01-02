@@ -2,31 +2,36 @@
     import Select from '$lib/components/eh/Select.svelte';
     import { browser } from '$app/environment';
     import { enhance } from '$app/forms';
+    import { untrack } from 'svelte';
+    import { updateUnlessError } from '$lib/form-result';
     import RaceTagSelector from '$lib/components/RaceTagSelector.svelte';
     import PostTitleInput from '$lib/components/PostTitleInput.svelte';
     import RichEditor from '$lib/components/RichEditor.svelte';
 
     let { data, form } = $props();
 
-    let nickname    = $state('');
-    let title       = $state('');
-    let content     = $state('');
-    let textLength  = $state(0);
-    let category    = $state('');
-    let selectedRaceIds = $state<number[]>([]);
-
-    $effect(() => {
-        nickname        = data.post.nickname === '익명' ? '' : data.post.nickname;
-        title           = data.post.title;
-        content         = data.post.content;
-        category        = data.post.category || '';
-        selectedRaceIds = data.post.taggedRaces?.map((r: { id: number }) => r.id) || [];
+    // Reloaded data keeps the edits. Only another post replaces them.
+    const postId = $derived(data.post.id);
+    const saved  = $derived.by(() => {
+        void postId;
+        return untrack(() => data.post);
     });
+    let nickname    = $derived(saved.nickname === '익명' ? '' : saved.nickname);
+    let title       = $derived(saved.title);
+    let content     = $derived(saved.content);
+    let textLength  = $state(0);
+    let category    = $derived<string>(saved.category || '');
+    let selectedRaceIds = $derived<number[]>(saved.taggedRaces?.map((r: { id: number }) => r.id) || []);
 
     let isSubmitting = $state(false);
     let isUploading = $state(false);
 
+    let requestError = $state('');
+
     let errors = $derived(flattenErrors(form?.errors));
+    const formErrors = $derived([requestError, ...Object.entries(errors)
+        .filter(([key]) => !['title', 'content', 'raceIds', 'race_ids', 'images', 'removeImages'].includes(key))
+        .map(([, message]) => message)].filter(Boolean));
 
     function flattenErrors(errs: Record<string, string[]> | undefined): Record<string, string> {
         if (!errs) return {};
@@ -39,13 +44,14 @@
 
     function handleEnhance() {
         isSubmitting = true;
+        requestError = '';
         try {
             if (nickname) localStorage.setItem('nickname', nickname);
         } catch { /* Storage is optional. */ }
 
-        return async ({ update }: { update: () => Promise<void> }) => {
+        return async ({ result, update }: { result: { type: string }; update: () => Promise<void> }) => {
             isSubmitting = false;
-            await update();
+            requestError = await updateUnlessError(result, update);
         };
     }
 </script>
@@ -159,8 +165,10 @@
             <input type="hidden" name="race_ids" value={raceId} />
         {/each}
 
-        {#if errors.password}
-            <div class="error-box" role="alert">{errors.password}</div>
+        {#if formErrors.length}
+            <div class="error-box" role="alert">
+                {#each formErrors as message}<p>{message}</p>{/each}
+            </div>
         {/if}
 
         <div class="submit-row">

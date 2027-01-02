@@ -7,6 +7,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
@@ -19,6 +20,8 @@ SIGN_UP_SEND = '/api/v1/auth/pending/email/send/'
 SIGN_UP_VERIFY = '/api/v1/auth/pending/email/verify/'
 
 
+# These tests move the in-memory cache's clock, so they need it even where CI provides Redis.
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
 class SignUpPolicyTests(APITestCase):
     def setUp(self) -> None:
         cache.clear()

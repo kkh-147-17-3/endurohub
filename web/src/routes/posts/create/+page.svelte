@@ -7,6 +7,8 @@
     import PostTitleInput from '$lib/components/PostTitleInput.svelte';
     import RichEditor from '$lib/components/RichEditor.svelte';
     import { track } from '$lib/analytics';
+    import { updateUnlessError } from '$lib/form-result';
+    import { tick } from 'svelte';
 
     let { data, form } = $props();
 
@@ -23,7 +25,13 @@
     let isSubmitting = $state(false);
     let isUploading = $state(false);
 
+    let requestError = $state('');
+
     let errors = $derived(flattenErrors(form?.errors));
+    // An expired login hides the guest fields, so their errors need a place too.
+    const formErrors = $derived([requestError, ...Object.entries(errors)
+        .filter(([key]) => !['title', 'content', 'raceIds', 'race_ids', ...(isLoggedIn ? [] : ['password'])].includes(key))
+        .map(([, message]) => message)].filter(Boolean));
 
     function flattenErrors(errs: Record<string, string[]> | undefined): Record<string, string> {
         if (!errs) return {};
@@ -37,17 +45,15 @@
     $effect(() => {
         try {
             const savedNickname = localStorage.getItem('nickname');
-            const savedPassword = localStorage.getItem('postPassword');
             if (savedNickname) nickname = savedNickname;
-            if (savedPassword) password = savedPassword;
         } catch { /* Storage is optional. */ }
     });
 
-    function handleEnhance() {
+    function handleEnhance({ formElement }: { formElement: HTMLFormElement }) {
         isSubmitting = true;
+        requestError = '';
         try {
             if (nickname) localStorage.setItem('nickname', nickname);
-            if (password) localStorage.setItem('postPassword', password);
         } catch { /* Storage is optional. */ }
 
         return async ({ result, update }: { result: { type: string; location?: string }; update: () => Promise<void> }) => {
@@ -61,7 +67,9 @@
                     race_count: selectedRaceIds.length,
                 });
             }
-            await update();
+            requestError = await updateUnlessError(result, update);
+            await tick();
+            formElement.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' });
         };
     }
 </script>
@@ -85,6 +93,12 @@
         use:enhance={handleEnhance}
         class="form-grid"
     >
+        {#if formErrors.length}
+            <div class="error-box" role="alert">
+                {#each formErrors as message}<p>{message}</p>{/each}
+            </div>
+        {/if}
+
         <!-- Nickname + Password (anonymous users) -->
         {#if !isLoggedIn}
             <div class="row row--two">
@@ -178,10 +192,6 @@
         {#each selectedRaceIds as raceId}
             <input type="hidden" name="race_ids" value={raceId} />
         {/each}
-
-        {#if errors.post}
-            <div class="error-box" role="alert">{errors.post}</div>
-        {/if}
 
         <div class="submit-row">
             <a href="/community" class="eh-btn eh-btn--md eh-btn--ghost">취소</a>

@@ -248,7 +248,7 @@
      * 문장 구조가 전부 같아서, 검색결과에서 서로 구분되지 않고 구글이 자주 다시 쓴다.
      * 자체 생성한 요약이 있으면 그쪽이 훨씬 나은 스니펫이므로 우선 쓴다.
      */
-    const metaDesc = $derived(() => {
+    const metaDesc = $derived.by(() => {
         if (underReview) return `${race.title} ${reviewLabel}. 참가 전 주최 측의 안내를 확인하세요.`;
         if (isCancelled) return `${race.title} — 대회가 취소되었습니다. 주최 측 공식 공지에서 취소 및 후속 안내를 확인하세요.`.substring(0, 160);
         if (guide) return clampAtWord(preview.description, 160);
@@ -682,7 +682,7 @@
 
 <svelte:head>
     <title>{race.title} | {titleDetail} - 엔듀로허브</title>
-    <meta name="description" content={metaDesc()} />
+    <meta name="description" content={metaDesc} />
     {#if !underReview && !data.canonicalSlug && eventSchema.location && race.raceDate && (!race.raceEndDate || race.raceEndDate >= race.raceDate)}
         {@html `<script type="application/ld+json">${serializeJsonLd(eventSchema)}</script>`}
     {/if}

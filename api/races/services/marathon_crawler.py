@@ -109,7 +109,11 @@ class MarathonCrawlerService:
         detailed_races = []
         for race in races:
             race_no = int(race['race_no'])
-            detail = self.crawl_detail(race_no)
+            try:
+                detail = self.crawl_detail(race_no)
+            except Exception:
+                logger.exception('Race detail crawl failed', extra={'race_no': race_no})
+                detail = None
             if detail:
                 detailed_races.append({**race, **detail})
             else:
@@ -913,13 +917,19 @@ class MarathonCrawlerService:
         created = 0
         updated = 0
         skipped = 0
+        failures: list[Exception] = []
         created_races = []
         updated_races = []
         review = []
 
         metrics: dict[str, Counter[str]] = {}
         for race_data in races:
-            result = save_func(race_data)
+            try:
+                result = save_func(race_data)
+            except Exception as exc:
+                logger.exception('Race save failed', extra={'race_no': race_data.get('race_no')})
+                failures.append(exc)
+                continue
             sport = getattr(result.get('race'), 'sport', None) or race_data.get('sport') or 'unknown'
             stats = metrics.setdefault(sport, Counter())
             stats['found'] += 1
@@ -944,6 +954,9 @@ class MarathonCrawlerService:
             log_message,
             extra={'total': len(races), 'created_count': created, 'updated_count': updated, 'skipped_count': skipped},
         )
+        if failures:
+            # Every other race is saved by now; the run itself still has to end as failed.
+            raise failures[0]
         return {
             'success': True,
             'total': len(races),

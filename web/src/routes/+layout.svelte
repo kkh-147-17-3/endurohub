@@ -14,6 +14,7 @@
     import { capturePostHogPageView, initPostHog, syncPostHogUser } from '$lib/posthog';
     import { recordBrowserVisit, track } from '$lib/analytics';
     import { guestFavorites, watchGuestFavorites } from '$lib/guest-favorites-store';
+    import { forgetGuestPasswords } from '$lib/guest-password';
     import { hasCalendarFilters, raceSearchHref, readCalendarFilters, readCalendarReturn } from '$lib/calendar-filters';
     import type { CalendarResponse } from '$lib/types';
     import SignInForm from '$lib/components/SignInForm.svelte';
@@ -175,6 +176,7 @@
     });
 
     onMount(watchGuestFavorites);
+    onMount(forgetGuestPasswords);
 
     onMount(() => {
         mounted = true;

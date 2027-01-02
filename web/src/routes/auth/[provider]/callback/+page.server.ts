@@ -1,9 +1,9 @@
 import type { PageServerLoad } from './$types';
-import { redirect } from '@sveltejs/kit';
-import { apiFetch } from '$lib/api';
+import { isRedirect, redirect } from '@sveltejs/kit';
+import { apiFetch, isApiError } from '$lib/api';
 import { APP_URL } from '$lib/env';
 import { AUTH_RETURN_COOKIE, OAUTH_STATE_COOKIE, authReturnPath, loginHref } from '$lib/auth-return';
-import type { OAuthCallbackResponse, OAuthPendingResponse } from '$lib/types';
+import type { ApiErrors, OAuthCallbackResponse, OAuthPendingResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ params, url, cookies }) => {
 	const { provider } = params;
@@ -36,13 +36,13 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 	try {
 		const body = { code, redirect_uri: redirectUri, state };
 
-		const result = await apiFetch<OAuthCallbackResponse | OAuthPendingResponse | { error: string }>(
+		const result = await apiFetch<OAuthCallbackResponse | OAuthPendingResponse | ApiErrors>(
 			`/auth/${provider}/callback/`,
 			{ method: 'POST', body }
 		);
 
-		if ('error' in result) {
-			return { ...context, error: (result as { error: string }).error };
+		if (isApiError(result)) {
+			return { ...context, error: Object.values(result.errors).flat()[0] || '로그인 처리 중 오류가 발생했습니다.' };
 		}
 
 		if ('pendingToken' in result) {
@@ -107,10 +107,7 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 		cookies.delete(AUTH_RETURN_COOKIE, { path: '/auth' });
 		redirect(303, returnTo);
 	} catch (err) {
-		// Check if it's a redirect (thrown by SvelteKit's redirect())
-		if (err && typeof err === 'object' && 'status' in err) {
-			throw err;
-		}
+		if (isRedirect(err)) throw err;
 		return { ...context, error: '로그인 처리 중 오류가 발생했습니다.' };
 	}
 };

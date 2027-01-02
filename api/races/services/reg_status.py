@@ -352,7 +352,7 @@ def update_registration_status(dry_run: bool = False, limit: int | None = None) 
             continue
         try:
             page_text = fetch_page_text(url)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
             logger.info('reg_status: page fetch failed', extra={'slug': race.slug, 'url': url, 'error': str(exc)})
             summary['errors'] += 1
             continue

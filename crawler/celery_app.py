@@ -13,7 +13,7 @@ from pathlib import Path
 
 from celery import Celery
 
-from . import config  # noqa: F401 — .env 로드 부수효과
+from . import config  # .env 로드 부수효과 포함
 
 
 def _broker_url() -> str:
@@ -75,6 +75,7 @@ def verify_race(snapshot):
         try:
             report = verify(snapshot)
         except Exception as exc:
+            config.log_failure(logging.getLogger(__name__), '공식 안내 확인 실패', exc)
             report['issues'].append({'message': type(exc).__name__})
     app.send_task('races.tasks.receive_verification', args=[snapshot, report], queue='celery',
                   ignore_result=True, argsrepr='(official verification,)')

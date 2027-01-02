@@ -307,10 +307,7 @@ class PostDetailUpdateDeleteView(APIView):
 
     def get(self, request: Request, pk: int) -> Response:
         try:
-            post = Post.objects.prefetch_related(
-                'races',
-                'comments__replies',
-            ).get(pk=pk)
+            post = Post.objects.prefetch_related('races').get(pk=pk)
         except Post.DoesNotExist:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -723,7 +720,7 @@ class PostLikeToggleView(APIView):
                     'message': '추천 횟수 제한에 도달했습니다. 잠시 후 다시 시도해주세요.',
                 }, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
-            PostLike.objects.create(post=post, ip_hash=ip_hash)
+            PostLike.objects.get_or_create(post=post, ip_hash=ip_hash)
             like_count = PostLike.objects.filter(post=post).count()
             return Response({
                 'success': True,

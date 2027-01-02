@@ -9,6 +9,28 @@ class OAuthError(Exception):
     pass
 
 
+def _request_json(label: str, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
+    """Turn every way a provider can fail into an ordinary login failure."""
+    send = httpx.post if method == 'POST' else httpx.get
+    try:
+        resp = send(url, **kwargs)
+        if resp.status_code != 200:
+            raise OAuthError(f'{label} failed: {resp.text}')
+        data = resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OAuthError(f'{label} failed: {exc}') from exc
+    if not isinstance(data, dict):
+        raise OAuthError(f'{label} failed: unexpected response')
+    return data
+
+
+def _account_id(label: str, data: dict[str, Any]) -> str:
+    """An empty ID would link every affected login to the same account."""
+    if not data.get('id'):
+        raise OAuthError(f'{label} returned no account ID')
+    return str(data['id'])
+
+
 def is_allowed_redirect_uri(provider: str, redirect_uri: object) -> bool:
     """Only our own callback page may receive an authorization code."""
     return isinstance(redirect_uri, str) and redirect_uri in {
@@ -32,31 +54,24 @@ class KakaoOAuth:
 
     @classmethod
     def exchange_code(cls, code: str, redirect_uri: str) -> dict[str, Any]:
-        resp = httpx.post(cls.TOKEN_URL, data={
+        return _request_json('Kakao token exchange', 'POST', cls.TOKEN_URL, data={
             'grant_type': 'authorization_code',
             'client_id': settings.KAKAO_CLIENT_ID,
             'client_secret': settings.KAKAO_CLIENT_SECRET,
             'redirect_uri': redirect_uri,
             'code': code,
         })
-        if resp.status_code != 200:
-            raise OAuthError(f'Kakao token exchange failed: {resp.text}')
-        data: dict[str, Any] = resp.json()
-        return data
 
     @classmethod
     def get_user_info(cls, access_token: str) -> dict[str, Any]:
-        resp = httpx.get(cls.USER_INFO_URL, headers={
+        data = _request_json('Kakao user info', 'GET', cls.USER_INFO_URL, headers={
             'Authorization': f'Bearer {access_token}',
         })
-        if resp.status_code != 200:
-            raise OAuthError(f'Kakao user info failed: {resp.text}')
-        data: dict[str, Any] = resp.json()
         account = data.get('kakao_account', {})
         profile = account.get('profile', {}) or data.get('properties', {})
         return {
             'provider': 'kakao',
-            'provider_uid': str(data['id']),
+            'provider_uid': _account_id('Kakao', data),
             'email': account.get('email', ''),
             'nickname': profile.get('nickname', ''),
             'profile_image': profile.get('profile_image_url', ''),
@@ -80,7 +95,7 @@ class NaverOAuth:
 
     @classmethod
     def exchange_code(cls, code: str, redirect_uri: str, state: str = '') -> dict[str, Any]:
-        resp = httpx.post(cls.TOKEN_URL, data={
+        return _request_json('Naver token exchange', 'POST', cls.TOKEN_URL, data={
             'grant_type': 'authorization_code',
             'client_id': settings.NAVER_CLIENT_ID,
             'client_secret': settings.NAVER_CLIENT_SECRET,
@@ -88,22 +103,15 @@ class NaverOAuth:
             'code': code,
             'state': state,
         })
-        if resp.status_code != 200:
-            raise OAuthError(f'Naver token exchange failed: {resp.text}')
-        data: dict[str, Any] = resp.json()
-        return data
 
     @classmethod
     def get_user_info(cls, access_token: str) -> dict[str, Any]:
-        resp = httpx.get(cls.USER_INFO_URL, headers={
+        data = _request_json('Naver user info', 'GET', cls.USER_INFO_URL, headers={
             'Authorization': f'Bearer {access_token}',
-        })
-        if resp.status_code != 200:
-            raise OAuthError(f'Naver user info failed: {resp.text}')
-        data: dict[str, Any] = resp.json().get('response', {})
+        }).get('response') or {}
         return {
             'provider': 'naver',
-            'provider_uid': data.get('id', ''),
+            'provider_uid': _account_id('Naver', data),
             'email': data.get('email', ''),
             'nickname': data.get('nickname', ''),
             'profile_image': data.get('profile_image', ''),
@@ -129,29 +137,22 @@ class GoogleOAuth:
 
     @classmethod
     def exchange_code(cls, code: str, redirect_uri: str) -> dict[str, Any]:
-        resp = httpx.post(cls.TOKEN_URL, data={
+        return _request_json('Google token exchange', 'POST', cls.TOKEN_URL, data={
             'grant_type': 'authorization_code',
             'client_id': settings.GOOGLE_CLIENT_ID,
             'client_secret': settings.GOOGLE_CLIENT_SECRET,
             'redirect_uri': redirect_uri,
             'code': code,
         })
-        if resp.status_code != 200:
-            raise OAuthError(f'Google token exchange failed: {resp.text}')
-        data: dict[str, Any] = resp.json()
-        return data
 
     @classmethod
     def get_user_info(cls, access_token: str) -> dict[str, Any]:
-        resp = httpx.get(cls.USER_INFO_URL, headers={
+        data = _request_json('Google user info', 'GET', cls.USER_INFO_URL, headers={
             'Authorization': f'Bearer {access_token}',
         })
-        if resp.status_code != 200:
-            raise OAuthError(f'Google user info failed: {resp.text}')
-        data: dict[str, Any] = resp.json()
         return {
             'provider': 'google',
-            'provider_uid': data.get('id', ''),
+            'provider_uid': _account_id('Google', data),
             'email': data.get('email', ''),
             'nickname': data.get('name', ''),
             'profile_image': data.get('picture', ''),

@@ -1,6 +1,9 @@
 """OpenAI Responses API extraction for race pages and organizer announcements."""
 
 import base64
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 from io import BytesIO
 from typing import Literal, TypeVar
@@ -8,7 +11,7 @@ from typing import Literal, TypeVar
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
-from openai import OpenAIError
+from openai import ContentFilterFinishReasonError, LengthFinishReasonError, OpenAIError
 from PIL import Image
 from pydantic import BaseModel, ValidationError
 
@@ -26,6 +29,24 @@ _Result = TypeVar("_Result", bound=BaseModel)
 
 class InvalidExtraction(RuntimeError):
     """The provider returned an answer but its structured fields did not validate."""
+
+
+class ProviderError(RuntimeError):
+    """The provider did not serve the request (credentials, quota, connection, rejected request)."""
+
+
+_provider_errors: ContextVar[list[ProviderError] | None] = ContextVar("provider_errors", default=None)
+
+
+@contextmanager
+def provider_errors() -> Iterator[list[ProviderError]]:
+    """Collect provider failures even when a caller skips them to keep its other findings."""
+    errors: list[ProviderError] = []
+    token = _provider_errors.set(errors)
+    try:
+        yield errors
+    finally:
+        _provider_errors.reset(token)
 
 
 class _PosterExtraction(BaseModel):
@@ -129,8 +150,13 @@ def _extract(prompt: str, model: type[_Result], image: bytes | tuple[bytes, ...]
         ])
     except (OutputParserException, ValidationError) as exc:
         raise InvalidExtraction(f"OpenAI 대회 정보 추출 실패 ({type(exc).__name__})") from None
-    except OpenAIError as exc:
+    except (ContentFilterFinishReasonError, LengthFinishReasonError) as exc:
         raise RuntimeError(f"OpenAI 대회 정보 추출 실패 ({type(exc).__name__})") from None
+    except OpenAIError as exc:
+        error = ProviderError(f"OpenAI 대회 정보 추출 실패 ({type(exc).__name__})")
+        if (errors := _provider_errors.get()) is not None:
+            errors.append(error)
+        raise error from None
     if parsed is None:
         raise RuntimeError("OpenAI에서 대회 정보 추출 결과를 받지 못했습니다")
     return parsed

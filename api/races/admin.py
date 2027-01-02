@@ -628,11 +628,11 @@ class RaceAdmin(ModelAdmin):
             count,
         )
 
-    @admin.action(description='선택된 대회 일정 확인 중으로 표시')
+    @admin.action(description='선택된 대회 일정 확인 중으로 표시', permissions=['change'])
     def review_schedules(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         queryset.update(schedule_under_review=True)
 
-    @admin.action(description='선택된 대회 검증 완료 처리')
+    @admin.action(description='선택된 대회 검증 완료 처리', permissions=['change'])
     def verify_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         now = timezone.now()
         if request.user.is_authenticated:
@@ -645,11 +645,11 @@ class RaceAdmin(ModelAdmin):
             verified_by=user,
         )
 
-    @admin.action(description='선택된 대회 접수마감 처리')
+    @admin.action(description='선택된 대회 접수마감 처리', permissions=['change'])
     def close_registration(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         set_reviewed_status(queryset, 'registration_closed')
 
-    @admin.action(description='선택된 대회 취소 처리')
+    @admin.action(description='선택된 대회 취소 처리', permissions=['change'])
     def cancel_races(self, request: HttpRequest, queryset: QuerySet[Race]) -> None:
         set_reviewed_status(queryset, 'cancelled')
 
@@ -946,7 +946,7 @@ class RacePendingChangeAdmin(ModelAdmin):
             '<span class="review-status" data-status="{}">{}</span>', obj.status, obj.status_display,
         )
 
-    @admin.action(description='선택된 변경사항 일괄 승인')
+    @admin.action(description='선택된 변경사항 일괄 승인', permissions=['change'])
     @batch_listing_changes()
     def bulk_approve(self, request: HttpRequest, queryset: QuerySet[RacePendingChange]) -> None:
         if request.user.is_authenticated:
@@ -968,7 +968,7 @@ class RacePendingChangeAdmin(ModelAdmin):
         if queryset.filter(status='pending').exists():
             self.message_user(request, '남은 요청의 접수 기간과 최신 대회 정보를 확인하세요.', level=messages.WARNING)
 
-    @admin.action(description='선택된 변경사항 일괄 거부')
+    @admin.action(description='선택된 변경사항 일괄 거부', permissions=['change'])
     def bulk_reject(self, request: HttpRequest, queryset: QuerySet[RacePendingChange]) -> None:
         if request.user.is_authenticated:
             user = request.user.get_username() or 'admin'

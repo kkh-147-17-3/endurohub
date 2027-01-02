@@ -37,6 +37,7 @@ jobs:
       - run: npm run build
       - run: npm run test:seo
       - run: node --experimental-strip-types --test tests/race-urls.integration.mjs tests/sitemap-rollout.integration.mjs
+      - run: node --experimental-strip-types --test tests/post-jsonld.integration.mjs tests/admin-access.integration.mjs tests/api-failures.integration.mjs tests/oauth-failure.integration.mjs tests/posts.integration.mjs
       - name: Check schedule and race content with failed imports, plus sign-in navigation
         run: |
           npm install --prefix "$RUNNER_TEMP/annual" --no-save --ignore-scripts playwright-core@1.58.2

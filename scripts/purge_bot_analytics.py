@@ -36,12 +36,15 @@ import tempfile
 # Django api/core/utils.py 의 _BOT_UA_RE 와 동일하게 유지할 것.
 BOT_UA_RE = re.compile(
     r'bot|crawl|spider|slurp|yeti|daum|facebookexternalhit|mediapartners|'
-    r'embedly|bingpreview|google web preview|archive\.org|headlesschrome',
+    r'embedly|bingpreview|google web preview|google-inspectiontool|googleother|'
+    r'archive\.org|headlesschrome',
     re.IGNORECASE,
 )
 
-# nginx 접근 로그 한 줄의 끝부분: ... "<User-Agent>" "<X-Forwarded-For>"
-LOG_TAIL_RE = re.compile(r'"([^"]*)" "([^"]*)"\s*$')
+# nginx main 형식 한 줄의 끝부분: ... <상태> <크기> "<Referer>" "<User-Agent>" "<X-Forwarded-For>"
+# combined 형식에는 X-Forwarded-For 가 없다. Referer·User-Agent 를 UA·IP 로 오인하지 않도록
+# 세 항목이 모두 있는 줄만 읽는다.
+LOG_TAIL_RE = re.compile(r'" \d{3} \d+ "[^"]*" "([^"]*)" "([^"]*)"\s*$')
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(REPO_ROOT, '.env')
@@ -76,10 +79,12 @@ def collect_bot_ips(container: str) -> tuple[set[str], int, int]:
 
     seen_bot: set[str] = set()
     seen_human: set[str] = set()
+    parsed = 0
     for line in lines:
         m = LOG_TAIL_RE.search(line)
         if not m:
             continue
+        parsed += 1
         ua, xff = m.group(1), m.group(2)
         if xff == '-' or not xff:
             continue  # 내부 요청(헬스체크 등) — 실제 클라이언트 IP 없음
@@ -90,6 +95,9 @@ def collect_bot_ips(container: str) -> tuple[set[str], int, int]:
             seen_bot.add(client_ip)
         else:
             seen_human.add(client_ip)
+
+    if not parsed:
+        raise SystemExit('로그에 X-Forwarded-For 가 없어 봇 IP 를 식별할 수 없습니다. 아무것도 삭제하지 않았습니다.')
 
     mixed = seen_bot & seen_human
     pure_bot = seen_bot - seen_human
