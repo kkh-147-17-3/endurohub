@@ -7,10 +7,11 @@ on:
 permissions:
   contents: read
 
-# 동시에 여러 배포가 겹치지 않도록(연속 push 시 최신 것만 실행)
+# 연속 push/머지 시 이전 Deploy Actions 실행은 즉시 취소하고,
+# 수동 롤백·운영 워크플로(deploy-production)는 취소하지 않는다.
 concurrency:
-  group: deploy-production
-  cancel-in-progress: false
+  group: deploy-master
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -33,7 +34,7 @@ jobs:
             mkdir -p .deploy-backups
             chmod 700 .deploy-backups
             exec 9>.deploy-backups/rollout.lock
-            flock -n 9 || { echo 'Another rollout is active'; exit 1; }
+            flock -w 900 9 || { echo 'Timed out waiting for active rollout'; exit 1; }
             git diff --quiet && git diff --cached --quiet || { echo 'Tracked server changes found'; exit 1; }
             if [ -f .deploy-backups/pending-switch.json ]; then
               bash scripts/deploy-release.sh recover

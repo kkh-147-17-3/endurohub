@@ -35,13 +35,30 @@ class Release(unittest.TestCase):
             self.assertEqual(release.web_url(), 'http://127.0.0.1:3000')
 
     def test_workflows_share_lock_and_release(self):
-        for mode,name in [('deploy','deploy'),('rollback','rollback')]:
-            body = Path(f'.github/workflows/{name}.yml').read_text(encoding='utf-8')
-            for part in ('flock -n 9','deploy-production','scripts/deploy-release.sh '+mode):
-                self.assertIn(part,body[:2400])
-            self.assertNotIn('docker compose up',body)
-            self.assertNotIn('git reset',body)
-        self.assertIn('nohup python3',Path('scripts/deploy-release.sh').read_text())
+        deploy = Path('.github/workflows/deploy.yml').read_text(encoding='utf-8')
+        for part in (
+            'group: deploy-master',
+            'cancel-in-progress: true',
+            'flock -w 900 9',
+            'scripts/deploy-release.sh deploy',
+        ):
+            self.assertIn(part, deploy[:2400])
+        self.assertLess(deploy.index('flock -w 900 9'), deploy.index('pending-switch.json'))
+        self.assertLess(deploy.index('pending-switch.json'), deploy.index('git merge --ff-only origin/master'))
+
+        rollback = Path('.github/workflows/rollback.yml').read_text(encoding='utf-8')
+        for part in (
+            'group: deploy-production',
+            'cancel-in-progress: false',
+            'flock -n 9',
+            'scripts/deploy-release.sh rollback',
+        ):
+            self.assertIn(part, rollback[:2400])
+
+        for body in (deploy, rollback):
+            self.assertNotIn('docker compose up', body)
+            self.assertNotIn('git reset', body)
+        self.assertIn('nohup python3', Path('scripts/deploy-release.sh').read_text(encoding='utf-8'))
 
     def test_workers_use_release_tags_and_do_not_duplicate_schedulers(self):
         import os
