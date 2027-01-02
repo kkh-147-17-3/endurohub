@@ -418,7 +418,9 @@
 		.no-sport .table-mode .race-row,
 		.table-mode.no-sport .race-row { grid-template-columns: 80px minmax(0, 1fr) 64px 96px 96px; }
 		.table-mode .date-column { display: block; width: auto; border: 0; }
-		.table-mode .date-column > :not(.table-date) { display: none; }
+		.table-mode .date-column > :not(.table-date, .compact-date, .deadline-label) { display: none; }
+		/* Screen readers skip the shortened .table-date and read these instead. */
+		.table-mode :is(.compact-date, .deadline-label) { display: block; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 		.table-mode .table-date { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 		.table-mode .table-date__yr { font-family: var(--font-figures); font-size: 13px; font-weight: 600; color: var(--text-faint); }
 		.table-mode .table-date__md { font-family: var(--font-figures); font-size: 18px; font-weight: 700; color: var(--text-strong); letter-spacing: 0.01em; }

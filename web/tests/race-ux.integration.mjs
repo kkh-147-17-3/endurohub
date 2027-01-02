@@ -207,6 +207,21 @@ test('closing soon alone orders the search and comparison by deadline before pag
     assert.match(body, /href="\/races\/soonest"[\s\S]*href="\/races\/later"/);
 });
 
+test('closing soon reads its dates out as registration deadlines on PC as on phones', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobilePage(t);
+    for (const mode of ['', '&compare=1']) {
+        await page.goto(server.baseUrl + '/races?name=마감순&status=closing_soon' + mode, { waitUntil: 'networkidle' });
+        const race = page.getByRole('main').getByRole('link').filter({ hasText: '여수 대회' });
+        for (const width of [390, 1172]) {
+            await page.setViewportSize({ width, height: 844 });
+            const name = (await race.ariaSnapshot()).match(/link "([^"]*)"/)?.[1];
+            assert.match(name ?? '', /^2026\.12\.29 \(화\) 접수 마감 여수 대회 .*2027\.03\.27 \(토\) 개최/, width + 'px' + mode);
+        }
+    }
+});
+
 test('closing search filters with X discards the draft and reopening starts at the applied conditions', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
