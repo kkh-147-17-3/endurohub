@@ -41,6 +41,46 @@ jobs:
       - run: npm run check
       - run: node --experimental-strip-types --test "tests/*.test.mjs"
 
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      # Every file starts its own server and most start Chrome. Running more of them at once
+      # makes unrelated tests miss their time limits.
+      - name: Run every integration test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.58.2
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright-core/index.mjs"
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          test -x "$CHROMIUM_EXECUTABLE_PATH"
+          node --experimental-strip-types --test --test-concurrency=2 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/integration.tap" \
+            "tests/*.integration.mjs"
+
+      # Node exits with success even when tests are skipped.
+      - name: Fail if any integration test was skipped
+        run: |
+          if ! grep -qx '# skipped 0' "$RUNNER_TEMP/integration.tap"; then
+            echo '::error::Integration tests were skipped'
+            grep '# SKIP' "$RUNNER_TEMP/integration.tap"
+            exit 1
+          fi
+
   blog-theme:
     runs-on: ubuntu-latest
     steps:
