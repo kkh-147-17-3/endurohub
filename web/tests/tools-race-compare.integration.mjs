@@ -129,7 +129,8 @@ test('search toggle keeps the comparison actions and first race in place across 
     const exit = main.getByRole('link', { name: '비교 종료' });
     const show = main.getByRole('button', { name: '비교표 보기' });
     const title = main.getByRole('region', { name: '2027.04.04 일요일' }).getByText(spring.title, { exact: true });
-    for (const width of [1172, 390, 320]) {
+    // 601px is the narrowest one-line header. At 480px it must wrap in both modes or in neither.
+    for (const width of [1172, 601, 480, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
         // The preceding comparison interaction may leave the page scrolled. Reset
         // the sticky toolbar and let the responsive layout settle before measuring.
@@ -173,6 +174,38 @@ test('search toggle keeps the comparison actions and first race in place across 
         await enter.waitFor();
         assert.equal(new URL(page.url()).search, '?period=all');
         assert.equal(await main.getByRole('checkbox', { name: /비교 선택/ }).count(), 0);
+    }
+});
+
+test('search comparison keeps the selection count and actions on screen while scrolling', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1172, height: 500 }, reducedMotion: 'reduce' });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/races?compare=1');
+    const main = page.getByRole('main');
+    for (const race of [spring, sea]) await main.getByLabel(race.title + ' 비교 선택').check();
+    const controls = {
+        count: main.getByText('2개 선택', { exact: true }),
+        table: main.getByRole('button', { name: '비교표 보기' }),
+        exit: main.getByRole('link', { name: '비교 종료' }),
+    };
+    for (const width of [1172, 390]) {
+        await page.setViewportSize({ width, height: 500 });
+        await page.evaluate(async () => {
+            window.scrollTo(0, 300);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        assert.equal(await page.evaluate(() => window.scrollY), 300);
+        const nav = await page.getByRole('banner').boundingBox();
+        for (const [name, control] of Object.entries(controls)) {
+            const box = await control.boundingBox();
+            assert.ok(box.y >= nav.y + nav.height && box.y + box.height <= 500, name + ' scrolled away at ' + width);
+        }
     }
 });
 
