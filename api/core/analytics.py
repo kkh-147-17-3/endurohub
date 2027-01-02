@@ -3,6 +3,7 @@ import threading
 from typing import Any
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.http import HttpRequest
 
 from .models import AnalyticsEvent
@@ -90,5 +91,8 @@ def track(event_type: str, request: HttpRequest | None = None,
             logger.warning('Failed to save analytics event', extra={
                 'event_type': event_type,
             })
+        finally:
+            # Django only closes connections at the end of a request, never for our own threads.
+            connection.close()
 
     threading.Thread(target=_save, daemon=True).start()
