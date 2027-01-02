@@ -273,14 +273,17 @@ test('saved race shows a calendar date and one deadline before the guest storage
         assert.ok(when.x + when.width + 16 <= title.x || when.y + when.height < title.y,
             'separate the date from the race name at ' + width);
         assert.equal(await date.getAttribute('datetime'), race.raceDate);
+        const status = link.getByText('마감 임박', { exact: true });
         const deadline = link.getByText('마감 D-6', { exact: true });
-        assert.equal(await deadline.count(), 1);
+        for (const label of [status, deadline]) assert.equal(await label.count(), 1);
         if (width <= 700) {
-            const badge = await deadline.boundingBox();
             const center = box => box.y + box.height / 2;
-            assert.ok(Math.abs(center(when) - center(badge)) < 2, 'date and status share a line at ' + width);
-            assert.ok(when.x + when.width < badge.x && badge.x + badge.width < button.x);
-            assert.ok(badge.y + badge.height < title.y);
+            for (const label of [status, deadline]) {
+                const badge = await label.boundingBox();
+                assert.ok(Math.abs(center(when) - center(badge)) < 2, 'date and status share a line at ' + width);
+                assert.ok(when.x + when.width < badge.x && badge.x + badge.width < button.x);
+                assert.ok(badge.y + badge.height < title.y);
+            }
             assert.equal(await date.innerText(), '2027.04.11 (일)');
             assert.ok(when.height < title.height, 'date stays smaller than the race title');
         } else {
@@ -289,7 +292,8 @@ test('saved race shows a calendar date and one deadline before the guest storage
             assert.ok(day.height <= title.height, 'day number should not tower over the race name at ' + width);
             assert.ok(row.height <= 116, 'keep a single-title desktop row compact at ' + width);
         }
-        assert.doesNotMatch(await link.innerText(), /마감 임박/);
+        // "접수 마감 D-6" would read as closed while registration is still open.
+        assert.doesNotMatch(await link.innerText(), /접수 마감/);
         assert.match(await link.innerText(), /참가비 40,000원부터/);
         const note = await page.getByText(/이 브라우저에만 저장됩니다/).first().boundingBox();
         assert.ok(note.y > row.y + row.height, 'storage help comes after favorites at ' + width);

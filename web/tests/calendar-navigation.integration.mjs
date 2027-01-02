@@ -435,13 +435,15 @@ for (const [view, path, selector] of [
         const group = page.locator(selector);
         const heading = group.getByRole('heading');
         const panel = group.locator('.eh-panel');
-        if (view !== 'full month') assert.equal(await heading.evaluate(el => el.closest('.eh-panel') === null), true);
+        const race = panel.getByRole('link', { name: /서울 테스트달리기/ });
+        assert.equal(await race.count(), 1);
+        if (view === 'list view') assert.equal(await heading.evaluate(el => el.closest('.eh-panel') === null), true);
         if (view === 'selected day') {
             const weekday = new Date(year, month - 1, 4).toLocaleDateString('ko-KR', { weekday: 'long' });
             assert.equal(await heading.innerText(), `${month}월 4일 ${weekday}`);
+            assert.equal(await panel.getByRole('heading').count(), 1, 'the day panel opens with its own date');
         }
-        assert.equal(await panel.getByRole('link', { name: /서울 테스트달리기/ }).count(), 1);
-        const top = (await panel.boundingBox()).y;
+        const top = (await (view === 'selected day' ? race : panel).boundingBox()).y;
         const count = group.getByText('1개 대회', { exact: true });
         assert.equal(await count.count(), 1);
         for (const label of [heading, count]) {

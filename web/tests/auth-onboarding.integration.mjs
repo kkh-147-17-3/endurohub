@@ -34,8 +34,9 @@ test('onboarding merges interests, preserves independent skips, and submits nati
     assert.deepEqual(payload.preferred_sports, []);
     assert.deepEqual(payload.preferred_regions, []);
     assert.equal(payload.nationwide, true);
-    assert.match(await page.locator('main').innerText(), /저장된 관심 종목: 마라톤/);
-    assert.match(await page.locator('main').innerText(), /저장된 관심 지역: 지역 제한 없음/);
+    // The summary is a two-column table, so its labels and values sit in separate boxes.
+    assert.match(await page.locator('main').innerText(), /저장된 관심 종목:\s+마라톤/);
+    assert.match(await page.locator('main').innerText(), /저장된 관심 지역:\s+지역 제한 없음/);
 });
 
 test('email code uses one accessible input and accepts pasted full-width digits', options, async t => {
