@@ -186,16 +186,9 @@ def send_new_races_alert(races: Iterable[Race]) -> int:
     if not races:
         return 0
 
-    profiles = UserProfile.objects.filter(
-        email_verified=True,
-        email_updates_opt_in=True,
-    ).select_related('user')
-
     sent = 0
-    for profile in profiles:
+    for profile in UserProfile.email_recipients():
         user = profile.user
-        if not user.email:
-            continue
 
         # Filter races by user preferences if set
         if profile.preferred_sports:

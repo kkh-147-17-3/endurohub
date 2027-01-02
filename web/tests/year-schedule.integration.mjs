@@ -139,10 +139,14 @@ test('the year overview counts by sport and start month without presenting uncer
     assert.doesNotMatch(text, /연간 2개/);
     assert.doesNotMatch(html, /목록 2개|결과 2개|aria-label="(?:이전|다음) 달"/);
     assert.equal(links(html.split('id="year-results"')[1].split('</section>')[0]).length, 2);
-    assert.match(html.split('id="year-others-title"')[1], /일정 확인 필요/);
+    const exceptions = html.split('id="year-exceptions-title"')[1]?.split('</section>')[0] ?? '';
+    assert.match(exceptions, /대회 취소/);
+    assert.match(exceptions, /일정 확인 필요/);
+    assert.deepEqual(links(exceptions).sort(), ['검토중', `${y}-2월-마라톤`].map(s => '/races/' + encodeURIComponent(s)).sort());
+    assert.ok(!html.includes('id="year-others-title"'), 'no confirmed race is left over');
     assert.match(text, /마라톤 1개/);
     assert.match(text, /수영 1개/);
-    assert.match(text, /취소 1개, 일정 확인 중 1개/);
+    assert.match(text, /취소 1개, 일정 확인 필요 1개는 아래 ‘취소·일정 확인 필요’에서/);
     assert.match(text, /1월 1개 달력 보기 2월 취소 달력 보기 3월 1개 달력 보기 4월 미등록/);
     assert.equal((text.match(/미등록/g) ?? []).length, 9);
     assert.deepEqual(links(overview), [1, 2, 3].map(m => `/calendar?month=${m}&year=${y}`));

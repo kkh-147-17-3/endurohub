@@ -30,6 +30,8 @@ imagePullSecrets: []
 # 비밀값(DATABASE_PASSWORD 등)은 secrets.data 로 — Secret app-secrets 에 들어간다.
 appEnv:
   DJANGO_DEBUG: "false"
+  # 로그인 콜백 허용 주소 — webEnv.PUBLIC_APP_URL 과 같아야 한다
+  PUBLIC_APP_URL: "http://localhost:8080"
   # api(k8s 서비스명)는 probe 의 Host 헤더, nginx 프록시 경유 접근에 필요
   DJANGO_ALLOWED_HOSTS: "localhost,api"
   DATABASE_HOST: "postgres"   # 클러스터 내 서비스명 (compose 의 host.docker.internal 대체)

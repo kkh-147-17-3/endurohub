@@ -92,8 +92,9 @@ test('sport landing brings open races beyond the first chronological page to the
     assert.equal(slugs[0], 'run-24');
     assert.equal(new Set(slugs).size, slugs.length);
 	const row = main.split('href="/races/run-24"')[1].split('</a>')[0];
-	assert.match(row, /접수 중/);
+	assert.match(row, /마감 임박/);
 	assert.match(row, /마감 D-1/);
+	assert.doesNotMatch(row, /접수 중/, 'the same race is closing soon in search');
 });
 
 test('desktop sport results align date, title, region, fee and status in five columns', {

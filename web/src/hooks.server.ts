@@ -36,6 +36,9 @@ const appHandle: Handle = async ({ event, resolve }) => {
 	// Extract client IP from request headers for forwarding to Django API
 	const forwardedFor = event.request.headers.get('x-forwarded-for');
 	const realIp = event.request.headers.get('x-real-ip');
+	// Visitors can forge x-forwarded-for, and behind the Cloudflare tunnel x-real-ip is
+	// the tunnel itself. Limits need the address Cloudflare reports.
+	event.locals.proxyIp = event.request.headers.get('cf-connecting-ip') || realIp || '';
 	event.locals.clientIp = forwardedFor?.split(',')[0]?.trim() || realIp || safeClientAddress(event);
 
 	// Forward the original User-Agent to the API so server-side analytics can

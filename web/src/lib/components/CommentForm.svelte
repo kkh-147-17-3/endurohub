@@ -247,7 +247,7 @@
         border: 1px solid var(--text-strong);
         padding: 7px 14px;
         font-family: var(--font-mono);
-        font-size: 11px;
+        font-size: var(--text-xs);
         letter-spacing: 1px;
         text-transform: uppercase;
         cursor: pointer;
@@ -281,7 +281,7 @@
     .error-box p {
         margin: 0;
         font-family: var(--font-mono);
-        font-size: 11px;
+        font-size: var(--text-xs);
         color: var(--danger);
     }
 </style>

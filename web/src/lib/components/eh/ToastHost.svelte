@@ -27,7 +27,7 @@
 <style>
 	.eh-notice {
 		position: fixed; top: calc(env(safe-area-inset-top) + 16px); inset-inline: 16px;
-		pointer-events: none; z-index: 300; display: flex; justify-content: center;
+		pointer-events: none; z-index: var(--z-toast); display: flex; justify-content: center;
 	}
 	p {
 		max-width: 440px; padding: 12px 18px; margin: 0; border-radius: var(--r-2);

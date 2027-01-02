@@ -68,7 +68,7 @@
 					<p>남은 대회에 비교할 대회를 추가해 주세요.</p>
 					<a class="remaining" href={raceCanonicalPath(items[0].race.slug)}>{items[0].race.title}</a>
 				{:else}
-					<p>대회를 2~3개 선택해 새 비교표를 만들 수 있어요.</p>
+					<p>대회를 2~3개 선택해 새 비교표를 만들 수 있습니다.</p>
 				{/if}
 				<Button href="/races?compare=1" onclick={changeRaces}>{items.length ? '대회 추가' : '비교할 대회 선택'}</Button>
 			{/if}

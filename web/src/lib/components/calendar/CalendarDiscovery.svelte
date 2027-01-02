@@ -88,7 +88,7 @@
 		padding: 5px 10px; border: 1px solid transparent; border-radius: 6px;
 		font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); cursor: pointer; white-space: nowrap;
 	}
-	.pill-count { font-size: 11px; opacity: 0.78; }
+	.pill-count { font-size: var(--text-xs); opacity: 0.78; }
 	.quick-sports button:hover { color: var(--text-strong); background: var(--paper-100); }
 	.quick-sports button[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent-border); color: var(--text-accent); }
 	.quick-sports button[aria-pressed="true"] .pill-count { opacity: 1; }
@@ -101,7 +101,10 @@
 	.expand-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-5); }
 	.expand-search h2 { margin-right: auto; font-size: 16px; font-weight: 700; color: var(--text-strong); text-wrap: balance; }
 	@media (max-width: 768px) {
-		.quick-filters { display: none; }
+		.quick-filters, .quick-filters.inline { flex-wrap: nowrap; justify-content: space-between; min-width: 0; }
+		.quick-sports { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+		.quick-sports button { flex: none; min-height: 40px; }
+		.quick-filters label { flex: none; min-height: 40px; }
 		.expand-search { flex-direction: column; padding: var(--sp-5) var(--sp-4); text-align: center; }
 		.expand-search h2 { margin: 0; }
 		.expand-search a { width: 100%; }
