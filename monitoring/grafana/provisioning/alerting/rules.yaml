@@ -1,7 +1,10 @@
 # 리소스 알림 규칙 — 디스크 풀 / 컨테이너 OOM 임박을 사전 감지.
 # 주의: 메트릭 이름(system_filesystem_utilization, container_memory_percent)은 OTLP→Prometheus
-#       변환으로 _ratio 등 접미사가 붙을 수 있다. 최초 배포 후 Grafana metrics browser 에서
-#       실제 이름을 확인하고 expr 을 맞춰라. (Alerting UI 또는 `docker compose logs lgtm` 으로 로드 확인)
+#       변환 버전에 따라 _ratio 접미사가 붙으므로 expr 은 두 이름을 모두 받는다.
+#       (Alerting UI 또는 `docker compose logs lgtm` 으로 로드 확인)
+# noDataState: otelcol 이 살아 있으면 두 메트릭은 항상 들어온다. 수집 중단을 정상으로 숨기지 않도록
+#       디스크 경고와 컨테이너 메모리 규칙은 Alerting 이다. 디스크 긴급 규칙은 같은 쿼리라서
+#       중복 알림을 막기 위해 OK 로 둔다.
 apiVersion: 1
 
 groups:
@@ -15,19 +18,19 @@ groups:
         title: Disk usage > 80% (root fs)
         condition: C
         for: 5m
-        noDataState: OK
+        noDataState: Alerting
         execErrState: Error
         labels:
           severity: warning
         annotations:
-          summary: '루트 디스크 사용률 80% 초과 — 디스크 풀 시 앱 다운 위험. `docker system df -v` 로 무엇이 차는지 확인(특히 lgtm_data).'
+          summary: '루트 디스크 사용률 80% 초과 — 디스크 풀 시 앱 다운 위험. `docker system df -v` 로 무엇이 차는지 확인(특히 lgtm_data). 값이 없으면 수집 중단이므로 otelcol 을 확인.'
         data:
           - refId: A
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model:
               datasource: { type: prometheus, uid: prometheus }
-              expr: 'max(system_filesystem_utilization{mountpoint="/"})'
+              expr: 'max({__name__=~"system_filesystem_utilization(_ratio)?", mountpoint="/"})'
               instant: true
               refId: A
           - refId: C
@@ -61,7 +64,7 @@ groups:
             datasourceUid: prometheus
             model:
               datasource: { type: prometheus, uid: prometheus }
-              expr: 'max(system_filesystem_utilization{mountpoint="/"})'
+              expr: 'max({__name__=~"system_filesystem_utilization(_ratio)?", mountpoint="/"})'
               instant: true
               refId: A
           - refId: C
@@ -83,19 +86,19 @@ groups:
         title: Container memory > 90% of limit
         condition: C
         for: 5m
-        noDataState: OK
+        noDataState: Alerting
         execErrState: Error
         labels:
           severity: warning
         annotations:
-          summary: '{{ $labels.compose_service }} 컨테이너 메모리가 mem_limit 의 90% 초과 — OOM-kill 임박. 사용량 확인 후 mem_limit 상향 검토.'
+          summary: '{{ $labels.container_name }} 컨테이너 메모리가 mem_limit 의 90% 초과 — OOM-kill 임박. 사용량 확인 후 mem_limit 상향 검토. 모든 컨테이너가 동시에 울리면 수집 중단이므로 otelcol 을 확인.'
         data:
           - refId: A
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model:
               datasource: { type: prometheus, uid: prometheus }
-              expr: 'max by (compose_service) (container_memory_percent)'
+              expr: 'max by (container_name) ({__name__=~"container_memory_percent(_ratio)?"})'
               instant: true
               refId: A
           - refId: C

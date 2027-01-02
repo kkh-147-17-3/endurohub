@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -30,6 +31,7 @@ from .official_link_discovery import Verified, resolve_post_links
 from .official_swimming_notice_match import select_notice, superseded_ends
 
 
+logger = logging.getLogger("marathon_crawler")
 SOURCES = {"trail_running": official_trail, "swimming": official_swimming, "cycling": official_cycling}
 _WATCHLIST = Path(__file__).with_name("instagram_accounts.json")
 _Result = TypeVar("_Result", bound=BaseModel)
@@ -438,7 +440,11 @@ def run(*, sports: set[str] | None = None, years: set[int] | None = None, event_
     verified = []
     for sport in sorted(sports.intersection(SOURCES)):
         start = len(report["issues"])
-        verified.extend(_collect(sport, years, lower, limit, cache, report, now))
+        try:
+            verified.extend(_collect(sport, years, lower, limit, cache, report, now))
+        except Exception as exc:
+            config.log_failure(logger, f"{sport} 공식 대회 수집 실패", exc)
+            report["issues"].append({"message": f"공식 대회 수집 실패 ({type(exc).__name__})"})
         for issue in report["issues"][start:]:
             issue.setdefault("discipline", sport)
     # Capture the calendar before any link or post can affect a proposal.

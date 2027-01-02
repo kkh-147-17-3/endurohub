@@ -4,6 +4,9 @@ on:
   push:
     branches: [master]
 
+permissions:
+  contents: read
+
 # 동시에 여러 배포가 겹치지 않도록(연속 push 시 최신 것만 실행)
 concurrency:
   group: deploy-production

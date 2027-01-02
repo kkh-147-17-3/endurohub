@@ -1,4 +1,5 @@
 """Explicitly labelled organizer facts. Keep verbatim evidence with each observation."""
+import logging
 import re
 from datetime import date
 from typing import Literal
@@ -6,10 +7,12 @@ from typing import Literal
 import requests
 from pydantic import BaseModel
 
-from . import extraction_api
+from . import config, extraction_api
 from .identity import course_section
 from .timeline import DATE, Milestone, PROMPT, STAMP, parse_stamp, proposals, valid_date
 from .timeline_sources import collect_registered as collect
+
+logger = logging.getLogger("marathon_crawler")
 
 
 class Course(BaseModel):
@@ -220,6 +223,7 @@ def verify(race):
                     if not any(row['field'] == fact.field and row['value'] == data['value'] for row in fields):
                         fields.append(dict(source=url, review_only=True, **data))
             except Exception as exc:
+                config.log_failure(logger, '공식 안내 판독 실패', exc)
                 issues.append(dict(source_url=url, message=type(exc).__name__))
         events.extend(proposals(race, [doc for doc in docs if doc[0] in notices], issues, notices=notices))
     for index, event in enumerate(events):

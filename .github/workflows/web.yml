@@ -1,0 +1,67 @@
+name: Web and blog theme
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'brand/**'
+      - 'wordpress/**'
+      - 'coffee-coupon-event.html'
+      - 'api/templates/races/monthly_guide.html'
+      - '.github/workflows/web.yml'
+  push:
+    branches-ignore: [master]
+    paths:
+      - 'web/**'
+      - 'brand/**'
+      - 'wordpress/**'
+      - 'coffee-coupon-event.html'
+      - 'api/templates/races/monthly_guide.html'
+      - '.github/workflows/web.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run check
+      - run: node --experimental-strip-types --test "tests/*.test.mjs"
+
+  blog-theme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: node --test wordpress/*.test.mjs
+
+      - name: Run theme tests in a disposable WordPress Playground
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playground" --no-save @wp-playground/cli@3.1.73
+          for test in wordpress/*.test.php; do
+            echo "== $test"
+            jq -n --arg test "/tests/$(basename "$test")" '{steps: [
+              {step: "activateTheme", themeFolderName: "endurohub-blog"},
+              {step: "runPHP", code: "<?php require \"\($test)\";"}
+            ]}' > "$RUNNER_TEMP/blueprint.json"
+            "$RUNNER_TEMP/playground/node_modules/.bin/wp-playground-cli" run-blueprint \
+              --blueprint="$RUNNER_TEMP/blueprint.json" --mount="$PWD/wordpress:/tests" \
+              --mount="$PWD/wordpress/endurohub-blog:/wordpress/wp-content/themes/endurohub-blog"
+          done

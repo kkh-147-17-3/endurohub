@@ -1,6 +1,8 @@
 """설정 — .env 로드 + 상수. Django 비의존."""
+import logging
 import os
 from pathlib import Path
+import traceback
 
 
 def _load_env() -> None:
@@ -24,6 +26,12 @@ def require_llm_key() -> str:
     if os.environ.get("LLM_PROVIDER", "openai").strip().lower() != "openai":
         raise RuntimeError("크롤러 판독에는 LLM_PROVIDER=openai가 필요합니다")
     return key
+
+
+def log_failure(logger: logging.Logger, label: str, exc: Exception) -> None:
+    """Log where an isolated failure happened. Exception text can hold tokens or signed URLs."""
+    frames = "".join(traceback.format_tb(exc.__traceback__))
+    logger.error("%s (%s)\nTraceback (most recent call last):\n%s", label, type(exc).__name__, frames.rstrip())
 
 
 def llm_base_url() -> str:

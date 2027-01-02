@@ -1,0 +1,48 @@
+name: Crawler
+
+on:
+  pull_request:
+    paths:
+      - 'crawler/**'
+      - 'scripts/enrich-existing.sh'
+      - 'scripts/test_enrichment_retry.py'
+      - 'scripts/test_finished_notice.py'
+      - 'scripts/curation/check_finished_notice.py'
+      - 'scripts/curation/*identity_followup.py'
+      - '.github/workflows/crawler.yml'
+  push:
+    branches-ignore: [master]
+    paths:
+      - 'crawler/**'
+      - 'scripts/enrich-existing.sh'
+      - 'scripts/test_enrichment_retry.py'
+      - 'scripts/test_finished_notice.py'
+      - 'scripts/curation/check_finished_notice.py'
+      - 'scripts/curation/*identity_followup.py'
+      - '.github/workflows/crawler.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The production image supplies the matching Python, Chromium and Korean fonts.
+      - name: Build the crawler image
+        run: docker build -t crawler-tests crawler
+
+      - name: Run crawler tests without organizer, LLM or other external access
+        run: |
+          docker build -t crawler-tests-pytest - <<'DOCKERFILE'
+          FROM crawler-tests
+          RUN pip install --no-cache-dir 'pytest>=8.0'
+          DOCKERFILE
+          # Chromium reports itself offline without an interface, so use an internal network.
+          docker network create --internal crawler-tests
+          docker run --rm --network crawler-tests -v "$PWD:/repo:ro" -w /repo crawler-tests-pytest \
+            python -m pytest -q -p no:cacheprovider crawler scripts/test_enrichment_retry.py \
+            scripts/test_finished_notice.py scripts/curation/test_identity_followup.py

@@ -23,7 +23,7 @@ from .navigation import calendar_candidate, event_id, expanded_links, search_cal
 from .organizer_browser import ordinary_page as _ordinary_page, plain_denial, retry_url
 from .public_assets import read_public, protect_browser
 from urllib3.exceptions import HTTPError, ReadTimeoutError
-from .extraction_api import ImageDecodeError, classify_image, extract_poster, extract_text
+from .extraction_api import ImageDecodeError, classify_image, extract_poster, extract_text, provider_errors
 from .models import EnrichExtraction
 from .extract import _pick_image_el
 
@@ -2079,12 +2079,14 @@ def field_results(race, payload, uploads, result):
         elif field in race.get("_report", {}):
             status = race["_report"][field]
         elif not payload:
-            status = "IDENTITY_INSUFFICIENT"
+            status = race.get("_error") or "IDENTITY_INSUFFICIENT"
         elif field in payload:
             status = "UNCHANGED"
         else:
-            status = "NO_CANDIDATE"
+            status = race.get("_error") or "NO_CANDIDATE"
         statuses[field] = status
+    if race.get("_error"):
+        statuses["error"] = race["_error"]
     return statuses
 
 
@@ -2127,6 +2129,7 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
         browser = p.chromium.launch()
         for race in targets:
             summary["total"] += 1
+            failed = False
             refresh = race.get("identity") and race.get("courseRefresh")
             maps_only = refresh and not race["missing"]
             if refresh:
@@ -2137,17 +2140,27 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
                     _audit_courses(race, dry_run)
                 except Exception:
                     logger.exception("[%s] 기존 코스 이미지 재검사 실패", race["slug"])
+                    failed = True
                 if not race["missing"]:
+                    summary["errors"] += failed
                     continue
             # 대회마다 새 컨텍스트를 쓴다. page 하나를 재사용하면 앞 대회의 지연
             # 리다이렉트(meta refresh 등)가 뒤늦게 발동해 다음 대회의 goto 를
             # "interrupted by another navigation" 으로 가로챈다 — 한 사이트가
             # 다음 대회를 연쇄로 망가뜨리던 실패의 주원인이었다.
-            context = browser.new_context(service_workers="block")
-            protect_browser(context)
-            page = context.new_page()
+            context = None
             try:
-                payload, downloads = enrich_race(page, race, cache)
+                if not browser.is_connected():
+                    browser = p.chromium.launch()
+                context = browser.new_context(service_workers="block")
+                protect_browser(context)
+                page = context.new_page()
+                with provider_errors() as failures:
+                    payload, downloads = enrich_race(page, race, cache)
+                if failures:
+                    # Save what was found, but never report an unread page as having no candidate.
+                    race["_error"] = type(failures[0]).__name__
+                    failed = True
                 incomplete = _incomplete_courses(race) if refresh else None
                 if incomplete:
                     # Never turn a partially read gallery into a smaller replacement.
@@ -2156,7 +2169,7 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
                 if not payload and not downloads:
                     if not dry_run:
                         record_result(race, {}, field_results(race, {}, {}, {}))
-                    summary["unfilled"] += 1
+                    summary["unfilled"] += not failed
                     continue
                 filled = list(payload)
                 for kind, files in downloads.items():
@@ -2190,21 +2203,27 @@ def run_targets(targets: list[dict], dry_run: bool) -> dict:
                     record_result(race, payload, outcomes)
                     applied = bool(result.get("changed")) or "SAVED" in outcomes.values()
                     logger.info("  [%s] 항목별 결과 %s", race["slug"], outcomes)
-                summary["filled" if applied else "unfilled"] += 1
+                if applied or not failed:
+                    summary["filled" if applied else "unfilled"] += 1
             except Exception as exc:
                 logger.exception("  [%s] 보강 실패", race.get("slug"))
-                summary["errors"] += 1
+                failed = True
                 if not dry_run:
                     try:
                         record_result(race, {}, {"error": type(exc).__name__})
                     except Exception:
                         logger.warning("결과 기록 실패")
             finally:
+                summary["errors"] += failed
                 try:
-                    context.close()
+                    if context:
+                        context.close()
                 except Exception:
                     pass
-        browser.close()
+        try:
+            browser.close()
+        except Exception:
+            pass
 
     logger.info("=== enrich 완료: %s ===", summary)
     return summary
