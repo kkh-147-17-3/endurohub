@@ -253,8 +253,8 @@ test('home reserves the favorites update after the calendar for guests and loadi
         assert.ok(update);
         assert.match(update, new RegExp('aria-busy="' + busy + '"'));
         assert.match(update, /href="\/mypage\/favorites"[^>]*>관심 대회 전체 보기<\/a>/);
-        if (!busy) assert.match(update, /대회 상세에서 ‘관심 대회 저장’/);
-        else assert.doesNotMatch(update, /관심 대회 저장/);
+        if (!busy) assert.match(update, /대회 상세에서 ‘관심 저장’/);
+        else assert.doesNotMatch(update, /관심 저장/);
         const agenda = html.indexOf('id="calendar-day"');
         assert.ok(agenda >= 0 && html.indexOf(update) > agenda);
     }
@@ -274,14 +274,14 @@ test('the calendar shows saving instructions for empty favorites, not saved race
     let response = { json: { results: [] } };
     await page.route(url => url.pathname === '/api/v1/me/favorites/races/', route => route.fulfill(response));
     await page.goto(server.baseUrl + '/', { waitUntil: 'networkidle' });
-    assert.match(await slot.innerText(), /관심 대회 저장/);
+    assert.match(await slot.innerText(), /관심 저장/);
     response = { json: { results: [saved] } };
     await page.reload({ waitUntil: 'networkidle' });
     assert.equal(await slot.getByRole('link', { name: /저장한 마라톤/ }).count(), 1);
-    assert.doesNotMatch(await slot.innerText(), /관심 대회 저장/);
+    assert.doesNotMatch(await slot.innerText(), /관심 저장/);
     response = { status: 503, json: { detail: 'unavailable' } };
     await page.reload({ waitUntil: 'networkidle' });
-    assert.doesNotMatch(await slot.innerText(), /관심 대회 저장/);
+    assert.doesNotMatch(await slot.innerText(), /관심 저장/);
     assert.equal(await slot.getByRole('link', { name: '관심 대회 전체 보기' }).count(), 1);
 });
 

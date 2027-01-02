@@ -281,7 +281,7 @@ test('the registration reminder reflects saved preferences without telling opted
 test('the registration reminder explains the existing bookmark and opt-in rules', async () => {
     const guest = hero(await render('upcoming'));
     assert.match(guest, /href="\/auth\/login\?next=%2Fraces%2Fupcoming%23registration-alert"[^>]*>접수 알림 받기/);
-    assert.match(guest, /관심 대회 저장/);
+    assert.match(guest, /관심 저장/);
     const member = hero(await render('upcoming', 'member'));
     assert.match(member, /접수 알림 받기/);
     assert.match(member, /관심 대회.*접수 시작.*오전 9시/s);

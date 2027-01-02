@@ -31,12 +31,14 @@ const tickets = { ...spring, id: 5, slug: 'tickets', title: '참가권 선택 �
 };
 const partial = { ...regional, id: 6, slug: 'partial', entryGuide: undefined };
 const pending = { ...regional, id: 7, slug: 'pending', scheduleUnderReview: true };
+const closing = { ...spring, id: 8, slug: 'closing', title: '마감 앞둔 대회', daysUntilRegistrationEnd: 3 };
+const distant = { ...closing, id: 9, slug: 'distant', title: '마감 먼 대회', raceDate: '2027-10-10', daysUntilRegistrationEnd: 125 };
 
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
-        const conditional = new URL(req.url, 'http://fixture.local').searchParams.get('name') === '요금';
-        const results = (conditional ? [regional, tickets, trail] : [spring, sea, trail])
+        const name = new URL(req.url, 'http://fixture.local').searchParams.get('name');
+        const results = ({ 요금: [regional, tickets, trail], 마감: [closing, distant] }[name] ?? [spring, sea, trail])
             .map(race => ({ ...race, isFavorited: !!token }));
         if (path === '/api/v1/races/favorites/preview/' && req.method === 'POST') {
             let body = '';
@@ -112,6 +114,25 @@ test('search and comparison keep the date heading and count outside the panel of
     }
 });
 
+test('search and comparison show the same race date, including the year', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    const date = page.getByRole('main').getByRole('link', { name: new RegExp(spring.title) }).locator('time').first();
+    for (const [width, shown] of [[1172, '27 04.04 일'], [800, '2027년 4월 4 일요일'], [390, '2027.04.04 (일)']]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const path of ['/races', '/races?compare=1']) {
+            await page.goto(server.baseUrl + path);
+            assert.equal((await date.innerText()).replace(/\s+/g, ' ').trim(), shown, path + ' at ' + width);
+        }
+    }
+});
+
 test('search toggle keeps the comparison actions and first race in place across selection', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
@@ -174,6 +195,44 @@ test('search toggle keeps the comparison actions and first race in place across 
         await enter.waitFor();
         assert.equal(new URL(page.url()).search, '?period=all');
         assert.equal(await main.getByRole('checkbox', { name: /비교 선택/ }).count(), 0);
+    }
+});
+
+test('the comparison checkbox clears the deadline on narrow phones without moving the race', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const [search, comparison] = await Promise.all(['', '&compare=1'].map(async compare => {
+        const page = await browser.newPage();
+        await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+            ? route.continue() : route.abort());
+        await page.goto(server.baseUrl + '/races?name=마감' + compare);
+        await page.evaluate(() => document.fonts.ready);
+        return page;
+    }));
+    const measure = async (page, race, text) => {
+        const item = page.getByRole('main').getByRole('listitem').filter({ hasText: race.title });
+        const row = await item.boundingBox();
+        const title = await item.getByText(race.title, { exact: true }).boundingBox();
+        const deadline = await item.getByText(text, { exact: true }).boundingBox();
+        const end = deadline.x + deadline.width;
+        return { item, end, room: row.x + row.width - end, title: title.y - row.y };
+    };
+    // The widths that bring a deadline up to the checkbox depend on its length and the installed font.
+    for (let width = 280; width <= 360; width += 2) {
+        for (const page of [search, comparison]) await page.setViewportSize({ width, height: 800 });
+        for (const [race, text] of [[closing, '마감 D-3'], [distant, '마감 D-125']]) {
+            const at = text + ' at ' + width;
+            const before = await measure(search, race, text);
+            const after = await measure(comparison, race, text);
+            const target = await after.item.locator('label').boundingBox();
+            assert.ok(after.end <= target.x, at + ' runs ' + (after.end - target.x).toFixed(1) + 'px under the checkbox');
+            assert.ok(target.width >= 44 && target.height >= 44, 'keep the touch target at ' + width);
+            // Moving a deadline that fits beside the checkbox to a second line would push the race down.
+            if (before.room >= 47) assert.ok(Math.abs(after.title - before.title) < 1, 'the race moved with ' + at);
+        }
     }
 });
 
