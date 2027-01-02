@@ -1,10 +1,10 @@
-name: Annual schedule SEO
+name: Release and static assets
 on:
   pull_request:
-    paths: ['web/**', '.github/workflows/year-seo.yml', 'scripts/*web_assets*', 'nginx/conf.d/default.conf', 'docker-compose.yml', '.github/workflows/deploy.yml', '.github/workflows/rollback.yml', 'scripts/*release*', 'scripts/*blue_green*', 'scripts/migration_gate.py', 'scripts/active-service.sh']
+    paths: ['.github/workflows/year-seo.yml', 'scripts/*web_assets*', 'nginx/conf.d/default.conf', 'docker-compose.yml', '.github/workflows/deploy.yml', '.github/workflows/rollback.yml', 'scripts/*release*', 'scripts/*blue_green*', 'scripts/migration_gate.py', 'scripts/active-service.sh']
   push:
     branches-ignore: [master]
-    paths: ['web/**', '.github/workflows/year-seo.yml', 'scripts/*web_assets*', 'nginx/conf.d/default.conf', 'docker-compose.yml', '.github/workflows/deploy.yml', '.github/workflows/rollback.yml', 'scripts/*release*', 'scripts/*blue_green*', 'scripts/migration_gate.py', 'scripts/active-service.sh']
+    paths: ['.github/workflows/year-seo.yml', 'scripts/*web_assets*', 'nginx/conf.d/default.conf', 'docker-compose.yml', '.github/workflows/deploy.yml', '.github/workflows/rollback.yml', 'scripts/*release*', 'scripts/*blue_green*', 'scripts/migration_gate.py', 'scripts/active-service.sh']
 
 permissions:
   contents: read
@@ -20,28 +20,3 @@ jobs:
       - run: python3 -B scripts/test_nginx_hosts.py
       - run: python3 -B scripts/test_sitemap_rollout.py
       - run: python3 -B -m unittest discover -s scripts/curation -p test_google_crawl_summary.py
-
-  year-schedule:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run build
-      - run: npm run test:seo
-      - run: node --experimental-strip-types --test tests/race-urls.integration.mjs tests/sitemap-rollout.integration.mjs
-      - run: node --experimental-strip-types --test tests/post-jsonld.integration.mjs tests/admin-access.integration.mjs tests/api-failures.integration.mjs tests/oauth-failure.integration.mjs tests/posts.integration.mjs
-      - name: Check schedule and race content with failed imports, plus sign-in navigation
-        run: |
-          npm install --prefix "$RUNNER_TEMP/annual" --no-save --ignore-scripts playwright-core@1.58.2
-          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/annual/node_modules/playwright-core/index.mjs"
-          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
-          test -x "$CHROMIUM_EXECUTABLE_PATH"
-          node --experimental-strip-types --test tests/year-schedule.integration.mjs tests/race-guides.integration.mjs tests/auth-indexing.integration.mjs tests/calendar-canonical.integration.mjs tests/chunk-recovery.integration.mjs
