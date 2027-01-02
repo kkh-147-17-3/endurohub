@@ -79,5 +79,6 @@ class PostImageUploadTests(APITestCase):
         response = self.client.post(POSTS_URL, self.body(upload(name, image_bytes('PNG'))), format='multipart')
         self.assertEqual(response.status_code, 201)
         post = Post.objects.get()
+        assert post.images is not None
         self.assertRegex(post.images[0], rf'^posts/{post.pk}/[0-9a-f]{{12}}\.png$')
         self.assertTrue((self.media / post.images[0]).is_file())

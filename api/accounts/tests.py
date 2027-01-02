@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -121,7 +122,10 @@ class OnboardingRegionTests(APITestCase):
         self.assertFalse(self.user.profile.preferred_sports)
 
     def test_empty_or_omitted_regions_preserve_existing_values(self) -> None:
-        for payload in ({}, {'preferred_regions': []}, {'nationwide': False, 'preferred_regions': []}):
+        payloads: tuple[dict[str, Any], ...] = (
+            {}, {'preferred_regions': []}, {'nationwide': False, 'preferred_regions': []},
+        )
+        for payload in payloads:
             response = self.client.post('/api/v1/auth/onboarding/', payload, format='json')
             self.assertEqual(response.status_code, 200)
             self.user.profile.refresh_from_db()

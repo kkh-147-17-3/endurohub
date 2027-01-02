@@ -105,7 +105,7 @@ class RaceListTests(APITestCase):
         invalid = self.race('invalid', registration_end=self.today + timedelta(days=11))
         first = self.race('first', race_date=self.today + timedelta(days=20))
         second = self.race('second', race_date=self.today + timedelta(days=30))
-        params = {'ordering': 'race_date', 'per_page': 2}
+        params: dict[str, str | int] = {'ordering': 'race_date', 'per_page': 2}
         self.assertEqual(self.ids(self.client.get(self.url, params)), [first.id, second.id])
         self.assertEqual(self.ids(self.client.get(self.url, {**params, 'page': 2})), [review.id, invalid.id])
 
