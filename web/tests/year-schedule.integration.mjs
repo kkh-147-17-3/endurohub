@@ -170,7 +170,7 @@ test('year HTML can be recovered only from real indexable schedules', async () =
         assert.doesNotMatch(head, /noindex/i);
         assert.deepEqual([...head.matchAll(/rel="canonical" href="([^"]+)"/g)].map(m => m[1]),
             ['https://www.endurohub.kr' + path]);
-        assert.match(html, /<main[^>]* data-ssr=/);
+        assert.match(html, /<main[^>]* data-ssr="public"/);
         assert.ok(html.includes('id="year-results"'));
         assert.match(html, /class="(?:race-row|archive)\b/);
     }
@@ -184,7 +184,7 @@ test('nonexistent years and outages retain the server status and noindex', async
         const head = html.split('</head>')[0];
         assert.match(head, /<meta name="robots" content="noindex"/);
         assert.doesNotMatch(head, /rel="canonical"/);
-        assert.doesNotMatch(html, /data-ssr/);
+        assert.doesNotMatch(html, /data-ssr="public"/);
     }
 });
 

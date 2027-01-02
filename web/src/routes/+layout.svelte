@@ -377,9 +377,9 @@
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
-<!-- data-ssr: a public page that may outlive a failed first load (keepServerPage). Later navigations never match. -->
+<!-- data-ssr: the server's own page, until the app mounts. Public ones survive a failed first load (keepServerPage). -->
 <main class="eh-main" class:eh-public={!!activeNavId || errorPage || page.route.id?.startsWith('/(sports)/')}
-    data-ssr={!mounted && page.status === 200 && !bare && !currentPath.startsWith('/mypage') ? '' : undefined}>
+    data-ssr={mounted ? undefined : page.status === 200 && !bare && !currentPath.startsWith('/mypage') ? 'public' : ''}>
     {@render children()}
 </main>
 

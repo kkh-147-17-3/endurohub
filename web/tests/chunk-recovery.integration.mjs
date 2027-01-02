@@ -73,8 +73,11 @@ async function routeChunk(path, cookie = '') {
     return url => url.pathname.includes(chunk) && url.pathname.endsWith('.js');
 }
 
-/** `fails` picks the requests that never succeed. It can be replaced while the page is open. */
-async function visit(t, path, { cookie, fails = () => false, ...options } = {}) {
+/**
+ * `fails` picks the requests that never succeed. It can be replaced while the page is open.
+ * `loads` is how often the page may open its own document.
+ */
+async function visit(t, path, { cookie, fails = () => false, loads = 1, ...options } = {}) {
     const context = await browser.newContext(options);
     t.after(() => context.close());
     if (cookie) {
@@ -84,8 +87,8 @@ async function visit(t, path, { cookie, fails = () => false, ...options } = {}) 
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     const visitor = { page, fails, documents: 0 };
-    const loadedAgain = new Promise(resolve => {
-        visitor.count = () => { if (++visitor.documents === 2) resolve(); };
+    visitor.loadedTooOften = new Promise(resolve => {
+        visitor.count = () => { if (++visitor.documents > loads) resolve(); };
     });
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
@@ -97,7 +100,7 @@ async function visit(t, path, { cookie, fails = () => false, ...options } = {}) 
     visitor.errorTitle = page.locator('#error-title');
     visitor.response = await page.goto(server.baseUrl + path);
     /** Wait until the failed page was kept, replaced with the error screen or loaded again. */
-    visitor.settled = () => Promise.race([visitor.reload.waitFor(), visitor.errorTitle.waitFor(), loadedAgain]);
+    visitor.settled = () => Promise.race([visitor.reload.waitFor(), visitor.errorTitle.waitFor(), visitor.loadedTooOften]);
     return visitor;
 }
 
@@ -146,6 +149,19 @@ test('public pages do not reload themselves over and over while the server is un
         const isRouteChunk = await routeChunk(path);
         await assertKept(t, path, url => isRouteChunk(url) || url.pathname.endsWith('/__data.json'));
     }
+});
+
+test('other pages try once more and then stay as the server rendered them', { skip, concurrency: 5 }, async t => {
+    await Promise.all([...errorPages.map(([path]) => [path]), ...privatePages].map(([path, cookie]) => t.test(path, async t => {
+        const isRouteChunk = await routeChunk(path, cookie);
+        const original = await read(await visit(t, path, { cookie, javaScriptEnabled: false }));
+        // The error screen needs data from the server, so it cannot be drawn either.
+        const visitor = await visit(t, path, { cookie, loads: 2,
+            fails: url => isRouteChunk(url) || url.pathname.endsWith('/__data.json') });
+        await Promise.race([visitor.reload.waitFor(), visitor.loadedTooOften]);
+        assert.equal(visitor.documents, 2);
+        assert.deepEqual(await read(visitor), original);
+    })));
 });
 
 test('signed-in readers keep public pages too', { skip }, async t => {
