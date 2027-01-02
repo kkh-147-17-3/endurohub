@@ -200,4 +200,28 @@ class SignUpPolicyTests(APITestCase):
         self.assertIn('token', self.verify(self.pending()).data)
         profile = UserProfile.objects.get(user=member)
         self.assertIsNone(profile.policies_agreed_at)
-        self.assertEqual((profile.terms_version, profile.privacy_version), ('', ''))
+        self.assertEqual((profile.terms_version, profile.privacy_version), (None, None))
+
+    # 배포 전환 중에는 이전 버전이 새 컬럼을 비워 둔 채 저장한다.
+    def test_codes_issued_by_the_previous_release_follow_the_same_limit(self) -> None:
+        pending = self.pending()
+        PendingSocialLogin.objects.update(failed_attempts=None)
+        for _ in range(4):
+            self.verify(pending, '000000', **AGREED)
+        pending.refresh_from_db()
+        self.assertEqual(pending.failed_attempts, 4)
+        self.assertIn('token', self.verify(pending, **AGREED).data)
+
+        for misses, expected in ((4, 200), (5, 400)):
+            with self.subTest(misses=misses):
+                user = User.objects.create_user(username=f'old{misses}', email=f'old{misses}@example.com')
+                UserProfile.objects.create(user=user, nickname=f'이전{misses}')
+                EmailVerification.objects.create(
+                    user=user, email=user.email, code='123456', failed_attempts=None,
+                    expires_at=timezone.now() + timedelta(minutes=8),
+                )
+                self.client.force_authenticate(user=user)
+                for _ in range(misses):
+                    self.client.post('/api/v1/auth/email/verify/', {'code': '000000'}, format='json')
+                response = self.client.post('/api/v1/auth/email/verify/', {'code': '123456'}, format='json')
+                self.assertEqual(response.status_code, expected)

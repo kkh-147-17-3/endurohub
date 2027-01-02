@@ -8,7 +8,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework import status
@@ -544,12 +545,12 @@ class EmailVerifyView(APIView):
             is_used=False,
             expires_at__gte=timezone.now(),
         ).order_by('-created_at')
-        usable = issued.filter(failed_attempts__lt=MAX_CODE_ATTEMPTS)
+        usable = issued.exclude(failed_attempts__gte=MAX_CODE_ATTEMPTS)
         verification = usable.filter(code=code).first()
 
         if not verification:
             # A miss counts against every code it could have matched.
-            usable.order_by().update(failed_attempts=F('failed_attempts') + 1)
+            usable.order_by().update(failed_attempts=Coalesce('failed_attempts', 0) + 1)
             return rejected_code_response(exhausted=issued.exists() and not usable.exists())
 
         verification.is_used = True
@@ -599,13 +600,15 @@ class PendingSocialEmailVerifyView(APIView):
             and pending_social.verification_expires_at
             and pending_social.verification_expires_at >= timezone.now()
         )
+        misses = pending_social.failed_attempts or 0
         if not code_is_live or pending_social.verification_code != code:
             if code_is_live:
-                pending_social.failed_attempts += 1
-                if pending_social.failed_attempts >= MAX_CODE_ATTEMPTS:
+                misses += 1
+                pending_social.failed_attempts = misses
+                if misses >= MAX_CODE_ATTEMPTS:
                     pending_social.verification_code = ''
                 pending_social.save(update_fields=['failed_attempts', 'verification_code', 'updated_at'])
-            return rejected_code_response(exhausted=pending_social.failed_attempts >= MAX_CODE_ATTEMPTS)
+            return rejected_code_response(exhausted=misses >= MAX_CODE_ATTEMPTS)
 
         email = pending_social.email.strip().lower()
         if not email:

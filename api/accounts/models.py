@@ -25,8 +25,8 @@ class UserProfile(models.Model):
     welcome_email_sent = models.BooleanField(default=False)
     # Empty for members who joined before agreements were recorded.
     policies_agreed_at = models.DateTimeField(null=True, blank=True)
-    terms_version = models.CharField(max_length=10, blank=True, default='')
-    privacy_version = models.CharField(max_length=10, blank=True, default='')
+    terms_version = models.CharField(max_length=10, null=True, blank=True)
+    privacy_version = models.CharField(max_length=10, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -154,7 +154,8 @@ class PendingSocialLogin(models.Model):
     extra_data = models.JSONField(default=dict, blank=True)
     verification_code = models.CharField(max_length=6, blank=True, default='')
     verification_expires_at = models.DateTimeField(null=True, blank=True)
-    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    # Nullable: the previous release still writes rows while a deployment switches over.
+    failed_attempts = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -176,7 +177,8 @@ class EmailVerification(models.Model):
     code = models.CharField(max_length=6)
     expires_at = models.DateTimeField()
     is_used = models.BooleanField(default=False)
-    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    # Nullable: the previous release still writes rows while a deployment switches over.
+    failed_attempts = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
