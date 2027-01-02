@@ -458,10 +458,10 @@
 
                 <!-- Undo/Redo -->
                 <div class="toolbar-group">
-                    <button type="button" class="toolbar-btn" onclick={undo} title="되돌리기">
+                    <button type="button" class="toolbar-btn" onclick={undo} aria-label="되돌리기" title="되돌리기">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a4 4 0 010 8H9" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 6L3 10l4 4" /></svg>
                     </button>
-                    <button type="button" class="toolbar-btn" onclick={redo} title="다시 실행">
+                    <button type="button" class="toolbar-btn" onclick={redo} aria-label="다시 실행" title="다시 실행">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10H11a4 4 0 100 8h4" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 6l4 4-4 4" /></svg>
                     </button>
                 </div>

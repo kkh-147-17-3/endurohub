@@ -28,17 +28,9 @@
     let deleteError = $state('');
     let passwordInvalid = $state(false);
     let editContent = $state('');
-    $effect(() => {
-        editContent = comment.content;
-    });
     let password = $state('');
     let isSubmitting = $state(false);
     let errors = $state<Record<string, string>>({});
-
-    $effect(() => {
-        try { password = localStorage.getItem('commentPassword') ?? ''; }
-        catch { /* Storage is optional. */ }
-    });
 
     async function handleEdit() {
         if (isSubmitting) return;
@@ -71,6 +63,12 @@
         } finally {
             isSubmitting = false;
         }
+    }
+
+    // Copy the text only when editing starts, so reloaded comments keep the draft.
+    function openEdit() {
+        if (!showEditForm) editContent = comment.content;
+        showEditForm = true;
     }
 
     function openDelete(event: MouseEvent) {
@@ -121,7 +119,6 @@
 
     function cancelEdit() {
         showEditForm = false;
-        editContent = comment.content;
         errors = {};
     }
 </script>
@@ -133,7 +130,7 @@
             <span class="date">{comment.createdAtFormatted}</span>
         </div>
         <div class="actions">
-            <button type="button" class="action-btn" disabled={isSubmitting} onclick={() => { showEditForm = true; }}>수정</button>
+            <button type="button" class="action-btn" disabled={isSubmitting} onclick={openEdit}>수정</button>
             <button
                 type="button"
                 class="action-btn danger"

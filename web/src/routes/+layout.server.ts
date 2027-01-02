@@ -1,4 +1,5 @@
 import type { LayoutServerLoad } from './$types';
+import { isHttpError } from '@sveltejs/kit';
 import {
 	APP_NAME,
 	APP_URL,
@@ -17,28 +18,29 @@ export const load: LayoutServerLoad = async ({ locals, depends }) => {
 	const { isAdmin } = locals;
 	const [currentYear, currentMonth] = kstTodayStr().split('-').map(Number);
 
-	let user: AuthUser | null = null;
-	if (locals.authToken) {
-		try {
-			const meData = await apiFetch<MeResponse>('/auth/me/', {
-				authToken: locals.authToken
-			});
-			user = meData.user;
-		} catch {
-			// Token invalid or expired - ignore
-		}
-	}
-
-	// 게시기간 안인 팝업 배너 (django admin > 팝업 배너). 백엔드에서 60초 캐시하고
-	// 관리자 저장 시 즉시 무효화되므로 전 페이지 로드에서 불러도 부담이 없다.
-	// 실패해도 페이지는 그대로 떠야 하므로 조용히 넘긴다.
-	let popup: EventBanner | null = null;
-	try {
-		const resp = await apiFetch<PopupActiveResponse>('/popups/active/');
-		popup = resp.popup;
-	} catch {
-		// 팝업은 부가 요소 — 조회 실패가 페이지를 막지 않는다.
-	}
+	let userUnavailable = false;
+	// 팝업은 백엔드에서 60초 캐시하고 관리자 저장 시 즉시 무효화된다.
+	// 둘 중 무엇이 실패해도 페이지는 그대로 떠야 하므로 기록만 남긴다.
+	const [user, popup] = await Promise.all([
+		locals.authToken
+			? apiFetch<MeResponse>('/auth/me/', { authToken: locals.authToken })
+				.then((data): AuthUser | null => data.user)
+				.catch((cause: unknown) => {
+					// An invalid or expired token simply means signed out.
+					if (!isHttpError(cause, 401) && !isHttpError(cause, 403)) {
+						userUnavailable = true;
+						console.error('[layout] /auth/me/ failed:', cause);
+					}
+					return null;
+				})
+			: null,
+		apiFetch<PopupActiveResponse>('/popups/active/')
+			.then((data): EventBanner | null => data.popup)
+			.catch((cause: unknown) => {
+				console.error('[layout] /popups/active/ failed:', cause);
+				return null;
+			})
+	]);
 
 	return {
 		appName: APP_NAME,
@@ -51,6 +53,7 @@ export const load: LayoutServerLoad = async ({ locals, depends }) => {
 		feedbackFormUrl: FEEDBACK_FORM_URL,
 		isAdmin,
 		user,
+		userUnavailable,
 		popup
 	};
 };

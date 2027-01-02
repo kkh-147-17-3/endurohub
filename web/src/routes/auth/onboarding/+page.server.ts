@@ -78,20 +78,17 @@ export const actions: Actions = {
 		const email = ((formData.get('email') as string) || '').trim();
 
 		const result = locals.authToken
-			? await apiFetch<{ success: boolean; message: string } | ApiErrors | { error: string }>(
+			? await apiFetch<{ success: boolean; message: string } | ApiErrors>(
 					'/auth/email/send/',
 					{ method: 'POST', body: { email }, authToken: locals.authToken }
 				)
-			: await apiFetch<{ success: boolean; message: string } | ApiErrors | { error: string }>(
+			: await apiFetch<{ success: boolean; message: string } | ApiErrors>(
 					'/auth/pending/email/send/',
 					{ method: 'POST', body: { email, pending_token: pendingToken } }
 				);
 
 		if (isApiError(result)) {
 			return fail(400, { action: 'sendEmail', sendErrors: result.errors });
-		}
-		if ('error' in result) {
-			return fail(400, { action: 'sendEmail', sendErrors: { email: [result.error] } });
 		}
 		return { action: 'sendEmail', sendMessage: result.message };
 	},
@@ -108,7 +105,7 @@ export const actions: Actions = {
 		const emailUpdatesOptIn = parseCheckboxValue(formData.get('email_updates_opt_in'));
 
 		const result = locals.authToken
-			? await apiFetch<EmailVerifyResponse | ApiErrors | { error: string }>(
+			? await apiFetch<EmailVerifyResponse | ApiErrors>(
 					'/auth/email/verify/',
 					{
 						method: 'POST',
@@ -116,7 +113,7 @@ export const actions: Actions = {
 						authToken: locals.authToken,
 					}
 				)
-			: await apiFetch<PendingEmailVerifyResponse | ApiErrors | { error: string }>(
+			: await apiFetch<PendingEmailVerifyResponse | ApiErrors>(
 					'/auth/pending/email/verify/',
 					{
 						method: 'POST',
@@ -126,9 +123,6 @@ export const actions: Actions = {
 
 		if (isApiError(result)) {
 			return fail(400, { action: 'verifyEmail', verifyErrors: result.errors });
-		}
-		if ('error' in result) {
-			return fail(400, { action: 'verifyEmail', verifyErrors: { code: [result.error] } });
 		}
 
 		// Pending-social verification returns a fresh token — persist it as the auth cookie.

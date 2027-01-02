@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "test": "node --experimental-strip-types --test \"tests/*.test.mjs\"",
     "test:seo": "node --experimental-strip-types --test tests/seo-*.test.mjs",
     "test:calendar": "node --experimental-strip-types --test tests/calendar-*.test.mjs",
     "test:tools": "node --experimental-strip-types --test tests/tools-*.test.mjs",

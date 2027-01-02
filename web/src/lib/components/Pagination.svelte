@@ -14,7 +14,7 @@
 
     let info = $derived(getPaginationInfo(paginated, currentPageFromUrl(page.url)));
 
-    let visiblePages = $derived(() => {
+    let visiblePages = $derived.by(() => {
         const current = info.currentPage;
         const last = info.lastPage;
         const delta = 2;
@@ -83,7 +83,7 @@
             </button>
 
             <div class="pag-pages">
-                {#each visiblePages() as p}
+                {#each visiblePages as p}
                     {#if p === 'ellipsis'}
                         <span class="pag-ellipsis" aria-hidden="true">···</span>
                     {:else}

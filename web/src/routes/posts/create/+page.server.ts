@@ -11,7 +11,6 @@ export const load: PageServerLoad = async () => {
 export const actions: Actions = {
 	default: async ({ request, locals }) => {
 		const formData = await request.formData();
-		const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '';
 
 		// Build a new FormData to forward to Django API
 		const apiFormData = new FormData();
@@ -38,7 +37,7 @@ export const actions: Actions = {
 
 		const result = await apiFetch<PostCreateResponse | ApiErrors>(
 			'/posts/',
-			{ method: 'POST', body: apiFormData, clientIp, authToken: locals.authToken }
+			{ method: 'POST', body: apiFormData, clientIp: locals.clientIp, authToken: locals.authToken }
 		);
 
 		if (isApiError(result)) return fail(400, { errors: result.errors });

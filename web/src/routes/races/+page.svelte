@@ -81,15 +81,15 @@
 
     const period = $derived(searchPeriod(data.applied, page.url.searchParams));
 
-    let sportTitle = $derived(() => {
+    let sportTitle = $derived.by(() => {
         const sportArray = Array.isArray(data.applied.sport) ? data.applied.sport : data.applied.sport ? [data.applied.sport] : [];
         if (sportArray.length === 0) return '';
         if (sportArray.length === 1) return sportLabels[sportArray[0] as keyof typeof sportLabels] || '';
         return '';
     });
 
-    let title = $derived(closingSoon ? '마감 임박 대회' : sportTitle() ? `${sportTitle()} 대회 목록` : '전체 대회');
-    let metaDescription = $derived(`국내 ${sportTitle() || '엔듀어런스'} 대회 일정을 확인하세요.`);
+    let title = $derived(closingSoon ? '마감 임박 대회' : sportTitle ? `${sportTitle} 대회 목록` : '전체 대회');
+    let metaDescription = $derived(`국내 ${sportTitle || '엔듀어런스'} 대회 일정을 확인하세요.`);
 
     let ogImagePath = $derived.by(() => {
         if (comparing) return '/images/og-compare.png';
@@ -146,7 +146,7 @@
         ? '대회별 일정과 코스, 참가비, 접수 마감일을 나란히 비교하세요.'
         : '기간과 지역, 종목, 코스 거리를 선택해 참가할 대회를 찾아보세요.'}
     image={ogImagePath}
-    imageAlt={comparing ? '대회별 참가 조건 비교' : sportTitle() ? `${sportTitle()} 대회 일정` : '엔듀로허브 대회 검색'}
+    imageAlt={comparing ? '대회별 참가 조건 비교' : sportTitle ? `${sportTitle} 대회 일정` : '엔듀로허브 대회 검색'}
 />
 
 <div class="v-container eh-page races-page">
@@ -185,7 +185,7 @@
         {/if}
     </div>
     {#if comparing}
-        <RaceComparison bind:this={comparison} bind:rows={results} showSport={!sportTitle()} byDeadline={closingSoon} latestFirst={data.latestFirst} />
+        <RaceComparison bind:this={comparison} bind:rows={results} showSport={!sportTitle} byDeadline={closingSoon} latestFirst={data.latestFirst} />
     {/if}
     {#if results.length === 0}
         <div class="eh-panel empty">
@@ -200,7 +200,7 @@
             {/if}
         </div>
     {:else}
-        {#if !comparing}<CalendarRaceList tabular showYear compactYear inlineSingleDates latestFirst={data.latestFirst} byDeadline={closingSoon} separateDays rows={results} showSport={!sportTitle()} />{/if}
+        {#if !comparing}<CalendarRaceList tabular showYear compactYear inlineSingleDates latestFirst={data.latestFirst} byDeadline={closingSoon} separateDays rows={results} showSport={!sportTitle} />{/if}
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
