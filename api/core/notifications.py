@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import socket
+import ssl
 import traceback
 import urllib.error
 import urllib.request
@@ -22,6 +23,17 @@ _BOT_TOKEN_RE = re.compile(r'/bot[^/\s]+')
 class _IPv4HTTPSConnection(http.client.HTTPSConnection):
     """Connect over IPv4 while preserving TLS hostname verification and SNI."""
 
+    def __init__(
+        self,
+        host: str,
+        port: int | None = None,
+        *args: Any,
+        context: ssl.SSLContext | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self._ssl_context = context if context is not None else ssl.create_default_context()
+        super().__init__(host, port, *args, context=self._ssl_context, **kwargs)
+
     def connect(self) -> None:
         infos = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)
         last_error: OSError | None = None
@@ -37,12 +49,16 @@ class _IPv4HTTPSConnection(http.client.HTTPSConnection):
                 last_error = exc
         else:
             raise last_error or OSError(f'No IPv4 address for {self.host}')
-        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        self.sock = self._ssl_context.wrap_socket(sock, server_hostname=self.host)
 
 
 class _IPv4HTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, context: ssl.SSLContext | None = None) -> None:
+        self._ssl_context = context if context is not None else ssl.create_default_context()
+        super().__init__(context=self._ssl_context)
+
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
-        return self.do_open(_IPv4HTTPSConnection, req, context=self._context)
+        return self.do_open(_IPv4HTTPSConnection, req, context=self._ssl_context)
 
 
 # Containers without IPv6 routing fail intermittently with ENETUNREACH when
