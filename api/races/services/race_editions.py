@@ -3,8 +3,11 @@
 import math
 import re
 import unicodedata
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date, timedelta
 from heapq import nsmallest
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from django.db.models import Q
@@ -23,6 +26,32 @@ _AREAS = (
 )
 _RADIUS_KM = 80
 _PAST_WINDOW = timedelta(days=45)
+# Later editions under a different title, by race ID. Organizer, venue and official
+# site were compared on 2027-01-02. next_edition() does not read this list, because
+# it would also send next-edition alerts to members.
+_RENAMED = {
+    4: 714,    # 전마협 새해 맞이 마라톤
+    8: 713,    # 제천 의림지 삼한초록길 알몸마라톤
+    9: 717,    # 스노우 트레일 (태백)
+    16: 712,   # 네버스탑 팀 마라톤
+    22: 725,   # 전마협 청주 무심천 투데이 마라톤 (토)
+    28: 728,   # 전마협 청주 무심천 투데이 마라톤 (일)
+    36: 809,   # 3·1절 기념 마라톤
+    53: 750,   # 서울마라톤
+    65: 774,   # 금강울트라마라톤
+    67: 752,   # 태화강 마라톤
+    76: 757,   # 장수트레일레이스 Spring
+    109: 770,  # 통일기원 포항 마라톤
+    141: 783,  # 이순신 트레일런
+    149: 818,  # 공룡나라 그란폰도
+    170: 782,  # 장수트레일레이스 Fall
+    172: 832,  # 홍성마라톤
+    203: 813,  # 국립창원대 MBC경남 벚꽃마라톤
+    208: 743,  # 산불조심 남산 우정마라톤
+    391: 833,  # 한강 브릿지런 (2026년 6월)
+    621: 833,  # 한강 브릿지런 (2026년 11월)
+    792: 719,  # 동계 훈련 마라톤
+}
 
 
 def _series(race: Race) -> tuple[str, int | None]:
@@ -44,6 +73,43 @@ def _official_host(race: Race) -> str:
     return ''
 
 
+def last_day(race: Race) -> date:
+    return race.race_end_date or race.race_date
+
+
+class _Series(NamedTuple):
+    name: str
+    number: int | None
+    host: str
+    regions: tuple[str, ...]
+
+
+def _identify(race: Race) -> _Series | None:
+    """Return nothing when the title is too generic to recognize another edition."""
+    name, number = _series(race)
+    if race.region not in REGIONS or len(name) < 3 or name in ('마라톤', '전국마라톤', '하프마라톤', '트레일러닝', '철인3종'):
+        return None
+    host = _official_host(race)
+    if len(name) == 3 and not host:
+        return None
+    # Short names need both a matching region and an official host. A long,
+    # distinctive name may lack a region on the new edition, never contradict it.
+    regions = (race.region, '기타') if host and len(name) >= 7 else (race.region,)
+    return _Series(name, number, host, regions)
+
+
+def _later_edition(race: Race, series: _Series, other: Race) -> bool:
+    name, number = _series(other)
+    if (name != series.name or other.sport != race.sport or other.region not in series.regions
+            or other.race_date <= last_day(race)):
+        return False
+    if (len(name) == 3 or race.region != other.region) and _official_host(other) != series.host:
+        return False
+    if series.number is not None and number is not None:
+        return number > series.number
+    return other.race_date.year != race.race_date.year
+
+
 def edition_alert_eligible(race: Race) -> bool:
     return (
         race.computed_status == 'finished' and not race.schedule_under_review
@@ -53,43 +119,55 @@ def edition_alert_eligible(race: Race) -> bool:
 
 
 def next_edition(race: Race) -> Race | None:
-    name, number = _series(race)
-    if race.region not in REGIONS or len(name) < 3 or name in ('마라톤', '전국마라톤', '하프마라톤', '트레일러닝', '철인3종'):
+    series = _identify(race)
+    if not series:
         return None
-    host = _official_host(race)
-    if len(name) == 3 and not host:
-        return None
-    # Short names need both a matching region and an official host. A long,
-    # distinctive name may lack a region on the new edition, never contradict it.
-    regions = [race.region]
-    if host and len(name) >= 7:
-        regions.append('기타')
     # Match before any popularity cutoff. Defer heavy fields for non-matches.
     rows = eligible_races(include_closed=True).filter(
-        sport=race.sport, region__in=regions, race_date__gt=race.race_end_date or race.race_date,
+        sport=race.sport, region__in=series.regions, race_date__gt=last_day(race),
         race_date__gte=timezone.localdate(),
-    ).only('title', 'slug', 'race_date', 'edition', 'region', 'official_url').order_by('race_date', 'pk')
+    ).only('title', 'slug', 'sport', 'race_date', 'edition', 'region', 'official_url').order_by('race_date', 'pk')
     matches: list[Race] = []
     for other in rows:
         if matches and other.race_date.year > matches[0].race_date.year:
             break
-        stem, ordinal = _series(other)
-        if stem != name or not public_link(other.title, other.slug):
-            continue
-        if (len(name) == 3 or race.region != other.region) and _official_host(other) != host:
-            continue
-        if number is not None and ordinal is not None:
-            if ordinal <= number:
-                continue
-        elif other.race_date.year == race.race_date.year:
-            continue
-        matches.append(other)
+        if public_link(other.title, other.slug) and _later_edition(race, series, other):
+            matches.append(other)
     # Two events with the same normalized title in one year may be separate legs.
-    if len(matches) > 1 and number is not None:
-        matches = [r for r in matches if _series(r)[1] == number + 1]
+    if len(matches) > 1 and series.number is not None:
+        matches = [r for r in matches if _series(r)[1] == series.number + 1]
     if len(matches) != 1:
         return None
     return Race.objects.filter(pk=matches[0].pk).first()
+
+
+def superseded(races: Sequence[Race]) -> set[int]:
+    """IDs of races with a newer public edition, including editions that have finished since."""
+    if not races:
+        return set()
+    known = {race.pk: series for race in races if (series := _identify(race))}
+    rows = Race.objects.filter(
+        Q(sport__in={race.sport for race in races}, region__in={r for series in known.values() for r in series.regions})
+        | Q(pk__in=[_RENAMED[race.pk] for race in races if race.pk in _RENAMED]),
+        race_date__gt=min(map(last_day, races)),
+    ).only(
+        'title', 'slug', 'description', 'status', 'sport', 'region', 'edition', 'official_url',
+        'race_date', 'race_end_date', 'registration_start', 'registration_end',
+        'schedule_under_review', 'organizer_review',
+    )
+    by_id = {other.pk: other for other in rows}
+    by_name: dict[str, list[Race]] = defaultdict(list)
+    for other in by_id.values():
+        by_name[_series(other)[0]].append(other)
+
+    found = set()
+    for race in races:
+        later = [by_id[pk] for pk in (_RENAMED.get(race.pk),) if pk in by_id and by_id[pk].race_date > last_day(race)]
+        if series := known.get(race.pk):
+            later += [other for other in by_name[series.name] if _later_edition(race, series, other)]
+        if any(has_public_schedule(other) and not other.is_cancelled and not preferred_slug(other) for other in later):
+            found.add(race.pk)
+    return found
 
 
 def _coordinates(race: Race) -> tuple[float, float] | None:

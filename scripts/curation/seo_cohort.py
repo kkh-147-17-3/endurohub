@@ -20,6 +20,8 @@ class PastRaces:
         if (self.start.tzinfo is None or self.start > now or len(config['targets']) != 523
                 or len(self.targets) != 523 or not all(re.fullmatch('[0-9a-f]{64}', k) for k in self.targets)):
             raise ValueError('Invalid tracking cohort')
+        # Until today's sitemap is read, every target is still expected in it.
+        self.listed = self.targets
         self.now = now
         if state is None:
             state = dict(through=self.start.isoformat(), first_get={}, first_indexed={})
@@ -87,6 +89,7 @@ class PastRaces:
                     result[url] = self.aliases[key]
                 elif key in self.targets and key not in self.renamed:
                     result[url] = key
+        self.listed = set(result.values())
         return result
 
     def inspect(self, key, verdict):
@@ -115,7 +118,7 @@ class PastRaces:
                                 new_visits=len(self.first_get)-self.visited_before,
                                 converted=len(self.first_indexed), current=sum(self.current.values()),
                                 new_conversions=len(self.first_indexed)-self.indexed_before,
-                                unknown=len(self.targets)-len(self.current))
+                                listed=len(self.listed), unknown=len(self.listed)-len(self.current))
         if self.supplement and self.supplement['day'] == (self.now.date()-timedelta(days=1)).isoformat():
             report['cohort']['supplement'] = supplement_counts(self.supplement)
         report['_cohort_state'] = self.state()
@@ -136,20 +139,24 @@ def summary(data):
     start = datetime.fromisoformat(data['started']).astimezone(KST)
     through = datetime.fromisoformat(data['as_of']).astimezone(KST)
 
-    def rate(n):
+    # A report saved before this field existed counted every target.
+    listed = data.get('listed', total)
+
+    def rate(n, total=total):
         return f'{n}/{total} ({n/total:.1%})'
 
     visits = f"신규 {data['new_visits']}개" if data['log_ok'] else '신규 방문 확인 불가'
-    inspected = data['unknown'] < total
+    inspected = data['unknown'] < listed
     indexed = f"신규 {data['new_conversions']}개" if inspected else '신규 전환 확인 불가'
     if data.get('supplement') and inspected:
         indexed = '이번 검사 ' + indexed
-    current = rate(data['current']) if inspected else '확인 불가'
+    current = rate(data['current'], listed) if inspected else '확인 불가'
+    removed = f' · 사이트맵에서 빠짐 {total-listed}개' if listed < total else ''
     lines = [
         f'지난 대회 링크 · {start:%m/%d %H:%M} 배포 이후 {through:%m/%d %H:%M}까지',
         f"Googlebot 최초 방문 {rate(data['visits'])} · {visits}",
         f"누적 색인 전환 {rate(data['converted'])} · {indexed}",
-        f"현재 색인 {current} · 미확인 {data['unknown']}개",
+        f"현재 색인 {current} · 미확인 {data['unknown']}개{removed}",
     ]
     if data.get('supplement'):
         lines.append(supplement_message(data['supplement']))

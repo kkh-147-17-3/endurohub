@@ -682,6 +682,10 @@
 <svelte:head>
     <title>{race.title} | {titleDetail} - 엔듀로허브</title>
     <meta name="description" content={metaDesc} />
+    {#if data.googleNoindex}
+        <!-- Google only. Naver, Bing and visitors keep this page. -->
+        <meta name="googlebot" content="noindex" />
+    {/if}
     {#if !underReview && !data.canonicalSlug && eventSchema.location && race.raceDate && (!race.raceEndDate || race.raceEndDate >= race.raceDate)}
         {@html `<script type="application/ld+json">${serializeJsonLd(eventSchema)}</script>`}
     {/if}

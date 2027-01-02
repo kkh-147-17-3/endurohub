@@ -3,6 +3,7 @@ import io
 import ipaddress
 import json
 import unittest
+from concurrent.futures import Future
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +18,17 @@ URLS = ['/races/테스트-대회-' + str(i) for i in range(523)]
 
 def key(path):
     return hashlib.sha256(path.encode()).hexdigest()
+
+
+def inspect_now(urls, inspect, within_budget):
+    """Skip the request spacing, which would take over a minute for the whole cohort."""
+    for url in urls:
+        future = Future()
+        try:
+            future.set_result(inspect(url))
+        except Exception as error:
+            future.set_exception(error)
+        yield url, future
 
 
 class PastRaceTracking(unittest.TestCase):
@@ -161,7 +173,7 @@ class PastRaceTracking(unittest.TestCase):
         self.assertEqual(data['cohort']['visits'],2)
         self.assertEqual(data['cohort']['current'],2)
         self.assertEqual(data['cohort']['converted'],2)
-        self.assertEqual(data['cohort']['unknown'],521)
+        self.assertEqual([data['cohort'][k] for k in ('listed','unknown')],[2,0])
         self.assertEqual(data['_cohort_state']['first_get'][key(URLS[0])], START.isoformat())
         self.assertEqual(data['_cohort_state']['first_get'][key(URLS[1])], (START+timedelta(seconds=3)).isoformat())
         self.assertEqual(set(data['_cohort_state']['first_indexed']),{key(URLS[0]),key(URLS[1])})
@@ -245,7 +257,7 @@ class PastRaceTracking(unittest.TestCase):
             clock.monotonic.return_value = 1
             first = self.collect([], now, tick=True)
             block = first['cohort']
-            self.assertEqual([block[k] for k in ('converted','current','unknown','new_conversions')], [2,2,520,2])
+            self.assertEqual([block[k] for k in ('converted','current','unknown','new_conversions')], [2,2,0,2])
             self.assertEqual(first['index']['indexed'], 4)
             self.assertEqual(first['index']['total'], 5)
             self.assertCountEqual(calls, [root, *urls, unrelated])
@@ -254,7 +266,7 @@ class PastRaceTracking(unittest.TestCase):
             status.update({urls[0]:'NEUTRAL', urls[1]:'timeout', urls[2]:'PASS'})
             second = self.collect([], now+timedelta(days=1), tick=True)
             self.assertEqual([second['cohort'][k] for k in ('converted','current','unknown','new_conversions')],
-                             [3,1,521,1])
+                             [3,1,1,1])
             self.assertEqual(second['index']['unknown'], 1)
         stored = json.loads((self.root/'past-races-20261226.json').read_text())
         self.assertEqual(stored['first_indexed'][key(URLS[0])], '2026-12-27')
@@ -275,12 +287,35 @@ class PastRaceTracking(unittest.TestCase):
             text = send.call_args.args[0]
         self.assertIn('Googlebot 최초 방문 1/523 (0.2%)', text)
         self.assertIn('누적 색인 전환 2/523 (0.4%)', text)
-        self.assertIn('현재 색인 1/523 (0.2%)', text)
-        self.assertIn('미확인 520개', text)
+        self.assertIn('현재 색인 1/3 (33.3%) · 미확인 0개 · 사이트맵에서 빠짐 520개', text)
         self.assertIn('12/27 09:00', text)
         self.assertIn('Google 색인', text)
         self.assertNotIn(key(URLS[0]), text)
         self.assertLess(len(text), 4096)
+
+    def test_targets_that_left_the_sitemap_do_not_count_as_unknown(self):
+        now = START + timedelta(hours=3)
+        urls = [seo.BASE+quote(p) for p in URLS]
+        listed = urls[:231]
+        def request(endpoint, payload, token):
+            url = payload['inspectionUrl']
+            if url == urls[2]:
+                raise TimeoutError()
+            return {'inspectionResult':{'indexStatusResult':{'verdict':'PASS' if url in urls[:2] else 'NEUTRAL'}}}
+        with patch.object(seo, 'access_token', return_value='t'), patch.object(seo, 'request_json', side_effect=request), \
+             patch.object(seo, 'search_summary', return_value='ok'), patch.object(seo, 'deliver') as send, \
+             patch.object(seo, 'inspections', side_effect=inspect_now):
+            with patch.object(seo, 'sitemap', return_value=urls):
+                self.collect([self.row(0)], now, tick=True)
+            self.assertIn('현재 색인 2/523 (0.4%) · 미확인 1개\n', send.call_args.args[0]+'\n')
+            with patch.object(seo, 'sitemap', return_value=listed):
+                report = self.collect([self.row(0)], now+timedelta(days=1), tick=True)
+            text = send.call_args.args[0]
+        self.assertEqual([report['cohort'][k] for k in ('total','listed','current','unknown')], [523,231,2,1])
+        self.assertIn('현재 색인 2/231 (0.9%) · 미확인 1개 · 사이트맵에서 빠짐 292개', text)
+        # Both history rates keep the original 523, so they stay comparable with earlier reports.
+        self.assertIn('Googlebot 최초 방문 1/523 (0.2%)', text)
+        self.assertIn('누적 색인 전환 2/523 (0.4%)', text)
 
     def test_failures_keep_known_totals_and_do_not_claim_zero_indexed_or_new_visits(self):
         now = START + timedelta(hours=3)

@@ -296,6 +296,8 @@ CELERY_TIMEZONE = TIME_ZONE
 RACE_AUTO_IMPORT_ENABLED = os.environ.get('RACE_AUTO_IMPORT_ENABLED', 'true').strip().lower() in ('1', 'true', 'yes')
 INDEXNOW_ENABLED = os.environ.get('INDEXNOW_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
 INDEXNOW_BLOG_ENABLED = os.environ.get('INDEXNOW_BLOG_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
+# Takes finished race pages out of Google's index only (services/google_index.py).
+PAST_RACE_NOINDEX_ENABLED = os.environ.get('PAST_RACE_NOINDEX_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
 CELERY_BEAT_SCHEDULE = {
     'indexnow-races': {
         'task': 'races.tasks.sync_indexnow',

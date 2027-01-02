@@ -9,13 +9,18 @@ const race = {
     aiSummary: '원래 있던 요약입니다.', registrationPhases: [], region: '전북',
 };
 
-async function detail(t, overrides = {}) {
+const intro = {
+    text: '주최 측 자료를 확인해 쓴 소개입니다.',
+    sources: ['https://example.org/info', 'https://example.org/course'],
+};
+
+async function detail(t, extra = {}) {
     const server = await startToolsServer({ respond(req, res, { path }) {
         if (path !== '/api/v1/races/example/') return false;
         res.end(JSON.stringify({
-            race: { ...race, slug: 'example', ...overrides },
+            race: { ...race, slug: 'example' },
             relatedRaces: [], relatedPosts: [], reviews: [], reviewStats: { count: 0, average: 0 },
-            seasonRecords: [], hasReviewed: false,
+            seasonRecords: [], hasReviewed: false, ...extra,
         }));
         return true;
     } });
@@ -26,25 +31,15 @@ async function detail(t, overrides = {}) {
 }
 
 test('the race introduction and its primary sources accompany the existing text in public HTML', async t => {
+    const html = await detail(t, { intro });
+    assert.ok(html.includes('기존 공지입니다.') && html.includes('원래 있던 요약입니다.'));
+    assert.ok(html.includes(intro.text));
+    for (const source of intro.sources) assert.ok(html.includes(`href="${source}"`), source);
+});
+
+// The API decides which edition an introduction belongs to (races/tests/test_introductions.py).
+test('a race without a reviewed introduction keeps only its own text', async t => {
     const html = await detail(t);
     assert.ok(html.includes('기존 공지입니다.') && html.includes('원래 있던 요약입니다.'));
-    assert.ok(html.includes('사두봉 능선'));
-    assert.ok(html.includes('href="https://rocknrun.kr/coolvalleytrailrace_info"'));
-    assert.ok(html.includes('href="https://rocknrun.kr/coolvalleytrailrace_course"'));
+    assert.ok(!html.includes('주최 측 자료'));
 });
-
-test('a changed race date cannot reuse the introduction for the first day', async t => {
-    const html = await detail(t, { raceDate: '2026-07-19' });
-    assert.ok(!html.includes('사두봉 능선'));
-    assert.ok(!html.includes('coolvalleytrailrace_course'));
-});
-
-for (const overrides of [
-    { title: '다른 행사' }, { sport: 'running' }, { scheduleUnderReview: true }, { status: 'cancelled' },
-]) {
-    test(`suppress the introduction for ${JSON.stringify(overrides)}`, async t => {
-        const html = await detail(t, overrides);
-        assert.ok(!html.includes('사두봉 능선'));
-        assert.ok(!html.includes('coolvalleytrailrace_course'));
-    });
-}

@@ -482,6 +482,8 @@ export interface RaceDetailResponse {
 	timelineEvents?: TimelineEvent[];
 	race: Race;
 	canonicalSlug?: string;
+	googleNoindex?: true;
+	intro?: { text: string; sources: string[] };
 	nextEdition?: Race | null;
 	editionAlertSubscribed?: boolean;
 	editionAlertAvailable?: boolean;

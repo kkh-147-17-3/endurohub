@@ -180,6 +180,7 @@ class Release(unittest.TestCase):
             api, web = cfg['api-'+slot], cfg['web-'+slot]
             self.assertEqual(web['environment']['API_URL_INTERNAL'], f'http://api-{slot}:8000')
             self.assertIn('api-'+slot, api['environment']['DJANGO_ALLOWED_HOSTS'].split(','))
+            self.assertEqual(api['environment']['PAST_RACE_NOINDEX_ENABLED'], 'false')
             self.assertEqual(web['environment']['SITEMAP_SNAPSHOT_DIR'], '/app/sitemap/'+slot)
             self.assertIn('mkdir -p', ' '.join(web.get('command') or []))
             self.assertIn('exec node --import ./otel.mjs build', ' '.join(web['command']))

@@ -59,6 +59,10 @@ before(async () => {
             res.end(JSON.stringify({ race: { ...race, slug: identifier, id: 88, description: '안내 <b>원문</b> 🏃' },
                 canonicalSlug: slug, relatedRaces: [], relatedPosts: [], reviews: [],
                 reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [] }));
+        } else if (identifier === 'last-year') {
+            res.end(JSON.stringify({ race: { ...race, slug: identifier, raceDate: '2026-04-11', status: 'finished', statusLabel: '종료' },
+                googleNoindex: true, relatedRaces: [], relatedPosts: [], reviews: [],
+                reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [] }));
         } else if ([slug, '87', 'previous-slug'].includes(identifier)) {
             res.end(JSON.stringify({ race, relatedRaces: [], relatedPosts: [], reviews: [],
                 reviewStats: { count: 0, average: 0 }, hasReviewed: false, seasonRecords: [] }));
@@ -71,17 +75,17 @@ before(async () => {
 after(async () => { await server?.close(); });
 
 function headOf(html) { return html.split('</head>')[0]; }
-function assertCanonical(html) {
+function assertCanonical(html, url = canonical) {
     const head = headOf(html);
     const links = [...head.matchAll(/<link\b[^>]*rel="canonical"[^>]*>/g)];
     assert.equal(links.length, 1);
-    assert.ok(links[0][0].includes(`href="${canonical}"`));
-    assert.match(head, new RegExp(`property="og:url" content="${canonical}"`));
+    assert.ok(links[0][0].includes(`href="${url}"`));
+    assert.match(head, new RegExp(`property="og:url" content="${url}"`));
     assert.equal(/name="robots"[^>]*content="[^"]*noindex/.test(head), false);
     const schemas = [...head.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)]
         .map((match) => JSON.parse(match[1]));
-    assert.equal(schemas.find((schema) => schema['@type'] === 'SportsEvent').url, canonical);
-    assert.equal(schemas.find((schema) => schema['@type'] === 'BreadcrumbList').itemListElement.at(-1).item, canonical);
+    assert.equal(schemas.find((schema) => schema['@type'] === 'SportsEvent').url, url);
+    assert.equal(schemas.find((schema) => schema['@type'] === 'BreadcrumbList').itemListElement.at(-1).item, url);
 }
 
 test('the public timetable and share preview use the reviewed course list', async () => {
@@ -109,6 +113,19 @@ test('a reviewed secondary keeps its detail but only the preferred URL is promot
     assert.doesNotMatch(headOf(html), /"@type":"SportsEvent"/);
     assert.ok(html.includes(`href="${path}"`));
     assert.ok(html.includes('안내 &lt;b>원문&lt;/b> 🏃') || html.includes('안내 &lt;b&gt;원문&lt;/b&gt; 🏃'));
+});
+
+test('a past race left out of Google keeps its page and every other signal', async () => {
+    const googlebot = /<meta name="googlebot" content="noindex"\s*\/?>/g;
+    const response = await fetch(server.baseUrl + '/races/last-year');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-robots-tag'), null);
+    const html = await response.text();
+    assert.equal(headOf(html).match(googlebot)?.length, 1);
+    // The same checks as an indexed page: own canonical, no general noindex, event and breadcrumb data.
+    assertCanonical(html, 'https://www.endurohub.kr/races/last-year');
+    assert.ok(html.includes(race.description));
+    assert.doesNotMatch(headOf(await (await fetch(server.baseUrl + path)).text()), /name="googlebot"/);
 });
 
 test('unchanged sitemap revalidates without minting visitor sessions', async () => {
