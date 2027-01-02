@@ -815,7 +815,7 @@ test('basic information contains both published registration dates, entry terms 
     assert.match(basics, /대회 기본정보/);
     const period = basics.match(/접수 기간<\/dt>\s*<dd[^>]*>(.*?)<\/dd>/s)?.[1] ?? '';
     assert.match(period, /datetime="2026-11-05"[^>]*>2026\.11\.05 \(목\).*~.*datetime="2026-12-16"[^>]*>2026\.12\.16 \(수\)/s);
-    assert.match(main.split('id="overview"')[0], /참가비.*확인 필요/s);
+    assert.match(main.split('id="overview"')[0], /<dt[^>]*>참가비<\/dt>\s*<dd[^>]*>(?:<!--.*?-->|\s)*미확인/s);
     for (const fact of ['만 18세 이상', '포장도로', '출발 30분 전까지 도착해 주세요.']) {
         assert.ok(basics.includes(fact), fact);
     }
@@ -931,6 +931,7 @@ test('direct visits keep the fallback, registration deadline, and only meaningfu
     const { body } = await render('/races/winter');
     assert.match(body, /‹ 대회 검색/);
     assert.match(body, /마감 D-4/);
+    assert.doesNotMatch(body, /접수 마감 D-/, 'an open race must not read as already closed');
     assert.match(body, /참가비 확인 및 접수/);
     assert.doesNotMatch(body, /id="location"/);
     assert.match(body, /주최 측에서 집결지 확인/);
@@ -951,11 +952,12 @@ test('cancelled events keep identity, explain missing refund notices and disting
     assert.match(body, /대회 정보 출처 보기/);
     assert.doesNotMatch(body, /마감 D-|접수하기|주최 측 홈페이지/);
 });
-test('partial course fees do not advertise an incomplete price range', async () => {
+test('partial course fees show the known range only together with the unconfirmed courses', async () => {
     const { body } = await render('/races/partial-fees');
     const main = body.split('<main')[1].split('</main>')[0];
     for (const label of ['42.195km', '미확인', '60,000원', '40,000원']) assert.ok(main.includes(label), label);
-    assert.equal(main.includes('40,000 ~ 60,000원'), false);
+    const summary = main.split('id="overview"')[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(summary, /참가비 40,000 ~ 60,000원 일부 종목 미확인 종목별 참가비 보기/);
 });
 test('complete course fees and the save action are visible in the race summary', async () => {
     const { body } = await render('/races/same-time-fees');
@@ -980,6 +982,7 @@ test('official confirmation shows only verified facts while registration is unde
 test('unconfirmed races do not publish a map, registration CTA, offer or misleading schedule', async () => {
     const { head, body } = await render('/races/review');
     assert.match(body, /대회 정보 확인 필요/);
+    assert.doesNotMatch(body, /class="rd-cancel-notice/, 'a race under review must not use the cancellation notice');
     assert.doesNotMatch(body, /마감 D-|접수하기|참가비 확인 및 접수|지도에서 보기|대회 시간대 날씨|미확인 장소|미확인 주소|08:00/);
     assert.doesNotMatch(head, /"SportsEvent"/);
 });
@@ -1033,7 +1036,7 @@ test('the summary lists one distance and both start groups for a wave start', as
 });
 test('guests can save before logging in and choose whether to transfer favorites afterwards', async () => {
     const { body } = await render('/races/winter');
-    assert.match(body, /로그인 없이 이 브라우저에 저장할 수 있어요/);
+    assert.match(body, /로그인 없이 이 브라우저에 저장할 수 있습니다/);
     assert.match(body, /관심 대회 저장/);
     const login = (await render('/auth/login?next=%2Fmypage%2Ffavorites')).body;
     assert.match(login, /이 브라우저에 저장한 대회를 계정으로 옮겨 주세요/);

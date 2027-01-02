@@ -1,5 +1,4 @@
 import logging
-import random
 import secrets
 import string
 from datetime import date, timedelta
@@ -9,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import F, Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework import status
@@ -20,8 +20,10 @@ from rest_framework.views import APIView
 from core.analytics import track
 
 from .courses import finish_metric, needs_course_confirmation, normalize_course_code, recorded_course
+from .mail_limit import MailLimitReached, release_mail_slot, reserve_mail_slot
 from .models import EmailVerification, PendingSocialLogin, RaceRecord, SocialAccount, UserProfile
-from .providers import OAuthError, get_provider
+from .policies import PRIVACY_VERSION, TERMS_VERSION
+from .providers import OAuthError, get_provider, is_allowed_redirect_uri
 from .serializers import (
     EmailSendSerializer,
     NicknameSetupSerializer,
@@ -32,13 +34,16 @@ from .serializers import (
     RaceResultCreateSerializer,
     UserMeSerializer,
 )
-from .tokens import create_access_token
+from .tokens import create_access_token, revoke_access_token
 
 if TYPE_CHECKING:
     from races.models import Race, RaceParticipation
 
 logger = logging.getLogger(__name__)
 PENDING_SOCIAL_LOGIN_TTL = timedelta(minutes=30)
+VERIFICATION_CODE_TTL = timedelta(minutes=10)
+EMAIL_RESEND_WAIT = timedelta(minutes=1)
+MAX_CODE_ATTEMPTS = 5
 
 
 def coalesce_email(current_value: str, new_value: str) -> str:
@@ -47,7 +52,7 @@ def coalesce_email(current_value: str, new_value: str) -> str:
 
 
 def generate_verification_code() -> str:
-    return ''.join(random.choices(string.digits, k=6))
+    return ''.join(secrets.choice(string.digits) for _ in range(6))
 
 
 def parse_checkbox_value(value: Any) -> bool:
@@ -123,7 +128,51 @@ def send_verification_email(email: str, code: str, request: Request | None = Non
     )
 
 
-def get_pending_social_login(request: Request) -> PendingSocialLogin | None:
+def deliver_verification_code(email: str, code: str, request: Request) -> Response | None:
+    """Mail the code inside the caller's transaction. Returns the error response, if any.
+
+    Unless the mail is delivered the whole transaction is undone, so the verified
+    address stays in place and the member can retry at once.
+    """
+    try:
+        slot = reserve_mail_slot(request._request)
+    except MailLimitReached:
+        transaction.set_rollback(True)
+        return Response(
+            {'error': '인증 메일을 너무 많이 요청했습니다. 1시간 후에 다시 시도해주세요.'},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    try:
+        send_verification_email(email, code, request=request)
+    except Exception:
+        release_mail_slot(slot)
+        transaction.set_rollback(True)
+        logger.exception('Failed to send verification email', extra={'email': email})
+        return Response(
+            {'error': '이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+    return None
+
+
+def rejected_code_response(*, exhausted: bool) -> Response:
+    message = (
+        f'인증 코드를 {MAX_CODE_ATTEMPTS}번 잘못 입력했습니다. 코드를 다시 받아 입력해주세요.'
+        if exhausted else '유효하지 않거나 만료된 인증 코드입니다.'
+    )
+    return Response({'errors': {'code': [message]}}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def belongs_to_staff(email: str, current_user: User | None) -> bool:
+    """Whether the address leads to an administrator other than the one signing in."""
+    staff = User.objects.filter(
+        Q(is_staff=True) | Q(is_superuser=True),
+        Q(email__iexact=email) | Q(social_accounts__email__iexact=email),
+    )
+    return (staff.exclude(pk=current_user.pk) if current_user else staff).exists()
+
+
+def get_pending_social_login(request: Request, *, lock: bool = False) -> PendingSocialLogin | None:
     data = cast(dict[str, Any], request.data)
     pending_token = (
         data.get('pending_token', '').strip()
@@ -132,9 +181,11 @@ def get_pending_social_login(request: Request) -> PendingSocialLogin | None:
     if not pending_token:
         return None
 
-    return PendingSocialLogin.objects.filter(
+    queryset = PendingSocialLogin.objects.select_for_update() if lock else PendingSocialLogin.objects
+    return queryset.filter(
         token=pending_token,
-        updated_at__gte=timezone.now() - PENDING_SOCIAL_LOGIN_TTL,
+        # Counted from the sign-in itself, so resending a code cannot extend it.
+        created_at__gte=timezone.now() - PENDING_SOCIAL_LOGIN_TTL,
     ).first()
 
 
@@ -217,6 +268,11 @@ class OAuthLoginView(APIView):
                 {'error': 'redirect_uri가 필요합니다.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not is_allowed_redirect_uri(provider, redirect_uri):
+            return Response(
+                {'error': '허용되지 않은 redirect_uri입니다.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         kwargs = {'redirect_uri': redirect_uri}
         if provider == 'naver':
@@ -252,6 +308,11 @@ class OAuthCallbackView(APIView):
         if not code or not redirect_uri:
             return Response(
                 {'error': 'code와 redirect_uri가 필요합니다.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not is_allowed_redirect_uri(provider, redirect_uri):
+            return Response(
+                {'error': '허용되지 않은 redirect_uri입니다.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -318,7 +379,10 @@ class OAuthCallbackView(APIView):
                 'refresh_token': refresh_token,
                 'extra_data': user_info,
                 'verification_code': '',
-                'verification_expires_at': None,
+                'failed_attempts': 0,
+                'created_at': timezone.now(),
+                # verification_expires_at stays: signing in again must not reset
+                # the resend wait. An empty code can never be verified.
             },
         )
         return Response({
@@ -373,7 +437,7 @@ class EmailSendView(APIView):
                 )
             email = serializer.validated_data['email']
             if EmailVerification.objects.filter(
-                user=user, created_at__gte=timezone.now() - timedelta(minutes=1),
+                user=user, created_at__gte=timezone.now() - EMAIL_RESEND_WAIT,
             ).exists():
                 return Response(
                     {'error': '1분 후에 다시 시도해주세요.'},
@@ -393,17 +457,12 @@ class EmailSendView(APIView):
                 user=user,
                 email=email,
                 code=code,
-                expires_at=timezone.now() + timedelta(minutes=10),
+                expires_at=timezone.now() + VERIFICATION_CODE_TTL,
             )
 
-        try:
-            send_verification_email(email, code, request=request)
-        except Exception:
-            logger.exception('Failed to send verification email', extra={'email': email})
-            return Response(
-                {'error': '이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+            failure = deliver_verification_code(email, code, request)
+            if failure:
+                return failure
 
         return Response({
             'success': True,
@@ -414,8 +473,9 @@ class EmailSendView(APIView):
 class PendingSocialEmailSendView(APIView):
     """POST /api/v1/auth/pending/email/send/ — verify email for pending social login."""
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
-        pending_social = get_pending_social_login(request)
+        pending_social = get_pending_social_login(request, lock=True)
         if not pending_social:
             return Response(
                 {'error': '진행 중인 소셜 로그인 정보를 찾을 수 없습니다. 다시 로그인해주세요.'},
@@ -429,33 +489,32 @@ class PendingSocialEmailSendView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        if (
-            pending_social.verification_code
-            and pending_social.updated_at >= timezone.now() - timedelta(minutes=1)
-        ):
+        email = serializer.validated_data['email']
+        now = timezone.now()
+        # A code sent within the last minute still has over nine minutes left.
+        # Another social account must not mail the same address in the meantime.
+        if PendingSocialLogin.objects.filter(
+            Q(pk=pending_social.pk) | Q(email__iexact=email),
+            verification_expires_at__gt=now + VERIFICATION_CODE_TTL - EMAIL_RESEND_WAIT,
+        ).exists():
             return Response(
                 {'error': '1분 후에 다시 시도해주세요.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
-        email = serializer.validated_data['email']
         code = generate_verification_code()
 
         pending_social.email = email
         pending_social.verification_code = code
-        pending_social.verification_expires_at = timezone.now() + timedelta(minutes=10)
+        pending_social.failed_attempts = 0
+        pending_social.verification_expires_at = now + VERIFICATION_CODE_TTL
         pending_social.save(update_fields=[
-            'email', 'verification_code', 'verification_expires_at', 'updated_at',
+            'email', 'verification_code', 'failed_attempts', 'verification_expires_at', 'updated_at',
         ])
 
-        try:
-            send_verification_email(email, code, request=request)
-        except Exception:
-            logger.exception('Failed to send pending social verification email', extra={'email': email})
-            return Response(
-                {'error': '이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+        failure = deliver_verification_code(email, code, request)
+        if failure:
+            return failure
 
         return Response({
             'success': True,
@@ -479,19 +538,19 @@ class EmailVerifyView(APIView):
             )
 
         user = User.objects.select_for_update().get(pk=cast(User, request.user).pk)
-        verification = EmailVerification.objects.filter(
+        issued = EmailVerification.objects.filter(
             user=user,
             email=user.email,
-            code=code,
             is_used=False,
             expires_at__gte=timezone.now(),
-        ).order_by('-created_at').first()
+        ).order_by('-created_at')
+        usable = issued.filter(failed_attempts__lt=MAX_CODE_ATTEMPTS)
+        verification = usable.filter(code=code).first()
 
         if not verification:
-            return Response(
-                {'errors': {'code': ['유효하지 않거나 만료된 인증 코드입니다.']}},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            # A miss counts against every code it could have matched.
+            usable.order_by().update(failed_attempts=F('failed_attempts') + 1)
+            return rejected_code_response(exhausted=issued.exists() and not usable.exists())
 
         verification.is_used = True
         verification.save(update_fields=['is_used'])
@@ -517,8 +576,9 @@ class EmailVerifyView(APIView):
 class PendingSocialEmailVerifyView(APIView):
     """POST /api/v1/auth/pending/email/verify/ — finish social signup after email verification."""
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
-        pending_social = get_pending_social_login(request)
+        pending_social = get_pending_social_login(request, lock=True)
         data = cast(dict[str, Any], request.data)
         email_updates_opt_in = parse_checkbox_value(data.get('email_updates_opt_in'))
         if not pending_social:
@@ -534,15 +594,18 @@ class PendingSocialEmailVerifyView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        if (
-            pending_social.verification_code != code
-            or not pending_social.verification_expires_at
-            or pending_social.verification_expires_at < timezone.now()
-        ):
-            return Response(
-                {'errors': {'code': ['유효하지 않거나 만료된 인증 코드입니다.']}},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        code_is_live = bool(
+            pending_social.verification_code
+            and pending_social.verification_expires_at
+            and pending_social.verification_expires_at >= timezone.now()
+        )
+        if not code_is_live or pending_social.verification_code != code:
+            if code_is_live:
+                pending_social.failed_attempts += 1
+                if pending_social.failed_attempts >= MAX_CODE_ATTEMPTS:
+                    pending_social.verification_code = ''
+                pending_social.save(update_fields=['failed_attempts', 'verification_code', 'updated_at'])
+            return rejected_code_response(exhausted=pending_social.failed_attempts >= MAX_CODE_ATTEMPTS)
 
         email = pending_social.email.strip().lower()
         if not email:
@@ -558,7 +621,25 @@ class PendingSocialEmailVerifyView(APIView):
         existing_social = SocialAccount.objects.filter(email__iexact=email).select_related('user').first()
         existing_user = User.objects.filter(email__iexact=email).first()
 
-        is_new_user = False
+        # An inbox is not enough to become an administrator: staff connect a social
+        # account through another administrator, never by proving the address here.
+        if belongs_to_staff(email, social_account.user if social_account else None):
+            pending_social.verification_code = ''
+            pending_social.save(update_fields=['verification_code', 'updated_at'])
+            return Response(
+                {'errors': {'email': ['이 이메일에는 새 소셜 계정을 연결할 수 없습니다. 다른 이메일을 사용해주세요.']}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        is_new_user = not (social_account or existing_social or existing_user)
+        if is_new_user and not (
+            parse_checkbox_value(data.get('terms_agreed')) and parse_checkbox_value(data.get('privacy_agreed'))
+        ):
+            return Response(
+                {'errors': {'consent': ['서비스 이용약관과 개인정보 처리방침에 모두 동의해야 가입할 수 있습니다.']}},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
         if social_account:
             user = social_account.user
         elif existing_social:
@@ -570,7 +651,12 @@ class PendingSocialEmailVerifyView(APIView):
                 username=f'{pending_social.provider}_{pending_social.provider_uid}',
                 email=email,
             )
-            is_new_user = True
+            UserProfile.objects.create(
+                user=user,
+                policies_agreed_at=timezone.now(),
+                terms_version=TERMS_VERSION,
+                privacy_version=PRIVACY_VERSION,
+            )
 
         if user.email != email:
             user.email = email
@@ -795,9 +881,11 @@ class RaceRecordDetailView(APIView):
 
 
 class LogoutView(APIView):
-    """POST /api/v1/auth/logout/ — placeholder for future token blacklist."""
+    """POST /api/v1/auth/logout/ — end the current session only."""
 
     def post(self, request: Request) -> Response:
+        if isinstance(request.auth, str):
+            revoke_access_token(request.auth)
         return Response({'success': True, 'message': '로그아웃되었습니다.'})
 
 

@@ -66,6 +66,13 @@ test('existing account settings render server-side with missing optional choices
     assertSettings(await settings(), ['email_updates_opt_in', 'email_race_changes']);
 });
 
+test('profile shortcuts are plain links without an order or an external-link arrow', async () => {
+    const shortcuts = (await settings()).split('class="shortcuts')[1].split('</section>')[0];
+    assert.doesNotMatch(shortcuts, /↗|>\s*0[1-4]\s*</);
+    assert.deepEqual([...shortcuts.matchAll(/href="([^"]+)"/g)].map(m => m[1]),
+        ['/mypage/favorites', '/', '/tools/pace-calculator', '/community']);
+});
+
 test('saving all, paused and basic-only notifications sends explicit booleans and preserves choices', async () => {
     for (const selected of [fields, fields.slice(1), [fields[0]], []]) {
         const html = await settings(selected);

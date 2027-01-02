@@ -35,7 +35,7 @@
 	}
 	.year-pill {
 		display: inline-flex; align-items: center; justify-content: center;
-		min-height: 28px; padding: 0 11px; border-radius: var(--r-pill);
+		min-width: 40px; min-height: 40px; padding: 0 11px; border-radius: var(--r-pill);
 		font-size: var(--text-caption); font-weight: 700; color: var(--text-muted); text-decoration: none;
 	}
 	a.year-pill:hover, a.year-pill:focus-visible { color: var(--text-strong); background: var(--paper-100); }

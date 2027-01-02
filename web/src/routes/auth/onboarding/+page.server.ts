@@ -76,15 +76,16 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const email = ((formData.get('email') as string) || '').trim();
+		const headers: Record<string, string> = locals.proxyIp ? { 'X-Real-IP': locals.proxyIp } : {};
 
 		const result = locals.authToken
 			? await apiFetch<{ success: boolean; message: string } | ApiErrors>(
 					'/auth/email/send/',
-					{ method: 'POST', body: { email }, authToken: locals.authToken }
+					{ method: 'POST', body: { email }, authToken: locals.authToken, headers }
 				)
 			: await apiFetch<{ success: boolean; message: string } | ApiErrors>(
 					'/auth/pending/email/send/',
-					{ method: 'POST', body: { email, pending_token: pendingToken } }
+					{ method: 'POST', body: { email, pending_token: pendingToken }, headers }
 				);
 
 		if (isApiError(result)) {
@@ -117,7 +118,13 @@ export const actions: Actions = {
 					'/auth/pending/email/verify/',
 					{
 						method: 'POST',
-						body: { code, pending_token: pendingToken, email_updates_opt_in: emailUpdatesOptIn },
+						body: {
+							code,
+							pending_token: pendingToken,
+							email_updates_opt_in: emailUpdatesOptIn,
+							terms_agreed: parseCheckboxValue(formData.get('terms_agreed')),
+							privacy_agreed: parseCheckboxValue(formData.get('privacy_agreed')),
+						},
 					}
 				);
 

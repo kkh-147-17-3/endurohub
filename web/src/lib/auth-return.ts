@@ -1,4 +1,6 @@
 export const AUTH_RETURN_COOKIE = 'eh_auth_return';
+/** Ties a social sign-in to the browser that started it: `provider:state`. */
+export const OAUTH_STATE_COOKIE = 'eh_oauth_state';
 
 export function normalizeVerificationCode(raw: string): string {
 	return raw.replace(/[０-９]/g, (character) => String.fromCharCode(character.charCodeAt(0) - 0xfee0))

@@ -186,7 +186,7 @@
     {:else if user || (!loading && !ids.length && !$guestFavorites.unavailable)}
         <section class="eh-panel empty">
             <h2 class="eh-h2">아직 저장한 대회가 없습니다</h2>
-            <p>대회 상세에서 ‘관심 대회 저장’을 누르면 여기서 접수 일정을 확인할 수 있어요.</p>
+            <p>대회 상세에서 ‘관심 대회 저장’을 누르면 여기서 접수 일정을 확인할 수 있습니다.</p>
             <a href="/races" class="eh-btn eh-btn--signal eh-btn--md">대회 둘러보기</a>
         </section>
     {/if}
@@ -208,7 +208,7 @@
 
 <style>
     .comparing {
-        position: sticky; top: var(--header-height); z-index: 10;
+        position: sticky; top: var(--header-height); z-index: var(--z-sticky);
         background: var(--bg-page); padding-block: var(--sp-2); margin-top: calc(-1 * var(--sp-2));
         margin-bottom: var(--sp-4);
     }

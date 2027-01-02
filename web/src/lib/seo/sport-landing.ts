@@ -220,7 +220,7 @@ export const SPORT_LANDINGS: SportLandingContent[] = [
 		metaDescription:
 			'{year}년 국내 철인3종 대회 일정을 한곳에서. 스프린트·올림픽(표준)·하프·풀 코스의 접수 기간과 구간별 거리, 참가비를 정리했습니다.',
 		ogImage: '/images/og-triathlon.png',
-		lede: '수영, 사이클, 달리기 순서로 진행합니다. 종목 사이에 장비를 교체하는 시간도 기록에 포함됩니다.',
+		lede: '수영, 자전거, 달리기 순서로 진행합니다. 종목 사이에 장비를 교체하는 시간도 기록에 포함됩니다.',
 		season: '수온이 오르는 5~9월에 대회가 많습니다.',
 		distances: [
 			{ label: '스프린트', spec: '750m · 20km · 5km', note: '입문자용 표준 구성' },

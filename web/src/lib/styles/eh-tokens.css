@@ -142,8 +142,9 @@
 
   /* ---- Layout ---- */
   --container-max: 1200px;
-  --container-reading: 760px; --container-auth: 560px; --container-interest: 640px;
-  --z-sticky: 10; --z-nav: 40; --z-tabbar: 50; --z-progress: 60; --z-modal: 80; --z-toast: 100;
+  --container-reading: 760px; --container-auth: 440px; --container-interest: 640px;
+  /* Page layers. Dialogs use the browser's top layer, above all of these. */
+  --z-sticky: 10; --z-nav: 40; --z-tabbar: 50; --z-progress: 60; --z-toast: 100;
   --container-pad: 24px;
   --container-pad-mobile: 16px;
   --grid-gutter: 24px;

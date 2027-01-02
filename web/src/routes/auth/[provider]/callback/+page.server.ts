@@ -2,7 +2,7 @@ import type { PageServerLoad } from './$types';
 import { isRedirect, redirect } from '@sveltejs/kit';
 import { apiFetch, isApiError } from '$lib/api';
 import { APP_URL } from '$lib/env';
-import { AUTH_RETURN_COOKIE, authReturnPath, loginHref } from '$lib/auth-return';
+import { AUTH_RETURN_COOKIE, OAUTH_STATE_COOKIE, authReturnPath, loginHref } from '$lib/auth-return';
 import type { ApiErrors, OAuthCallbackResponse, OAuthPendingResponse } from '$lib/types';
 
 export const load: PageServerLoad = async ({ params, url, cookies }) => {
@@ -14,6 +14,8 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 	const retryHref = loginHref(returnTo);
 	const providerName = ({ kakao: '카카오', naver: '네이버', google: 'Google' } as Record<string, string>)[provider] || '소셜';
 	const context = { retryHref, returnTo, providerName };
+	const startedState = cookies.get(OAUTH_STATE_COOKIE);
+	cookies.delete(OAUTH_STATE_COOKIE, { path: '/auth' });
 
 	if (error) {
 		return { ...context, error: '소셜 로그인이 취소되었습니다.' };
@@ -23,14 +25,16 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 		return { ...context, error: '인증 코드가 없습니다.' };
 	}
 
+	// Only the browser that started this sign-in may finish it.
+	if (!state || startedState !== `${provider}:${state}`) {
+		return { ...context, error: '로그인 요청을 확인할 수 없습니다. 로그인을 시작한 브라우저에서 다시 시도해 주세요.' };
+	}
+
 	const appUrl = APP_URL.replace(/\/$/, '') || url.origin;
 	const redirectUri = `${appUrl}/auth/${provider}/callback`;
 
 	try {
-		const body: Record<string, string> = { code, redirect_uri: redirectUri };
-		if (state) {
-			body.state = state;
-		}
+		const body = { code, redirect_uri: redirectUri, state };
 
 		const result = await apiFetch<OAuthCallbackResponse | OAuthPendingResponse | ApiErrors>(
 			`/auth/${provider}/callback/`,

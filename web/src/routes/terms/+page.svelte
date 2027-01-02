@@ -38,9 +38,12 @@
 
         <PolicyContents {sections} collapseOnMobile />
 
-        {#each sections as section, i (section.num)}
+        {#each sections as section (section.num)}
             <section id="sec-{section.num}">
-                <h2>{i + 1}. {section.title}</h2>
+                <div class="sec-head">
+                    <span class="sec-num">{section.num}</span>
+                    <h2>{section.title}</h2>
+                </div>
                 {#if section.body}
                     <p>{section.body}</p>
                 {:else}
@@ -53,15 +56,18 @@
 
 <style>
     .page-wrap { background: var(--paper-0); padding: 56px 24px 80px; }
-    .page-shell { max-width: 760px; margin: 0 auto; color: var(--text-body); }
+    .page-shell { max-width: var(--container-reading); margin: 0 auto; color: var(--text-body); }
     header { margin-bottom: 28px; }
     .head-row { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
     .head-row span { flex: none; padding-bottom: 9px; color: var(--text-faint); font-size: 12px; }
-    h1 { margin: 0 0 12px; color: var(--text-strong); font-size: clamp(36px, 7vw, 64px); line-height: 1.05; letter-spacing: -.04em; }
+    h1 { margin: 0 0 12px; color: var(--text-strong); font-size: var(--text-display-2); font-weight: 700; line-height: 1.05; letter-spacing: -2px; word-break: keep-all; }
     header p { margin: 0; color: var(--text-muted); }
     section { scroll-margin-top: 80px; padding: 28px 0; border-bottom: 1px solid var(--line); }
-    h2 { margin: 0 0 12px; color: var(--text-strong); font-size: 18px; }
+    .sec-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+    .sec-num { flex: none; color: var(--text-accent); font-size: 12px; font-weight: 700; letter-spacing: 1.5px; font-variant-numeric: tabular-nums; }
+    h2 { margin: 0; color: var(--text-strong); font-size: 20px; font-weight: 700; letter-spacing: -.4px; }
     p { margin: 0; line-height: 1.8; word-break: keep-all; }
     a { color: var(--text-strong); text-underline-offset: 3px; }
+    @media (min-width: 541px) { .sec-head + p { padding-left: 38px; } }
     @media (max-width: 520px) { .head-row { align-items: start; flex-direction: column; gap: 0; } }
 </style>

@@ -228,12 +228,14 @@
             {#if !terms || !privacy}<p class="hint">계속하려면 필수 항목을 확인해 주세요.</p>{/if}
             <div class="foot-links">
                 <a class="text-link" href={retry}>소셜 계정 다시 선택</a>
-                <button type="button" class="text-btn" disabled={!validEmail || !!pending} onclick={() => openCode(email.trim())}>이미 받은 코드 입력</button>
+                <button type="button" class="text-btn" disabled={!canSend || !!pending} onclick={() => openCode(email.trim())}>이미 받은 코드 입력</button>
             </div>
         </form>
     {:else if step === 0}
         <form class="auth-fields" method="POST" action="?/verifyEmail" use:enhance={verify}>
             <input type="hidden" name="email_updates_opt_in" value={String(updates)} />
+            <input type="hidden" name="terms_agreed" value={String(terms)} />
+            <input type="hidden" name="privacy_agreed" value={String(privacy)} />
             <div class="eh-field">
                 <div class="code-label-row">
                     <label for="verification-code" class="eh-field__label">인증 코드</label>
@@ -378,7 +380,7 @@
 </section>
 
 <style>
-    .onboarding { display: grid; gap: var(--sp-5); width: min(100%, 640px); margin-inline: auto; padding: var(--sp-6); }
+    .onboarding { display: grid; gap: var(--sp-5); width: min(100%, var(--container-interest)); margin-inline: auto; padding: var(--sp-6); }
     .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; color: var(--text-muted); font-size: var(--text-caption); text-align: center; }
     .steps li { padding: 6px 4px; border-radius: var(--r-1); background: var(--bg-section); border: 1px solid transparent; }
     .steps .finished { background: var(--positive-bg); color: var(--positive); font-weight: 600; }

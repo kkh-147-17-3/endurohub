@@ -99,7 +99,7 @@
                     카테고리 <span class="label-hint">선택</span>
                 </label>
                 <Select id="category" name="category" bind:value={category} options={[
-                    { value: '', label: '— 미선택 —' }, { value: 'race_review', label: '후기' },
+                    { value: '', label: '선택 안 함' }, { value: 'race_review', label: '후기' },
                     { value: 'question', label: 'Q&A' }, { value: 'free', label: '자유' },
                     { value: 'injury', label: '부상/재활' }, { value: 'gear', label: '장비' },
                     { value: 'training', label: '훈련' }
@@ -185,7 +185,7 @@
     .attachments label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-body-sm); }
     .attachments img { object-fit: contain; }
     .form-page {
-        max-width: 760px;
+        max-width: var(--container-reading);
         padding-top: 0;
         padding-bottom: var(--sp-20);
     }

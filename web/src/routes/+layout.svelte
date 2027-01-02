@@ -309,6 +309,8 @@
     {/if}
 </svelte:head>
 
+<a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
+
 <!-- ── Top navbar (DS .eh-nav) ───────────────────────────── -->
 {#if !bare}
 <header class="eh-nav">
@@ -386,7 +388,7 @@
     <EventPopup banner={popupBanner} onClose={closePopup} />
 {/if}
 
-<main class="eh-main" class:eh-public={!!activeNavId || errorPage || page.route.id?.startsWith('/(sports)/')}>
+<main id="main-content" tabindex="-1" class="eh-main" class:eh-public={!!activeNavId || errorPage || page.route.id?.startsWith('/(sports)/')}>
     {@render children()}
 </main>
 
@@ -396,7 +398,7 @@
     <div class="eh-footer-grid">
         <div class="eh-footer-brand">
             <a href="/" class="v-wordmark" aria-label="엔듀로허브 홈"><BrandLogo compact /></a>
-            <p>국내 마라톤 · 트레일 · 사이클 · 수영 · 철인3종 대회를 한곳에서.</p>
+            <p>국내 마라톤, 트레일러닝, 자전거, 수영, 철인3종 대회를 한곳에서.</p>
         </div>
         <div class="eh-footer-cols">
             <div class="eh-footer-col">
@@ -507,7 +509,15 @@
 {/if}
 
 <style>
-    :global(.eh-main) { flex: 1; }
+    :global(.eh-main) { flex: 1; scroll-margin-top: var(--header-height); }
+    :global(.eh-main:focus) { outline: none; box-shadow: none; }
+    .skip-link {
+        position: fixed; top: var(--sp-2); left: var(--sp-2); z-index: var(--z-toast); transform: translateY(-200%);
+        display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--sp-4);
+        border: var(--border-hair); border-radius: var(--r-2); background: var(--surface-card);
+        color: var(--text-accent); font-size: var(--text-body-sm); font-weight: 700; text-decoration: none;
+    }
+    .skip-link:focus { transform: none; }
 
     .saved-link { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; min-height: 40px; color: var(--text-accent); font-weight: 700; font-size: 14px; text-decoration: none; }
     .saved-link span { font-size: 18px; }

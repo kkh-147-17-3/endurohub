@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { canRegister, isRegion } from '$lib/calendar-filters';
@@ -110,16 +110,23 @@
 		return out;
 	});
 
-	function goToPage(target: number) {
+	// The pager sits below the rows, so show and announce the new page from its first row.
+	async function goToPage(target: number) {
 		const params = new URLSearchParams(page.url.searchParams);
 		if (target <= 1) params.delete('page');
 		else params.set('page', String(target));
-		return go(params);
+		await go(params);
+		await tick();
+		resultsBar?.scrollIntoView({ block: 'start' });
+		resultsSection?.focus({ preventScroll: true });
 	}
 
 	let draft = $state<Filters>({ ...empty });
 	const filterId = $props.id();
 	let dialogOpen = $state(false);
+	let resultsBar = $state<HTMLElement>();
+	let resultsSection = $state<HTMLElement>();
+	const hasOverview = $derived(!active.length && allRaces.length > 0);
 	function matchingGroups(values: Filters) {
 		return splitYearSchedule(monthRaces.filter((race) => matches(race, values)), referenceDate);
 	}
@@ -194,11 +201,10 @@
 		<a class="eh-btn eh-btn--secondary eh-btn--sm" href="/races">전체 검색</a>
 	</header>
 
-	{#if !active.length && allRaces.length}
+	{#if hasOverview}
 		<YearScheduleOverview {year} {referenceDate} {overview} selectedMonth={month} onselect={(value) => setMonth(value ? String(value) : 'all')} />
-	{/if}
-
-	<div class="eh-panel year-toolbar" class:has-overview={!active.length && allRaces.length}>
+	{:else}
+	<div class="eh-panel year-toolbar">
 		<div class="month-tools">
 			<Select ariaLabel="월 선택" options={monthOptions} value={month ? String(month) : 'all'} accent onchange={(event) => setMonth((event.target as HTMLSelectElement).value)} />
 			{#each month ? [-1, 1] : [] as step (step)}
@@ -210,10 +216,8 @@
 				</IconButton>
 			{/each}
 		</div>
-		<button type="button" class="filter-button eh-btn eh-btn--secondary eh-btn--md" aria-haspopup="dialog" aria-expanded={dialogOpen} onclick={openFilters}>
-			필터 {#if active.length}<span>{active.length}</span>{/if}
-		</button>
 	</div>
+	{/if}
 
 	{#if active.length}
 		<div class="active-filters" aria-label="적용한 필터">
@@ -238,7 +242,7 @@
 		{/snippet}
 	</Modal>
 
-	<div class="results-bar">
+	<div class="results-bar" bind:this={resultsBar}>
 		<div class="results-bar__left">
 			<h2 class="eh-h2">{month ? `${month}월 대회` : '연간 대회'}</h2>
 			{#if filteredRaces.length !== overview.total}
@@ -251,6 +255,9 @@
 				]} />
 		</div>
 		<div class="result-links">
+			{#if month === 1}
+				<a class="next-year-link" href={adjacentYearHref(-1)}>{year - 1}년 12월 보기</a>
+			{/if}
 			{#if month === 12}
 				<a class="next-year-link" href={adjacentYearHref(1)}>{year + 1}년 1월 보기</a>
 			{/if}
@@ -267,7 +274,7 @@
 		</div>
 	</div>
 
-	<section id="year-results" aria-labelledby="year-results-title">
+	<section id="year-results" tabindex="-1" aria-labelledby="year-results-title" bind:this={resultsSection}>
 		<h3 id="year-results-title" class="sr-only">{period === 'upcoming' ? '다가오는 대회' : '지난 대회'}</h3>
 		{#if groups[period].length}
 			<CalendarRaceList tabular showYear rows={visibleRaces} groupByDate={false} showSport={!filters.sport} />
@@ -297,7 +304,7 @@
 		{/if}
 	</section>
 
-	{#if !active.length && allRaces.length}
+	{#if hasOverview}
 		<YearScheduleArchive {racesByMonth} visible={visibleRaces} />
 	{/if}
 </div>
@@ -317,7 +324,7 @@
 	}
 	.pagination__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 	.pg-edge, .pg-num {
-		min-width: 30px; height: 30px; padding: 0 9px; border-radius: var(--r-2);
+		min-width: 40px; height: 40px; padding: 0 9px; border-radius: var(--r-2);
 		border: 1px solid transparent; background: transparent; color: var(--text-muted);
 		font-size: var(--text-xs); font-weight: 600; cursor: pointer;
 	}
@@ -332,30 +339,28 @@
 		display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-2);
 		padding: 8px 12px;
 	}
-	@media (min-width: 769px) {
-		.year-toolbar.has-overview { display: none; }
-	}
 	.month-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
 	.month-tools :global(.eh-select) { width: 152px; }
 	.month-tools :global(.eh-iconbtn) { flex: none; min-height: 36px; }
-	.filter-button { flex: none; gap: 6px; color: var(--text-accent); }
-	.filter-button span, .filter-count { font-size: 12px; color: var(--text-accent); background: var(--accent-tint); border-radius: var(--r-1); padding-inline: 4px; }
+	.filter-count { font-size: 12px; color: var(--text-accent); background: var(--accent-tint); border-radius: var(--r-1); padding-inline: 4px; }
 	.active-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
 	.active-filters button { padding: 5px 10px; color: var(--text-accent); background: var(--accent-tint); border-radius: var(--r-pill); font-size: 13px; }
 	.results-bar {
 		display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
 		gap: var(--sp-2) var(--sp-4); margin-block: var(--sp-4) var(--sp-3);
 	}
+	.results-bar { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); }
+	#year-results:focus { outline: none; }
 	.results-bar__left { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 	.results-count { color: var(--text-muted); font-size: var(--text-caption); font-weight: 600; }
 	.result-links { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 	.open-only-check {
-		display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-height: 34px;
+		display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-height: 40px;
 		background: var(--surface-card); border: var(--border-hair); border-radius: var(--r-2);
 		font-size: var(--text-xs); font-weight: 600; color: var(--text-body); cursor: pointer;
 	}
 	.open-only-check input { accent-color: var(--accent); }
-	.filter-inline { gap: 6px; }
+	.filter-inline { gap: 6px; min-height: 40px; }
 	.next-year-link { display: inline-flex; align-items: center; min-height: 34px; padding-inline: 6px; color: var(--text-accent); font-weight: 700; font-size: 13px; text-decoration: none; }
 	.next-year-link:hover { text-decoration: underline; }
 	.empty { padding: var(--sp-6) var(--sp-3); text-align: center; color: var(--text-muted); font-size: 14px; }
@@ -370,7 +375,6 @@
 		.month-tools { gap: 4px; }
 		.month-tools :global(.eh-iconbtn) { width: 40px; height: 40px; }
 		.month-tools :global(.eh-select) { width: 132px; }
-		.filter-button { padding-inline: 12px; font-size: 13px; }
 	}
 	@media (max-width: 360px) {
 		.month-tools :global(.eh-select) { width: 115px; font-size: 14px; }

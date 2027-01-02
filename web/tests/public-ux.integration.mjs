@@ -112,6 +112,19 @@ test('an archived race with a schedule issue keeps its result and note without p
     assert.doesNotMatch(html, /기록 대기|기록 남기기|기록 입력/);
 });
 
+test('every page starts with a link past the menu to its main content', async () => {
+    const html = await render('/timeline');
+    const first = html.split('<body')[1].match(/<a\b[^>]*>[^<]*/)[0];
+    assert.match(first, /href="#main-content"[^>]*>본문으로 건너뛰기/);
+    assert.match(html, /<main\b(?=[^>]*id="main-content")(?=[^>]*tabindex="-1")/);
+});
+
+test('the site uses one name for cycling', async () => {
+    const html = await render('/timeline');
+    assert.match(html.split('<footer')[1], /자전거/);
+    assert.doesNotMatch(html, /사이클/);
+});
+
 test('public lists highlight the entire interactive row without shifting its content', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
@@ -180,7 +193,7 @@ test('only the known event has a date range and guests see the correct phase', a
         assert.doesNotMatch(incomplete, /자동으로 응모돼요/);
     }
     const unavailable = await render(COFFEE_EVENT.href, 'no-status');
-    assert.match(unavailable, /리뷰와 완주 기록을 불러오지 못했어요/);
+    assert.match(unavailable, /리뷰와 완주 기록을 불러오지 못했습니다/);
     assert.doesNotMatch(unavailable, /로그인하고 확인하기/);
 });
 

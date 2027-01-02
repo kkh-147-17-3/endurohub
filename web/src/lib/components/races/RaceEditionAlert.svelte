@@ -55,17 +55,17 @@
 	{/if}
 	<p role="status">
 		{#if busy}
-			알림을 변경하고 있어요.
+			알림을 변경하고 있습니다.
 		{:else if saved === false}
-			다음 회차 알림을 해지했어요.
+			다음 회차 알림을 해지했습니다.
 		{:else if user && !user.emailUpdatesOptIn}
-			{active ? '전체 이메일 수신이 꺼져 있어 알림이 중단됐어요.' : '전체 이메일 수신에 동의한 뒤 이 대회의 알림을 신청하세요.'}
+			{active ? '전체 이메일 수신이 꺼져 있어 알림이 중단됐습니다.' : '전체 이메일 수신에 동의한 뒤 이 대회의 알림을 신청하세요.'}
 		{:else if active && editionStatus === 'paused'}
-			대회 상태가 변경되어 알림 발송이 중단됐어요.
+			대회 상태가 변경되어 알림 발송이 중단됐습니다.
 		{:else if active && editionStatus === 'announced'}
-			다음 회차가 확인됐어요. 오전 9시에 이메일로 한 번 알려드려요.
+			다음 회차가 확인됐습니다. 오전 9시에 이메일로 한 번 알려드립니다.
 		{:else if editionStatus === 'waiting'}
-			{active ? '알림 신청 완료. ' : ''}다음 회차가 확인되면 오전 9시에 이메일로 한 번 알려드려요.
+			{active ? '알림 신청 완료. ' : ''}다음 회차가 확인되면 오전 9시에 이메일로 한 번 알려드립니다.
 		{/if}
 	</p>
 	{#if failure}<p role="alert">{failure}</p>{/if}
