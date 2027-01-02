@@ -204,27 +204,34 @@ test('the comparison checkbox clears the deadline on narrow phones without movin
     const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
     t.after(() => browser.close());
-    const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
-    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
-        ? route.continue() : route.abort());
-    await page.goto(server.baseUrl + '/races?name=마감');
-    await page.evaluate(() => document.fonts.ready);
-    const main = page.getByRole('main');
-    const title = main.getByText(closing.title, { exact: true });
-    const before = await title.boundingBox();
-    await main.getByRole('link', { name: '대회 비교', exact: true }).click();
-    await main.getByRole('link', { name: '비교 종료' }).waitFor();
-    // A deadline on a second line would clear the checkbox too, but push the race down.
-    assert.equal((await title.boundingBox()).y, before.y);
-    // Each deadline only reaches the checkbox at a few widths, which depend on its length.
-    for (let width = 320; width <= 344; width += 4) {
-        await page.setViewportSize({ width, height: 800 });
+    const [search, comparison] = await Promise.all(['', '&compare=1'].map(async compare => {
+        const page = await browser.newPage();
+        await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+            ? route.continue() : route.abort());
+        await page.goto(server.baseUrl + '/races?name=마감' + compare);
+        await page.evaluate(() => document.fonts.ready);
+        return page;
+    }));
+    const measure = async (page, race, text) => {
+        const item = page.getByRole('main').getByRole('listitem').filter({ hasText: race.title });
+        const row = await item.boundingBox();
+        const title = await item.getByText(race.title, { exact: true }).boundingBox();
+        const deadline = await item.getByText(text, { exact: true }).boundingBox();
+        const end = deadline.x + deadline.width;
+        return { item, end, room: row.x + row.width - end, title: title.y - row.y };
+    };
+    // The widths that bring a deadline up to the checkbox depend on its length and the installed font.
+    for (let width = 280; width <= 360; width += 2) {
+        for (const page of [search, comparison]) await page.setViewportSize({ width, height: 800 });
         for (const [race, text] of [[closing, '마감 D-3'], [distant, '마감 D-125']]) {
-            const deadline = await main.getByText(text, { exact: true }).boundingBox();
-            const target = await main.getByLabel(race.title + ' 비교 선택').locator('..').boundingBox();
-            assert.ok(deadline.x + deadline.width <= target.x,
-                text + ' runs ' + (deadline.x + deadline.width - target.x).toFixed(1) + 'px under the checkbox at ' + width);
+            const at = text + ' at ' + width;
+            const before = await measure(search, race, text);
+            const after = await measure(comparison, race, text);
+            const target = await after.item.locator('label').boundingBox();
+            assert.ok(after.end <= target.x, at + ' runs ' + (after.end - target.x).toFixed(1) + 'px under the checkbox');
             assert.ok(target.width >= 44 && target.height >= 44, 'keep the touch target at ' + width);
+            // Moving a deadline that fits beside the checkbox to a second line would push the race down.
+            if (before.room >= 47) assert.ok(Math.abs(after.title - before.title) < 1, 'the race moved with ' + at);
         }
     }
 });
