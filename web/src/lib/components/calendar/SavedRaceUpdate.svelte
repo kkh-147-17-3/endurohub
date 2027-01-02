@@ -38,14 +38,14 @@
 			return raceDate && raceDate >= asOf ? { race, date: raceDate, label: '대회 취소', priority: 0 } : null;
 		}
 		const open = race.status === 'registration_open';
-		if (open && end === asOf) return { race, date: end, label: '오늘 접수 마감', priority: 1 };
+		if (open && end === asOf) return { race, date: end, label: '오늘 마감', priority: 1 };
 		if (start && start >= asOf && (!raceDate || start <= raceDate) && (!end || start <= end)
 			&& (race.status === 'upcoming' || (open && start === asOf))) {
 			return { race, date: start, label: `${start === asOf ? '오늘' : display(start)} 접수 시작`, priority: 2 };
 		}
 		if (open && end && end > asOf && (!raceDate || end <= raceDate)) {
 			const days = (Date.parse(end) - Date.parse(asOf)) / dayMs;
-			return { race, date: end, label: `접수 마감 D-${days}`, priority: 1 };
+			return { race, date: end, label: `마감 D-${days}`, priority: 1 };
 		}
 		if (!raceDate) return null;
 		const label = raceDate < asOf ? '대회 진행 중' : raceDate === asOf ? '오늘 개최' : `${display(raceDate)} 개최`;

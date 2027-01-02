@@ -203,7 +203,7 @@ test('a member can subscribe once, retry a failed cancellation and open the revi
     await leave.click();
     await join.waitFor();
     assert.equal(await panel.getByRole('alert').count(), 0);
-    assert.match(await panel.getByRole('status').innerText(), /해지했어요/);
+    assert.match(await panel.getByRole('status').innerText(), /해지했습니다/);
     assert.deepEqual(requests, ['PUT', 'DELETE', 'DELETE']);
     await page.locator('#race-top').getByRole('button', { name: '리뷰와 기록 남기기' }).click();
     await page.getByRole('dialog').waitFor();
@@ -255,7 +255,7 @@ test('the per-race alert offers login, consent settings, opt-in or cancellation 
 test('an existing subscriber can cancel while awaiting delivery without seeing an outdated promise', async () => {
     const announced = hero(await render('announced', 'subscribed'));
     assert.match(announced, /다음 회차 알림 해지/);
-    assert.match(announced, /다음 회차가 확인됐어요.*오전 9시/);
+    assert.match(announced, /다음 회차가 확인됐습니다.*오전 9시/);
     assert.doesNotMatch(announced, /확인되면|알림 받기/);
     assert.match(announced, /href="\/races\/next"/);
 });
@@ -264,14 +264,14 @@ test('a paused race keeps cancellation available and does not promise a delivery
     for (const slug of ['cancelled', 'review']) {
         const top = hero(await render(slug, 'subscribed'));
         assert.match(top, /다음 회차 알림 해지/);
-        assert.match(top, /알림 발송이 중단됐어요/);
+        assert.match(top, /알림 발송이 중단됐습니다/);
         assert.doesNotMatch(top, /오전 9시|알림 받기/);
     }
 });
 
 test('the registration reminder reflects saved preferences without telling opted-in members to enable them again', async () => {
     const ready = hero(await render('upcoming', 'reminders'));
-    assert.match(ready, /접수 시작 알림이 켜져 있어요/);
+    assert.match(ready, /접수 시작 알림이 켜져 있습니다/);
     assert.match(ready, /관심 대회로 저장했습니다/);
     assert.doesNotMatch(ready, /알림을 켜세요|관심 대회로 저장<\/button>/);
     assert.match(hero(await render('upcoming', 'optout')), /전체 이메일 수신과 접수 시작 알림을 켜세요/);
@@ -341,7 +341,7 @@ test('the archive labels the old participation notice as historical organizer co
 
 test('distinct or partial prices keep the course table and a summary link, including mixed starts', async () => {
     const html = await render('different');
-    assert.match(textOf(hero(html)), /종목 하프 \(21\.0975km\) · 10km · 5km.*종목별 참가비 보기/);
+    assert.match(textOf(hero(html)), /종목 하프 \(21\.0975km\) · 10km · 5km.*무료 ~ 50,000원 일부 종목 미확인 종목별 참가비 보기/);
     assert.match(hero(html), /href="#courses"/);
     assert.match(textOf(html), /하프 \(21\.0975km\).*50,000원.*10km.*무료.*5km.*미확인/);
     assert.doesNotMatch(textOf(html), /전 코스/);

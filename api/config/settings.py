@@ -184,6 +184,7 @@ EMAIL_BACKEND = os.environ.get(
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 10  # codes are sent inside a transaction; never hang on SMTP
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'contact@endurohub.kr')
@@ -226,6 +227,18 @@ STORAGE_URL = os.environ.get('STORAGE_URL', '/storage/')
 
 # App URL (for email links)
 APP_URL = os.environ.get('APP_URL', 'https://www.endurohub.kr').rstrip('/')
+
+# Sign-in may only return to our own callback page. The web app builds that address
+# from PUBLIC_APP_URL; local origins count during development only.
+OAUTH_REDIRECT_ORIGINS = [
+    origin.strip().rstrip('/')
+    for origin in (
+        APP_URL,
+        os.environ.get('PUBLIC_APP_URL', ''),
+        *(CORS_ALLOWED_ORIGINS if DEBUG else ()),
+    )
+    if origin.strip()
+]
 
 # Crawl reporting
 CRAWL_REPORT_EMAIL = os.environ.get('CRAWL_REPORT_EMAIL', 'kkh147.17.3@gmail.com')
@@ -328,6 +341,10 @@ CELERY_BEAT_SCHEDULE = {
     'reviewed-race-changes': {
         'task': 'accounts.tasks.send_change_notifications_task',
         'schedule': crontab(minute='*'),
+    },
+    'auth-cleanup-hourly': {
+        'task': 'accounts.tasks.cleanup_expired_auth_task',
+        'schedule': crontab(minute=50),
     },
     'fetch-weather-daily': {
         'task': 'races.tasks.fetch_weather_task',

@@ -9,6 +9,13 @@ class OAuthError(Exception):
     pass
 
 
+def is_allowed_redirect_uri(provider: str, redirect_uri: object) -> bool:
+    """Only our own callback page may receive an authorization code."""
+    return isinstance(redirect_uri, str) and redirect_uri in {
+        f'{origin}/auth/{provider}/callback' for origin in settings.OAUTH_REDIRECT_ORIGINS
+    }
+
+
 class KakaoOAuth:
     AUTHORIZE_URL = 'https://kauth.kakao.com/oauth/authorize'
     TOKEN_URL = 'https://kauth.kakao.com/oauth/token'
@@ -115,8 +122,8 @@ class GoogleOAuth:
             'redirect_uri': redirect_uri,
             'response_type': 'code',
             'scope': 'email profile',
-            'access_type': 'offline',
-            'prompt': 'consent',
+            # Let the member pick an account; Google asks for consent only when needed.
+            'prompt': 'select_account',
         }
         return f'{cls.AUTHORIZE_URL}?{urlencode(params)}'
 

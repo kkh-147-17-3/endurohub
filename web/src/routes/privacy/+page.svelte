@@ -149,7 +149,7 @@
         padding: 56px 24px 80px;
     }
     .page-shell {
-        max-width: 760px;
+        max-width: var(--container-reading);
         margin: 0 auto;
         display: flex;
         flex-direction: column;
@@ -175,7 +175,7 @@
         align-items: baseline;
         gap: 8px;
         font-family: var(--font-mono);
-        font-size: 11px;
+        font-size: var(--text-xs);
         letter-spacing: 1px;
     }
     .meta-key {

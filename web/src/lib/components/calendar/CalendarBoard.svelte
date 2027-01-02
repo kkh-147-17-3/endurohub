@@ -465,7 +465,7 @@
 		font-family: var(--font-figures); font-weight: 700; line-height: 1.1;
 	}
 	.month-select > button { justify-content: center; gap: 5px; min-width: 118px; min-height: 36px; padding-inline: 8px; font-size: 21px; letter-spacing: -0.02em; color: var(--text-strong); }
-	.month-caret { font-family: var(--font-sans); font-size: 11px; color: var(--text-muted); }
+	.month-caret { font-family: var(--font-sans); font-size: var(--text-xs); color: var(--text-muted); }
 	.month-select > button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text-accent); }
 	.month-menu {
 		position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: 5;
@@ -504,13 +504,13 @@
 	.day-number { display: grid; place-items: center; min-width: 24px; height: 24px; font-size: 16px; }
 	.day[aria-pressed=true] .day-number { background: var(--accent); color: #fff; border-radius: var(--r-pill); }
 	.day.today:not([aria-pressed=true]) .day-number { outline: 1px solid var(--accent-border); border-radius: var(--r-pill); }
-	.day-count { color: var(--text-muted); font-size: 11px; font-weight: 600; }
+	.day-count { color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; }
 	.day[aria-pressed=true] .day-count, .day.today .day-count { color: var(--text-accent); font-weight: 700; }
 	.day-preview {
 		display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 		word-break: keep-all; overflow-wrap: anywhere; color: var(--text-body); font-size: 12px; line-height: 1.35;
 	}
-	.day-more { color: var(--text-faint); font-size: 11px; }
+	.day-more { color: var(--text-faint); font-size: var(--text-xs); }
 	.day-agenda { min-width: 0; }
 	.agenda-body { padding-inline: var(--sp-4); }
 	.agenda-foot {
@@ -545,7 +545,7 @@
 		list-style: none;
 	}
 	.month-list summary::-webkit-details-marker { display: none; }
-	.month-list__caret { display: inline-block; color: var(--text-muted); font-size: 11px; transition: transform var(--dur-fast) var(--ease-out); }
+	.month-list__caret { display: inline-block; color: var(--text-muted); font-size: var(--text-xs); transition: transform var(--dur-fast) var(--ease-out); }
 	.month-list[open] .month-list__caret { transform: rotate(90deg); }
 	.month-list__meta { color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; }
 	.month-list__meta .is-open { font-style: normal; color: var(--text-accent); }
@@ -558,6 +558,9 @@
 	@media (max-width: 768px) {
 		.calendar-page { padding-top: var(--sp-3); }
 		.calendar-page .eh-page-head { margin-bottom: var(--sp-1); }
+		/* Keep the title and filter button on one line, with the sport buttons below. */
+		.head-controls { display: contents; }
+		.calendar-page .eh-page-head :global(.quick-filters) { order: 1; flex: 1 0 100%; }
 		.month-count { font-size: 13px; }
 	}
 	@media (max-width: 600px) {

@@ -74,7 +74,7 @@ test('sport distances use km without changing race or course names', options, as
         const distances = await race.locator('.row-details').first().innerText();
         assert.ok(distances.includes(km + 'km'));
         assert.ok(distances.includes(km + 'K 챌린지'));
-        assert.match(await race.locator('.row-status').innerText(), /접수 중\s+마감 D-2/);
+        assert.match(await race.locator('.row-status').innerText(), /마감 임박\s+마감 D-2/);
     }
 });
 

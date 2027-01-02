@@ -24,6 +24,8 @@ declare global {
 		}
 		interface Locals {
 			clientIp: string;
+			/** Written by our own proxies only, so it is safe for limits. Empty without a proxy. */
+			proxyIp: string;
 			authToken: string;
 			sessionId: string;
 			userAgent: string;

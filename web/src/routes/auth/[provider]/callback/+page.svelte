@@ -19,8 +19,8 @@
 </section>
 
 <style>
-    .callback-card { display: grid; gap: var(--sp-5); width: min(100%, 440px); margin-inline: auto; padding: var(--sp-7); }
-    .callback-error { padding: var(--sp-4); background: var(--danger-bg); border: 1px solid #a95e56; color: #f4a49a; border-radius: var(--r-2); font-size: var(--text-body-sm); line-height: 1.55; overflow-wrap: anywhere; }
+    .callback-card { display: grid; gap: var(--sp-5); width: min(100%, var(--container-auth)); margin-inline: auto; padding: var(--sp-6); }
+    .callback-error { padding: var(--sp-4); background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger); border-radius: var(--r-2); font-size: var(--text-body-sm); line-height: 1.55; overflow-wrap: anywhere; }
     .actions { display: grid; gap: var(--sp-2); }
     .support {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2);

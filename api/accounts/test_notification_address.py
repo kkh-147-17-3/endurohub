@@ -31,7 +31,7 @@ class NotificationAddressTests(APITestCase):
                 'provider_uid': self.social.provider_uid, 'email': email,
             }
             result = self.client.post('/api/v1/auth/google/callback/', {
-                'code': 'mock', 'redirect_uri': 'https://example.com/callback',
+                'code': 'mock', 'redirect_uri': 'https://www.endurohub.kr/auth/google/callback',
             }, format='json')
         self.assertEqual(result.status_code, 200)
         return dict(result.data)

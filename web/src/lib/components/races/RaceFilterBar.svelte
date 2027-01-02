@@ -123,7 +123,7 @@
 </section>
 
 <style>
-	.filter-panel { padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-4); display: grid; gap: var(--sp-3); }
+	.filter-panel { padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 	.search { display: flex; align-items: center; gap: var(--sp-2); }
 	.search .eh-search { flex: 1; }
 	.search-btn { flex: none; min-width: 68px; }
@@ -160,7 +160,10 @@
 	@media (max-width: 600px) {
 		.filter-panel { padding: var(--sp-3); }
 		.search-btn { display: none; }
-		.quick-sports { display: none; }
+		.quick-left { flex: 1 0 100%; min-width: 0; flex-wrap: nowrap; }
+		.quick-sports { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+		.quick-sports button { flex: none; min-height: 40px; }
+		.open-check, .closing-link, .period-pill { flex: none; min-height: 40px; }
 	}
 	.eh-search { height: 42px; min-width: 0; gap: 0; padding-inline: 0 2px; background: var(--bg-section); }
 	.eh-search input::-webkit-search-cancel-button { display: none; }

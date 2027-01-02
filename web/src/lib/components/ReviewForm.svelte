@@ -181,9 +181,9 @@
     onclose={close}
 >
     {#if !canLog}
-        <p class="state-message">대회가 끝난 뒤에 리뷰를 작성할 수 있어요.</p>
+        <p class="state-message">대회가 끝난 뒤에 리뷰를 작성할 수 있습니다.</p>
     {:else if hasReviewed}
-        <p class="state-message">이미 이 대회의 리뷰를 작성하셨어요. 소중한 후기 감사합니다.</p>
+        <p class="state-message">이미 이 대회의 리뷰를 작성하셨습니다. 소중한 후기 감사합니다.</p>
     {:else}
         <form
             id={formId}

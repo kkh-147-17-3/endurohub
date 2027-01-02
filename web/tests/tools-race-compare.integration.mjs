@@ -240,7 +240,7 @@ test('saved race shows a calendar date and one deadline before the guest storage
         assert.ok(when.x + when.width + 16 <= title.x || when.y + when.height < title.y,
             'separate the date from the race name at ' + width);
         assert.equal(await date.getAttribute('datetime'), race.raceDate);
-        const deadline = link.getByText('접수 마감 D-6', { exact: true });
+        const deadline = link.getByText('마감 D-6', { exact: true });
         assert.equal(await deadline.count(), 1);
         if (width <= 700) {
             const badge = await deadline.boundingBox();

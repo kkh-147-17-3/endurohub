@@ -135,11 +135,12 @@
     const feeLabel = $derived.by(() => {
         const { min, max } = arenaFeeRange({ ...race, distances: distanceList });
         if (min === 0) return max ? `무료 ~ ${max.toLocaleString('ko-KR')}원` : '무료';
-        if (min == null) return '확인 필요';
+        if (min == null) return '미확인';
         const low = min.toLocaleString('ko-KR');
         return max != null && max !== min ? `${low} ~ ${max.toLocaleString('ko-KR')}원` : `${low}원`;
     });
     const courseFees = $derived(distanceList.some(course => course.fee != null));
+    const unknownFees = $derived(distanceList.some(course => course.fee == null && !course.feeOptions?.length));
     const commonFee = $derived(!guide && courseFees && distanceList.every(course => course.fee === distanceList[0].fee)
         && feeLabel === feeText(distanceList[0].fee));
     const courseDetails = $derived(!guide && ((courseFees && !commonFee) || distanceList.some(course => course.cutoff?.trim())));
@@ -221,7 +222,7 @@
         if (race.registrationReview) return '접수 확인 필요';
         if (inProgress) return '대회 진행 중';
         if (archived) return '대회 종료';
-        if (showClosingDate) return deadline === 0 ? '오늘 접수 마감' : `접수 ${registrationHint}`;
+        if (showClosingDate) return registrationHint;
         return BADGE_LABELS[badgeStatus];
     });
     const registrationClosed = $derived(!underReview && !inProgress && race.status === 'registration_closed');
@@ -824,7 +825,8 @@
                             {:else if guide}
                                 <a class="rd-back" href="#courses">참가 유형별 비용 보기</a>
                             {:else if courseFees && !commonFee}
-                                {#if distanceList.every(course => course.fee != null)}{feeLabel} {/if}
+                                {feeLabel}
+                                {#if unknownFees}<span class="rd-fee-note">일부 종목 미확인</span>{/if}
                                 <a class="rd-back" href="#courses">종목별 참가비 보기</a>
                             {:else}
                                 {commonFee && distanceList.length > 1 ? '전 코스 ' : ''}{feeLabel}
@@ -835,7 +837,7 @@
             {/if}
 
             {#if isCancelled}
-                <div class="rd-cancel-notice" role="note" aria-label="대회 취소 안내">
+                <div class="rd-notice rd-notice--cancelled" role="note" aria-label="대회 취소 안내">
                     <strong>대회가 취소되었습니다.</strong>
                     {#if race.titleFromSlug}<p>기존 주소에서 가져온 이름입니다. 정확한 대회명은 확인이 필요합니다.</p>{/if}
                     {#if validOfficialUrl}
@@ -847,7 +849,7 @@
                     {/if}
                 </div>
             {:else if underReview}
-                <div class="rd-cancel-notice" role="note" aria-label="대회 정보 확인 필요">
+                <div class="rd-notice rd-notice--review" role="note" aria-label="대회 정보 확인 필요">
                     {#if confirmed}
                         <strong>{confirmed.registrationEnd ? '접수 가능 여부와 출발 시간은 주최 측에 확인해 주세요.' : '접수 일정과 출발 시간은 주최 측에 확인해 주세요.'}</strong>
                         {#if !confirmed.courses?.length}<p>코스와 참가비를 확인하고 있습니다.</p>{/if}
@@ -864,7 +866,7 @@
                         <Button variant="signal" href={seasonHref}>내 시즌 기록 보기</Button>
                     {:else}
                         <Button variant="signal" onclick={openReviewForm}>리뷰와 기록 남기기</Button>
-                        {#if !page.data.user}<span class="rd-login-hint">로그인 후 작성할 수 있어요.</span>{/if}
+                        {#if !page.data.user}<span class="rd-login-hint">로그인 후 작성할 수 있습니다.</span>{/if}
                     {/if}
                 </div>
             {/if}
@@ -920,7 +922,7 @@
                                 {:else}
                                     <p>
                                         {#if page.data.user.emailUpdatesOptIn && page.data.user.emailRegistrationOpen}
-                                            접수 시작 알림이 켜져 있어요.
+                                            접수 시작 알림이 켜져 있습니다.
                                         {:else if page.data.user.emailRegistrationOpen}
                                             이메일 설정에서 전체 이메일 수신을 켜세요.
                                         {:else}
@@ -948,13 +950,13 @@
                     <Button variant="signal" fullWidth href={actionUrl} target="_blank" rel="noopener"
                         onclick={handleOfficialClick}>
                         {underReview || race.registrationReview ? '주최 측 안내 확인 ↗' : race.status === 'registration_open'
-                            ? feeLabel === '확인 필요' ? '참가비 확인 및 접수 ↗' : '참가 신청하기 ↗'
+                            ? feeLabel === '미확인' ? '참가비 확인 및 접수 ↗' : '참가 신청하기 ↗'
                             : '대회 홈페이지 ↗'}
                     </Button>
                 </div>
             {/if}
             {#if !page.data.user && !isFavorited}
-                <span id="guest-save-hint" class="sr-only">로그인 없이 이 브라우저에 저장할 수 있어요.</span>
+                <span id="guest-save-hint" class="sr-only">로그인 없이 이 브라우저에 저장할 수 있습니다.</span>
             {/if}
             {#if favoriteError}
                 <div class="save-note" role="alert">
@@ -1027,7 +1029,7 @@
                 <dl class="rd-facts rd-info-grid">
                     {#if race.startTimeReview}<div><dt>출발 시간</dt><dd>확인 필요</dd></div>{/if}
                     {#if race.gatheringTime || race.gatheringTimeReview}
-                        <div><dt>집결 시간</dt><dd>{race.gatheringTime ? timeLabel(race.gatheringTime) : '확인 필요'}</dd></div>
+                        <div><dt>집결 시간</dt><dd>{race.gatheringTime ? timeLabel(race.gatheringTime) : '미확인'}</dd></div>
                     {/if}
                     {#if race.registrationReview}<div><dt>접수 마감</dt><dd>확인 필요</dd></div>{/if}
                     {#if showStartTable && extraRaceStart}
@@ -1268,7 +1270,7 @@
                     {/if}
                     {#if canLog && !hasReviewed}
                         <p>참가하셨나요? 첫 리뷰와 완주 기록을 남겨 주세요.</p>
-                        {#if !page.data.user}<p>로그인 후 작성할 수 있어요.</p>{/if}
+                        {#if !page.data.user}<p>로그인 후 작성할 수 있습니다.</p>{/if}
                     {:else if !canLog && !isCancelled && !underReview}
                         <p>대회 마지막 날부터 리뷰와 완주 기록을 남길 수 있습니다.</p>
                     {:else}
@@ -1471,18 +1473,21 @@
         display: inline-flex; align-items: center; min-height: 44px;
         color: var(--text-accent); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px;
     }
-    .rd-cancel-notice {
+    .rd-notice {
         margin-top: 20px;
         padding: 16px 18px;
         border-radius: var(--r-2);
-        background: var(--danger-bg);
         color: var(--text-strong);
         font-size: 14px;
         line-height: 1.6;
     }
-    .rd-cancel-notice strong { color: var(--danger); }
-    .rd-cancel-notice p { margin: 4px 0 0; }
-    .rd-cancel-notice a { display: inline-block; margin-top: 8px; font-weight: 700; text-decoration: underline; }
+    .rd-notice--cancelled { background: var(--danger-bg); }
+    .rd-notice--cancelled strong { color: var(--danger); }
+    .rd-notice--review { background: var(--caution-bg); }
+    .rd-notice--review strong { color: var(--caution); }
+    .rd-fee-note { margin-right: var(--sp-1); color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; }
+    .rd-notice p { margin: 4px 0 0; }
+    .rd-notice a { display: inline-block; margin-top: 8px; font-weight: 700; text-decoration: underline; }
     .rd-deadline, .rd-venue-hint a { color: var(--text-accent); }
     .rd-venue-hint { margin-top: var(--sp-3); font-size: 13px; color: var(--text-muted); }
     .rd-venue-hint a { font-weight: 700; text-decoration: underline; }
@@ -1710,7 +1715,7 @@
         width: fit-content;
     }
     .rd-meta-link:hover { border-bottom-color: var(--ink-900); }
-    .rd-meta-link__arrow { font-size: 11px; color: var(--text-faint); }
+    .rd-meta-link__arrow { font-size: var(--text-xs); color: var(--text-faint); }
 
     /* course / giveaway images */
     .rd-map-images { display: grid; grid-template-columns: 1fr; gap: 12px; }

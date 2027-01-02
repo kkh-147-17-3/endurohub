@@ -74,7 +74,7 @@
             </label>
         </div>
         <p class="hint" class:error={!!timeError} id="{id}-time-hint" aria-live="polite">
-            {timeError || '1초 이상 99시간 59분 59초까지 입력할 수 있어요.'}
+            {timeError || '1초 이상 99시간 59분 59초까지 입력할 수 있습니다.'}
         </p>
     </fieldset>
 

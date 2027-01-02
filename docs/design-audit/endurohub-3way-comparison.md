@@ -107,13 +107,13 @@
 
 | ID | 최초 Before | 제안했던 After | 현재 코드 기준 After | 상태 |
 | :--- | :--- | :--- | :--- | :---: |
-| **AUTH-01** | OAuth 3사 `state` CSRF 미검증 (Naver 생성만 하고 미저장) | 3사 모두 HttpOnly 쿠키 저장·검증 | 미수정 (`views.py:223` Naver 생성만 유지) | ⏸ 미착수 |
-| **AUTH-02** | 전역 DRF 스로틀 0건, `random.choices`, OTP 오입력 무제한, `is_staff` 보호 없음 | `secrets.choice`, DRF 스로틀, 최대 시도 횟수 폐기, `is_staff` 연동 차단 | 미수정 (`views.py:50` `random.choices`, `DEFAULT_THROTTLE` 0건) | ⏸ 정책 확인 대기 |
-| **AUTH-03** | `terms`/`privacy` 체크박스 `name` 없음 → 서버 미전송·미기록 | 서버 전송·검증 및 동의 일시(/버전) 기록 | 미수정 (`onboarding/+page.svelte:193-200`) | ⏸ 정책 확인 대기 |
-| **AUTH-04** | `EmailSendView` SMTP 실패 전 커밋, `PendingSocialEmailSendView` 쿨다운 우회 | 발송 원자성 보장, `select_for_update` + 이메일/IP 제한 | 미수정 | ⏸ 미착수 |
-| **AUTH-05** | `OAuthLoginView` `redirect_uri` 미검증 | 허용 도메인/경로 화이트리스트 | 미수정 | ⏸ 미착수 |
-| **AUTH-06** | `/privacy` 파기 조항 vs DB 미파기, Admin 평문 `code` 노출 | 만료/사용 코드 정리 태스크, Admin 마스킹 | 미수정 | ⏸ 미착수 |
-| **AUTH-07** | `JWTAuthentication` 및 `send_new_races_alert` `is_active` 미체크 | `user.is_active` 체크, `email_recipients()` 재사용 | 미수정 | ⏸ 미착수 |
-| **AUTH-08** | 로그아웃 시 `auth_token` 쿠키만 삭제 (JWT 7일간 유효) | 토큰 폐기/버전, 잔여 쿠키 일괄 삭제 | 미수정 | ⏸ 미착수 |
+| **AUTH-01** | OAuth 3사 `state` CSRF 미검증 (Naver 생성만 하고 미저장) | 3사 모두 HttpOnly 쿠키 저장·검증 | 로그인마다 무작위 `state`를 만들어 10분짜리 HttpOnly 쿠키로 저장하고 콜백에서 1회 검증 | ✅ 반영 |
+| **AUTH-02** | 전역 DRF 스로틀 0건, `random.choices`, OTP 오입력 무제한, `is_staff` 보호 없음 | `secrets.choice`, DRF 스로틀, 최대 시도 횟수 폐기, `is_staff` 연동 차단 | 인증 코드는 `secrets`로 생성하고 5회 틀리면 폐기, IP당 1시간 20통 제한, 관리자 계정에 새 소셜 계정 연결 차단 | ✅ 반영 |
+| **AUTH-03** | `terms`/`privacy` 체크박스 `name` 없음 → 서버 미전송·미기록 | 서버 전송·검증 및 동의 일시(/버전) 기록 | 두 항목에 모두 동의해야 새 계정 생성, `UserProfile`에 동의 시각과 약관·처리방침 버전 저장. 기존 회원은 기록 없이 이용 | ✅ 반영 |
+| **AUTH-04** | `EmailSendView` SMTP 실패 전 커밋, `PendingSocialEmailSendView` 쿨다운 우회 | 발송 원자성 보장, `select_for_update` + 이메일/IP 제한 | 발송 실패 시 이메일·인증 상태·코드 롤백, 잠금, 같은 주소 1분 대기, 가입 대기 30분 고정, IP당 1시간 20통 | ✅ 반영 |
+| **AUTH-05** | `OAuthLoginView` `redirect_uri` 미검증 | 허용 도메인/경로 화이트리스트 | `OAUTH_REDIRECT_ORIGINS`의 `/auth/{provider}/callback`만 허용 | ✅ 반영 |
+| **AUTH-06** | `/privacy` 파기 조항 vs DB 미파기, Admin 평문 `code` 노출 | 만료/사용 코드 정리 태스크, Admin 마스킹 | 매시 50분 정리 작업, Admin에서 코드·토큰 제거 | ✅ 반영 |
+| **AUTH-07** | `JWTAuthentication` 및 `send_new_races_alert` `is_active` 미체크 | `user.is_active` 체크, `email_recipients()` 재사용 | 정지 계정은 인증 거부, 새 대회·주간 메일 모두 `email_recipients()` 사용 | ✅ 반영 |
+| **AUTH-08** | 로그아웃 시 `auth_token` 쿠키만 삭제 (JWT 7일간 유효) | 토큰 폐기/버전, 잔여 쿠키 일괄 삭제 | 로그아웃한 세션만 서버에서 거부하고 로그인 관련 쿠키 전체 삭제. 모든 기기 로그아웃은 없음 | ✅ 반영 |
 | **AUTH-15** | 온보딩 액션 만료 시 `/auth/login` 하드코딩으로 `returnTo` 유실 | `loginHref(returnTo)`로 유지 | `onboarding/+page.server.ts` **4개 액션 모두 수정 완료** | ✅ 반영 |
 | **AUTH-20** | `/privacy` 이메일 탈퇴만 안내, 마이페이지 탈퇴 UI/API 없음 | 현행 유지 또는 셀프 탈퇴 추가 (정책 결정) | 현행 유지 | ⏸ 정책 확인 대기 |

@@ -59,7 +59,7 @@
                 <div class="ctx-copy">
                     <span class="ctx-eyebrow">로그인 후 돌아갈 대회</span>
                     <strong class="ctx-title">{page.state.raceTitle || data.race.title}</strong>
-                    {#if data.race.action}<p>로그인 후 {data.race.action}을 계속할 수 있어요.</p>{/if}
+                    {#if data.race.action}<p>로그인 후 {data.race.action}을 계속할 수 있습니다.</p>{/if}
                 </div>
                 <a class="ctx-back" href={data.returnTo}>대회로 돌아가기</a>
             </div>
@@ -93,7 +93,7 @@
 </div>
 
 <style>
-    .auth-wrap { display: grid; gap: var(--sp-3); width: min(100%, 440px); margin-inline: auto; }
+    .auth-wrap { display: grid; gap: var(--sp-3); width: min(100%, var(--container-auth)); margin-inline: auto; }
     .auth-card { display: grid; gap: var(--sp-5); padding: var(--sp-8); }
     header { display: grid; gap: var(--sp-3); }
     .lead { color: var(--text-muted); font-size: var(--text-body-sm); line-height: 1.55; }

@@ -595,8 +595,7 @@
 <style>
     .timeline-page { max-width: 1200px; }
     .season-label {
-        padding: 6px 12px; border: var(--border-hair); border-radius: var(--r-2);
-        background: var(--surface-card); color: var(--text-strong); font-size: var(--text-body-sm); font-weight: 700;
+        color: var(--text-muted); font-size: var(--text-body-sm); font-weight: 600;
     }
     .eh-page-head { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
     .eh-page-head p { grid-column: 1 / -1; }

@@ -64,9 +64,9 @@
 	const explanation = $derived.by(() => {
 		const sports = visible.some(r => reason?.topSports?.includes(r.sport));
 		const regions = visible.some(r => r.region && reason?.topRegions?.includes(r.region));
-		if (sports && regions) return '관심 종목과 지역을 반영했어요.';
-		if (sports) return '관심 종목을 반영했어요.';
-		if (regions) return '관심 지역을 반영했어요.';
+		if (sports && regions) return '관심 종목과 지역을 반영했습니다.';
+		if (sports) return '관심 종목을 반영했습니다.';
+		if (regions) return '관심 지역을 반영했습니다.';
 		return '';
 	});
 
@@ -100,7 +100,7 @@
 			if (native) await navigator.share({ title: '함께 참가할 대회', text });
 			else {
 				await navigator.clipboard.writeText(text);
-				notify('대회 목록과 링크를 복사했어요.');
+				notify('대회 목록과 링크를 복사했습니다.');
 			}
 			track('share', {
 				method: native ? 'web_share' : 'copy_list', content_type: 'race_recommendations',
@@ -108,7 +108,7 @@
 			});
 		} catch (error) {
 			if (!(error instanceof DOMException && error.name === 'AbortError')) {
-				notify('목록을 공유하지 못했어요. 잠시 후 다시 시도해 주세요.', 'error');
+				notify('목록을 공유하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
 			}
 		}
 	}

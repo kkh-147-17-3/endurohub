@@ -28,7 +28,7 @@ class JWTAuthentication(BaseAuthentication):
             return None
 
         try:
-            user = User.objects.select_related('profile').get(pk=user_id)
+            user = User.objects.select_related('profile').get(pk=user_id, is_active=True)
         except User.DoesNotExist:
             return None
 

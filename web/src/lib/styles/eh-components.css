@@ -153,7 +153,7 @@ a.eh-event, button.eh-event { cursor: pointer; }
   .eh-chip:not(.eh-chip--on, :disabled):hover { border-color: var(--line-control); background: var(--paper-100); }
   .eh-chip--on:hover:not(:disabled) { border-color: var(--text-accent); }
 }
-.eh-chip__count { font-size: 11px; font-weight: 600; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.eh-chip__count { font-size: var(--text-xs); font-weight: 600; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .eh-chip--on .eh-chip__count { color: var(--text-accent); }
 
 /* ---- Input ---- */
@@ -188,7 +188,7 @@ a.eh-event, button.eh-event { cursor: pointer; }
 }
 .eh-search input::placeholder { color: var(--text-faint); }
 .eh-search__kbd {
-  font-size: 11px; color: var(--text-faint); border: 1px solid var(--line);
+  font-size: var(--text-xs); color: var(--text-faint); border: 1px solid var(--line);
   border-radius: var(--r-2); padding: 2px 6px; font-variant-numeric: tabular-nums;
 }
 
@@ -246,7 +246,7 @@ a.eh-event, button.eh-event { cursor: pointer; }
 .eh-nav {
   background: var(--surface-glass);
   border-bottom: 1px solid var(--line); font-family: var(--font-sans);
-  position: sticky; top: 0; z-index: 50;
+  position: sticky; top: 0; z-index: var(--z-nav);
 }
 .eh-nav__inner { display: flex; align-items: center; gap: 28px; height: var(--header-height); }
 .eh-nav__wordmark { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; }
@@ -403,7 +403,7 @@ html:has(dialog:modal), body:has(dialog:modal) { overflow: hidden; }
 .v-pc { display: initial; }
 .v-mob { display: none; }
 .v-tabbar-wrap {
-  display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+  display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-tabbar);
   padding-block: var(--tabbar-block-inset) calc(var(--tabbar-block-inset) + env(safe-area-inset-bottom, 0px));
   padding-left: max(var(--sp-3), env(safe-area-inset-left, 0px));
   padding-right: max(var(--sp-3), env(safe-area-inset-right, 0px));
