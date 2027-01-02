@@ -569,6 +569,8 @@
 		.day { padding: 4px 2px; }
 		.day-top { flex-direction: column; gap: 0; }
 		.day-number { height: 22px; min-width: 22px; font-size: 16px; }
+		/* Fit the count into the 48px cell. Taller race weeks would move the selected day when a filter empties them. */
+		.day-count { line-height: 1.4; }
 		.day-preview, .day-more { display: none; }
 		.day-meta { margin-left: 0; }
 	}

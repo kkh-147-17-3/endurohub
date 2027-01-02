@@ -528,11 +528,11 @@ async function openSearchFilters(page) {
     return dialog;
 }
 
-async function mobilePage(t) {
+async function mobilePage(t, options = {}) {
     const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
     t.after(() => browser.close());
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', ...options });
     page.setDefaultTimeout(5000);
     await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
         ? route.continue() : route.abort());
@@ -868,21 +868,22 @@ test('the course and its start time are paired inline without a second timetable
     assert.equal(main.match(/08:15/g)?.length, 1);
 });
 
-test('one icon-only heart saves and removes a race across reloads', {
+test('one labelled heart button saves and removes a race across reloads', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
-    const page = await mobilePage(t);
+    const page = await mobilePage(t, { isMobile: true, hasTouch: true });
     await page.goto(server.baseUrl + '/races/waves', { waitUntil: 'networkidle' });
     const main = page.getByRole('main');
     const save = main.getByRole('button', { name: '관심 대회 저장', exact: true, pressed: false });
     const remove = main.getByRole('button', { name: '관심 대회 해제', exact: true, pressed: true });
     assert.equal(await save.count(), 1);
-    assert.equal((await save.innerText()).trim(), '', 'only the heart should be visible');
-    assert.ok(await save.evaluate(button => button.offsetWidth >= 44 && button.offsetHeight >= 44));
+    assert.equal((await save.innerText()).trim(), '관심 저장');
+    // Small buttons grow to 40px on touch screens (docs/design-audit/endurohub-design-system-proposal.md).
+    assert.ok(await save.evaluate(button => button.offsetWidth >= 44 && button.offsetHeight >= 40));
     assert.equal(await save.locator('svg').getAttribute('fill'), 'none');
     await save.click();
     assert.equal(await remove.count(), 1);
-    assert.equal((await remove.innerText()).trim(), '');
+    assert.equal((await remove.innerText()).trim(), '관심 저장됨');
     assert.equal(await remove.locator('svg').getAttribute('fill'), 'currentColor');
     await page.reload({ waitUntil: 'networkidle' });
     await remove.click();

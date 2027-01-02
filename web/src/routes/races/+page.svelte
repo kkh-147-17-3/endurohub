@@ -150,12 +150,22 @@
 />
 
 <div class="v-container eh-page races-page">
-    <header class="eh-page-head">
+    <header class="eh-page-head" class:comparing>
         <div class="head-title">
             <h1 class="eh-h1">대회 검색</h1>
-            <span class="head-sub eh-data">
-                {closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'} {data.count.toLocaleString()}개
+            <!-- The selection takes the place of the count. A row of its own would push the list down. -->
+            {#if !comparing}
+                <span class="head-sub eh-data">
+                    {closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'} {data.count.toLocaleString()}개
+                </span>
+            {/if}
+            <!-- Always present, so that screen readers announce it when comparison starts. -->
+            <span class="head-sub eh-data" role="status">
+                {#if comparing}{selected ? `${selected}개 선택` : `2~${MAX_COMPARISONS}개 선택`}{/if}
             </span>
+            {#if comparing && (page.data.user || $guestFavorites.ids.length)}
+                <a class="add-favorites" aria-label="관심 대회에서 추가" href="/mypage/favorites?compare=1">관심 대회<span>에서 추가</span></a>
+            {/if}
         </div>
         <div class="head-actions">
             {#if comparing || results.length}
@@ -171,18 +181,9 @@
     {/if}
     <RaceFilterBar filters={data.filters} applied={data.applied} count={data.count} bind:nameDraft />
 
-    <div class="results-head" class:comparing class:sr-only={!comparing} id="race-results" tabindex="-1">
+    <div class="results-head sr-only" id="race-results" tabindex="-1">
         <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'}</h2>
-        <span role="status">
-            {#if comparing}
-                {selected ? `${selected}개 선택` : `2~${MAX_COMPARISONS}개 선택`}
-            {:else}
-                {data.count.toLocaleString()}개 대회
-            {/if}
-        </span>
-        {#if comparing && (page.data.user || $guestFavorites.ids.length)}
-            <a class="add-favorites" aria-label="관심 대회에서 추가" href="/mypage/favorites?compare=1">관심 대회<span>에서 추가</span></a>
-        {/if}
+        <span role="status">{data.count.toLocaleString()}개 대회</span>
     </div>
     {#if comparing}
         <RaceComparison bind:this={comparison} bind:rows={results} showSport={!sportTitle} byDeadline={closingSoon} latestFirst={data.latestFirst} />
@@ -239,27 +240,23 @@
     .head-sub { font-size: var(--text-caption); font-weight: 600; color: var(--text-muted); }
     .head-actions { display: flex; align-items: center; gap: var(--sp-2); }
     .back-link { white-space: nowrap; }
-    .results-head { display: flex; align-items: center; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-4) var(--sp-3); }
     .results-head { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); }
     .empty a { margin-top: var(--sp-4); }
-    .results-head > span { font-size: 13px; color: var(--text-muted); font-weight: 600; }
-    .comparing {
+    /* The margins take back the padding, so the page keeps its position when comparison starts. */
+    .races-page .comparing {
         position: sticky; top: var(--header-height); z-index: var(--z-sticky); background: var(--bg-section);
         padding-block: var(--sp-2);
-        margin-block: calc(var(--sp-5) - var(--sp-2)) calc(var(--sp-3) - var(--sp-2));
+        margin-block: calc(-1 * var(--sp-2)) calc(var(--sp-3) - var(--sp-2));
     }
-    .add-favorites { color: var(--text-accent); font-size: 13px; font-weight: 600; padding-block: 6px; }
+    .add-favorites { color: var(--text-accent); font-size: 13px; font-weight: 600; padding-block: 6px; margin-block: -6px; }
     .add-favorites:hover { text-decoration: underline; }
-    @media (max-width: 600px) {
-        .comparing h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    }
-    @media (max-width: 440px) {
+    @media (max-width: 700px) {
         .add-favorites span { display: none; }
-        .comparing { gap: var(--sp-2); }
     }
-    @media (max-width: 359px) {
-        .comparing > span, .add-favorites { font-size: 12px; }
-        .comparing { gap: var(--sp-1); }
+    @media (max-width: 600px) {
+        /* Two lines in both modes. Right-aligned actions leave the toggle in place when the table button joins them. */
+        .head-title { flex: 1 0 100%; }
+        .head-actions { margin-left: auto; }
     }
 
     /* ── Empty ────────────────────────────────────────────────────────────── */

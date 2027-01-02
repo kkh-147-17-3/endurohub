@@ -129,7 +129,8 @@ test('search toggle keeps the comparison actions and first race in place across 
     const exit = main.getByRole('link', { name: '비교 종료' });
     const show = main.getByRole('button', { name: '비교표 보기' });
     const title = main.getByRole('region', { name: '2027.04.04 일요일' }).getByText(spring.title, { exact: true });
-    for (const width of [1172, 390, 320]) {
+    // 601px is the narrowest one-line header. At 480px it must wrap in both modes or in neither.
+    for (const width of [1172, 601, 480, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
         // The preceding comparison interaction may leave the page scrolled. Reset
         // the sticky toolbar and let the responsive layout settle before measuring.
@@ -173,6 +174,38 @@ test('search toggle keeps the comparison actions and first race in place across 
         await enter.waitFor();
         assert.equal(new URL(page.url()).search, '?period=all');
         assert.equal(await main.getByRole('checkbox', { name: /비교 선택/ }).count(), 0);
+    }
+});
+
+test('search comparison keeps the selection count and actions on screen while scrolling', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1172, height: 500 }, reducedMotion: 'reduce' });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/races?compare=1');
+    const main = page.getByRole('main');
+    for (const race of [spring, sea]) await main.getByLabel(race.title + ' 비교 선택').check();
+    const controls = {
+        count: main.getByText('2개 선택', { exact: true }),
+        table: main.getByRole('button', { name: '비교표 보기' }),
+        exit: main.getByRole('link', { name: '비교 종료' }),
+    };
+    for (const width of [1172, 390]) {
+        await page.setViewportSize({ width, height: 500 });
+        await page.evaluate(async () => {
+            window.scrollTo(0, 300);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        assert.equal(await page.evaluate(() => window.scrollY), 300);
+        const nav = await page.getByRole('banner').boundingBox();
+        for (const [name, control] of Object.entries(controls)) {
+            const box = await control.boundingBox();
+            assert.ok(box.y >= nav.y + nav.height && box.y + box.height <= 500, name + ' scrolled away at ' + width);
+        }
     }
 });
 
@@ -240,14 +273,17 @@ test('saved race shows a calendar date and one deadline before the guest storage
         assert.ok(when.x + when.width + 16 <= title.x || when.y + when.height < title.y,
             'separate the date from the race name at ' + width);
         assert.equal(await date.getAttribute('datetime'), race.raceDate);
+        const status = link.getByText('마감 임박', { exact: true });
         const deadline = link.getByText('마감 D-6', { exact: true });
-        assert.equal(await deadline.count(), 1);
+        for (const label of [status, deadline]) assert.equal(await label.count(), 1);
         if (width <= 700) {
-            const badge = await deadline.boundingBox();
             const center = box => box.y + box.height / 2;
-            assert.ok(Math.abs(center(when) - center(badge)) < 2, 'date and status share a line at ' + width);
-            assert.ok(when.x + when.width < badge.x && badge.x + badge.width < button.x);
-            assert.ok(badge.y + badge.height < title.y);
+            for (const label of [status, deadline]) {
+                const badge = await label.boundingBox();
+                assert.ok(Math.abs(center(when) - center(badge)) < 2, 'date and status share a line at ' + width);
+                assert.ok(when.x + when.width < badge.x && badge.x + badge.width < button.x);
+                assert.ok(badge.y + badge.height < title.y);
+            }
             assert.equal(await date.innerText(), '2027.04.11 (일)');
             assert.ok(when.height < title.height, 'date stays smaller than the race title');
         } else {
@@ -256,7 +292,8 @@ test('saved race shows a calendar date and one deadline before the guest storage
             assert.ok(day.height <= title.height, 'day number should not tower over the race name at ' + width);
             assert.ok(row.height <= 116, 'keep a single-title desktop row compact at ' + width);
         }
-        assert.doesNotMatch(await link.innerText(), /마감 임박/);
+        // "접수 마감 D-6" would read as closed while registration is still open.
+        assert.doesNotMatch(await link.innerText(), /접수 마감/);
         assert.match(await link.innerText(), /참가비 40,000원부터/);
         const note = await page.getByText(/이 브라우저에만 저장됩니다/).first().boundingBox();
         assert.ok(note.y > row.y + row.height, 'storage help comes after favorites at ' + width);
