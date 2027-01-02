@@ -23,7 +23,7 @@ services:
       <<: *otel-env
       OTEL_SERVICE_NAME: endurohub-api
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://www.endurohub.kr}
-      PAST_RACE_NOINDEX_ENABLED: ${PAST_RACE_NOINDEX_ENABLED:-false}
+      PAST_RACE_NOINDEX_ENABLED: ${PAST_RACE_NOINDEX_ENABLED:-true}
       DATABASE_HOST: ${DATABASE_HOST:-localhost}
       DATABASE_PORT: ${DATABASE_PORT:-5432}
       DATABASE_NAME: ${DATABASE_NAME:-endurohub}
