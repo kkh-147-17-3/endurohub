@@ -313,7 +313,7 @@ def build_report(now):
 # Read bot credentials inside the running service. Never expose them in host
 # command lines, CI logs, the report cache or a traceback.
 TELEGRAM = """
-import sys, os, json, urllib.request
+import sys, os, json, urllib.request, urllib.error
 try:
     url = 'https://api.telegram.org/bot' + os.environ['TELEGRAM_BOT_TOKEN'] + '/sendMessage'
     body = dict(chat_id=os.environ['TELEGRAM_CHAT_ID'], text=sys.stdin.read(), disable_web_page_preview=True)
@@ -321,8 +321,13 @@ try:
     with urllib.request.urlopen(req,timeout=20) as reply:
         out = json.load(reply)
         if out.get('ok') is not True or not out.get('result',{}).get('message_id'):
-            raise ValueError()
-except Exception:
+            print('SEO Telegram error: invalid_ack', file=sys.stderr)
+            raise ValueError('invalid_ack')
+except urllib.error.HTTPError as exc:
+    print(f'SEO Telegram error: HTTP {exc.code}', file=sys.stderr)
+    sys.exit(1)
+except Exception as exc:
+    print(f'SEO Telegram error: {type(exc).__name__}', file=sys.stderr)
     sys.exit(1)
 """
 

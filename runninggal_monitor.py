@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import html
 import json
 import os
 import sys
@@ -321,9 +322,9 @@ def main():
                 break
             msg = (
                 f"🏃 새로운 대회 글\n\n"
-                f"<b>{post['title']}</b>\n"
-                f"by {post['author']}\n"
-                f"{post['post_url']}"
+                f"<b>{html.escape(post['title'])}</b>\n"
+                f"by {html.escape(post['author'])}\n"
+                f"{html.escape(post['post_url'])}"
             )
             ok = send_telegram(msg)
             if ok:
@@ -334,7 +335,7 @@ def main():
             time.sleep(0.4)
 
         if overflow:
-            summary = f"그 외 {len(overflow)}건 더 있음: {gallery_list_url}"
+            summary = f"그 외 {len(overflow)}건 더 있음: {html.escape(gallery_list_url)}"
             ok = send_telegram(summary)
             if ok:
                 sends_ok += 1

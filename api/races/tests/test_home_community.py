@@ -1,14 +1,15 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.models import RaceRecord, UserProfile
 from races.models import Race, Review
+from races.serializers import ReviewSerializer
 
 
 TEST_CACHES = {
@@ -190,3 +191,17 @@ class HomeCommunityTests(APITestCase):
         self.assertTrue(liked['hasLiked'])
         self.assertEqual(other['likeCount'], 1)
         self.assertFalse(other['hasLiked'])
+
+
+class ReviewTimestampTests(SimpleTestCase):
+    @timezone.override('Asia/Seoul')
+    def test_created_at_preserves_legacy_naive_times_and_localizes_aware_values(self) -> None:
+        stamp = datetime(2026, 12, 11, 16, 15)
+        for value, expected in (
+            (stamp, '2026.12.11'),
+            (stamp.replace(tzinfo=dt_timezone.utc), '2026.12.12'),
+            (None, ''),
+        ):
+            with self.subTest(created_at=value):
+                review = Review(created_at=value) if value is not None else Review()
+                self.assertEqual(ReviewSerializer().get_created_at_formatted(review), expected)

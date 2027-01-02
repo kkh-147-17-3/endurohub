@@ -218,8 +218,9 @@ services:
     volumes:
       - sitemap_xml:/app/sitemap
     # Refresh even on quiet days. Bypass nginx so fallback cannot hide an API outage.
+    # Download first so cmp opens the snapshot after publishSnapshot() renames it.
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -T 10 -O - http://127.0.0.1:3000/sitemap.xml | cmp - $$SITEMAP_SNAPSHOT_DIR/sitemap.xml"]
+      test: ["CMD-SHELL", "tmp=$$(mktemp) && wget -q -T 10 -O \"$$tmp\" http://127.0.0.1:3000/sitemap.xml && cmp -s \"$$tmp\" \"$$SITEMAP_SNAPSHOT_DIR/sitemap.xml\"; rc=$$?; rm -f \"$$tmp\"; exit $$rc"]
       interval: 15m
       timeout: 12s
       start_period: 60s

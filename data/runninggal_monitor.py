@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """DC Inside Running Gallery monitor - detects race-related posts and sends Telegram notifications."""
 
+import html
 import json
 import os
 import sys
@@ -298,7 +299,7 @@ def main():
         for pid, title, url, author in to_send_individually:
             if time.time() - start_time > 115:
                 break
-            msg = f"🏃 새로운 대회 글\n\n<b>{title}</b>\nby {author}\n{url}"
+            msg = f"🏃 새로운 대회 글\n\n<b>{html.escape(title)}</b>\nby {html.escape(author)}\n{html.escape(url)}"
             success = send_telegram(msg)
             if success:
                 sent_count += 1
@@ -309,7 +310,7 @@ def main():
             time.sleep(0.4)
 
         if extra_posts:
-            summary = f"그 외 {len(extra_posts)}건 더 있음: {list_url}"
+            summary = f"그 외 {len(extra_posts)}건 더 있음: {html.escape(list_url)}"
             success = send_telegram(summary)
             if success:
                 sent_count += 1
