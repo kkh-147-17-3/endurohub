@@ -118,6 +118,23 @@ test('desktop sport results align date, title, region, fee and status in five co
 	}
 });
 
+test('sport results read out the full race date at every width', {
+	skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+	const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+	t.after(() => browser.close());
+	const page = await browser.newPage();
+	await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl ? route.continue() : route.abort());
+	await page.goto(server.baseUrl + '/running', { waitUntil: 'networkidle' });
+	const race = page.getByRole('main').getByRole('link').filter({ hasText: '마라톤 24' });
+	for (const [width, date] of [[390, '2027.01.25 (월)'], [1000, '2027년 1월 25 월요일'], [1440, '2027.01.25 (월)']]) {
+		await page.setViewportSize({ width, height: 900 });
+		const name = (await race.ariaSnapshot()).match(/link "([^"]*)"/)?.[1];
+		assert.ok(name?.startsWith(date + ' 마라톤 24 '), `${width}px: ${name}`);
+	}
+});
+
 test('multi-course trail rows keep the last day and direct the reader to course dates on the race itself', async () => {
 	const { main } = await landing('/trail-running');
 	const row = main.split('href="/races/' + encodeURIComponent(sample.slug) + '"')[1].split('</a>')[0];
