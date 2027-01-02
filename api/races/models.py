@@ -494,9 +494,13 @@ class Race(models.Model):
         return self.schedule_under_review or self.organizer_event_review
 
     @property
+    def is_cancelled(self) -> bool:
+        return self.status == 'cancelled' or has_cancellation_notice(self.title, self.description)
+
+    @property
     def computed_status(self) -> str:
         """Cancellation notices take precedence over registration dates/overrides."""
-        if self.status == 'cancelled' or has_cancellation_notice(self.title, self.description):
+        if self.is_cancelled:
             return 'cancelled'
         if self.status and self.status not in _EXPIRING_REGISTRATION_STATUSES:
             return self.status

@@ -55,8 +55,10 @@ from .models import (
 )
 from .resolution import resolve_race, resolve_race_ids
 from .edition_guides import PUBLIC_COURSE_FIELDS
+from .introductions import introduction
 from .publication import has_public_schedule, preferred_slug, public_races
 from .services.crawl_policy import title_year_mismatch
+from .services.google_index import google_excluded
 from .services.race_editions import edition_alert_eligible, next_edition, past_races, race_options
 from .services.timeline import published
 from .services.recommendations import build_event_filter, build_recommendations, related_recommendations
@@ -608,6 +610,9 @@ class RaceDetailView(APIView):
             }, item_id=str(race.id), item_type='race')
 
         canonical = preferred_slug(race)
+        intro = None if canonical else introduction(race)
+        # Only listed pages are judged. The others already carry their own signals.
+        excluded = not canonical and has_public_schedule(race) and google_excluded([race])
         next_edition, nearby = race_options(race)
         alert = RaceEditionAlert.objects.filter(
             race=race, user=request.user,
@@ -673,6 +678,8 @@ class RaceDetailView(APIView):
             'race': RaceSerializer(race, context=ctx).data,
             'timelineEvents': published(race),
             **({'canonicalSlug': canonical} if canonical else {}),
+            **({'intro': intro} if intro else {}),
+            **({'googleNoindex': True} if excluded else {}),
             'nextEdition': RecommendationPreviewSerializer(next_edition).data if next_edition else None,
             'editionAlertSubscribed': bool(alert and not alert.sent_at),
             'editionAlertAvailable': not next_edition and not alert and edition_alert_eligible(race),
@@ -1261,9 +1268,9 @@ class SitemapView(APIView):
         calendar_lastmod: dict[str, date] = {}
         zone = timezone.get_default_timezone()
         now = timezone.localdate(timezone=zone)
-        for race in candidates.iterator():
-            if not has_public_schedule(race):
-                continue
+        listed = [race for race in candidates.iterator() if has_public_schedule(race)]
+        excluded = google_excluded(listed)
+        for race in listed:
             item: dict[str, Any] = {'slug': race.slug, 'updatedAt': race.updated_at}
             modified = timezone.localdate(race.updated_at, zone)
             revision = guide_last_modified(race)
@@ -1274,7 +1281,8 @@ class SitemapView(APIView):
             # Detail-only releases do not change the month or year listings.
             if modified < DETAIL_PUBLISHED <= now and published_detail(race.pk, race.race_date):
                 item['lastmod'] = DETAIL_PUBLISHED.isoformat()
-            races.append(item)
+            if race.pk not in excluded:
+                races.append(item)
             day = race.race_date
             populated.add((day.year, day.month))
             # A listed year includes months outside the rolling calendar window.

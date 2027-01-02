@@ -4,7 +4,6 @@ import { apiFetch, isApiError } from '$lib/api';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { raceApiSegment, raceCanonicalPath } from '$lib/seo/race-url';
 import { firstCardVariant } from '$lib/server/first-card';
-import introductions from '$lib/server/race-intros.json';
 import type {
 	ApiErrors,
 	RaceDetailResponse,
@@ -37,13 +36,6 @@ export const load: PageServerLoad = async ({ params, locals, url, request, setHe
 	setHeaders({ 'cache-control': 'private, no-store' });
 	return {
 		...data,
-		// A schedule correction or a repurposed listing needs another editorial check.
-		intro: data.canonicalSlug || data.race.scheduleUnderReview || data.race.status === 'cancelled'
-			? undefined
-			: introductions.find(entry =>
-				entry.id === data.race.id && entry.raceDate === data.race.raceDate &&
-				entry.title === data.race.title && entry.sport === data.race.sport
-			),
 		firstCardVariant: firstCardVariant(locals.sessionId, env.FIRST_CARD_MODE),
 		// Keep the original record accessible to its participants. Only its search
 		// and sharing URL follows a reviewed duplicate, never the write actions.
