@@ -874,8 +874,9 @@ test('one labelled heart button saves and removes a race across reloads', {
     const page = await mobilePage(t, { isMobile: true, hasTouch: true });
     await page.goto(server.baseUrl + '/races/waves', { waitUntil: 'networkidle' });
     const main = page.getByRole('main');
-    const save = main.getByRole('button', { name: '관심 대회 저장', exact: true, pressed: false });
-    const remove = main.getByRole('button', { name: '관심 대회 해제', exact: true, pressed: true });
+    // Voice control finds the button by the words it shows. aria-pressed carries the state.
+    const save = main.getByRole('button', { name: '관심 저장', exact: true, pressed: false });
+    const remove = main.getByRole('button', { name: '관심 저장됨', exact: true, pressed: true });
     assert.equal(await save.count(), 1);
     assert.equal((await save.innerText()).trim(), '관심 저장');
     // Small buttons grow to 40px on touch screens (docs/design-audit/endurohub-design-system-proposal.md).
@@ -964,8 +965,8 @@ test('complete course fees and the save action are visible in the race summary',
     const { body } = await render('/races/same-time-fees');
     const hero = body.split('id="race-top"')[1].split('id="overview"')[0];
     assert.match(hero, /30,000 ~ 50,000원/);
-    assert.equal((hero.match(/aria-label="관심 대회 저장"/g) ?? []).length, 1);
-    assert.ok(hero.indexOf('aria-label="관심 대회 저장"') < hero.indexOf('rd-profile'));
+    assert.equal((hero.match(/>관심 저장</g) ?? []).length, 1);
+    assert.ok(hero.indexOf('>관심 저장<') < hero.indexOf('rd-profile'));
 });
 test('official confirmation shows only verified facts while registration is under review', async () => {
     for (const i of [0, 1]) {
@@ -1038,11 +1039,18 @@ test('the summary lists one distance and both start groups for a wave start', as
 test('guests can save before logging in and choose whether to transfer favorites afterwards', async () => {
     const { body } = await render('/races/winter');
     assert.match(body, /로그인 없이 이 브라우저에 저장할 수 있습니다/);
-    assert.match(body, /관심 대회 저장/);
+    assert.match(body, /관심 저장/);
     const login = (await render('/auth/login?next=%2Fmypage%2Ffavorites')).body;
     assert.match(login, /이 브라우저에 저장한 대회를 계정으로 옮겨 주세요/);
     assert.match(login, /href="\/mypage\/favorites"/);
     assert.doesNotMatch((await render('/auth/login')).body, /관심 대회를 다른 기기에서도 보려면/);
+});
+
+test('empty favorites quote the save button as the race page shows it', async () => {
+    const hero = (await render('/races/winter')).body.split('id="race-top"')[1];
+    const [, label] = hero.match(/<button\b[^>]*aria-pressed="false"[^>]*>(?:(?!<\/button>)[\s\S])*<span[^>]*>([^<]+)<\/span>/);
+    const favorites = (await render('/mypage/favorites', 'member')).body;
+    assert.match(favorites, new RegExp('대회 상세에서 ‘' + label + '’을 누르면'));
 });
 
 test('course guide keeps the published distance, start times and distinct fee states', async () => {

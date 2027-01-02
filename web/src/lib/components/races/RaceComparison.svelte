@@ -72,7 +72,7 @@
 				onchange={() => selection.items = toggleRace(selection.items, race)} />
 		</label>
 	{/snippet}
-	<CalendarRaceList showYear tabular={!favorites} {rows} {showSport} {byDeadline} panel={!favorites} groupByDate={!favorites} {latestFirst}
+	<CalendarRaceList showYear compactYear tabular={!favorites} {rows} {showSport} {byDeadline} panel={!favorites} groupByDate={!favorites} {latestFirst}
 		separateDays={!favorites} inlineSingleDates={!favorites} trailingAction={checkbox} />
 {/if}
 
@@ -102,7 +102,8 @@
 	label { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; min-height: 44px; cursor: pointer; }
 	@media (max-width: 700px) {
 		label:not(.favorites) {
-			grid-area: 1 / 1; justify-self: end; margin-right: var(--sp-2);
+			/* Stay within the width that CalendarRaceList keeps clear beside the registration status. */
+			grid-area: 1 / 1; justify-self: end;
 			position: relative; z-index: 2; background-color: var(--surface-card);
 		}
 		.favorites { margin: 3px -8px 0 0; }

@@ -316,7 +316,6 @@
     let favoriteError = $state('');
     const isFavorited = $derived(page.data.user ? (favoriteOverride ?? race.isFavorited) : $guestFavorites.ids.includes(race.id));
     let isTogglingFavorite = $state(false);
-    const favoriteLabel = $derived(isFavorited ? '관심 대회 해제' : '관심 대회 저장');
 
     $effect(() => {
         race.slug;
@@ -718,7 +717,7 @@
 {/snippet}
 
 {#snippet favoriteButton()}
-    <button type="button" class="eh-btn eh-btn--secondary eh-btn--sm rd-favorite" aria-label={favoriteLabel} title={favoriteLabel}
+    <button type="button" class="eh-btn eh-btn--secondary eh-btn--sm rd-favorite"
         aria-pressed={!!isFavorited} aria-busy={isTogglingFavorite} disabled={isTogglingFavorite}
         aria-describedby={!page.data.user && !isFavorited ? 'guest-save-hint' : undefined}
         onclick={toggleFavorite}>

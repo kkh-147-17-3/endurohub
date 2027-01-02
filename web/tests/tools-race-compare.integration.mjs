@@ -31,12 +31,14 @@ const tickets = { ...spring, id: 5, slug: 'tickets', title: '참가권 선택 �
 };
 const partial = { ...regional, id: 6, slug: 'partial', entryGuide: undefined };
 const pending = { ...regional, id: 7, slug: 'pending', scheduleUnderReview: true };
+const closing = { ...spring, id: 8, slug: 'closing', title: '마감 앞둔 대회', daysUntilRegistrationEnd: 3 };
+const distant = { ...closing, id: 9, slug: 'distant', title: '마감 먼 대회', raceDate: '2027-10-10', daysUntilRegistrationEnd: 125 };
 
 let server;
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path, token }) {
-        const conditional = new URL(req.url, 'http://fixture.local').searchParams.get('name') === '요금';
-        const results = (conditional ? [regional, tickets, trail] : [spring, sea, trail])
+        const name = new URL(req.url, 'http://fixture.local').searchParams.get('name');
+        const results = ({ 요금: [regional, tickets, trail], 마감: [closing, distant] }[name] ?? [spring, sea, trail])
             .map(race => ({ ...race, isFavorited: !!token }));
         if (path === '/api/v1/races/favorites/preview/' && req.method === 'POST') {
             let body = '';
@@ -112,6 +114,25 @@ test('search and comparison keep the date heading and count outside the panel of
     }
 });
 
+test('search and comparison show the same race date, including the year', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    const date = page.getByRole('main').getByRole('link', { name: new RegExp(spring.title) }).locator('time').first();
+    for (const [width, shown] of [[1172, '27 04.04 일'], [800, '2027년 4월 4 일요일'], [390, '2027.04.04 (일)']]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const path of ['/races', '/races?compare=1']) {
+            await page.goto(server.baseUrl + path);
+            assert.equal((await date.innerText()).replace(/\s+/g, ' ').trim(), shown, path + ' at ' + width);
+        }
+    }
+});
+
 test('search toggle keeps the comparison actions and first race in place across selection', {
     skip: !process.env.PLAYWRIGHT_MODULE,
 }, async t => {
@@ -174,6 +195,37 @@ test('search toggle keeps the comparison actions and first race in place across 
         await enter.waitFor();
         assert.equal(new URL(page.url()).search, '?period=all');
         assert.equal(await main.getByRole('checkbox', { name: /비교 선택/ }).count(), 0);
+    }
+});
+
+test('the comparison checkbox clears the deadline on narrow phones without moving the race', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.baseUrl
+        ? route.continue() : route.abort());
+    await page.goto(server.baseUrl + '/races?name=마감');
+    await page.evaluate(() => document.fonts.ready);
+    const main = page.getByRole('main');
+    const title = main.getByText(closing.title, { exact: true });
+    const before = await title.boundingBox();
+    await main.getByRole('link', { name: '대회 비교', exact: true }).click();
+    await main.getByRole('link', { name: '비교 종료' }).waitFor();
+    // A deadline on a second line would clear the checkbox too, but push the race down.
+    assert.equal((await title.boundingBox()).y, before.y);
+    // Each deadline only reaches the checkbox at a few widths, which depend on its length.
+    for (let width = 320; width <= 344; width += 4) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const [race, text] of [[closing, '마감 D-3'], [distant, '마감 D-125']]) {
+            const deadline = await main.getByText(text, { exact: true }).boundingBox();
+            const target = await main.getByLabel(race.title + ' 비교 선택').locator('..').boundingBox();
+            assert.ok(deadline.x + deadline.width <= target.x,
+                text + ' runs ' + (deadline.x + deadline.width - target.x).toFixed(1) + 'px under the checkbox at ' + width);
+            assert.ok(target.width >= 44 && target.height >= 44, 'keep the touch target at ' + width);
+        }
     }
 });
 

@@ -100,7 +100,7 @@
 			<span class="placeholder-title"></span>
 		</div>
 	{:else if empty || (!memberId && !$guestFavorites.ids.length && !$guestFavorites.unavailable)}
-		<span class="race hint">대회 상세에서 ‘관심 대회 저장’을 누르세요.</span>
+		<span class="race hint">대회 상세에서 ‘관심 저장’을 누르세요.</span>
 	{:else}
 		<span class="race summary">저장한 일정</span>
 	{/if}
