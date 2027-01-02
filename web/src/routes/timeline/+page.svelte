@@ -21,7 +21,7 @@
     const year = $derived(data.seasonYear);
     const currentYear = $derived(data.currentYear);
     const isCurrentSeason = $derived(year === currentYear);
-    const searchUrl = $derived('/races?month_from=' + year + '-01&month_to=' + year + '-12');
+    const searchUrl = $derived(`/races?month_from=${year}-01&month_to=${year}-12`);
     const races = $derived(seasonRows(data.races, year, seasonToday));
     const scheduled = $derived(races.filter(r => !r.scheduleIssue));
     const nextRace = $derived(scheduled.find(r => r.date >= seasonToday));
@@ -62,11 +62,11 @@
     }
 
     function countdown(race?: SeasonRace) {
-        return race ? 'D-' + daysUntil(race.date, seasonToday) : '—';
+        return race ? `D-${daysUntil(race.date, seasonToday)}` : '—';
     }
 
     function seasonPath(target: number) {
-        return target === currentYear ? '/timeline' : '/timeline?year=' + target;
+        return target === currentYear ? '/timeline' : `/timeline?year=${target}`;
     }
 
     /** Human label for the logged course, derived from its code. */
@@ -174,7 +174,7 @@
 
     async function finishLog() {
         if (!logRace) return;
-        const actionId = logFormId + '-action-' + logRace.slug;
+        const actionId = `${logFormId}-action-${logRace.slug}`;
         // Close stacked dialogs from the top so the editor can restore focus.
         if (confirmDelete) {
             confirmDelete = false;
@@ -260,7 +260,7 @@
 </script>
 
 <svelte:head>
-    <title>시즌 타임라인 — 엔듀로허브</title>
+    <title>시즌 타임라인 - 엔듀로허브</title>
     <meta name="description" content="관심 대회를 한눈에 보는 연간 타임라인" />
     <meta name="robots" content="noindex" />
 </svelte:head>
@@ -271,15 +271,16 @@
     image="/images/og-timeline.png"
 />
 
-<div class="v-container eh-page">
+<div class="v-container eh-page timeline-page">
     <header class="eh-page-head">
         <h1 class="eh-h1">시즌 타임라인</h1>
+        {#if data.isAuthed || data.explicitYear}
         <nav class="year" aria-label="시즌 선택">
             {#each [-1, 1] as step}
                 {@const target = year + step}
                 {@const enabled = target >= 2000 && target <= Math.min(data.latestYear, 9999)}
                 {#if step === 1}<strong class="eh-data">{year}년</strong>{/if}
-                <IconButton label={target + '년 시즌 보기'} href={enabled ? seasonPath(target) : undefined} disabled={!enabled}>
+                <IconButton label={`${target}년 시즌 보기`} href={enabled ? seasonPath(target) : undefined} disabled={!enabled}>
                     <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d={step < 0 ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} />
@@ -288,8 +289,14 @@
             {/each}
             {#if !isCurrentSeason}<Button variant="secondary" size="sm" href="/timeline">올해</Button>{/if}
         </nav>
+        {:else}
+            <div class="guest-head-actions">
+                <span class="season-label">{year} 시즌</span>
+                <Button variant="secondary" size="sm" href={`/races/year/${year}`}>{year} 연간 일정</Button>
+            </div>
+        {/if}
         {#if !data.isAuthed}
-            <p>관심 대회를 저장하고 한 해의 참가 일정과 완주 기록을 모아 보세요.</p>
+            <p>관심 대회를 저장하고 한 해의 참가 일정과 완주 기록을 시간순으로 모아 봅니다.</p>
         {/if}
     </header>
 
@@ -297,42 +304,56 @@
         <div class="guest">
             <section aria-labelledby="suggestions">
                 <div class="section-head">
-                    <div>
-                        <h2 id="suggestions" class="eh-h2">{isCurrentSeason ? '지금 접수 중인 대회' : year + '년 대회'}</h2>
-                        {#if isCurrentSeason}<p class="scope-note">선택 연도와 관계없이 표시합니다.</p>{/if}
-                    </div>
-                    <Button variant="secondary" size="sm" href={'/races/year/' + year}>연간 일정</Button>
+                    <h2 id="suggestions" class="eh-h2">{isCurrentSeason ? '지금 접수 중인 대회' : `${year}년 대회`}</h2>
+                    <span class="section-note">{isCurrentSeason ? '오늘 기준 마감 임박순' : `${year}년 주요 일정`}</span>
                 </div>
                 {#if data.seasonUnavailable}
                     {@render unavailable()}
                 {:else if data.publicRaces.length}
-                    <CalendarRaceList rows={data.publicRaces} showYear hideSingleCount />
-                    <div class="more">
-                        <Button variant="secondary" fullWidth href={isCurrentSeason ? '/races?status=registration_open' : searchUrl}>
-                            {isCurrentSeason ? '접수 중인 대회 더 보기' : year + '년 대회 더 보기'}
-                        </Button>
+                    <CalendarRaceList tabular narrowFallback rows={data.publicRaces} groupByDate={false} showYear showSport={false} hideSingleCount />
+                    <div class="guest-foot">
+                        <span>관심 대회를 저장하면 접수 마감일과 기록이 타임라인에 자동 정리됩니다.</span>
+                        <a href={isCurrentSeason ? '/races?status=registration_open' : searchUrl}>
+                            {isCurrentSeason ? '접수 중인 대회 더 보기' : `${year}년 대회 더 보기`}
+                        </a>
                     </div>
                 {:else}
                     <div class="eh-panel empty">
-                        <p>{isCurrentSeason ? '지금 접수 중인 대회가 없습니다.' : year + '년에 등록된 대회가 없습니다.'}</p>
+                        <p>{isCurrentSeason ? '지금 접수 중인 대회가 없습니다.' : `${year}년에 등록된 대회가 없습니다.`}</p>
                         <Button variant="secondary" href="/races">대회 찾기</Button>
                     </div>
                 {/if}
             </section>
             <section aria-labelledby="start">
-                <div class="section-head"><h2 id="start" class="eh-h2">내 시즌 만들기</h2></div>
+                <div class="section-head">
+                    <h2 id="start" class="eh-h2">내 시즌 구성 예시</h2>
+                    <span class="section-note">로그인 후 연도별 전환</span>
+                </div>
                 <div class="eh-panel guide">
-                    <dl>
-                        <dt>관심 대회</dt>
-                        <dd>관심을 표시한 대회의 접수 마감일을 확인하세요.</dd>
-                        <dt>참가 예정</dt>
-                        <dd>참가할 대회를 정하고 월별로 일정을 살펴보세요.</dd>
-                        <dt>완주 기록</dt>
-                        <dd>코스와 완주 시간을 저장하고 내 기록을 비교하세요.</dd>
-                    </dl>
-                    <SignInForm returnTo={seasonPath(year)}>
-                        <Button variant="signal" fullWidth type="submit">로그인하고 시작하기</Button>
-                    </SignInForm>
+                    <p class="guide-lede">관심 표시, 참가 예정, 완주 기록이 한 흐름으로 쌓입니다.</p>
+                    <ul class="sample-timeline" aria-label="시즌 타임라인 예시">
+                        <li>
+                            <span class="sample-date eh-data">01.23</span>
+                            <span class="sample-body"><strong>북극곰 마라톤</strong><small>목표 · 예시</small></span>
+                            <Badge status="open">참가 예정</Badge>
+                        </li>
+                        <li>
+                            <span class="sample-date eh-data">03.27</span>
+                            <span class="sample-body"><strong>양천마라톤대회</strong><small>10km · 예시</small></span>
+                            <Badge status="upcoming">관심 · 알림</Badge>
+                        </li>
+                        <li>
+                            <span class="sample-date eh-data">10.18</span>
+                            <span class="sample-body"><strong>전년 완주 기록</strong><small>하프 · 예시</small></span>
+                            <span class="sample-record eh-data">1:48:24</span>
+                        </li>
+                    </ul>
+                    <div class="guide-cta">
+                        <SignInForm returnTo={seasonPath(year)}>
+                            <Button variant="signal" fullWidth type="submit">로그인하고 시작하기</Button>
+                        </SignInForm>
+                        <span class="guide-hint">무료 · 10초 시작</span>
+                    </div>
                 </div>
             </section>
         </div>
@@ -345,7 +366,7 @@
             <Button variant="signal" href={searchUrl}>대회 찾기</Button>
         </div>
     {:else}
-        <section class="eh-panel summary" aria-label={year + '년 시즌 요약'}>
+        <section class="eh-panel summary" aria-label={`${year}년 시즌 요약`}>
             <div class="stats">
                 <StatBlock size="sm" label="저장한 대회" value={races.length} unit="개" />
                 <StatBlock size="sm" label="다음 대회" value={countdown(nextRace)} accent={!!nextRace} />
@@ -357,7 +378,7 @@
                     {#each months as count, index}
                         {@const m = index + 1}
                         <button type="button" aria-pressed={month === m} disabled={!count}
-                            aria-label={m + '월 대회 ' + count + '개'}
+                            aria-label={`${m}월 대회 ${count}개`}
                             onclick={() => month = month === m ? null : m}>
                             {m}월
                             <strong class="eh-data">{count || '–'}</strong>
@@ -385,7 +406,7 @@
         <div class="groups" aria-live="polite">
             {#if !visible.length && !issues.length}
                 <div class="eh-panel empty">
-                    <p>{month ? month + '월에 ' : ''}선택한 조건에 맞는 대회가 없습니다.</p>
+                    <p>{month ? `${month}월에 ` : ''}선택한 조건에 맞는 대회가 없습니다.</p>
                     <Button variant="secondary" onclick={clearFilters}>전체 대회 보기</Button>
                 </div>
             {/if}
@@ -415,12 +436,12 @@
     {#if rows.length}
         <section>
             <div class="section-head">
-                <h2 class="eh-h2">{month ? month + '월 ' : ''}{title} <span class="eh-data">{rows.length}개</span></h2>
+                <h2 class="eh-h2">{month ? `${month}월 ` : ''}{title} <span class="eh-data">{rows.length}개</span></h2>
                 {#if rows === firstGroup && scheduled.length}<div class="compact">{@render browse()}</div>{/if}
             </div>
             <ul class="eh-panel list">
                 {#each rows as r (r.slug)}
-                    <li class:issue={!!r.scheduleIssue} id={"season-" + r.slug}>
+                    <li class:issue={!!r.scheduleIssue} id={`season-${r.slug}`}>
                         {#if !r.scheduleIssue}
                             <time datetime={r.date} class="eh-data">
                                 <strong>{formatDateShort(r.date)}</strong>
@@ -429,7 +450,7 @@
                         {/if}
                         <div class="details">
                             <div class="title">
-                                <a id={logFormId + "-name-" + r.slug} href={raceCanonicalPath(r.slug)}>{r.title}</a>
+                                <a id={`${logFormId}-name-${r.slug}`} href={raceCanonicalPath(r.slug)}>{r.title}</a>
                                 {#if r.mainGoal && !r.scheduleIssue}<span class="accent">메인 목표</span>{/if}
                             </div>
                             {#if !r.scheduleIssue}
@@ -449,7 +470,7 @@
                                 {#if !r.past && !r.ongoing && r.userStatus !== 'logged' && r.registrationEnd}
                                     {@const left = daysUntil(r.registrationEnd, seasonToday)}
                                     <p class:urgent={left >= 0 && left <= 7}>
-                                        {left < 0 ? '접수 마감됨' : '접수 마감'} {r.registrationEnd.startsWith(year + '-') ? formatDateShort(r.registrationEnd) : formatDate(r.registrationEnd)}
+                                        {left < 0 ? '접수 마감됨' : '접수 마감'} {r.registrationEnd.startsWith(`${year}-`) ? formatDateShort(r.registrationEnd) : formatDate(r.registrationEnd)}
                                         {#if left >= 0}<strong class="eh-data">D-{left}</strong>{/if}
                                     </p>
                                 {/if}
@@ -467,7 +488,7 @@
                                 <p class="urgent">기록 수정에서 완주한 코스를 확인해 주세요.</p>
                             {/if}
                         </div>
-                        <div class="actions" role="group" aria-labelledby={logFormId + "-name-" + r.slug}>
+                        <div class="actions" role="group" aria-labelledby={`${logFormId}-name-${r.slug}`}>
                             {#if r.scheduleIssue}
                                 {#if r.scheduleIssue === 'cancelled'}<Badge status="cancelled" />
                                 {:else}<Badge status="closing">일정 확인 필요</Badge>{/if}
@@ -563,7 +584,7 @@
 <ConfirmDialog
     bind:open={confirmDelete}
     title="완주 기록을 삭제할까요?"
-    description={logRace ? [logRace.title, loggedCourseLabel(logRace), logRace.result?.time].filter(Boolean).join(' ') + ' 기록을 삭제하면 복구할 수 없습니다. 작성한 리뷰와 닉네임은 남고 완주 시간은 사라집니다.' : ''}
+    description={logRace ? `${[logRace.title, loggedCourseLabel(logRace), logRace.result?.time].filter(Boolean).join(' ')} 기록을 삭제하면 복구할 수 없습니다. 작성한 리뷰와 닉네임은 남고 완주 시간은 사라집니다.` : ''}
     confirmLabel="기록 삭제"
     busy={logBusy}
     error={deleteError}
@@ -572,6 +593,11 @@
 />
 
 <style>
+    .timeline-page { max-width: 1200px; }
+    .season-label {
+        padding: 6px 12px; border: var(--border-hair); border-radius: var(--r-2);
+        background: var(--surface-card); color: var(--text-strong); font-size: var(--text-body-sm); font-weight: 700;
+    }
     .eh-page-head { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
     .eh-page-head p { grid-column: 1 / -1; }
     .year, .section-head, h2, .reminder, .toolbar, .title, .meta, .actions, .result {
@@ -581,24 +607,39 @@
     .year strong { font-size: var(--text-h3); }
     .section-head, .reminder, .toolbar { justify-content: space-between; }
     .section-head { margin-bottom: var(--sp-3); }
-    .guest .section-head { min-height: 34px; align-items: flex-start; }
+    .guest .section-head { min-height: 34px; align-items: baseline; }
     .guest { padding-top: var(--sp-4); }
-    .scope-note { font-size: var(--text-caption); color: var(--text-muted); margin-top: var(--value-gap); }
+    .guest-head-actions { display: flex; align-items: center; gap: var(--sp-2); }
+    .section-note { font-size: var(--text-xs); color: var(--text-muted); }
+    .guest-foot {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2);
+        margin-top: var(--sp-3); font-size: var(--text-xs); color: var(--text-muted);
+    }
+    .guest-foot a { color: var(--text-accent); font-weight: 700; text-decoration: none; }
+    .guest-foot a:hover { text-decoration: underline; }
+    .guide-lede { color: var(--text-muted); font-size: var(--text-xs); margin-bottom: var(--sp-3); }
+    .sample-timeline { list-style: none; margin: 0 0 var(--sp-4); padding: 0; border-top: var(--border-hair); }
+    .sample-timeline li {
+        display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center;
+        gap: var(--sp-2); padding-block: 11px; border-bottom: var(--border-hair);
+    }
+    .sample-date { font-family: var(--font-figures); font-size: 16px; font-weight: 700; color: var(--text-strong); }
+    .sample-body { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
+    .sample-body strong { font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
+    .sample-body small { font-size: var(--text-xs); color: var(--text-muted); }
+    .sample-record { font-family: var(--font-figures); font-size: 15px; font-weight: 700; color: var(--text-strong); }
+    .guide-cta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); }
+    .guide-hint { font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; }
     h2 span, time span {
         font-size: var(--text-caption); font-weight: var(--w-body); color: var(--text-muted); letter-spacing: var(--track-body);
     }
     .guest, .groups {
         display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); align-items: start;
     }
-    .guest { grid-template-columns: minmax(0, 1fr) minmax(320px, 35%); }
+    .guest { grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); }
     .guide, .empty, .reminder { font-size: var(--text-body-sm); overflow-wrap: anywhere; }
-    .guide { padding: var(--sp-5); }
-    dl { margin: 0 0 var(--sp-5); }
-    dt { font-weight: var(--w-heading); color: var(--text-strong); }
-    dd, .empty { color: var(--text-muted); }
-    dd { margin: var(--value-gap) 0 0; }
-    dd + dt { margin-top: var(--sp-5); }
-    .more { margin-top: var(--sp-3); }
+    .guide { padding: var(--sp-4) var(--sp-5); }
+    .empty { color: var(--text-muted); }
     .empty {
         display: grid; justify-items: center; text-align: center; gap: var(--sp-4);
         padding: var(--sp-10) var(--sp-4);
@@ -665,10 +706,10 @@
     @media (min-width: 1060px) {
         .summary:has(.months) { grid-template-columns: 2fr 3fr; }
     }
-    @media (min-width: 801px) {
+    @media (min-width: 769px) {
         .actions :global(.eh-btn) { min-width: 98px; }
     }
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
         .guest { grid-template-columns: minmax(0, 1fr); }
         .summary, .guide { padding: var(--sp-4); }
         .list { padding-inline: var(--sp-4); }

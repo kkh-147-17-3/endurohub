@@ -11,14 +11,14 @@
 	onMount(() => {
 		const { pathname, search } = page.url;
 		if (page.status === 403 && /^\/admin(?:\/|$)/.test(pathname) && !/^\/admin\/login(?:\/|$)/.test(pathname)) {
-			goto('/admin/login?redirect=' + encodeURIComponent(pathname + search), { replaceState: true });
+			goto(`/admin/login?redirect=${encodeURIComponent(`${pathname}${search}`)}`, { replaceState: true });
 		}
 	});
 </script>
 
 <svelte:head>
 	{#if !page.error?.homeSchedule && !page.error?.yearSchedule && !page.error?.raceDetail}
-		<title>{page.status} · {screen.title} · 엔듀로허브</title>
+		<title>{page.status} {screen.title} - 엔듀로허브</title>
 		<meta name="robots" content="noindex" />
 	{/if}
 </svelte:head>

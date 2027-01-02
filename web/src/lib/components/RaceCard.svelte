@@ -1,6 +1,6 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import type { Race, Sport, FavoriteToggleResponse } from '$lib/types';
     import { sportStyles, sportEmojis } from '$lib/race';
     import { formatDate, formatDateShort, formatDateSlash } from '$lib/date';
@@ -8,12 +8,14 @@
     import { clientApiFetch } from '$lib/api.client';
     import Badge from '$lib/components/eh/Badge.svelte';
 
-    let { race, variant = 'default', eager = false, onFavoriteChange }: {
+    interface Props {
         race: Race;
         variant?: 'default' | 'minimal';
         eager?: boolean;
         onFavoriteChange?: (slug: string, favorited: boolean) => void;
-    } = $props();
+    }
+
+    let { race, variant = 'default', eager = false, onFavoriteChange }: Props = $props();
 
     let style = $derived(sportStyles[race.sport as Sport] || sportStyles.running);
     let emoji = $derived(sportEmojis[race.sport as Sport] || '🏃');
@@ -44,8 +46,8 @@
         e.preventDefault();
         if (isToggling) return;
 
-        if (!$page.data.user) {
-            goto(`/auth/login?next=${encodeURIComponent($page.url.pathname)}`);
+        if (!page.data.user) {
+            goto(`/auth/login?next=${encodeURIComponent(page.url.pathname)}`);
             return;
         }
 

@@ -3,7 +3,11 @@
 	import { trackRaceAction } from '$lib/analytics';
 	import Button from '$lib/components/eh/Button.svelte';
 
-	let { path }: { path: string } = $props();
+	interface Props {
+		path: string;
+	}
+
+	let { path }: Props = $props();
 	let native = $state(false);
 	let busy = $state(false);
 	let message = $state('');

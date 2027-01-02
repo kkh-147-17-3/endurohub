@@ -5,6 +5,18 @@
 	import { STD_DISTANCES, type RunningTime, type RecordPrefill } from '$lib/tools';
 	import type { Snippet } from 'svelte';
 
+	interface Props {
+		km: number;
+		time: string;
+		heading?: string;
+		label: string;
+		reading: RunningTime;
+		edited?: boolean;
+		error?: string;
+		prefill: RecordPrefill | null;
+		children?: Snippet;
+	}
+
 	let {
 		km = $bindable(),
 		time = $bindable(),
@@ -15,24 +27,14 @@
 		error,
 		prefill,
 		children
-	}: {
-		km: number;
-		time: string;
-		heading?: string;
-		label: string;
-		reading: RunningTime;
-		edited?: boolean;
-		error?: string;
-		prefill: RecordPrefill | null;
-		children?: Snippet;
-	} = $props();
+	}: Props = $props();
 
 	const id = $props.id();
 </script>
 
-<section class="eh-panel tool-panel" aria-labelledby={id + '-title'}>
+<section class="eh-panel tool-panel" aria-labelledby={`${id}-title`}>
 	<div class="tool-stack">
-		<h2 id={id + '-title'} class="eh-h2">{heading}</h2>
+		<h2 id={`${id}-title`} class="eh-h2">{heading}</h2>
 		{#if edited}
 			<p class="tool-note">직접 입력한 기록입니다.</p>
 		{:else if !prefill}

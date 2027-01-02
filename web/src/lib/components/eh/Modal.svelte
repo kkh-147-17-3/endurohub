@@ -2,10 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { modalKeys } from './modalKeys';
 
-	let {
-		open = $bindable(false), title, labelledby, description, eyebrow, maxWidth = '440px',
-		closeLabel = '닫기', variant = 'dialog', busy = false, children, footer, onclose
-	}: {
+	interface Props {
 		open?: boolean;
 		title: string;
 		labelledby?: string;
@@ -18,7 +15,12 @@
 		children?: Snippet;
 		footer?: Snippet;
 		onclose?: () => void;
-	} = $props();
+	}
+
+	let {
+		open = $bindable(false), title, labelledby, description, eyebrow, maxWidth = '440px',
+		closeLabel = '닫기', variant = 'dialog', busy = false, children, footer, onclose
+	}: Props = $props();
 
 	const id = $props.id();
 
@@ -49,7 +51,7 @@
 		class="eh-dialog eh-dialog--{variant}"
 		style:--dialog-width={maxWidth}
 		aria-labelledby={labelledby || id}
-		aria-describedby={description ? id + '-description' : undefined}
+		aria-describedby={description ? `${id}-description` : undefined}
 		aria-busy={busy}
 		use:mount
 		use:modalKeys={dismiss}
@@ -66,7 +68,7 @@
 		</header>
 		{#if description || children}
 			<div class="eh-dialog__body">
-				{#if description}<p class="description" id={id + '-description'}>{description}</p>{/if}
+				{#if description}<p class="description" id={`${id}-description`}>{description}</p>{/if}
 				{@render children?.()}
 			</div>
 		{/if}

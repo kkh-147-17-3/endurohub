@@ -5,7 +5,11 @@
     import FreeRecordForm, { type FreeRecordInput } from '$lib/components/FreeRecordForm.svelte';
     import type { RaceRecord, RaceRecordListResponse } from '$lib/types';
 
-    let { initial }: { initial: RaceRecord[] | null } = $props();
+    interface Props {
+        initial: RaceRecord[] | null;
+    }
+
+    let { initial }: Props = $props();
     // Parent invalidations (e.g. changing the nickname) may finish after an
     // edit. Keep the API's latest save response for the current account.
     let rows = $state.raw<RaceRecord[]>(untrack(() => initial ?? []));
@@ -21,7 +25,7 @@
             if (!result.records?.length) throw new Error();
             rows = [...result.records, ...rows];
         } else {
-            const result = await clientApiFetch<{ record: RaceRecord }>('/me/records/' + editing.id + '/', {
+            const result = await clientApiFetch<{ record: RaceRecord }>(`/me/records/${editing.id}/`, {
                 method: 'PUT', body: input
             });
             if (!result.record) throw new Error();
@@ -52,7 +56,7 @@
                 {#if record.recordDate}<p>{record.recordDate}</p>{/if}
             </div>
             <span class="eh-data">{record.time}</span>
-            <Button variant="ghost" size="sm" disabled={!!editing} aria-label={record.distance + ' 기록 수정'}
+            <Button variant="ghost" size="sm" disabled={!!editing} aria-label={`${record.distance} 기록 수정`}
                 onclick={() => editing = record}>수정</Button>
         </div>
     {/if}

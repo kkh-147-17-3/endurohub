@@ -17,9 +17,19 @@ let server;
 let editedTitle = '수정 전 마라톤';
 before(async () => {
     server = await startToolsServer({ respond(req, res, { path }) {
+        if (path === '/api/v1/sitemap/') {
+            res.end(JSON.stringify({ races: [], posts: [], calendarMonths: [],
+                calendarLastmod: { 2020: '2026-12-10', [year]: '2026-12-10' } }));
+            return true;
+        }
         const match = path.match(/^\/api\/v1\/races\/year\/(\d{4})\/$/);
         if (!match) return false;
         const y = Number(match[1]);
+        if (y === year + 4) {
+            const events = Array.from({ length: 25 }, (_, i) => ({ ...race(y, 1), id: i + 1, slug: 'archive-' + (i + 1), title: '대회 ' + (i + 1), raceDate: y + '-01-' + String(i + 1).padStart(2, '0') }));
+            res.end(JSON.stringify({ year: y, totalCount: events.length, races: { 1: events } }));
+            return true;
+        }
         if (y === year + 3) {
             const event = { ...race(y, 1), title: editedTitle };
             res.end(JSON.stringify({ year: y, totalCount: 1, races: { 1: [event] } }));
@@ -59,9 +69,36 @@ async function schedule(y, query = '') {
     return (await response.text()).split('class="v-container eh-page year-page')[1].split('</main>')[0];
 }
 
+test('annual pages link to all populated archive years even when the year has upcoming races', async () => {
+    const html = await schedule(year);
+    assert.ok(links(html).includes('/races/year/2020'));
+    assert.ok(!links(html).includes('/races/year/2021'));
+});
+
+test('month tiles select the list while their calendar links remain distinct', async () => {
+    const html = await schedule(year);
+    const overview = html.split('id="year-overview-title"')[1].split('</nav>')[0];
+    assert.equal((overview.match(/<button\b[^>]*aria-label="\d+월 대회 목록 보기"/g) ?? []).length, 12);
+    assert.equal(links(overview).length, 12);
+    assert.match(overview, /달력 보기/);
+});
+
 function links(html) {
     return [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
 }
+
+test('long monthly schedules show twenty rows per page while preserving each archive link once', async () => {
+    const y = year + 4;
+    for (const [query, expected] of [['?month=1', 20], ['?month=1&page=2', 5]]) {
+        const html = await schedule(y, query);
+        const results = html.split('<section id="year-results"')[1].split('</section>')[0];
+        assert.equal(links(results).filter(h => h.startsWith('/races/archive-')).length, expected);
+        const all = links(html).filter(h => h.startsWith('/races/archive-'));
+        assert.equal(all.length, 25);
+        assert.equal(new Set(all).size, 25);
+        assert.ok(results.includes(query.includes('page=2') ? '21–25 / 25' : '1–20 / 25'));
+    }
+});
 
 test('anonymous yearly HTML reflects an API correction on the next request', async () => {
     assert.match(await schedule(year + 3), /수정 전 마라톤/);
@@ -106,7 +143,7 @@ test('the year overview counts by sport and start month without presenting uncer
     assert.match(text, /마라톤 1개/);
     assert.match(text, /수영 1개/);
     assert.match(text, /취소 1개, 일정 확인 중 1개/);
-    assert.match(text, /1월 1개 2월 취소 3월 1개 4월 미등록/);
+    assert.match(text, /1월 1개 달력 보기 2월 취소 달력 보기 3월 1개 달력 보기 4월 미등록/);
     assert.equal((text.match(/미등록/g) ?? []).length, 9);
     assert.deepEqual(links(overview), [1, 2, 3].map(m => `/calendar?month=${m}&year=${y}`));
     assert.equal(links(html).filter(h => h === '/races/' + encodeURIComponent('검토중')).length, 1);
@@ -122,7 +159,7 @@ test('filtered results do not append unrelated races', async () => {
 test('year navigation links to populated years and keeps unfiltered boundary months on the calendar', async () => {
     const december = await schedule(year, '?month=12');
     const nav = december.split('aria-label="연도별 대회 일정"')[1].split('</nav>')[0];
-    assert.deepEqual(links(nav), ['/races/year/' + (year - 1), '/races/year/' + (year + 1)]);
+    assert.deepEqual(links(nav), ['/races/year/' + (year + 1), '/races/year/' + (year - 1), '/races/year/2020']);
     assert.ok(links(december).includes('/calendar?month=1&year=' + (year + 1)));
     assert.ok(!links(december).some(path => path.startsWith('/races?month_from=')));
     const january = await schedule(year + 1, '?month=1');
@@ -133,7 +170,7 @@ test('year navigation links to populated years and keeps unfiltered boundary mon
     assert.ok(links(sparse).includes('/races/year/' + (year + 2)));
     assert.ok(!links(sparse).includes('/calendar?month=1&year=' + (year + 2)));
     assert.ok(links(sparse).includes('/races?month_from=' + (year + 2) + '-01&month_to=' + (year + 2) + '-01'));
-    assert.ok(!(await schedule(year + 2)).includes('aria-label="연도별 대회 일정"'));
+    assert.ok(links(await schedule(year + 2)).includes('/races/year/2020'));
 });
 
 test('December retains valid filters when searching the following January', async () => {
@@ -142,7 +179,7 @@ test('December retains valid filters when searching the following January', asyn
     const html = await response.text();
     assert.ok(html.includes(`${year + 1}년 1월 보기`));
     assert.doesNotMatch(html, /<option[^>]*value="지역"/);
-    assert.ok(!html.includes('aria-label="연도별 대회 일정"'));
+    assert.ok(links(html).includes('/races/year/2020'));
     const href = links(html).find((link) => link.startsWith('/races?month_from='));
     const month = (year + 1) + '-01';
     assert.deepEqual(Object.fromEntries(new URL(href, server.baseUrl).searchParams), {

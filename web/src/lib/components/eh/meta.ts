@@ -4,9 +4,9 @@ import type { Sport, RaceStatus } from '$lib/types';
 export type DsSport = 'run' | 'trail' | 'ride' | 'swim' | 'tri';
 
 export const SPORT_META: Record<DsSport, { label: string; color: string; ko: string }> = {
-	run: { label: 'RUN', color: 'var(--sport-run)', ko: '러닝' },
-	trail: { label: 'TRAIL', color: 'var(--sport-trail)', ko: '트레일' },
-	ride: { label: 'RIDE', color: 'var(--sport-ride)', ko: '사이클' },
+	run: { label: 'RUN', color: 'var(--sport-run)', ko: '마라톤' },
+	trail: { label: 'TRL', color: 'var(--sport-trail)', ko: '트레일러닝' },
+	ride: { label: 'CYC', color: 'var(--sport-ride)', ko: '자전거' },
 	swim: { label: 'SWIM', color: 'var(--sport-swim)', ko: '수영' },
 	tri: { label: 'TRI', color: 'var(--sport-tri)', ko: '철인3종' }
 };
@@ -25,14 +25,15 @@ export function dsSport(sport: Sport): DsSport {
 }
 
 /** DS Badge status keys. */
-export type DsBadgeStatus = 'open' | 'closing' | 'closed' | 'upcoming' | 'live' | 'cancelled';
+export type DsBadgeStatus = 'open' | 'closing' | 'closed' | 'upcoming' | 'live' | 'finished' | 'cancelled';
 
 export const BADGE_LABELS: Record<DsBadgeStatus, string> = {
 	open: '접수 중',
 	closing: '마감 임박',
 	closed: '접수 마감',
-	upcoming: '오픈 예정',
-	live: 'LIVE',
+	upcoming: '접수 예정',
+	live: '진행 중',
+	finished: '대회 종료',
 	cancelled: '대회 취소'
 };
 
@@ -49,7 +50,7 @@ export function dsBadgeStatus(status: RaceStatus, daysToClose?: number | null): 
 		case 'registration_closed':
 			return 'closed';
 		case 'finished':
-			return 'closed';
+			return 'finished';
 		case 'upcoming':
 		default:
 			return 'upcoming';

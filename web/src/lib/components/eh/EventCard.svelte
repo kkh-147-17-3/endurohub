@@ -4,6 +4,22 @@
 
 	export type Spec = { label: string; value: string; accent?: boolean };
 
+	interface Props {
+		variant?: 'tile' | 'row';
+		sport?: DsSport;
+		showSport?: boolean;
+		title: string;
+		date: string;
+		location?: string;
+		status?: DsBadgeStatus;
+		statusLabel?: string;
+		note?: string;
+		image?: string | null;
+		specs?: Spec[];
+		href?: string;
+		onclick?: (e: MouseEvent) => void;
+	}
+
 	let {
 		variant = 'tile',
 		sport = 'run',
@@ -18,21 +34,7 @@
 		specs = [],
 		href = undefined,
 		onclick = undefined
-	}: {
-		variant?: 'tile' | 'row';
-		sport?: DsSport;
-		showSport?: boolean;
-		title: string;
-		date: string;
-		location?: string;
-		status?: DsBadgeStatus;
-		statusLabel?: string;
-		note?: string;
-		image?: string | null;
-		specs?: Spec[];
-		href?: string;
-		onclick?: (e: MouseEvent) => void;
-	} = $props();
+	}: Props = $props();
 
 	const cardClass = $derived(variant === 'row' ? 'eh-event eh-event--row' : 'eh-event');
 	const cardImage = $derived(variant === 'tile' ? image : null);

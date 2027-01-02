@@ -6,6 +6,8 @@
     import { formatDistanceToNow } from '$lib/date';
     import { DEFAULT_PAGE_SIZE } from '$lib/pagination';
     import type { Post } from '$lib/types';
+    import { raceCanonicalPath } from '$lib/seo/race-url';
+    import { postExcerpt } from '$lib/utils';
 
     let { data } = $props();
 
@@ -40,7 +42,7 @@
         if (sort && sort !== 'latest') params.set('sort', sort);
         if (search && search.trim()) params.set('search', search.trim());
         const qs = params.toString();
-        goto('/community' + (qs ? '?' + qs : ''), { keepFocus: true, noScroll: true });
+        goto(`/community${qs ? `?${qs}` : ''}`, { keepFocus: true, noScroll: true });
     }
 
     function selectCat(k: CatKey) {
@@ -64,6 +66,7 @@
     // ── Derived ──────────────────────────────────────────────────────
     const posts = $derived(data.results as Post[]);
     const sidebar = $derived(data.sidebar);
+    const sidebarRaces = $derived((sidebar?.upcomingRaces ?? []).filter((race) => !!race.slug));
     const totalCount = $derived(data.count ?? 0);
 
     // ── Helpers ──────────────────────────────────────────────────────
@@ -93,8 +96,7 @@
 
     // Excerpt from contentText
     function excerpt(post: Post): string {
-        const text = (post.contentText || post.content?.replace(/<[^>]*>/g, '') || '').trim();
-        return text.length > 160 ? text.slice(0, 160) + '…' : text;
+        return postExcerpt(post.contentText || post.content || '');
     }
 </script>
 
@@ -149,7 +151,7 @@
                 </div>
             {:else}
                 {#each posts as post (post.id)}
-                    <a href={'/posts/' + post.id} class="post-row eh-row eh-row--wide">
+                    <a href={`/posts/${post.id}`} class="post-row eh-row eh-row--wide">
                         <div class="post-top">
                             <span class="cat-chip">{catLabel(post.category)}</span>
                             <h3 class="post-title">{post.title}</h3>
@@ -176,29 +178,35 @@
             {/if}
         </section>
 
-        {#if sidebar?.upcomingRaces?.length || sidebar?.popularPosts?.length}
             <aside class="rail" aria-label="커뮤니티와 대회 소식">
-                {#if sidebar.upcomingRaces?.length}
+                {#if sidebarRaces.length}
                     <section class="eh-panel rail-box">
-                        <h2 class="eh-h2">다가오는 대회</h2>
-                        {#each sidebar.upcomingRaces.slice(0, 4) as race (race.id)}
-                            <a href={'/races/' + race.id} class="rail-row eh-row eh-row--wide">
+                        <div class="rail-head"><h2 class="eh-h2">접수 중인 가까운 대회</h2><a href="/races">전체 일정</a></div>
+                        {#each sidebarRaces.slice(0, 4) as race (race.id)}
+                            <a href={raceCanonicalPath(race.slug)} class="rail-row eh-row eh-row--wide">
                                 {#if race.raceDate}<span class="rail-date eh-data">{race.raceDate.slice(5).replace('-', '.')}</span>{/if}
-                                <span>{race.title}</span>
+                                <span class="rail-title">{race.title}</span>
                             </a>
                         {/each}
                     </section>
                 {/if}
-                {#if sidebar.popularPosts?.length}
+                {#if sidebar?.popularPosts?.length}
                     <section class="eh-panel rail-box">
                         <h2 class="eh-h2">지금 뜨는 글</h2>
                         {#each sidebar.popularPosts.slice(0, 5) as post (post.id)}
-                            <a href={'/posts/' + post.id} class="rail-row eh-row eh-row--wide"><span>{post.title}</span></a>
+                            <a href={`/posts/${post.id}`} class="rail-row eh-row eh-row--wide"><span>{post.title}</span></a>
                         {/each}
                     </section>
                 {/if}
+                <section class="eh-panel rail-box">
+                    <div class="rail-head"><h2 class="eh-h2">함께 쓰는 도구</h2><a href="/tools">도구 전체</a></div>
+                    <a class="rail-row rail-tool eh-row" href="/tools/pace-calculator"><span>페이스 계산기</span><small>목표 시간 역산</small></a>
+                    <a class="rail-row rail-tool eh-row" href="/tools/race-plan"><span>구간표 만들기</span><small>거리별 배분</small></a>
+                    <a class="rail-row rail-tool eh-row" href="/races?compare=1"><span>대회 비교</span><small>일정·참가비</small></a>
+                    <a class="rail-row rail-tool eh-row" href="/running-terms"><span>러닝 용어 사전</span><small>부상·훈련</small></a>
+                </section>
+                <section class="eh-panel rail-box"><h2 class="eh-h2">분류 안내</h2><p class="rail-note">대회 후기부터 훈련과 장비, 부상·질문까지 주제에 맞게 선택해 이야기를 나눠 보세요.</p></section>
             </aside>
-        {/if}
     </div>
 </div>
 
@@ -259,16 +267,23 @@
     .pag-wrap { padding-block: var(--sp-4); }
     .empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; font-size: 14px; color: var(--text-muted); text-align: center; word-break: keep-all; }
     .rail { display: grid; gap: var(--sp-4); }
-    .rail-box { padding: var(--sp-4); }
-    .rail-box h2 { margin-bottom: var(--sp-2); }
-    .rail-row { display: flex; gap: var(--caption-gap); align-items: baseline; padding-block: 11px; font-size: 14px; text-decoration: none; overflow-wrap: anywhere; }
+    .rail-box { padding: var(--sp-4) var(--sp-5); }
+    .rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+    .rail-head a { font-size: var(--text-xs); font-weight: 600; color: var(--text-accent); text-decoration: none; white-space: nowrap; }
+    .rail-head a:hover { text-decoration: underline; }
+    .rail-box > h2 { margin-bottom: var(--sp-2); }
+    .rail-note { margin: 0; font-size: var(--text-caption); color: var(--text-muted); line-height: 1.55; }
+    .rail-row { display: flex; gap: var(--caption-gap); align-items: baseline; padding-block: 10px; font-size: 14px; text-decoration: none; overflow-wrap: anywhere; }
+    .rail-tool { justify-content: space-between; }
+    .rail-tool small { font-size: var(--text-xs); color: var(--text-faint); white-space: nowrap; }
+    .rail-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rail-row + .rail-row { border-top: var(--border-hair); }
     @media (hover: hover) and (pointer: fine) {
         .rail-row:hover { color: var(--text-accent); }
     }
     .rail-date { flex: none; color: var(--text-accent); font-weight: 700; font-size: 13px; }
 
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
         .hd { margin-bottom: var(--sp-4); }
         .layout { grid-template-columns: minmax(0, 1fr); }
         .feed { padding: 14px 14px 0; }

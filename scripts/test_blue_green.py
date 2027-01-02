@@ -8,7 +8,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,14 +46,27 @@ class Routing(unittest.TestCase):
         cls.addClassCleanup(cls.dc, 'down')
         cls.dc('up', '-d')
         cls.addr = cls.dc('port', 'nginx', '80')
+        # Compose returns when the containers start, before nginx accepts requests.
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                reply = cls.page('/')
+            except (HTTPException, OSError) as error:
+                reply = error
+            if reply == (200, 'web'):
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(f'nginx did not become ready: {reply!r}')
+            time.sleep(.1)
 
     @classmethod
     def dc(cls, *args):
         return subprocess.check_output(['docker','compose','-p',cls.project,*args],
                                        text=True, stderr=subprocess.STDOUT).strip()
 
-    def page(self, path):
-        client = HTTPConnection(self.addr, timeout=4)
+    @classmethod
+    def page(cls, path):
+        client = HTTPConnection(cls.addr, timeout=4)
         try:
             client.request('GET', path)
             reply = client.getresponse()

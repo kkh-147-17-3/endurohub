@@ -10,16 +10,19 @@
 </script>
 
 <script lang="ts" generics="Id extends string">
-	let {
-		items = [], activeId, label, mode = 'tabs', controls, onchange
-	}: {
+	import { nextEnabledTab } from './tabKeys';
+	interface Props {
 		items?: readonly TabItem<Id>[];
 		activeId: Id;
 		label?: string;
 		mode?: 'navigation' | 'tabs' | 'group';
 		controls?: string;
 		onchange?: (id: Id) => void;
-	} = $props();
+	}
+
+	let {
+		items = [], activeId, label, mode = 'tabs', controls, onchange
+	}: Props = $props();
 
 	let track = $state<HTMLElement>();
 	let focusedId = $state<Id | null>(null);
@@ -50,14 +53,8 @@
 
 	function onKey(event: KeyboardEvent, index: number) {
 		if (!track || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-		let next: number;
-		switch (event.key) {
-			case 'ArrowRight': next = (index + 1) % items.length; break;
-			case 'ArrowLeft': next = (index - 1 + items.length) % items.length; break;
-			case 'Home': next = 0; break;
-			case 'End': next = items.length - 1; break;
-			default: return;
-		}
+		const next = nextEnabledTab(items, index, event.key);
+		if (next == null) return;
 		const target = track.children.item(next);
 		if (target instanceof HTMLElement) {
 			event.preventDefault();
@@ -83,7 +80,7 @@
 			</a>
 		{:else}
 			<button class="eh-tab" class:eh-tab--on={active} type="button" disabled={item.disabled}
-				id={item.panelId && item.panelId + '-tab'}
+				id={item.panelId && `${item.panelId}-tab`}
 				role={mode === 'tabs' ? 'tab' : undefined}
 				aria-selected={mode === 'tabs' ? active : undefined}
 				aria-pressed={mode === 'group' ? active : undefined}

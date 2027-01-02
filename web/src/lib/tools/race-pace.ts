@@ -15,8 +15,8 @@ export function matchesPlanDistance(meters: number, km: number) {
 function clock(value?: string | null) {
 	const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value?.trim() ?? '');
 	if (!match) return '';
-	const seconds = match[3] && match[3] !== '00' ? ':' + match[3] : '';
-	return match[1].padStart(2, '0') + ':' + match[2] + seconds;
+	const seconds = match[3] && match[3] !== '00' ? `:${match[3]}` : '';
+	return `${match[1].padStart(2, '0')}:${match[2]}${seconds}`;
 }
 
 export function planCourses(race: PlanRace, courses: Distance[], today: string) {
@@ -36,7 +36,7 @@ export function planCourses(race: PlanRace, courses: Distance[], today: string) 
 function expectedClock(start: number, elapsed: number) {
 	const seconds = start + elapsed;
 	const days = Math.floor(seconds / 86400);
-	const prefix = days === 0 ? '' : days === 1 ? '다음 날 ' : days + '일 후 ';
+	const prefix = days === 0 ? '' : days === 1 ? '다음 날 ' : `${days}일 후 `;
 	const hms = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60];
 	return prefix + hms.map(n => String(n).padStart(2, '0')).join(':');
 }
@@ -57,7 +57,7 @@ export function planSplits(meters: number, seconds: number, start: string) {
 	return points.map(at => {
 		const finish = at === meters;
 		const elapsed = finish ? seconds : Math.round(seconds * (at / meters));
-		const label = finish ? '결승' : at === 21097.5 ? '하프' : at < 1000 ? at + ' m' : at / 1000 + ' km';
+		const label = finish ? '결승' : at === 21097.5 ? '하프' : at < 1000 ? `${at} m` : `${at / 1000} km`;
 		return { label, elapsed, expected: start ? expectedClock(offset, elapsed) : '' };
 	});
 }
@@ -76,8 +76,8 @@ export interface PaceCard {
 export function planText(card: PaceCard) {
 	return [
 		card.race,
-		[card.date, card.course, card.start && card.start + ' 출발'].filter(Boolean).join('  '),
-		'목표 ' + card.goal + '  /  ' + card.pace + '/km',
+		[card.date, card.course, card.start && `${card.start} 출발`].filter(Boolean).join('  '),
+		`목표 ${card.goal}  /  ${card.pace}/km`,
 		'',
 		card.start ? '지점  /  누적 시간  /  예상 통과 시각' : '지점  /  누적 시간',
 		...card.rows.map((row, i) => [row.label, row.elapsed, row.expected, i === card.highlight && '★ 응원 지점'].filter(Boolean).join('  ')),

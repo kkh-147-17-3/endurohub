@@ -3,7 +3,12 @@
     import type { Post } from '$lib/types';
     import RaceTagBadges from './RaceTagBadges.svelte';
 
-    let { post, showExcerpt = false }: { post: Post; showExcerpt?: boolean } = $props();
+    interface Props {
+        post: Post;
+        showExcerpt?: boolean;
+    }
+
+    let { post, showExcerpt = false }: Props = $props();
 
     function handleClick() {
         goto(`/posts/${post.id}`);
@@ -12,7 +17,7 @@
     const excerpt = $derived(() => {
         if (!post.content) return '';
         const text = post.content.replace(/<[^>]*>/g, '').replace(/\n/g, ' ').trim();
-        return text.length > 140 ? text.substring(0, 140) + '…' : text;
+        return text.length > 140 ? `${text.substring(0, 140)}…` : text;
     });
 
     const isNew = $derived.by(() => {
@@ -92,17 +97,17 @@
         flex-direction: column;
         gap: 12px;
         padding: 16px 20px;
-        background: var(--arena-paper);
-        border: 1px solid var(--arena-line);
+        background: var(--paper-0);
+        border: 1px solid var(--line);
         cursor: pointer;
         transition: transform 0.15s, box-shadow 0.15s;
     }
     .arena-post-card:hover {
         transform: translate(-2px, -2px);
-        box-shadow: 4px 4px 0 var(--arena-ink);
+        box-shadow: 4px 4px 0 var(--text-strong);
     }
     .arena-post-card:focus-visible {
-        outline: 2px solid var(--arena-accent);
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
     }
 
@@ -119,24 +124,24 @@
         flex-wrap: wrap;
     }
     .kicker {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
         letter-spacing: 1.5px;
         text-transform: uppercase;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         padding: 2px 6px;
-        border: 1px solid var(--arena-line-soft);
+        border: 1px solid var(--line);
         line-height: 1.4;
     }
     .kicker.urgent {
-        color: var(--arena-paper);
-        background: var(--arena-urgent);
-        border-color: var(--arena-urgent);
+        color: var(--paper-0);
+        background: var(--danger);
+        border-color: var(--danger);
     }
     .kicker.accent {
-        color: var(--arena-ink);
-        background: var(--arena-accent);
-        border-color: var(--arena-accent);
+        color: var(--text-strong);
+        background: var(--accent);
+        border-color: var(--accent);
     }
     .kicker.date {
         border: none;
@@ -157,12 +162,12 @@
         gap: 8px;
     }
     .title {
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-weight: 700;
         font-size: 17px;
         letter-spacing: -0.3px;
         line-height: 1.35;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         margin: 0;
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -173,7 +178,7 @@
     .excerpt {
         font-size: 13px;
         line-height: 1.55;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         margin: 0;
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -186,7 +191,7 @@
         flex-shrink: 0;
         width: 84px;
         height: 84px;
-        border: 1px solid var(--arena-line-soft);
+        border: 1px solid var(--line);
         overflow: hidden;
     }
     .thumb img {
@@ -201,15 +206,15 @@
         justify-content: space-between;
         gap: 8px 20px;
         flex-wrap: wrap;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         padding-top: 10px;
-        border-top: 1px solid var(--arena-line-soft);
+        border-top: 1px solid var(--line);
         letter-spacing: 0.3px;
     }
     .author {
-        color: var(--arena-ink);
+        color: var(--text-strong);
         font-weight: 600;
     }
     .post-metrics {

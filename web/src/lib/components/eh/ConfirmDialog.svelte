@@ -3,10 +3,7 @@
 	import Modal from './Modal.svelte';
 	import Button from './Button.svelte';
 
-	let {
-		open = $bindable(false), title, description, confirmLabel, onconfirm, onclose,
-		busy = false, danger = true, children, error, errorId
-	}: {
+	interface Props {
 		open?: boolean;
 		title: string;
 		description?: string;
@@ -18,7 +15,12 @@
 		children?: Snippet;
 		error?: string;
 		errorId?: string;
-	} = $props();
+	}
+
+	let {
+		open = $bindable(false), title, description, confirmLabel, onconfirm, onclose,
+		busy = false, danger = true, children, error, errorId
+	}: Props = $props();
 
 	const formId = $props.id();
 	function cancel() {

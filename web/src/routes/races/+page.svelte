@@ -1,7 +1,7 @@
 <script lang="ts">
     import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { afterNavigate, replaceState } from '$app/navigation';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import RaceComparison from '$lib/components/races/RaceComparison.svelte';
     import ComparisonActions from '$lib/components/races/ComparisonActions.svelte';
     import { getComparison } from '$lib/components/races/comparison-context';
@@ -16,7 +16,7 @@
     import { currentPageFromUrl, getPaginationInfo } from '$lib/pagination';
 
     let { data } = $props();
-    const comparing = $derived($page.url.searchParams.get('compare') === '1');
+    const comparing = $derived(page.url.searchParams.get('compare') === '1');
     const selection = getComparison();
     const selected = $derived(selection.items.length);
     let comparison = $state<RaceComparison>();
@@ -34,12 +34,12 @@
         if (!to) return;
         // Keep the originating month out of shared search URLs and API filters.
         if (type === 'popstate' || type === 'enter') {
-            calendarSource = readCalendarReturn($page.state.calendarReturn ?? null);
+            calendarSource = readCalendarReturn(page.state.calendarReturn ?? null);
         } else if (from) {
             if (from.url.pathname !== '/races') {
                 calendarSource = readCalendarReturn(from.url.pathname + from.url.search);
             }
-            if (calendarSource) replaceState('', { ...$page.state, calendarReturn: calendarSource });
+            if (calendarSource) replaceState('', { ...page.state, calendarReturn: calendarSource });
         }
         const a = (data.applied ?? {}) as Record<string, unknown>;
         const norm = (v: unknown) => (Array.isArray(v) ? v.join(',') : (v ?? '')) as string;
@@ -70,16 +70,16 @@
         params.set('name', nameDraft.trim());
         params.set('period', 'all');
         if (comparing) params.set('compare', '1');
-        return '/races' + (params.size ? '?' + params : '');
+        return `/races${params.size ? `?${params}` : ''}`;
     });
     const closingSoon = $derived(data.applied.status.length === 1 && data.applied.status[0] === 'closing_soon');
     const resetMonths = $derived.by(() => {
-        const params = new URLSearchParams($page.url.search);
+        const params = new URLSearchParams(page.url.search);
         for (const key of ['month_from', 'month_to', 'page']) params.delete(key);
-        return '/races' + (params.size ? '?' + params : '');
+        return `/races${params.size ? `?${params}` : ''}`;
     });
 
-    const period = $derived(searchPeriod(data.applied, $page.url.searchParams));
+    const period = $derived(searchPeriod(data.applied, page.url.searchParams));
 
     let sportTitle = $derived(() => {
         const sportArray = Array.isArray(data.applied.sport) ? data.applied.sport : data.applied.sport ? [data.applied.sport] : [];
@@ -107,9 +107,9 @@
 
     // ── Pagination (DS) ───────────────────────────────────────────────────────
     // The loader drops both an invalid range and its page number.
-    let info = $derived(getPaginationInfo(data, data.invalidMonth ? 1 : currentPageFromUrl($page.url)));
+    let info = $derived(getPaginationInfo(data, data.invalidMonth ? 1 : currentPageFromUrl(page.url)));
     function pageHref(n: number): string {
-        const sp = new URLSearchParams($page.url.search);
+        const sp = new URLSearchParams(page.url.search);
         if (data.invalidMonth) {
             sp.delete('month_from');
             sp.delete('month_to');
@@ -146,13 +146,23 @@
         ? '대회별 일정과 코스, 참가비, 접수 마감일을 나란히 비교하세요.'
         : '기간과 지역, 종목, 코스 거리를 선택해 참가할 대회를 찾아보세요.'}
     image={ogImagePath}
-    imageAlt={comparing ? '대회별 참가 조건 비교' : sportTitle() ? sportTitle() + ' 대회 일정' : '엔듀로허브 대회 검색'}
+    imageAlt={comparing ? '대회별 참가 조건 비교' : sportTitle() ? `${sportTitle()} 대회 일정` : '엔듀로허브 대회 검색'}
 />
 
 <div class="v-container eh-page races-page">
     <header class="eh-page-head">
-        <h1 class="eh-h1">대회 검색</h1>
-        <a class="back-link" href={monthHref}>‹ {sourceMonth ? sourceMonth + '월' : '월간'} 캘린더</a>
+        <div class="head-title">
+            <h1 class="eh-h1">대회 검색</h1>
+            <span class="head-sub eh-data">
+                {closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'} {data.count.toLocaleString()}개
+            </span>
+        </div>
+        <div class="head-actions">
+            {#if comparing || results.length}
+                <ComparisonActions {comparing} onopen={() => comparison?.openTable()} />
+            {/if}
+            <a class="eh-btn eh-btn--secondary eh-btn--sm back-link" href={monthHref}>{sourceMonth ? `${sourceMonth}월` : '월간'} 캘린더</a>
+        </div>
     </header>
 
     {#if data.invalidMonth}
@@ -161,20 +171,17 @@
     {/if}
     <RaceFilterBar filters={data.filters} applied={data.applied} count={data.count} bind:nameDraft />
 
-    <div class="results-head" class:comparing id="race-results" tabindex="-1">
+    <div class="results-head" class:comparing class:sr-only={!comparing} id="race-results" tabindex="-1">
         <h2 class="eh-h2">{closingSoon ? '마감 임박 대회' : period === 'upcoming' && data.applied.status.length < 2 ? '다가오는 대회' : '검색 결과'}</h2>
         <span role="status">
             {#if comparing}
-                {selected ? selected + '개 선택' : '2~' + MAX_COMPARISONS + '개 선택'}
+                {selected ? `${selected}개 선택` : `2~${MAX_COMPARISONS}개 선택`}
             {:else}
                 {data.count.toLocaleString()}개 대회
             {/if}
         </span>
-        {#if comparing && ($page.data.user || $guestFavorites.ids.length)}
+        {#if comparing && (page.data.user || $guestFavorites.ids.length)}
             <a class="add-favorites" aria-label="관심 대회에서 추가" href="/mypage/favorites?compare=1">관심 대회<span>에서 추가</span></a>
-        {/if}
-        {#if comparing || results.length}
-            <ComparisonActions {comparing} onopen={() => comparison?.openTable()} />
         {/if}
     </div>
     {#if comparing}
@@ -184,7 +191,7 @@
         <div class="eh-panel empty">
             <p>{period === 'upcoming' ? '오늘 이후' : period === 'range' ? '선택한 기간에' : '전체 기간에'} 검색 조건에 맞는 대회가 없습니다.</p>
             {#if period !== 'all'}
-                <a class="eh-btn eh-btn--md eh-btn--signal" href={periodHref($page.url, 'all', nameDraft)} data-sveltekit-noscroll>전체 기간에서 다시 찾기</a>
+                <a class="eh-btn eh-btn--md eh-btn--signal" href={periodHref(page.url, 'all', nameDraft)} data-sveltekit-noscroll>전체 기간에서 다시 찾기</a>
             {/if}
             {#if nameDraft.trim() && (data.applied.sport.length || data.applied.region.length || data.applied.status.length)}
                 <a class="eh-btn eh-btn--secondary" href={nameOnlyLink} data-sveltekit-noscroll>대회명만으로 다시 찾기</a>
@@ -193,7 +200,7 @@
             {/if}
         </div>
     {:else}
-        {#if !comparing}<CalendarRaceList showYear inlineSingleDates latestFirst={data.latestFirst} byDeadline={closingSoon} separateDays rows={results} showSport={!sportTitle()} />{/if}
+        {#if !comparing}<CalendarRaceList tabular showYear compactYear inlineSingleDates latestFirst={data.latestFirst} byDeadline={closingSoon} separateDays rows={results} showSport={!sportTitle()} />{/if}
 
         {#if info.lastPage > 1}
             <nav class="pager" aria-label="페이지 이동">
@@ -226,14 +233,13 @@
 <style>
     .month-warning { margin-bottom: var(--sp-3); color: var(--text-body); }
     .month-warning a { color: var(--text-accent); text-decoration: underline; }
-    .races-page { max-width: 920px; }
-    .races-page .eh-page-head { display: flex; align-items: center; justify-content: space-between; }
-    .back-link {
-        display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px;
-        color: var(--text-muted); font-size: 14px; font-weight: 600;
-    }
-    .back-link:hover { color: var(--text-accent); text-decoration: underline; }
-    .results-head { display: flex; align-items: center; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-5) var(--sp-3); }
+    .races-page { max-width: 1200px; }
+    .races-page .eh-page-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); }
+    .head-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+    .head-sub { font-size: var(--text-caption); font-weight: 600; color: var(--text-muted); }
+    .head-actions { display: flex; align-items: center; gap: var(--sp-2); }
+    .back-link { white-space: nowrap; }
+    .results-head { display: flex; align-items: center; gap: var(--caption-gap); flex-wrap: wrap; margin-block: var(--sp-4) var(--sp-3); }
     .results-head { scroll-margin-top: calc(var(--header-height) + var(--sp-3)); }
     .empty a { margin-top: var(--sp-4); }
     .results-head > span { font-size: 13px; color: var(--text-muted); font-weight: 600; }

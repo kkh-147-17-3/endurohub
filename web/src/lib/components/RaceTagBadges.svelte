@@ -2,10 +2,14 @@
     import type { TaggedRace, Sport } from '$lib/types';
     import { arenaSportShort } from '$lib/arena';
 
-    let { races }: { races: TaggedRace[] } = $props();
+    interface Props {
+        races: TaggedRace[];
+    }
+
+    let { races }: Props = $props();
 
     function shortTitle(t: string) {
-        return t.length > 16 ? t.slice(0, 16) + '…' : t;
+        return t.length > 16 ? `${t.slice(0, 16)}…` : t;
     }
 </script>
 
@@ -36,25 +40,25 @@
         align-items: center;
         gap: 6px;
         padding: 3px 8px;
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper);
-        font-family: var(--arena-f-mono);
+        border: 1px solid var(--line);
+        background: var(--paper-0);
+        font-family: var(--font-mono);
         font-size: 11px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         text-decoration: none;
         line-height: 1.3;
         transition: background 0.1s;
     }
     .tag:hover {
-        background: var(--arena-paper-alt);
+        background: var(--paper-50);
     }
     .sport-code {
-        font-size: 10px;
+        font-size: var(--text-xs);
         letter-spacing: 1px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
     .tag-title {
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 12px;
         font-weight: 500;
     }

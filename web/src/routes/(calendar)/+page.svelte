@@ -30,7 +30,7 @@
 </script>
 
 <svelte:head>
-    <title>엔듀로허브 - 국내 지구력 스포츠 대회 캘린더</title>
+    <title>국내 지구력 스포츠 대회 캘린더 - 엔듀로허브</title>
     <meta
         name="description"
         content="엔듀로허브에서 국내 마라톤, 수영, 자전거, 철인3종, 트레일러닝 대회 일정을 캘린더와 리스트로 확인하세요."

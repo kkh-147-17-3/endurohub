@@ -14,7 +14,7 @@
 	import { raceCanonicalPath, raceCanonicalUrl } from '$lib/seo/race-url';
 	import type { Race, RecommendationsResponse } from '$lib/types';
 
-	let { races, strategy, reason = null, nearby = [], region, sportLabel, variant = null, sourceId }: {
+	interface Props {
 		sourceId?: number;
 		variant?: 'A' | 'B' | null;
 		nearby?: Race[];
@@ -23,7 +23,9 @@
 		races: Race[];
 		strategy: RecommendationsResponse['type'] | 'related';
 		reason?: RecommendationsResponse['reason'];
-	} = $props();
+	}
+
+	let { races, strategy, reason = null, nearby = [], region, sportLabel, variant = null, sourceId }: Props = $props();
 
 	const related = $derived(strategy === 'related');
 	const listId = $props.id();
@@ -72,10 +74,10 @@
 		if (race.status === 'registration_open') {
 			if (race.daysUntilRegistrationEnd === 0) return '오늘 마감';
 			if (race.daysUntilRegistrationEnd === 1) return '내일 마감';
-			return race.registrationEnd ? formatDateShort(race.registrationEnd) + ' 마감' : '접수 중';
+			return race.registrationEnd ? `${formatDateShort(race.registrationEnd)} 마감` : '접수 중';
 		}
 		return race.registrationStart && race.registrationStart > kstTodayStr()
-			? formatDateShort(race.registrationStart) + ' 접수 시작' : '접수 일정 확인 필요';
+			? `${formatDateShort(race.registrationStart)} 접수 시작` : '접수 일정 확인 필요';
 	}
 
 	function openRace(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
@@ -113,15 +115,15 @@
 </script>
 
 {#if candidates.length}
-	<section class="eh-panel picks" class:related id={related ? 'related' : 'recommendations'} aria-labelledby={listId + '-heading'}>
+	<section class="eh-panel picks" class:related id={related ? 'related' : 'recommendations'} aria-labelledby={`${listId}-heading`}>
 		<header>
 			<div class="heading">
-				<h2 id={listId + '-heading'}>{related ? (onlyOpen ? '접수 중인 ' : '') + '다른 ' + sportLabel + ' 대회' : '추천 대회'}</h2>
+				<h2 id={`${listId}-heading`}>{related ? `${onlyOpen ? '접수 중인 ' : ''}다른 ${sportLabel} 대회` : '추천 대회'}</h2>
 				{#if explanation}<p>{explanation}</p>{/if}
 			</div>
 			{#if related && nearby.length && races.length}
 				<div class="regions" role="group" aria-label="추천 지역">
-					<FilterChip selected={local} onclick={() => changeScope(false)}>{region ? region + ' 인근' : '인근'}</FilterChip>
+					<FilterChip selected={local} onclick={() => changeScope(false)}>{region ? `${region} 인근` : '인근'}</FilterChip>
 					<FilterChip selected={!local} onclick={() => changeScope(true)}>전국</FilterChip>
 				</div>
 			{/if}
@@ -129,7 +131,7 @@
 				<Select ariaLabel="추천 대회 정렬" options={['추천순', '마감 임박순', '대회일순']} value={order}
 					onchange={(e) => replaceState('', { ...page.state, raceRecommendationOrder: (e.target as HTMLSelectElement).value })} />
 			{/if}
-			<button type="button" onclick={share} aria-label={'목록 공유, 대회 ' + visible.length + '개'}>
+			<button type="button" onclick={share} aria-label={`목록 공유, 대회 ${visible.length}개`}>
 				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2" />
 				</svg>
@@ -137,7 +139,7 @@
 			</button>
 		</header>
 		<ul id={listId}>
-			{#each visible as race, index (race.id + '-' + index + '-' + (experiment?.list_id ?? ''))}
+			{#each visible as race, index (`${race.id}-${index}-${experiment?.list_id ?? ''}`)}
 				{@const open = race.status === 'registration_open'}
 				{@const urgent = open && race.daysUntilRegistrationEnd != null && race.daysUntilRegistrationEnd <= 7}
 				{@const distances = Array.isArray(race.distances) ? race.distances.map(d => typeof d === 'string' ? d : d?.name).filter(Boolean) : []}
@@ -178,7 +180,7 @@
 		</ul>
 		{#if candidates.length > 3}
 			<button type="button" class="more" aria-expanded={expanded} aria-controls={listId} onclick={toggleList}>
-				{expanded ? '접기' : '대회 ' + (candidates.length - 3) + '개 더 보기'}
+				{expanded ? '접기' : `대회 ${candidates.length - 3}개 더 보기`}
 			</button>
 		{/if}
 	</section>
@@ -198,9 +200,11 @@
 	button { gap: 6px; color: var(--text-accent); font-weight: 600; font-size: 13px; min-height: 44px; white-space: nowrap; }
 	@media (hover: hover) and (pointer: fine) {
 		button:hover { text-decoration: underline; text-underline-offset: 3px; }
+		a:hover { background-color: var(--paper-100); }
 		a:hover strong { color: var(--text-accent); }
 	}
 	.more { width: 100%; justify-content: center; border-top: var(--border-hair); }
+	.picks a:hover { background-color: var(--paper-100); }
 	ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; }
 	li { border-top: var(--border-hair); min-width: 0; }
 	a {
@@ -239,7 +243,7 @@
 	.related ul { grid-template-columns: minmax(0, 1fr); }
 	.related a {
 		grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-2);
-		padding: var(--sp-4) var(--sp-2); margin-inline: calc(-1 * var(--sp-2)); font-size: var(--text-body-sm);
+		padding: var(--sp-4) 12px; margin-inline: calc(-1 * var(--sp-2)); font-size: var(--text-body-sm);
 	}
 	.related strong { font-size: 16px; letter-spacing: var(--track-heading); }
 	.related .meta { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }

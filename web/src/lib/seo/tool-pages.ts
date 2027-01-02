@@ -17,7 +17,7 @@ export interface ToolPage {
 export const TOOL_PAGES: readonly ToolPage[] = [
 	{
 		slug: 'pace-calculator', path: '/tools/pace-calculator',
-		title: '마라톤 페이스 계산기 — 5km·10km·하프·풀 목표 시간 | 엔듀로허브',
+		title: '마라톤 페이스 계산기 — 5km·10km·하프·풀 목표 시간 - 엔듀로허브',
 		description: '5km·10km·하프·풀코스 거리와 목표 완주 시간으로 km당 페이스, 평균 속도, 주요 구간 통과 시간을 계산하세요. 계산 방법과 일정한 페이스의 가정도 확인할 수 있습니다.',
 		h1: '마라톤 페이스 계산기',
 		intro: '달릴 거리와 목표 완주 시간을 선택하면 km당 페이스와 평균 속도, 주요 구간의 예상 통과 시간을 확인할 수 있습니다.',
@@ -48,7 +48,7 @@ export const TOOL_PAGES: readonly ToolPage[] = [
 	},
 	{
 		slug: 'vo2max', path: '/tools/vo2max',
-		title: 'VDOT 계산기 — 러닝 기록의 수행 지수와 동등 기록 | 엔듀로허브',
+		title: 'VDOT 계산기 — 러닝 기록의 수행 지수와 동등 기록 - 엔듀로허브',
 		description: '5km·10km·하프·풀코스 기록으로 VDOT와 같은 지수의 거리별 동등 기록을 비교하세요. 실제 측정 VO₂max와의 차이, 기록 기반 계산식과 가정을 함께 설명합니다.',
 		h1: '러닝 VDOT 계산기와 동등 기록 비교',
 		intro: '최근 달린 거리와 기록으로 VDOT 근사값을 계산하고, 같은 지수에 해당하는 다른 거리의 동등 기록을 비교합니다.',
@@ -80,7 +80,7 @@ export const TOOL_PAGES: readonly ToolPage[] = [
 	},
 	{
 		slug: 'race-predictor', path: '/tools/race-predictor',
-		title: '마라톤 기록 예측기 — 10km·하프·풀 예상 기록 | 엔듀로허브',
+		title: '마라톤 기록 예측기 — 10km·하프·풀 예상 기록 - 엔듀로허브',
 		description: '최근 5km·10km·하프·풀코스 기록을 Riegel 모델로 환산해 거리별 예상 완주 시간과 평균 페이스를 비교하세요. 지수 1.06의 계산 방식과 예측의 한계를 설명합니다.',
 		h1: '마라톤 대회 기록 예측기',
 		intro: '최근 달린 거리와 기록을 기준으로 5km·10km·하프·풀코스의 예상 완주 시간과 평균 페이스를 비교합니다.',
@@ -111,7 +111,7 @@ export const TOOL_PAGES: readonly ToolPage[] = [
 	},
 	{
 		slug: 'training-plan', path: '/tools/training-plan',
-		title: '풀코스 마라톤 훈련 플랜 — 16주 공개 예시와 주차별 구성 | 엔듀로허브',
+		title: '풀코스 마라톤 훈련 플랜 — 16주 공개 예시와 주차별 구성 - 엔듀로허브',
 		description: '로그인 없이 16주 풀코스 마라톤 참고 플랜을 살펴보세요. BASE·BUILD·PEAK·TAPER의 구성과 상대 부하를 확인하고, 로그인 후 풀코스를 제공하는 관심 대회 일정으로 주차를 구성할 수 있습니다.',
 		h1: '풀코스 마라톤 훈련 플랜과 16주 예시',
 		intro: '가상의 풀코스 목표를 사용한 16주 공개 예시를 살펴보세요. 로그인한 회원은 풀코스를 제공하는 러닝 관심 대회 일정으로 주차별 참고 구성을 볼 수 있습니다.',

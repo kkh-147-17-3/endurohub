@@ -4,7 +4,11 @@
 	import { planText, type PaceCard } from '$lib/tools/race-pace';
 	import { imageName, resultPng, shareResult, supportsImageShare } from '$lib/tools/pace-export';
 
-	let { card }: { card: PaceCard } = $props();
+	interface Props {
+		card: PaceCard;
+	}
+
+	let { card }: Props = $props();
 	const snapshot = $derived({ ...card, rows: card.rows.map(row => ({ ...row })) });
 	let busy = $state(false);
 	let message = $state('');

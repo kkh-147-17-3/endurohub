@@ -3,16 +3,16 @@
 </script>
 
 <svelte:head>
-    <title>관리자 로그인 · Admin</title>
+    <title>관리자 로그인 - 엔듀로허브</title>
 </svelte:head>
 
 <p class="fallback">Django 관리자 로그인으로 이동 중입니다…</p>
 
 <style>
     .fallback {
-        font-family: var(--arena-f-body, system-ui);
+        font-family: var(--font-sans, system-ui);
         font-size: 14px;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
         padding: 24px;
         text-align: center;
     }

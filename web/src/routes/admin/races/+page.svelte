@@ -10,21 +10,21 @@
         e.preventDefault();
         const params = new URLSearchParams();
         if (q) params.set('q', q);
-        goto(`/admin/races${params.size ? '?' + params : ''}`);
+        goto(`/admin/races${params.size ? `?${params}` : ''}`);
     }
 
     function gotoPage(p: number) {
         const params = new URLSearchParams();
         if (data.q) params.set('q', data.q);
         if (p > 1) params.set('page', String(p));
-        goto(`/admin/races${params.size ? '?' + params : ''}`);
+        goto(`/admin/races${params.size ? `?${params}` : ''}`);
     }
 
     let lastPage = $derived(Math.max(1, Math.ceil(data.total / data.perPage)));
 </script>
 
 <svelte:head>
-    <title>대회 관리 · Admin</title>
+    <title>대회 관리 - 엔듀로허브</title>
 </svelte:head>
 
 <div class="page">
@@ -78,7 +78,7 @@
                             {:else}
                                 <span class="unverified">미확인</span>
                             {/if}
-                            <a class="edit" href={`/admin/races/${r.slug}`} aria-label={r.title + ' 수정'}>수정</a>
+                            <a class="edit" href={`/admin/races/${r.slug}`} aria-label={`${r.title} 수정`}>수정</a>
                         </td>
                     </tr>
                 {/each}
@@ -106,15 +106,15 @@
         margin-bottom: 16px;
     }
     h1 {
-        font-family: var(--arena-f-display, system-ui);
+        font-family: var(--font-sans, system-ui);
         font-size: 24px;
         font-weight: 700;
         margin: 0;
     }
     .count {
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         font-size: 12px;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
     .search {
         display: flex;
@@ -126,23 +126,23 @@
         flex: 1;
         max-width: 360px;
         padding: 8px 12px;
-        border: 1px solid var(--arena-line, #ddd);
+        border: 1px solid var(--line, #ddd);
         background: var(--surface-card);
         font-size: 13px;
     }
     .search button {
         padding: 8px 16px;
-        background: var(--arena-ink, #111);
-        color: var(--arena-paper, #fff);
+        background: var(--text-strong, #111);
+        color: var(--paper-0, #fff);
         border: 0;
         cursor: pointer;
         font-size: 12px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         letter-spacing: 0.5px;
     }
     .table-wrap {
         background: var(--surface-card);
-        border: 1px solid var(--arena-line, #ddd);
+        border: 1px solid var(--line, #ddd);
         overflow-x: auto;
     }
     table {
@@ -154,18 +154,18 @@
     th {
         text-align: left;
         padding: 10px 12px;
-        background: var(--arena-paper-alt, #f4f4f0);
-        border-bottom: 1px solid var(--arena-line, #ddd);
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        background: var(--paper-50, #f4f4f0);
+        border-bottom: 1px solid var(--line, #ddd);
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         letter-spacing: 1px;
         text-transform: uppercase;
-        color: var(--arena-ink-soft, #555);
+        color: var(--text-muted, #555);
         font-weight: 600;
     }
     td {
         padding: 10px 12px;
-        border-bottom: 1px solid var(--arena-line-soft, #eee);
+        border-bottom: 1px solid var(--line, #eee);
         vertical-align: middle;
     }
     .race { position: relative; }
@@ -210,28 +210,28 @@
     .thumb-empty {
         width: 44px;
         height: 44px;
-        background: var(--arena-paper-alt, #f4f4f0);
+        background: var(--paper-50, #f4f4f0);
         border-radius: 4px;
     }
     .title { font-weight: 600; text-decoration: none; }
-    .loc { font-size: 11px; color: var(--arena-ink-mute, #888); margin-top: 2px; }
-    .mono { font-family: var(--arena-f-mono, ui-monospace); font-size: 11px; }
+    .loc { font-size: 11px; color: var(--text-faint, #888); margin-top: 2px; }
+    .mono { font-family: var(--font-mono, ui-monospace); font-size: 11px; }
     .badge {
         display: inline-block;
         padding: 2px 8px;
-        background: var(--arena-paper-alt, #f4f4f0);
-        border: 1px solid var(--arena-line, #ddd);
-        font-size: 10px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        background: var(--paper-50, #f4f4f0);
+        border: 1px solid var(--line, #ddd);
+        font-size: var(--text-xs);
+        font-family: var(--font-mono, ui-monospace);
         letter-spacing: 0.5px;
     }
     .verified {
-        color: var(--arena-ink, #111);
+        color: var(--text-strong, #111);
         font-size: 12px;
         font-weight: 700;
     }
-    .unverified { color: var(--arena-ink-soft, #555); font-size: 12px; }
-    .empty { text-align: center; color: var(--arena-ink-mute, #888); padding: 40px; }
+    .unverified { color: var(--text-muted, #555); font-size: 12px; }
+    .empty { text-align: center; color: var(--text-faint, #888); padding: 40px; }
     .pagination {
         display: flex;
         align-items: center;
@@ -241,8 +241,8 @@
     }
     .pagination button {
         padding: 6px 12px;
-        background: var(--arena-paper, #fff);
-        border: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-0, #fff);
+        border: 1px solid var(--line, #ddd);
         cursor: pointer;
         font-size: 12px;
     }
@@ -261,7 +261,7 @@
             font-size: 12px;
             color: var(--text-muted);
         }
-        tbody tr + tr { border-top: 1px solid var(--arena-line); }
+        tbody tr + tr { border-top: 1px solid var(--line); }
         tbody td { padding: 0; border: none; min-width: 0; overflow-wrap: anywhere; }
         tbody .thumb-col { display: none; }
         tbody .thumb-col:has(img) { display: block; grid-area: 1 / 1; width: 44px; }

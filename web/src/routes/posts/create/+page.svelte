@@ -1,7 +1,8 @@
 <script lang="ts">
+    import Select from '$lib/components/eh/Select.svelte';
     import { browser } from '$app/environment';
     import { enhance } from '$app/forms';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import RaceTagSelector from '$lib/components/RaceTagSelector.svelte';
     import PostTitleInput from '$lib/components/PostTitleInput.svelte';
     import RichEditor from '$lib/components/RichEditor.svelte';
@@ -9,7 +10,7 @@
 
     let { data, form } = $props();
 
-    let isLoggedIn = $derived(!!$page.data.user);
+    let isLoggedIn = $derived(!!page.data.user);
 
     let nickname    = $state('');
     let title       = $state('');
@@ -128,18 +129,12 @@
                 <label class="eh-field__label" for="category">
                     카테고리 <span class="label-hint">선택</span>
                 </label>
-                <div class="select-wrap">
-                    <select id="category" name="category" class="eh-select" bind:value={category}>
-                        <option value="">— 미선택 —</option>
-                        <option value="race_review">후기</option>
-                        <option value="question">Q&A</option>
-                        <option value="free">자유</option>
-                        <option value="injury">부상/재활</option>
-                        <option value="gear">장비</option>
-                        <option value="training">훈련</option>
-                    </select>
-                    <svg class="select-chev" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                </div>
+                <Select id="category" name="category" bind:value={category} options={[
+                    { value: '', label: '— 미선택 —' }, { value: 'race_review', label: '후기' },
+                    { value: 'question', label: 'Q&A' }, { value: 'free', label: '자유' },
+                    { value: 'injury', label: '부상/재활' }, { value: 'gear', label: '장비' },
+                    { value: 'training', label: '훈련' }
+                ]} />
             </div>
 
             <div class="eh-field" class:eh-field--error={!!errors.title}>
@@ -251,17 +246,7 @@
     }
 
     /* Select wrapper (chevron overlay) */
-    .select-wrap {
-        position: relative;
-    }
-    .select-chev {
-        position: absolute;
-        right: 12px;
-        bottom: 50%;
-        transform: translateY(50%);
-        pointer-events: none;
-        color: var(--text-muted);
-    }
+
 
     /* Editor */
     .editor-skeleton {

@@ -41,14 +41,14 @@
 		if (open && end === asOf) return { race, date: end, label: '오늘 접수 마감', priority: 1 };
 		if (start && start >= asOf && (!raceDate || start <= raceDate) && (!end || start <= end)
 			&& (race.status === 'upcoming' || (open && start === asOf))) {
-			return { race, date: start, label: (start === asOf ? '오늘' : display(start)) + ' 접수 시작', priority: 2 };
+			return { race, date: start, label: `${start === asOf ? '오늘' : display(start)} 접수 시작`, priority: 2 };
 		}
 		if (open && end && end > asOf && (!raceDate || end <= raceDate)) {
 			const days = (Date.parse(end) - Date.parse(asOf)) / dayMs;
-			return { race, date: end, label: '접수 마감 D-' + days, priority: 1 };
+			return { race, date: end, label: `접수 마감 D-${days}`, priority: 1 };
 		}
 		if (!raceDate) return null;
-		const label = raceDate < asOf ? '대회 진행 중' : raceDate === asOf ? '오늘 개최' : display(raceDate) + ' 개최';
+		const label = raceDate < asOf ? '대회 진행 중' : raceDate === asOf ? '오늘 개최' : `${display(raceDate)} 개최`;
 		return { race, date: raceDate < asOf ? asOf : raceDate, label, priority: 3 };
 	}
 
@@ -60,7 +60,7 @@
 		empty = false;
 		if (ids && !ids.length) return;
 		const asOf = today;
-		const midnight = Date.parse(asOf + 'T00:00:00+09:00') + dayMs;
+		const midnight = Date.parse(`${asOf}T00:00:00+09:00`) + dayMs;
 		const timer = window.setTimeout(() => { today = kstTodayStr(); }, midnight - Date.now() + 50);
 		const controller = new AbortController();
 		const timeout = window.setTimeout(() => controller.abort(), 5000);
@@ -110,7 +110,7 @@
 <style>
 	.saved {
 		display: flex; align-items: center; gap: var(--sp-3);
-		padding: var(--sp-1) var(--sp-4); background: var(--bg-section); border-radius: var(--r-2);
+		padding: var(--sp-1) var(--sp-4); background: var(--surface-card); border: var(--border-hair); border-radius: var(--r-panel);
 	}
 	.saved a { text-decoration: none; }
 	.race, .all { display: flex; align-items: center; min-height: 44px; }

@@ -5,12 +5,14 @@
 	import type { Distance, Race, SeasonRecord } from '$lib/types';
 	import { races, reviews } from './fixtures';
 
-	let { empty = false, courses, nextEdition, nearbyRaces }: {
+	interface Props {
 		empty?: boolean;
 		courses?: Distance[];
 		nextEdition?: Race;
 		nearbyRaces?: Race[];
-	} = $props();
+	}
+
+	let { empty = false, courses, nextEdition, nearbyRaces }: Props = $props();
 
 	const race = $derived({
 		...races[0], distances: courses ?? races[0].distances, raceDate: '2026-11-05', daysUntilRace: -2,
@@ -45,6 +47,7 @@
 		user: null,
 		popup: null,
 		canonicalRacePath: race.url,
+		intro: undefined, firstCardVariant: null,
 		race, nextEdition, nearbyRaces,
 		relatedRaces: [],
 		relatedPosts: [],

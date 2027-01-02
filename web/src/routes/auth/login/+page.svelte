@@ -16,7 +16,7 @@
         {
             id: 'naver',
             label: '네이버 로그인',
-            svg: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="#ffffff" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727z"/></svg>'
+            svg: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="#102718" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727z"/></svg>'
         },
         {
             id: 'google',
@@ -45,22 +45,35 @@
 </script>
 
 <svelte:head>
-    <title>로그인·회원가입 — 엔듀로허브</title>
+    <title>로그인·회원가입 - 엔듀로허브</title>
     <meta name="description" content="소셜 계정으로 엔듀로허브에 로그인하거나 가입하세요." />
     <meta name="robots" content="noindex" />
 </svelte:head>
 
+<div class="auth-wrap">
 <section class="eh-panel auth-card" aria-labelledby="login-title">
     <header>
         <h1 class="eh-h1" id="login-title">로그인·회원가입</h1>
         {#if data.race}
-            <p class="favorite"><strong>{page.state.raceTitle || data.race.title}</strong><br />로그인 후 {data.race.action}을 계속할 수 있어요.</p>
-            <a href={data.returnTo}>대회로 돌아가기</a>
+            <div class="ctx-box">
+                <div class="ctx-copy">
+                    <span class="ctx-eyebrow">로그인 후 돌아갈 대회</span>
+                    <strong class="ctx-title">{page.state.raceTitle || data.race.title}</strong>
+                    {#if data.race.action}<p>로그인 후 {data.race.action}을 계속할 수 있어요.</p>{/if}
+                </div>
+                <a class="ctx-back" href={data.returnTo}>대회로 돌아가기</a>
+            </div>
         {:else if forFavorites}
-            <p class="favorite"><strong>관심 대회를 다른 기기에서도 보려면</strong><br />로그인 후 관심 대회 목록에서 이 브라우저에 저장한 대회를 계정으로 옮겨 주세요.</p>
-            <a href={data.returnTo}>관심 대회로 돌아가기</a>
+            <div class="ctx-box">
+                <div class="ctx-copy">
+                    <span class="ctx-eyebrow">관심 대회 동기화</span>
+                    <strong class="ctx-title">관심 대회를 다른 기기에서도 보려면</strong>
+                    <p>로그인 후 이 브라우저에 저장한 대회를 계정으로 옮겨 주세요.</p>
+                </div>
+                <a class="ctx-back" href={data.returnTo}>관심 대회로 돌아가기</a>
+            </div>
         {/if}
-        <p>소셜 계정으로 계속하세요. 처음 이용하시면 이메일 인증과 가입 안내가 이어집니다.</p>
+        <p class="lead">소셜 계정으로 계속하세요. 처음 이용하시면 이메일 인증과 가입 안내가 이어집니다.</p>
     </header>
 
     <form class="socials" method="POST" use:enhance={start} aria-busy={!!connecting}>
@@ -74,16 +87,29 @@
 
     {#if form?.error}<p class="auth-error" role="alert">{form.error}</p>{/if}
 
-    <p class="auth-links"><a href="/terms">서비스 이용약관</a><a href="/privacy">개인정보처리방침</a></p>
+    <p class="auth-links">가입 시 다음 단계에서 <a href="/terms">서비스 이용약관</a>과 <a href="/privacy">개인정보처리방침</a> 동의를 직접 확인합니다.</p>
 </section>
+<p class="sub-note">별도 비밀번호 없이 소셜 계정으로 로그인합니다.</p>
+</div>
 
 <style>
-    .auth-card { display: grid; gap: var(--sp-5); width: min(100%, 440px); margin-inline: auto; padding: var(--sp-8); }
-    header { display: grid; gap: var(--heading-gap); }
-    header p, .auth-links { color: var(--text-muted); font-size: var(--text-body-sm); }
-    .favorite { overflow-wrap: anywhere; }
-    .favorite strong { color: var(--text-strong); }
-    header a { font-size: 14px; font-weight: 600; color: var(--text-accent); width: fit-content; }
+    .auth-wrap { display: grid; gap: var(--sp-3); width: min(100%, 440px); margin-inline: auto; }
+    .auth-card { display: grid; gap: var(--sp-5); padding: var(--sp-8); }
+    header { display: grid; gap: var(--sp-3); }
+    .lead { color: var(--text-muted); font-size: var(--text-body-sm); line-height: 1.55; }
+    .ctx-box {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3);
+        padding: var(--sp-3) var(--sp-4);
+        background: var(--accent-tint); border: 1px solid var(--accent-border); border-radius: var(--r-2);
+    }
+    .ctx-copy { display: grid; gap: 2px; min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
+    .ctx-eyebrow { font-size: var(--text-xs); font-weight: 600; color: var(--text-accent); }
+    .ctx-title { color: var(--text-strong); font-size: var(--text-body-sm); font-weight: var(--w-heading); }
+    .ctx-copy p { color: var(--text-muted); font-size: var(--text-caption); line-height: 1.45; margin-top: 2px; }
+    .ctx-back {
+        font-size: var(--text-caption); font-weight: 600; color: var(--text-accent);
+        white-space: nowrap; text-decoration: underline; text-underline-offset: 3px;
+    }
     .socials { display: grid; gap: var(--sp-2); }
     .social-btn {
         display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center;
@@ -98,7 +124,12 @@
     .naver { color: #102718; background: #03c75a; }
     .google { color: #1f1f1f; background: #fff; border-color: #747775; }
     .auth-error { padding: var(--sp-3); color: var(--danger); background: var(--danger-bg); border-radius: var(--r-2); font-size: var(--text-body-sm); }
-    .auth-links { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); font-size: var(--text-caption); }
-    .auth-links a:hover { color: var(--text-accent); text-decoration: underline; }
-    @media (max-width: 800px) { .auth-card { padding: var(--sp-5); } }
+    .auth-links {
+        padding-top: var(--sp-4); border-top: var(--border-hair);
+        color: var(--text-muted); text-align: center; line-height: 1.6; font-size: var(--text-caption);
+    }
+    .auth-links a { color: var(--text-strong); text-decoration: underline; text-underline-offset: 3px; }
+    .auth-links a:hover { color: var(--text-accent); }
+    .sub-note { color: var(--text-muted); text-align: center; font-size: var(--text-caption); }
+    @media (max-width: 768px) { .auth-card { padding: var(--sp-5); } }
 </style>

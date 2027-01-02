@@ -2,12 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import { Modal } from '$lib/components/eh';
 
-	let { element = $bindable(), onclose, children, footer }: {
+	interface Props {
 		element?: HTMLDivElement;
 		onclose: () => void;
 		children: Snippet;
 		footer: Snippet;
-	} = $props();
+	}
+
+	let { element = $bindable(), onclose, children, footer }: Props = $props();
 </script>
 
 <div class="conditions-sheet" bind:this={element}>

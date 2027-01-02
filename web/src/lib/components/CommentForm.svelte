@@ -1,22 +1,24 @@
 <script lang="ts">
     import { invalidateAll } from '$app/navigation';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import { clientApiFetch, ClientApiError } from '$lib/api.client';
     import type { CommentCreateResponse } from '$lib/types';
+
+    interface Props {
+        commentEndpoint: string;
+        parentId?: number | null;
+        onCancel?: (() => void) | null;
+        placeholder?: string;
+    }
 
     let {
         commentEndpoint,
         parentId = null,
         onCancel = null,
         placeholder = '댓글을 입력하세요...'
-    }: {
-        commentEndpoint: string;
-        parentId?: number | null;
-        onCancel?: (() => void) | null;
-        placeholder?: string;
-    } = $props();
+    }: Props = $props();
 
-    let isLoggedIn = $derived(!!$page.data.user);
+    let isLoggedIn = $derived(!!page.data.user);
 
     let nickname = $state('');
     let content = $state('');
@@ -25,7 +27,7 @@
     let isSubmitting = $state(false);
     let errors = $state<Record<string, string>>({});
 
-    const draftKey = $derived(`comment:${$page.data.user?.id ?? 'guest'}:${commentEndpoint}:${parentId ?? 'root'}`);
+    const draftKey = $derived(`comment:${page.data.user?.id ?? 'guest'}:${commentEndpoint}:${parentId ?? 'root'}`);
 
     $effect(() => {
         const key = draftKey;
@@ -180,11 +182,11 @@
         min-height: 42px;
         border: 1px solid var(--line-control);
         border-radius: var(--r-2);
-        background: var(--arena-paper);
+        background: var(--paper-0);
         padding: 8px 12px;
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 13px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         appearance: none;
         -webkit-appearance: none;
     }
@@ -193,11 +195,11 @@
         border-color: var(--text-accent);
     }
     .text-input::placeholder {
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
     }
     .text-input.error,
     .textarea.error {
-        border-color: var(--arena-urgent);
+        border-color: var(--danger);
     }
 
     .textarea {
@@ -206,12 +208,12 @@
         resize: vertical;
         border: 1px solid var(--line-control);
         border-radius: var(--r-2);
-        background: var(--arena-paper);
+        background: var(--paper-0);
         padding: 10px 12px;
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 14px;
         line-height: 1.55;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         appearance: none;
         -webkit-appearance: none;
     }
@@ -220,7 +222,7 @@
         border-color: var(--text-accent);
     }
     .textarea::placeholder {
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
     }
 
     .action-row {
@@ -231,9 +233,9 @@
         gap: 12px;
     }
     .counter {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
-        color: var(--arena-ink-mute);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        color: var(--text-faint);
         letter-spacing: 1px;
     }
     .action-buttons {
@@ -242,9 +244,9 @@
         gap: 8px;
     }
     .btn {
-        border: 1px solid var(--arena-ink);
+        border: 1px solid var(--text-strong);
         padding: 7px 14px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 1px;
         text-transform: uppercase;
@@ -252,34 +254,34 @@
         line-height: 1.4;
     }
     .btn.primary {
-        background: var(--arena-ink);
-        color: var(--arena-paper);
+        background: var(--text-strong);
+        color: var(--paper-0);
     }
     .btn.primary:hover:not(:disabled) {
-        background: var(--arena-ink-soft);
+        background: var(--text-muted);
     }
     .btn.primary:disabled {
         opacity: 0.4;
         cursor: not-allowed;
     }
     .btn.ghost {
-        background: var(--arena-paper);
-        color: var(--arena-ink);
-        border-color: var(--arena-line);
+        background: var(--paper-0);
+        color: var(--text-strong);
+        border-color: var(--line);
     }
     .btn.ghost:hover {
         border-color: var(--text-accent);
     }
 
     .error-box {
-        border: 1px solid var(--arena-urgent);
-        background: color-mix(in oklch, var(--arena-urgent), transparent 90%);
+        border: 1px solid var(--danger);
+        background: color-mix(in oklch, var(--danger), transparent 90%);
         padding: 8px 12px;
     }
     .error-box p {
         margin: 0;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
-        color: var(--arena-urgent);
+        color: var(--danger);
     }
 </style>

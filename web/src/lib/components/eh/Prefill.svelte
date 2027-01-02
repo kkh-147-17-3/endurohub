@@ -4,13 +4,15 @@
 	// Interactive "auto-fill from most recent record" bar (v2 Tools design).
 	// Shows the signed-in user's latest running record and restores the tool
 	// inputs to it on demand via the "적용" action.
+	interface Props {
+		label: string;
+		onApply: () => void;
+	}
+
 	let {
 		label,
 		onApply,
-	}: {
-		label: string;
-		onApply: () => void;
-	} = $props();
+	}: Props = $props();
 </script>
 
 <div class="prefill">

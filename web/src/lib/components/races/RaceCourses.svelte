@@ -3,15 +3,18 @@
 	import { formatDate } from '$lib/date';
 	import { courseDistanceDetail, courseLabel, feeText } from '$lib/race-compare';
 
-	let { courses, startTime, showStart, showFee = true }: {
+	interface Props {
 		courses: Distance[];
 		startTime?: string | null;
 		showStart: boolean;
 		showFee?: boolean;
-	} = $props();
+	}
+
+	let { courses, startTime, showStart, showFee = true }: Props = $props();
 
 	const hasCutoff = $derived(courses.some((course) => course.cutoff?.trim()));
 	const hasFee = $derived(showFee && courses.some((course) => course.fee != null));
+	const colCount = $derived(1 + Number(showStart) + Number(hasCutoff) + Number(hasFee));
 </script>
 
 <div class="guide" class:detailed={hasCutoff} class:pair={!hasCutoff && showStart !== hasFee}>
@@ -60,8 +63,8 @@
 				</tr>
 				{#if course.selectableDays?.length}
 					<tr>
-						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
-							<dl aria-label={label + ' 참가일과 출발 시간'}>
+						<td colspan={colCount}>
+							<dl aria-label={`${label} 참가일과 출발 시간`}>
 								<div>
 									<dt>참가일 선택</dt>
 									<dd class="eh-data">
@@ -78,8 +81,8 @@
 				{/if}
 				{#if course.feeOptions?.length && !inlineOption}
 					<tr>
-						<td colspan={1 + Number(showStart) + Number(hasCutoff) + Number(hasFee)}>
-							<dl aria-label={label + ' 참가 조건별 요금'}>
+						<td colspan={colCount}>
+							<dl aria-label={`${label} 참가 조건별 요금`}>
 								{#each course.feeOptions as option}
 									<div>
 										<dt>{option.name}</dt>
@@ -103,7 +106,6 @@
 	dl dd + dd { grid-column: 1 / -1; color: var(--text-muted); }
 	dl .eh-data { font-weight: var(--w-heading); }
 	.guide { container-type: inline-size; }
-	.pair table { max-width: 27rem; }
 	table {
 		width: 100%; border-spacing: 0; border-collapse: separate;
 		color: var(--text-body); font-size: var(--text-body-sm); line-height: 1.5;
@@ -128,6 +130,7 @@
 		color: var(--text-muted); font-size: var(--text-caption); font-weight: var(--w-body);
 	}
 	.time { width: 20%; }
+	.time.start:not(.missing) { color: var(--text-accent); font-weight: 700; }
 	.time span { display: none; }
 	.fee { width: 1%; text-align: right; white-space: nowrap; }
 	@container (max-width: 520px) {

@@ -9,18 +9,20 @@
     import CommentForm from './CommentForm.svelte';
     import CommentItem from './CommentItem.svelte';
 
-    let { comment, commentEndpoint, isReply = false }: {
+    interface Props {
         comment: CommentBase;
         commentEndpoint: string;
         isReply?: boolean;
-    } = $props();
+    }
+
+    let { comment, commentEndpoint, isReply = false }: Props = $props();
 
     let isOwner = $derived(!!comment.isOwner);
 
     let showReplyForm = $state(false);
     let showEditForm = $state(false);
     const uid = $props.id();
-    const errorId = uid + '-delete-error';
+    const errorId = `${uid}-delete-error`;
     let showDeleteModal = $state(false);
     let deletePassword = $state('');
     let deleteError = $state('');
@@ -154,10 +156,10 @@
                 readonly={isSubmitting}
                 error={!!errors.content}
                 aria-invalid={!!errors.content}
-                aria-describedby={errors.content ? uid + '-content-error' : undefined}
+                aria-describedby={errors.content ? `${uid}-content-error` : undefined}
                 oninput={() => { delete errors.content; }}
             />
-            {#if errors.content}<p class="err-msg" id={uid + '-content-error'} role="alert">{errors.content}</p>{/if}
+            {#if errors.content}<p class="err-msg" id={`${uid}-content-error`} role="alert">{errors.content}</p>{/if}
             {#if !isOwner}
                 <Field
                     type="password"
@@ -168,10 +170,10 @@
                     readonly={isSubmitting}
                     error={!!errors.password}
                     aria-invalid={!!errors.password}
-                    aria-describedby={errors.password ? uid + '-password-error' : undefined}
+                    aria-describedby={errors.password ? `${uid}-password-error` : undefined}
                     oninput={() => { delete errors.password; }}
                 />
-                {#if errors.password}<p class="err-msg" id={uid + '-password-error'} role="alert">{errors.password}</p>{/if}
+                {#if errors.password}<p class="err-msg" id={`${uid}-password-error`} role="alert">{errors.password}</p>{/if}
             {/if}
             <div class="edit-actions">
                 <Button variant="secondary" size="sm" onclick={cancelEdit} disabled={isSubmitting}>취소</Button>

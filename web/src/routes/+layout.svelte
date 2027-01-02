@@ -5,7 +5,7 @@
 <script lang="ts">
     import '../app.css';
     import BrandLogo from '$lib/components/BrandLogo.svelte';
-    import { navigating, updated } from '$app/stores';
+    import { navigating, updated } from '$app/state';
     import { page } from '$app/state';
     import { afterNavigate, beforeNavigate } from '$app/navigation';
     import { onMount } from 'svelte';
@@ -58,7 +58,7 @@
 
     // The compare tool has its own share preview, even though filtered searches are noindex.
     const shareUrl = $derived(page.url.pathname === '/races' && page.url.searchParams.get('compare') === '1'
-        ? canonicalUrl + (canonicalUrl.includes('?') ? '&' : '?') + 'compare=1'
+        ? `${canonicalUrl}${canonicalUrl.includes('?') ? '&' : '?'}compare=1`
         : canonicalUrl);
 
     // Facet URLs (/races?sport=…, ?region=…, ?reset=1) get `noindex, follow`.
@@ -72,6 +72,12 @@
     // Sport keywords are served by the real landing pages (/running, /swimming, …).
     let excludeFromIndex = $derived(hasFacetParam(page.url) || page.data.emptyArchive === true
         || page.route.id === '/races/compare/[picks]');
+    // These pages declare their own noindex tag in their page head.
+    const NOINDEX_PAGE_ROUTES = new Set([
+        '/timeline', '/privacy', '/terms', '/mypage', '/mypage/favorites',
+        '/posts/create', '/posts/[id]/edit'
+    ]);
+    const pageDeclaresNoindex = $derived(NOINDEX_PAGE_ROUTES.has(page.route.id ?? ''));
 
     function allowedIndexParams(pathname: string): Set<string> {
         if (pathname === CALENDAR_PATH) return new Set(['month', 'year']);
@@ -157,7 +163,7 @@
 
 
     beforeNavigate((nav) => {
-        if ($updated && !nav.willUnload && nav.to?.url) {
+        if (updated.current && !nav.willUnload && nav.to?.url) {
             nav.cancel();
             location.href = nav.to.url.href;
         }
@@ -241,9 +247,10 @@
     });
 
     // Primary nav — mirrors the DS shell (대회 / 검색 / 시즌 / 커뮤니티 / 공지 / 도구).
+    const SPORT_PATHS = ['/running', '/swimming', '/cycling', '/triathlon', '/trail-running'];
     type NavItem = { id: string; href: string; label: string; match: (p: string) => boolean };
     const navItems: NavItem[] = $derived([
-        { id: 'home', href: '/', label: '대회', match: (p) => p === '/' || p.startsWith('/calendar') },
+        { id: 'home', href: '/', label: '대회', match: (p) => p === '/' || p.startsWith('/calendar') || SPORT_PATHS.some((s) => p === s || p.startsWith(`${s}/`)) },
         { id: 'search', href: searchHref, label: '검색', match: (p) => p.startsWith('/races') && !p.startsWith('/races/year') },
         { id: 'year', href: scheduleHref, label: `${scheduleYear} 대회`, match: (p) => p === scheduleHref },
         { id: 'season', href: '/timeline', label: '시즌', match: (p) => p.startsWith('/timeline') },
@@ -279,7 +286,7 @@
     const menuSection = $derived.by(() => {
         if (tabItems.some((tab) => tab.id === activeNavId)) return '';
         return navItems.find((item) => item.id === activeNavId)?.label
-            ?? otherMenuRoutes.find(({ href }) => currentPath === href || currentPath.startsWith(href + '/'))?.label
+            ?? otherMenuRoutes.find(({ href }) => currentPath === href || currentPath.startsWith(`${href}/`))?.label
             ?? '';
     });
 </script>
@@ -291,7 +298,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     {#if !errorPage && !bare && excludeFromIndex}
         <meta name="robots" content="noindex, follow" />
-    {:else if !errorPage && !bare}
+    {:else if !errorPage && !bare && !pageDeclaresNoindex}
         <link rel="canonical" href={canonicalUrl} />
     {/if}
     {#if googleAnalyticsId}
@@ -320,7 +327,7 @@
 
         <div class="eh-nav__right">
             {#if $guestFavorites.ids.length}
-                <a href="/mypage/favorites" class="saved-link" aria-label={'이 브라우저에 저장한 관심 대회 ' + $guestFavorites.ids.length + '개'}>
+                <a href="/mypage/favorites" class="saved-link" aria-label={`이 브라우저에 저장한 관심 대회 ${$guestFavorites.ids.length}개`}>
                     <span aria-hidden="true">♥</span> {$guestFavorites.ids.length}
                 </a>
             {:else}
@@ -370,7 +377,7 @@
 </header>
 {/if}
 
-<ProgressBar active={!!$navigating} />
+<ProgressBar active={!!navigating.to} />
 <ToastHost />
 
 {#if popupOpen && popupBanner && !errorPage && !bare}
@@ -391,7 +398,7 @@
         </div>
         <div class="eh-footer-cols">
             <div class="eh-footer-col">
-                <div class="eh-micro">RACES</div>
+                <div class="eh-micro">대회</div>
                 <!-- ?reset=1 은 서버에서도 필터바에서도 읽지 않는 잉여 파라미터였다.
                      facet 으로 분류돼 noindex 가 붙는데, 전 페이지 푸터에 걸린 링크라
                      대회 목록으로 가야 할 내부 링크가 통째로 noindex 로 새고 있었다. -->
@@ -401,11 +408,11 @@
                 <a href="/timeline">시즌 타임라인</a>
             </div>
             <div class="eh-footer-col">
-                <div class="eh-micro">SPORTS</div>
+                <div class="eh-micro">종목</div>
                 {#each sportLinks as s (s.href)}<a href={s.href}>{s.label}</a>{/each}
             </div>
             <div class="eh-footer-col">
-                <div class="eh-micro">TOOLS</div>
+                <div class="eh-micro">도구</div>
                 <a href="/tools/race-plan">구간표 만들기</a>
                 <a href="/tools/pace-calculator">페이스 계산기</a>
                 <a href="/tools/training-plan">훈련 플랜</a>
@@ -414,7 +421,7 @@
                 <a href="/running-terms">러닝 용어</a>
             </div>
             <div class="eh-footer-col">
-                <div class="eh-micro">SUPPORT</div>
+                <div class="eh-micro">안내</div>
                 <a href="/about">서비스 소개</a>
                 <a href="/terms">서비스 이용약관</a>
                 <a href="/privacy">개인정보처리방침</a>
@@ -427,7 +434,7 @@
         </div>
     </div>
     <div class="eh-footer-base eh-micro">
-        <span>© {currentYear} ENDUROHUB</span>
+        <span>© {currentYear} 엔듀로허브</span>
         <button type="button" class="theme-control" onclick={handleToggleTheme}>{theme === 'dark' ? '라이트 모드' : '다크 모드'}</button>
     </div>
 </footer>
@@ -580,7 +587,7 @@
         .eh-sheet__link:hover { background: var(--bg-section); }
     }
 
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
         .eh-footer-grid, .eh-footer-base { padding-inline: var(--container-pad-mobile); }
         .eh-nav__searchbtn { display: inline-flex; }
         .eh-nav__right .eh-btn { min-width: 44px; padding-inline: 7px; border-color: transparent; }

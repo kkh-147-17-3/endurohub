@@ -35,7 +35,7 @@ before(async () => {
                 ],
                 posts: [], notices: [],
                 calendarMonths: [{ year: archiveYear, month: 2 }, { year: archiveYear, month: 3 }],
-                calendarLastmod: { [archiveYear]: '2026-12-17', [archiveYear + '-02']: '2026-12-14' },
+                calendarLastmod: { [archiveYear]: '2026-12-17', [archiveYear + '-02']: '2026-12-14', 2020: '2026-12-10' },
             }));
             return true;
         }
@@ -126,6 +126,18 @@ test('unchanged sitemap revalidates without minting visitor sessions', async () 
         assert.equal(res.headers.get('etag'), etag);
         assert.equal((await res.text()).length === 0, res.status === 304);
     }
+});
+
+test('sitemap includes the public race plan tool', async () => {
+    const xml = await (await fetch(server.baseUrl + '/sitemap.xml')).text();
+    assert.match(xml, /<loc>https:\/\/www\.endurohub\.kr\/tools\/race-plan<\/loc>/);
+});
+
+test('sitemap lists populated years outside the monthly window without adding their months', async () => {
+    const xml = await (await fetch(server.baseUrl + '/sitemap.xml')).text();
+    assert.ok(xml.includes('<loc>https://www.endurohub.kr/races/year/2020</loc>'));
+    assert.ok(!xml.includes('year=2020</loc>'));
+    assert.ok(!xml.includes('/races/year/2021</loc>'));
 });
 
 test('a HEAD probe of a race is distinguished from a page view during SSR', async () => {

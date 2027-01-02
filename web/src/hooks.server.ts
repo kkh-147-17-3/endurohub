@@ -1,9 +1,10 @@
-import type { Handle } from '@sveltejs/kit';
+import { error, redirect, type Handle } from '@sveltejs/kit';
 import crypto from 'node:crypto';
 import * as Sentry from '@sentry/sveltekit';
 import { env } from '$env/dynamic/private';
 import { sequence } from '@sveltejs/kit/hooks';
 import { ADMIN_SECRET } from '$lib/env';
+import { djangoAdminNextUrl } from '$lib/server/admin-login';
 
 if (env.SENTRY_DSN) {
 	Sentry.init({
@@ -46,6 +47,14 @@ const appHandle: Handle = async ({ event, resolve }) => {
 
 	const adminToken = event.cookies.get('admin_token') || '';
 	event.locals.isAdmin = !!(ADMIN_SECRET && adminToken && adminToken === ADMIN_SECRET);
+
+	// Layout loads can be skipped by the client and run alongside page loads, so
+	// they cannot guard data. Stop here, before any load uses the admin token.
+	const routeId = event.route.id ?? '';
+	if (!event.locals.isAdmin && (routeId === '/admin' || routeId.startsWith('/admin/'))) {
+		if (routeId.startsWith('/admin/api/')) error(403, 'Forbidden');
+		redirect(303, `/dj-admin/login/?next=${encodeURIComponent(djangoAdminNextUrl(event.url))}`);
+	}
 
 	// Ensure anonymous session ID exists for analytics, and forward it to Django API
 	// on the same request (Set-Cookie reaches the browser only after the response,

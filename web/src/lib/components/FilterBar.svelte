@@ -1,6 +1,6 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import { onMount } from 'svelte';
     import { slide } from 'svelte/transition';
     import RangeSlider from 'svelte-range-slider-pips';
@@ -75,6 +75,21 @@
         presets.find(p => p.fromIdx === fromIdx && p.toIdx === toIdx)?.label ?? null
     );
 
+    interface Props {
+        sports: SportOption[];
+        regions: string[];
+        distanceCategories?: Record<string, DistanceCategory[]>;
+        selectedSport?: string[];
+        selectedRegion?: string[];
+        selectedStatus?: string[];
+        selectedName?: string | null;
+        selectedDistanceCategory?: string[];
+        selectedMonthFrom?: string | null;
+        selectedMonthTo?: string | null;
+        title?: string;
+        totalCount?: number;
+    }
+
     let {
         sports,
         regions,
@@ -88,20 +103,7 @@
         selectedMonthTo = null,
         title = '전체 대회',
         totalCount = 0
-    }: {
-        sports: SportOption[];
-        regions: string[];
-        distanceCategories?: Record<string, DistanceCategory[]>;
-        selectedSport?: string[];
-        selectedRegion?: string[];
-        selectedStatus?: string[];
-        selectedName?: string | null;
-        selectedDistanceCategory?: string[];
-        selectedMonthFrom?: string | null;
-        selectedMonthTo?: string | null;
-        title?: string;
-        totalCount?: number;
-    } = $props();
+    }: Props = $props();
 
     const statuses = [
         { value: 'registration_open', label: '접수중' },
@@ -491,44 +493,44 @@
 
 <style>
     .arena-filter {
-        background: var(--arena-paper);
-        border: 1px solid var(--arena-line);
+        background: var(--paper-0);
+        border: 1px solid var(--line);
         margin-bottom: 24px;
-        font-family: var(--arena-f-body);
-        color: var(--arena-ink);
+        font-family: var(--font-sans);
+        color: var(--text-strong);
     }
 
     /* ── Head ─────────────────────────── */
     .filter-head {
         padding: 18px 22px 14px;
-        border-bottom: 1px solid var(--arena-line-soft);
+        border-bottom: 1px solid var(--line);
     }
     .filter-kicker {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
         letter-spacing: 2px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         text-transform: uppercase;
         margin-bottom: 8px;
     }
     .filter-title {
-        font-family: var(--arena-f-display);
+        font-family: var(--font-sans);
         font-size: clamp(22px, 3vw, 30px);
         font-weight: 700;
         letter-spacing: -0.5px;
         margin: 0;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         display: flex;
         align-items: baseline;
         gap: 12px;
         flex-wrap: wrap;
     }
     .filter-count {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 12px;
         font-weight: 400;
         letter-spacing: 1px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
 
     /* ── Search ─────────────────────────── */
@@ -536,33 +538,33 @@
         display: flex;
         gap: 0;
         padding: 14px 22px;
-        border-bottom: 1px solid var(--arena-line-soft);
+        border-bottom: 1px solid var(--line);
     }
     .filter-input {
         flex: 1;
         min-width: 0;
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper);
+        border: 1px solid var(--line);
+        background: var(--paper-0);
         padding: 10px 14px;
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 14px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         border-right: none;
     }
     .filter-input:focus {
         outline: none;
-        border-color: var(--arena-ink);
-        background: var(--arena-paper-alt);
+        border-color: var(--text-strong);
+        background: var(--paper-50);
     }
     .filter-input::placeholder {
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
     }
     .filter-submit {
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        border: 1px solid var(--arena-ink);
+        background: var(--text-strong);
+        color: var(--paper-0);
+        border: 1px solid var(--text-strong);
         padding: 10px 18px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 12px;
         letter-spacing: 1px;
         cursor: pointer;
@@ -570,7 +572,7 @@
         white-space: nowrap;
     }
     .filter-submit:hover {
-        background: var(--arena-ink-soft);
+        background: var(--text-muted);
     }
 
     /* ── Quick row ─────────────────────────── */
@@ -582,10 +584,10 @@
         gap: 10px 12px;
     }
     .filter-label {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
         letter-spacing: 1.5px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         text-transform: uppercase;
     }
     .filter-chips {
@@ -598,11 +600,11 @@
         min-width: 0;
     }
     .filter-chip {
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper);
-        color: var(--arena-ink);
+        border: 1px solid var(--line);
+        background: var(--paper-0);
+        color: var(--text-strong);
         padding: 6px 12px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 0.5px;
         cursor: pointer;
@@ -610,20 +612,20 @@
         line-height: 1.4;
     }
     .filter-chip:hover {
-        border-color: var(--arena-ink);
+        border-color: var(--text-strong);
     }
     .filter-chip.active {
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        border-color: var(--arena-ink);
+        background: var(--text-strong);
+        color: var(--paper-0);
+        border-color: var(--text-strong);
     }
     .filter-toggle {
         margin-left: auto;
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper-alt);
-        color: var(--arena-ink);
+        border: 1px solid var(--line);
+        background: var(--paper-50);
+        color: var(--text-strong);
         padding: 6px 12px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 0.5px;
         display: inline-flex;
@@ -633,24 +635,24 @@
         line-height: 1.4;
     }
     .filter-toggle:hover {
-        border-color: var(--arena-ink);
+        border-color: var(--text-strong);
     }
     .filter-toggle.active {
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        border-color: var(--arena-ink);
+        background: var(--text-strong);
+        color: var(--paper-0);
+        border-color: var(--text-strong);
     }
     .filter-toggle-arrow {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 14px;
         line-height: 1;
         opacity: 0.7;
     }
     .filter-toggle-badge {
-        background: var(--arena-accent);
-        color: var(--arena-ink);
+        background: var(--accent);
+        color: #fff;
         padding: 0 6px;
-        font-size: 10px;
+        font-size: var(--text-xs);
         font-weight: 700;
         letter-spacing: 0;
         line-height: 16px;
@@ -658,13 +660,13 @@
         text-align: center;
     }
     .filter-toggle.active .filter-toggle-badge {
-        background: var(--arena-accent);
+        background: var(--accent);
     }
 
     /* ── Active filters ─────────────────────────── */
     .filter-active {
         padding: 12px 22px;
-        border-top: 1px solid var(--arena-line-soft);
+        border-top: 1px solid var(--line);
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
@@ -674,19 +676,19 @@
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        border: 1px solid var(--arena-ink);
-        background: var(--arena-ink);
-        color: var(--arena-paper);
+        border: 1px solid var(--text-strong);
+        background: var(--text-strong);
+        color: var(--paper-0);
         padding: 4px 6px 4px 10px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 0.5px;
         cursor: pointer;
         line-height: 1.4;
     }
     .active-chip:hover {
-        background: var(--arena-ink-soft);
-        border-color: var(--arena-ink-soft);
+        background: var(--text-muted);
+        border-color: var(--text-muted);
     }
     .active-chip .x {
         display: inline-flex;
@@ -707,22 +709,22 @@
         margin-left: auto;
         background: transparent;
         border: none;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 1px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         cursor: pointer;
         text-transform: uppercase;
         padding: 4px 0;
     }
     .filter-clear:hover {
-        color: var(--arena-urgent);
+        color: var(--danger);
     }
 
     /* ── Expanded ─────────────────────────── */
     .filter-expanded {
         padding: 18px 22px 22px;
-        border-top: 1px solid var(--arena-line-soft);
+        border-top: 1px solid var(--line);
         display: flex;
         flex-direction: column;
         gap: 18px;
@@ -738,14 +740,14 @@
         align-items: baseline;
     }
     .filter-range {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 12px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         letter-spacing: 0.5px;
     }
     .filter-group-month {
-        background: var(--arena-paper-alt);
-        border: 1px solid var(--arena-line-soft);
+        background: var(--paper-50);
+        border: 1px solid var(--line);
         padding: 14px 16px 22px;
     }
     .month-range-slider {

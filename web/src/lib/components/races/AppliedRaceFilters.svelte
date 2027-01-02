@@ -2,12 +2,14 @@
 	import { filterFields, optionLabel, type FilterOptions, type Selection } from '$lib/race-filter-options';
 	import RemoveFilter from './RemoveFilter.svelte';
 
-	let { options, selected, fallback, onchange }: {
+	interface Props {
 		options: FilterOptions;
 		selected: Selection;
 		fallback: HTMLElement | undefined;
 		onchange: (changes: Partial<Selection>) => Promise<void>;
-	} = $props();
+	}
+
+	let { options, selected, fallback, onchange }: Props = $props();
 	const fields = $derived(filterFields(options, selected));
 </script>
 

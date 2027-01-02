@@ -10,14 +10,16 @@
 	import RaceFilterSheet from './RaceFilterSheet.svelte';
 
 	type Filters = RaceListResponse['applied'];
-	let { filters, applied, count, period, nameDraft, comparing, onapply, onclose }:
-		Pick<RaceListResponse, 'filters' | 'applied' | 'count'> & {
-			period: SearchPeriod;
-			nameDraft: string;
-			comparing: boolean;
-			onapply: (target: string | null, name: string) => Promise<void>;
-			onclose: () => void;
-		} = $props();
+
+	interface Props extends Pick<RaceListResponse, 'filters' | 'applied' | 'count'> {
+		period: SearchPeriod;
+		nameDraft: string;
+		comparing: boolean;
+		onapply: (target: string | null, name: string) => Promise<void>;
+		onclose: () => void;
+	}
+
+	let { filters, applied, count, period, nameDraft, comparing, onapply, onclose }: Props = $props();
 
 	// Each opening owns its choices. Dismissal unmounts them without touching the current search.
 	let draft = $state(untrack(() => ({ ...applied, name: nameDraft.trim() })));
@@ -64,7 +66,8 @@
 		const next = changeSearchFilters(draft, changes);
 		draft = { ...next, name: next.name ?? '' };
 		if (next.monthFrom || next.monthTo) draftPeriod = 'range';
-		else if (draftPeriod === 'range' || next.status.includes('finished')) draftPeriod = 'all';
+		else if (next.status.includes('finished')) draftPeriod = 'all';
+		else if (draftPeriod === 'range') draftPeriod = 'upcoming';
 	}
 
 	function choosePeriod(next: 'all' | 'upcoming') {
@@ -74,14 +77,14 @@
 
 	function reset() {
 		draft = { name: '', region: [], sport: [], distanceCategory: [], status: [], monthFrom: null, monthTo: null };
-		draftPeriod = 'all';
+		draftPeriod = 'upcoming';
 		expanded = null;
 	}
 
 	const [year, month] = kstTodayStr().split('-').map(Number);
 	function monthAt(offset: number): string {
 		const date = new Date(year, month - 1 + offset, 1);
-		return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 	}
 	const currentMonth = monthAt(0);
 	const defaultMonths = Array.from({ length: 24 }, (_, i) => monthAt(i + 1 - month));
@@ -96,9 +99,9 @@
 		{ label: '이번 달', from: currentMonth, to: currentMonth },
 		{ label: '3개월', from: currentMonth, to: monthAt(2) },
 		{ label: '6개월', from: currentMonth, to: monthAt(5) },
-		{ label: '올해', from: year + '-01', to: year + '-12' },
-		{ label: '내년', from: (year + 1) + '-01', to: (year + 1) + '-12' },
-		{ label: '올해 1월부터', from: year + '-01', to: '' }
+		{ label: '올해', from: `${year}-01`, to: `${year}-12` },
+		{ label: '내년', from: `${year + 1}-01`, to: `${year + 1}-12` },
+		{ label: '올해 1월부터', from: `${year}-01`, to: '' }
 	]);
 </script>
 
@@ -139,7 +142,7 @@
 			</Button>
 		{:else}
 			<Button variant="signal" disabled={loading} onclick={showResults}>
-				<span aria-live="polite">{loading ? '결과 확인 중' : total ? '결과 ' + total.toLocaleString() + '개 보기' : '결과 보기'}</span>
+				<span aria-live="polite">{loading ? '결과 확인 중' : total ? `결과 ${total.toLocaleString()}개 보기` : '결과 보기'}</span>
 			</Button>
 		{/if}
 	{/snippet}

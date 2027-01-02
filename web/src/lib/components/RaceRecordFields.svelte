@@ -14,10 +14,8 @@
 </script>
 
 <script lang="ts">
-    let {
-        courses, course = $bindable(), hours = $bindable(), minutes = $bindable(), seconds = $bindable(),
-        publish = $bindable(), personalBest = $bindable(), review = false, errors = {},
-    }: {
+    import Select from '$lib/components/eh/Select.svelte';
+    interface Props {
         courses: { code: string; label: string }[];
         course: string;
         hours: number | undefined;
@@ -27,7 +25,12 @@
         personalBest?: boolean;
         review?: boolean;
         errors?: Record<string, string[]>;
-    } = $props();
+    }
+
+    let {
+        courses, course = $bindable(), hours = $bindable(), minutes = $bindable(), seconds = $bindable(),
+        publish = $bindable(), personalBest = $bindable(), review = false, errors = {},
+    }: Props = $props();
 
     const id = $props.id();
     const invalidTime = $derived(finishTimeError(hours, minutes, seconds));
@@ -39,19 +42,10 @@
 <div class="record-fields">
     <div class="eh-select-wrap">
         <label class="field-label" for="{id}-course">종목 / 코스</label>
-        <span class="eh-select-control">
-            <select id="{id}-course" class="eh-select" name="course_code" required bind:value={course}
-                aria-invalid={errors.course_code ? 'true' : undefined}
-                aria-describedby={errors.course_code ? id + '-course-error' : undefined}>
-                {#if courses.length > 1}<option value="" disabled>완주한 종목을 선택해주세요</option>{/if}
-                {#each courses as item (item.code)}
-                    <option value={item.code}>{item.label}</option>
-                {/each}
-            </select>
-            <svg class="eh-select-wrap__chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m6 9 6 6 6-6" />
-            </svg>
-        </span>
+        <Select id={`${id}-course`} name="course_code" required bind:value={course}
+            aria-invalid={errors.course_code ? 'true' : undefined}
+            aria-describedby={errors.course_code ? `${id}-course-error` : undefined}
+            options={[...(courses.length > 1 ? [{ value: '', label: '완주한 종목을 선택해주세요', disabled: true }] : []), ...courses.map(item => ({ value: item.code, label: item.label }))]} />
         {#if errors.course_code}
             <p id="{id}-course-error" class="error" role="alert">{errors.course_code[0]}</p>
         {/if}
@@ -94,7 +88,7 @@
         <label class="option">
             <input type="checkbox" bind:checked={publish} required={review}
                 aria-invalid={publishError ? 'true' : undefined}
-                aria-describedby={publishError ? id + '-publish-error' : undefined} />
+                aria-describedby={publishError ? `${id}-publish-error` : undefined} />
             <span>
                 {review ? '닉네임과 완주 기록 공개에 동의합니다 (필수)' : '닉네임과 완주 기록 공개'}
                 <small>{review ? '기록은 리뷰, 대회 기록표와 홈에 공개됩니다. 기록을 숨기거나 삭제해도 닉네임과 리뷰 내용은 남습니다.' : '선택하면 대회 기록표, 홈과 작성한 리뷰에 표시됩니다. 해제해도 닉네임과 리뷰 내용은 남습니다.'}</small>
@@ -149,8 +143,8 @@
     .option input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
     .option small { display: block; color: var(--text-muted); font-size: var(--text-caption); font-weight: var(--w-body); margin-top: var(--sp-1); }
     .error { color: var(--danger); font-size: var(--text-caption); }
-    [aria-invalid="true"] { border-color: var(--danger); }
+    :global(.eh-select[aria-invalid="true"]), [aria-invalid="true"] { border-color: var(--danger); }
     @media (max-width: 600px) {
-        .eh-input, .eh-select { font-size: 16px; }
+        .eh-input, :global(.eh-select) { font-size: 16px; }
     }
 </style>

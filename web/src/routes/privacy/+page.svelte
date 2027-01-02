@@ -145,7 +145,7 @@
 
 <style>
     .page-wrap {
-        background: var(--arena-paper);
+        background: var(--paper-0);
         padding: 56px 24px 80px;
     }
     .page-shell {
@@ -162,7 +162,7 @@
         flex-direction: column;
         gap: 14px;
         padding-bottom: 32px;
-        border-bottom: 1px solid var(--arena-line);
+        border-bottom: 1px solid var(--line);
     }
     .head-row {
         display: flex;
@@ -174,33 +174,33 @@
         display: inline-flex;
         align-items: baseline;
         gap: 8px;
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         letter-spacing: 1px;
     }
     .meta-key {
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
         text-transform: uppercase;
     }
     .meta-val {
-        color: var(--arena-ink);
+        color: var(--text-strong);
         font-weight: 600;
         letter-spacing: 0.5px;
     }
     .page-title {
-        font-family: var(--arena-f-display);
+        font-family: var(--font-sans);
         font-size: 52px;
         font-weight: 700;
         letter-spacing: -2px;
         line-height: 1;
         margin: 0;
-        color: var(--arena-ink);
+        color: var(--text-strong);
     }
     .page-lead {
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 15px;
         line-height: 1.6;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         margin: 0;
         max-width: 56ch;
         word-break: keep-all;
@@ -212,11 +212,11 @@
         display: flex;
         flex-direction: column;
         gap: 0;
-        border-top: 1px solid var(--arena-line);
+        border-top: 1px solid var(--line);
     }
     .policy-section {
         padding: 28px 0;
-        border-bottom: 1px solid var(--arena-line-soft);
+        border-bottom: 1px solid var(--line);
         scroll-margin-top: 80px;
     }
     .policy-section:last-child {
@@ -229,7 +229,7 @@
         margin-bottom: 14px;
     }
     .sec-num {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 1.5px;
@@ -237,11 +237,11 @@
         flex-shrink: 0;
     }
     .sec-title {
-        font-family: var(--arena-f-display);
+        font-family: var(--font-sans);
         font-size: 20px;
         font-weight: 700;
         letter-spacing: -0.4px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         margin: 0;
     }
     .sec-body {
@@ -256,10 +256,10 @@
         }
     }
     .sec-paragraph {
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 14px;
         line-height: 1.75;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         margin: 0;
         word-break: keep-all;
     }
@@ -272,10 +272,10 @@
         gap: 6px;
     }
     .sec-list li {
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 14px;
         line-height: 1.6;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         word-break: keep-all;
     }
 
@@ -284,20 +284,20 @@
         align-items: center;
         gap: 12px;
         padding: 10px 14px;
-        background: var(--arena-paper-alt);
-        border: 1px solid var(--arena-line);
+        background: var(--paper-50);
+        border: 1px solid var(--line);
         align-self: flex-start;
     }
     .contact-key {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
         letter-spacing: 1.5px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
     .contact-val {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 13px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         text-decoration: none;
         font-weight: 600;
     }

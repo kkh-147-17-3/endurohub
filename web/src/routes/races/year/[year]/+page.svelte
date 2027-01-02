@@ -17,7 +17,7 @@
     const scheduleOgYears = [2025, 2026, 2027, 2028];
     const ogImage = $derived(
         scheduleOgYears.includes(year)
-            ? '/images/og-schedule-' + year + '.png'
+            ? `/images/og-schedule-${year}.png`
             : '/images/og-calendar.png'
     );
 </script>
@@ -33,4 +33,4 @@
     image={ogImage}
 />
 
-<YearSchedule {year} {overview} racesByMonth={data.races} referenceDate={data.referenceDate} publicMonths={data.publicMonths} />
+<YearSchedule {year} {overview} racesByMonth={data.races} referenceDate={data.referenceDate} publicMonths={data.publicMonths} archiveYears={data.archiveYears} />

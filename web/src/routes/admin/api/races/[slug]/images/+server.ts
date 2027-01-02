@@ -15,7 +15,7 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 	requireAdmin(cookies);
 	// Forward multipart body as-is.
 	const incoming = await request.formData();
-	const res = await fetch(`${apiBase()}/admin/races/${params.slug}/images/`, {
+	const res = await fetch(`${apiBase()}/admin/races/${encodeURIComponent(params.slug)}/images/`, {
 		method: 'POST',
 		headers: {
 			'Authorization': `Bearer ${ADMIN_SECRET}`,
@@ -31,7 +31,7 @@ export const DELETE: RequestHandler = async ({ params, url, cookies }) => {
 	requireAdmin(cookies);
 	const kind = url.searchParams.get('kind') || '';
 	const path = url.searchParams.get('path') || '';
-	const target = `${apiBase()}/admin/races/${params.slug}/images/?kind=${encodeURIComponent(kind)}&path=${encodeURIComponent(path)}`;
+	const target = `${apiBase()}/admin/races/${encodeURIComponent(params.slug)}/images/?kind=${encodeURIComponent(kind)}&path=${encodeURIComponent(path)}`;
 	const res = await fetch(target, {
 		method: 'DELETE',
 		headers: {
@@ -46,7 +46,7 @@ export const DELETE: RequestHandler = async ({ params, url, cookies }) => {
 export const PUT: RequestHandler = async ({ params, request, cookies }) => {
 	requireAdmin(cookies);
 	const body = await request.text();
-	const res = await fetch(`${apiBase()}/admin/races/${params.slug}/images/`, {
+	const res = await fetch(`${apiBase()}/admin/races/${encodeURIComponent(params.slug)}/images/`, {
 		method: 'PUT',
 		headers: {
 			'Authorization': `Bearer ${ADMIN_SECRET}`,

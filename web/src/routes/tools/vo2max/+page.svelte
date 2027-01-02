@@ -36,7 +36,7 @@
 			<h2 id="vdot-result" class="eh-h2">계산 결과</h2>
 			{#if valid}
 				<StatBlock label="VDOT" value={v.toFixed(1)} size="lg" accent />
-				<p class="tool-note">입력한 {km}km 완주 기록으로 계산한 수행 지수입니다.</p>
+				<p class="tool-note">입력한 {STD_DISTANCES.find((distance) => Math.abs(distance.km - km) < 0.01)?.label ?? `${km}km`} 완주 기록으로 계산한 수행 지수입니다.</p>
 				<table class="tool-table">
 					<caption class="eh-h3">같은 VDOT의 거리별 참고 기록</caption>
 					<thead><tr><th scope="col">거리</th><th scope="col">동등 기록</th><th scope="col">평균 페이스</th></tr></thead>

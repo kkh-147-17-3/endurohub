@@ -8,24 +8,26 @@
 	import { SPORT_LANDINGS, sportMetadata, type SportLandingContent } from '$lib/seo/sport-landing';
 	import type { Race } from '$lib/types';
 
+	interface Props {
+		content: SportLandingContent;
+		races: Race[];
+		total: number;
+		openTotal: number | null;
+		appUrl: string;
+	}
+
 	let {
 		content,
 		races,
 		total,
 		openTotal,
 		appUrl,
-	}: {
-		content: SportLandingContent;
-		races: Race[];
-		total: number;
-		openTotal: number | null;
-		appUrl: string;
-	} = $props();
+	}: Props = $props();
 
 	const sportTabs = SPORT_LANDINGS.map(({ sport, label, path }) => ({ id: sport, label, href: path }));
-	const longList = $derived(races.length >= 6);
+	const longList = $derived(races.length > 0);
 	const openFilterCount = $derived(openTotal && openTotal < total ? openTotal : null);
-	const searchUrl = $derived('/races?sport=' + content.sport);
+	const searchUrl = $derived(`/races?sport=${content.sport}`);
 	const pageUrl = $derived(`${appUrl}${content.path}`);
 	const { title, description } = $derived(sportMetadata(content, races));
 
@@ -82,7 +84,7 @@
 
 <ShareMeta title={title} {description} image={content.ogImage} imageAlt={content.h1} />
 
-<div class="v-container eh-page">
+<div class="v-container eh-page sport-page">
 	<header class="eh-page-head">
 		<div class="intro">
 			<h1 class="eh-h1">{content.h1}</h1>
@@ -97,33 +99,34 @@
 	<div class="schedule" class:long-list={longList}>
 		<section aria-labelledby="upcoming">
 			<div class="section-heading">
-				<h2 id="upcoming" class="eh-h2">
-					다가오는 대회
-					{#if total > 0}<span class="eh-data">{total.toLocaleString('ko-KR')}개</span>{/if}
-				</h2>
-				{#if openFilterCount !== null}
-					<Button variant="secondary" size="sm" href={searchUrl + '&status=registration_open'}>
-						접수 중 {openFilterCount.toLocaleString('ko-KR')}개 보기
-					</Button>
-				{:else if races.length}
+				<div class="heading-left">
+					<h2 id="upcoming" class="eh-h2">
+						다가오는 {content.label}
+						{#if total > 0}<span class="eh-data">{total.toLocaleString('ko-KR')}개</span>{/if}
+					</h2>
+					{#if openFilterCount !== null}
+						<a class="open-pill eh-data" href={`${searchUrl}&status=registration_open`}>
+							접수 중 {openFilterCount.toLocaleString('ko-KR')}개 보기
+						</a>
+					{/if}
+				</div>
+				{#if races.length}
 					<Button variant="secondary" size="sm" href={searchUrl}>상세 검색</Button>
 				{/if}
 			</div>
 
 			{#if races.length}
-				<CalendarRaceList rows={races} showYear showSport={false} hideSingleCount />
-				{#if openFilterCount !== null || total > races.length}
-					<div class="more">
-						<Button variant="secondary" fullWidth
-							href={total > races.length ? searchUrl + '&period=upcoming&ordering=race_date' : searchUrl}>
-							{total > races.length ? '전체 ' + total.toLocaleString('ko-KR') + '개 대회 보기' : '상세 조건으로 대회 검색'}
-						</Button>
-					</div>
-				{/if}
+				<CalendarRaceList tabular narrowFallback rows={races} groupByDate={false} showYear showSport={false} hideSingleCount />
+				<div class="eh-panel schedule-foot">
+					<span>접수 마감 대회는 하단에 구분 표시됩니다.</span>
+					<a href={total > races.length ? `${searchUrl}&period=upcoming&ordering=race_date` : searchUrl}>
+						{total > races.length ? `전체 ${total.toLocaleString('ko-KR')}개 대회 보기` : '상세 조건으로 대회 검색'}
+					</a>
+				</div>
 			{:else}
 				<div class="eh-panel empty">
 					<p>아직 예정된 {content.label} 대회가 없습니다.</p>
-					<Button variant="secondary" href={searchUrl + '&period=all'}>전체 기간에서 찾기</Button>
+					<Button variant="secondary" href={`${searchUrl}&period=all`}>전체 기간에서 찾기</Button>
 				</div>
 			{/if}
 		</section>
@@ -196,20 +199,31 @@
 {/snippet}
 
 <style>
+	.sport-page { max-width: 1200px; }
 	.eh-page-head { align-items: center; gap: var(--sp-4); }
 	.intro { display: grid; gap: var(--heading-gap); }
 	.season { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
 	.season a { display: none; }
 	#distances { scroll-margin-top: calc(var(--header-height) + var(--sp-4)); }
 	.schedule, .guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
-	.section-heading, h2 {
+	.section-heading, .heading-left, h2 {
 		display: flex; flex-wrap: wrap; align-items: center; gap: var(--caption-gap);
 	}
 	.section-heading { justify-content: space-between; min-height: 34px; margin-bottom: var(--sp-3); }
+	.open-pill {
+		display: inline-flex; align-items: center; padding: 4px 11px; border-radius: var(--r-pill);
+		background: var(--accent); color: #fff; font-size: var(--text-xs); font-weight: 700; text-decoration: none;
+	}
+	.open-pill:hover { opacity: 0.92; }
+	.schedule-foot {
+		display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2);
+		margin-top: var(--sp-3); padding: 11px var(--sp-4); font-size: var(--text-xs); color: var(--text-muted);
+	}
+	.schedule-foot a { color: var(--text-accent); font-weight: 700; text-decoration: none; }
+	.schedule-foot a:hover { text-decoration: underline; }
 	h2 span, .note, small {
 		font-size: var(--text-caption); font-weight: var(--w-body); color: var(--text-muted); letter-spacing: var(--track-body);
 	}
-	.more { margin-top: var(--sp-3); }
 	.empty {
 		display: grid; justify-items: center; text-align: center; gap: var(--sp-4);
 		padding: var(--sp-8) var(--sp-4); color: var(--text-muted); font-size: var(--text-body-sm);
@@ -243,7 +257,7 @@
 		summary:hover, .guide a:hover { background: var(--paper-100); color: var(--text-accent); }
 	}
 
-	@media (min-width: 801px) {
+	@media (min-width: 769px) {
 		.eh-page-head { grid-template-columns: minmax(0, 1fr) auto; }
 		.guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		/* 한두 건뿐인 종목은 안내를 목록 아래에 두어 긴 빈 열이 생기지 않게 한다. */
@@ -253,7 +267,7 @@
 	@media (max-width: 960px) {
 		.eh-page-head { --tab-inline-padding: var(--sp-3); }
 	}
-	@media (max-width: 800px) {
+	@media (max-width: 768px) {
 		.season a {
 			display: inline-flex; flex: none; align-items: center; gap: var(--sp-1);
 			min-height: 44px; margin-block: -11px; font-size: var(--text-caption);

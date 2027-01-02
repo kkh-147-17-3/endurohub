@@ -9,18 +9,20 @@
 	import Season from '../routes/timeline/+page.svelte';
 	import { finishMetric, type TimelineRace } from './timeline-fixtures';
 
-	let { layout, today, races, scenario }: {
+	interface Props {
 		layout: LayoutData;
 		today: string;
 		races: TimelineRace[];
 		scenario?: 'empty' | 'unavailable';
-	} = $props();
+	}
+
+	let { layout, today, races, scenario }: Props = $props();
 
 	const firstUrl = page.url;
 	const year = $derived(Number(page.url.searchParams.get('year')) || layout.currentYear);
 	const unavailable = $derived(scenario === 'unavailable' && page.url === firstUrl);
 	const edits = $state<Record<string, TimelineRace>>({});
-	const selected = $derived(races.filter(r => r.raceDate?.startsWith(year + '-')));
+	const selected = $derived(races.filter(r => r.raceDate?.startsWith(`${year}-`)));
 	const personal = $derived(unavailable || !layout.user || scenario === 'empty' ? []
 		: selected.map(race => edits[race.slug] ?? race));
 	const suggestions = $derived(unavailable || layout.user ? [] : (year === layout.currentYear
@@ -53,6 +55,6 @@
 </script>
 
 <Season data={{
-	...layout, isAuthed: !!layout.user, seasonYear: year, latestYear: layout.currentYear + 1,
+	...layout, explicitYear: true, isAuthed: !!layout.user, seasonYear: year, latestYear: layout.currentYear + 1,
 	seasonToday: today, seasonUnavailable: unavailable, races: personal, publicRaces: suggestions
 }} />

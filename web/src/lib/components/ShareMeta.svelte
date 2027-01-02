@@ -2,14 +2,7 @@
 	import { page } from '$app/state';
 	import { shareImageUrl } from '$lib/og/urls';
 
-	let {
-		title,
-		description,
-		image = '/images/og-image.png',
-		imageAlt,
-		type = 'website',
-		customImage = false
-	}: {
+	interface Props {
 		title: string;
 		description: string;
 		image?: string;
@@ -17,7 +10,16 @@
 		type?: 'website' | 'article';
 		/** A validated absolute photo URL, without a known size or format. */
 		customImage?: boolean;
-	} = $props();
+	}
+
+	let {
+		title,
+		description,
+		image = '/images/og-image.png',
+		imageAlt,
+		type = 'website',
+		customImage = false
+	}: Props = $props();
 
 	const appUrl = $derived(page.data.appUrl || 'https://www.endurohub.kr');
 	const src = $derived(customImage ? image : shareImageUrl(appUrl, image));

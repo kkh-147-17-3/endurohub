@@ -15,8 +15,8 @@ export function raceListReturn(value: string | null | undefined): string | null 
 
 export function raceListLabel(source: string): string {
 	const sport = sportLists.get(source.split('?', 1)[0]);
-	if (sport) return sport + ' 대회로';
+	if (sport) return `${sport} 대회로`;
 	if (source.startsWith('/mypage/favorites')) return '관심 대회로';
 	const year = /^\/races\/year\/(\d{4})/.exec(source)?.[1];
-	return year ? year + '년 일정으로' : '검색 결과로';
+	return year ? `${year}년 일정으로` : '검색 결과로';
 }

@@ -52,14 +52,14 @@
 </div>
 
 <style>
-    .page-wrap { background: var(--arena-paper); padding: 56px 24px 80px; }
+    .page-wrap { background: var(--paper-0); padding: 56px 24px 80px; }
     .page-shell { max-width: 760px; margin: 0 auto; color: var(--text-body); }
     header { margin-bottom: 28px; }
     .head-row { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
     .head-row span { flex: none; padding-bottom: 9px; color: var(--text-faint); font-size: 12px; }
     h1 { margin: 0 0 12px; color: var(--text-strong); font-size: clamp(36px, 7vw, 64px); line-height: 1.05; letter-spacing: -.04em; }
     header p { margin: 0; color: var(--text-muted); }
-    section { scroll-margin-top: 80px; padding: 28px 0; border-bottom: 1px solid var(--arena-line); }
+    section { scroll-margin-top: 80px; padding: 28px 0; border-bottom: 1px solid var(--line); }
     h2 { margin: 0 0 12px; color: var(--text-strong); font-size: 18px; }
     p { margin: 0; line-height: 1.8; word-break: keep-all; }
     a { color: var(--text-strong); text-underline-offset: 3px; }

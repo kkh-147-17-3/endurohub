@@ -1,10 +1,12 @@
 <script lang="ts">
-	let { label, ariaLabel, onremove, fallback }: {
+	interface Props {
 		label: string;
 		ariaLabel?: string;
 		onremove: () => Promise<void>;
 		fallback: HTMLElement | undefined;
-	} = $props();
+	}
+
+	let { label, ariaLabel, onremove, fallback }: Props = $props();
 
 	async function remove(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const button = event.currentTarget;
@@ -20,7 +22,7 @@
 	}
 </script>
 
-<button type="button" aria-label={ariaLabel ?? label + ' 해제'} onclick={remove}>
+<button type="button" aria-label={ariaLabel ?? `${label} 해제`} onclick={remove}>
 	<span>{label}</span>
 	<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
 </button>

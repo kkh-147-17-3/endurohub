@@ -2,10 +2,15 @@
 	import type { Snippet } from 'svelte';
 	import { BADGE_LABELS, type DsBadgeStatus } from './meta';
 
+	interface Props {
+		status?: DsBadgeStatus;
+		children?: Snippet;
+	}
+
 	let {
 		status = 'open',
 		children
-	}: { status?: DsBadgeStatus; children?: Snippet } = $props();
+	}: Props = $props();
 </script>
 
 <span class="eh-badge eh-badge--{status}">
