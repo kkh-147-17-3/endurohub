@@ -620,6 +620,7 @@ class RaceAdminImageView(APIView):
             status=status.HTTP_201_CREATED,
         )
 
+    @transaction.atomic
     def delete(self, request: Request, slug: str) -> Response:
         data = cast("dict[str, Any]", request.data)
         kind = request.query_params.get('kind') or data.get('kind')
@@ -635,6 +636,7 @@ class RaceAdminImageView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
+        race = Race.objects.select_for_update().get(pk=race.pk)
         existing = list(getattr(race, cfg['field']) or [])
         if path not in existing:
             return Response(
@@ -644,10 +646,11 @@ class RaceAdminImageView(APIView):
         existing.remove(path)
         setattr(race, cfg['field'], existing)
         race.save(update_fields=[cfg['field'], 'updated_at'])
-        delete_upload(path)
+        transaction.on_commit(lambda: delete_upload(path))
         race.refresh_from_db()
         return Response({'images': self._serialize_images(race, cfg)})
 
+    @transaction.atomic
     def put(self, request: Request, slug: str) -> Response:
         data = cast("dict[str, Any]", request.data)
         kind = data.get('kind')
@@ -662,6 +665,7 @@ class RaceAdminImageView(APIView):
                 {'errors': {'paths': ['paths must be an array']}},
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
+        race = Race.objects.select_for_update().get(pk=race.pk)
         existing = set(getattr(race, cfg['field']) or [])
         if set(paths) != existing:
             return Response(

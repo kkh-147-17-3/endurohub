@@ -1242,7 +1242,7 @@ class RaceFavoriteToggleView(_AuthenticatedRaceView):
                 plan.delete()
             return Response({'success': True, 'favorited': False})
 
-        RaceFavorite.objects.create(user=user, race=race)
+        RaceFavorite.objects.get_or_create(user=user, race=race)
         _restore_saved_plans(user, [race.pk])
         return Response({'success': True, 'favorited': True})
 

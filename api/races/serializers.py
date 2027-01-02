@@ -150,7 +150,6 @@ class RaceSerializer(PublicRaceSerializer):
     is_registration_open = serializers.SerializerMethodField()
     is_verified = serializers.SerializerMethodField()
     verified_at = serializers.DateTimeField(read_only=True)
-    verified_by = serializers.CharField(read_only=True)
     url = serializers.SerializerMethodField()
     entry_fee = serializers.SerializerMethodField()
     is_favorited = serializers.SerializerMethodField()
@@ -169,7 +168,7 @@ class RaceSerializer(PublicRaceSerializer):
             'description', 'organizer', 'organizer_contact', 'organizer_email',
             'image_src', 'image_src_thumb', 'giveaways', 'course_image_srcs', 'giveaway_image_srcs',
             'view_count', 'days_until_race', 'days_until_registration_end',
-            'is_registration_open', 'is_verified', 'verified_at', 'verified_by',
+            'is_registration_open', 'is_verified', 'verified_at',
             'recap_url', 'ai_summary', 'url',
             'is_favorited',
             'weather_forecast',
@@ -424,7 +423,7 @@ class ReviewSerializer(serializers.ModelSerializer[Review]):
 
     def get_created_at_formatted(self, obj: Review) -> str:
         if obj.created_at:
-            return obj.created_at.strftime('%Y.%m.%d')
+            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d')
         return ''
 
 

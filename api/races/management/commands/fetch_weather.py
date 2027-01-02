@@ -231,8 +231,9 @@ class Command(BaseCommand):
                     )
                 self.stdout.write(base_line)
                 if not dry_run:
+                    # updated_at is the public edit date (sitemap), so a daily forecast leaves it alone.
                     race.weather_forecast = forecast
-                    race.save(update_fields=['weather_forecast', 'updated_at'])
+                    race.save(update_fields=['weather_forecast'])
                 updated += 1
 
         self.stdout.write('')

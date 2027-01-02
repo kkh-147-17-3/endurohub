@@ -55,6 +55,15 @@ data:
         "~*WPScan"                    "B";
     }
 
+    # ── 실제 접속자 주소 ─────────────────────────────────────────────────────────
+    # 호출 제한은 이 주소로 센다. X-Forwarded-For 앞부분은 접속자가 마음대로 쓸 수 있지만
+    # CF-Connecting-IP 는 Cloudflare 엣지가 항상 덮어쓴다. 헤더가 없으면(로컬 헬스체크,
+    # 컨테이너 간 호출) 직접 연결한 주소를 쓴다.
+    map $http_cf_connecting_ip $client_ip {
+        default $http_cf_connecting_ip;
+        ""      $remote_addr;
+    }
+
     map $http_authorization $req_has_auth {
         default   "";
         "~.+"     "A";
@@ -186,8 +195,8 @@ data:
         location /api/ {
             proxy_pass http://api:8000;
             proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $client_ip;
+            proxy_set_header X-Forwarded-For $client_ip;
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_read_timeout 120s;
         }
@@ -196,8 +205,8 @@ data:
         location /dj-admin/ {
             proxy_pass http://api:8000;
             proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $client_ip;
+            proxy_set_header X-Forwarded-For $client_ip;
             proxy_set_header X-Forwarded-Proto $scheme;
         }
 
@@ -238,8 +247,8 @@ data:
             add_header Cross-Origin-Resource-Policy $image_policy;
             add_header Vary $image_vary;
             proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $client_ip;
+            proxy_set_header X-Forwarded-For $client_ip;
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection "upgrade";
