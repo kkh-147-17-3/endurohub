@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import html
 import json
 import os
 import sys
@@ -288,7 +289,7 @@ def main():
         if time_remaining() < 5:
             print("Time limit: skipping remaining Telegram sends.")
             break
-        msg = f"🏃 새로운 대회 글\n\n<b>{post['title']}</b>\nby {post['author']}\n{post['url']}"
+        msg = f"🏃 새로운 대회 글\n\n<b>{html.escape(post['title'])}</b>\nby {html.escape(post['author'])}\n{html.escape(post['url'])}"
         ok = send_telegram(msg)
         if ok:
             sends_ok += 1
@@ -300,7 +301,7 @@ def main():
         time.sleep(0.4)
 
     if race_overflow:
-        summary = f"그 외 {len(race_overflow)}건 더 있음: {gallery_list_url}"
+        summary = f"그 외 {len(race_overflow)}건 더 있음: {html.escape(gallery_list_url)}"
         ok = send_telegram(summary)
         if ok:
             sends_ok += 1

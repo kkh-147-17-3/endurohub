@@ -422,9 +422,11 @@ class ReviewSerializer(serializers.ModelSerializer[Review]):
         return obj.likes.filter(ip_hash=ip_hash).exists()
 
     def get_created_at_formatted(self, obj: Review) -> str:
-        if obj.created_at:
-            return timezone.localtime(obj.created_at).strftime('%Y.%m.%d')
-        return ''
+        if obj.created_at is None:
+            return ''
+        # Legacy race_reviews.created_at timestamps without an offset already represent wall time.
+        created = timezone.localtime(obj.created_at) if timezone.is_aware(obj.created_at) else obj.created_at
+        return created.strftime('%Y.%m.%d')
 
 
 class HomeActivityRaceSerializer(PublicRaceSerializer):

@@ -241,13 +241,25 @@ class DailyTest(unittest.TestCase):
     def test_telegram_requires_real_ack(self):
         import seo_daily as seo
         import os
+        import urllib.error
         import urllib.request
-        with patch.dict(os.environ,TELEGRAM_CHAT_ID='fixed',TELEGRAM_BOT_TOKEN='fake'), \
+        with patch.dict(os.environ,TELEGRAM_CHAT_ID='fixed',TELEGRAM_BOT_TOKEN='fake-secret'), \
              patch('sys.stdin',io.StringIO('보고서')),patch.object(urllib.request,'urlopen') as post:
             post.return_value.__enter__.return_value = io.BytesIO(b'{"ok":false}')
-            with self.assertRaises(SystemExit):
+            stderr = io.StringIO()
+            with patch('sys.stderr', stderr), self.assertRaises(SystemExit):
                 exec(seo.TELEGRAM,{})
+            self.assertIn('invalid_ack', stderr.getvalue())
+            self.assertNotIn('fake-secret', stderr.getvalue())
             self.assertEqual(json.loads(post.call_args.args[0].data),dict(chat_id='fixed',text='보고서',disable_web_page_preview=True))
+            post.side_effect = urllib.error.HTTPError(
+                'https://api.telegram.org/botfake-secret/sendMessage', 400, 'Bad Request', {}, io.BytesIO(b''))
+            stderr = io.StringIO()
+            with patch('sys.stderr', stderr), self.assertRaises(SystemExit):
+                exec(seo.TELEGRAM,{})
+            self.assertIn('HTTP 400', stderr.getvalue())
+            self.assertNotIn('fake-secret', stderr.getvalue())
+            post.side_effect = None
             post.return_value.__enter__.return_value = io.BytesIO(b'{"ok":true,"result":{"message_id":111}}')
             exec(seo.TELEGRAM,{})
 

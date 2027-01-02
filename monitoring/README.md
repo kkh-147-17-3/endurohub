@@ -129,8 +129,10 @@ system_filesystem_usage_bytes
 
 ### 필수 설정 / 배포 후 확인
 
-1. **Telegram 환경변수**: 운영 `.env` 에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` 가
-   있어야 알림이 실제로 전송된다(없으면 규칙은 떠도 메시지 미발송).
+1. **Telegram 환경변수**: 운영 `.env` 에 `TELEGRAM_BOT_TOKEN` 이 있어야 알림이 실제로
+   전송된다(없으면 규칙은 떠도 메시지 미발송). `chatid` 는 Grafana 의 `${VAR}` 정수
+   변환 버그 때문에 `contactpoints.yaml` 에 문자열 리터럴로 직접 고정되어 있으므로,
+   수신 채팅방을 바꿀 때는 `.env` 의 `TELEGRAM_CHAT_ID` 와 함께 `contactpoints.yaml` 도 수정한다.
 2. **메트릭 이름 확인**: `rules.yaml` 의 `system_filesystem_utilization` /
    `container_memory_percent` 는 OTLP→Prometheus 변환으로 접미사가 다를 수 있다.
    Grafana metrics browser 에서 실제 이름 확인 후 `expr` 을 맞춘다.
