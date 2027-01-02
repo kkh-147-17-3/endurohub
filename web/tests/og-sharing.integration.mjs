@@ -65,7 +65,10 @@ async function metadata(path) {
         assert.ok(!Object.hasOwn(meta, key), path + ' duplicate ' + key);
         meta[key] = tag.match(/\bcontent="([^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
     }
-    if (!path.includes('?')) assert.ok(head.includes('rel="canonical" href="' + origin + path + '"'));
+    if (path === '/timeline') {
+        assert.match(head, /<meta name="robots" content="noindex/);
+        assert.doesNotMatch(head, /rel="canonical"/);
+    } else if (!path.includes('?')) assert.ok(head.includes('rel="canonical" href="' + origin + path + '"'));
     assert.equal(meta['og:url'], origin + path);
     assert.equal(meta['og:locale'], 'ko_KR');
     assert.equal(meta['og:site_name'], '엔듀로허브');

@@ -108,7 +108,7 @@
     {#if localRows.length}
         <CalendarRaceList rows={localRows} groupByDate={false} showYear panel={false}>
             {#snippet trailingAction(race)}
-                <button class="remove" disabled={importing} aria-label={race.title + ' 브라우저에서 삭제'} title="브라우저에서 삭제"
+                <button class="remove" disabled={importing} aria-label={`${race.title} 브라우저에서 삭제`} title="브라우저에서 삭제"
                     onclick={() => remove(ids.filter(id => (preview?.aliases[id] ?? id) === race.id))}>
                     <span aria-hidden="true"></span>
                 </button>
@@ -122,7 +122,7 @@
         <div class="navigation">
             <a class="back" href={user ? '/mypage' : '/races'}>{user ? '마이페이지' : '대회 검색'}</a>
             {#if comparing}
-                <span aria-live="polite">{selected ? selected + '개 선택' : '2~' + MAX_COMPARISONS + '개 선택'}</span>
+                <span aria-live="polite">{selected ? `${selected}개 선택` : `2~${MAX_COMPARISONS}개 선택`}</span>
                 <a href="/races?compare=1">검색에서 추가</a>
             {/if}
         </div>
@@ -156,7 +156,7 @@
                 <p>아래 대회를 {user.nickname || '현재 로그인한 회원'}님의 계정으로 옮깁니다. 이미 저장한 대회는 한 번만 남습니다.</p>
                 {@render localList()}
                 <button class="eh-btn eh-btn--signal eh-btn--md" disabled={importing} onclick={importToAccount}>
-                    {importing ? '옮기는 중' : localRows.length + '개 대회 계정으로 옮기기'}
+                    {importing ? '옮기는 중' : `${localRows.length}개 대회 계정으로 옮기기`}
                 </button>
             </section>
         {/if}
@@ -173,7 +173,7 @@
     {#if user && futureYears.length}
         <nav class="seasons" aria-label="저장한 대회의 다음 시즌">
             {#each futureYears as year (year)}
-                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={'/timeline?year=' + year}>{year}년 시즌 보기</a>
+                <a class="eh-btn eh-btn--sm eh-btn--secondary" href={`/timeline?year=${year}`}>{year}년 시즌 보기</a>
             {/each}
         </nav>
     {/if}
@@ -247,7 +247,7 @@
     @media (min-width: 701px) {
         .total { font-size: var(--font-size-body); font-weight: 500; }
     }
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
         .comparing { margin-bottom: var(--sp-2); }
     }
     @media (max-width: 440px) {
@@ -280,7 +280,7 @@
         text-wrap: balance;
     }
     .empty a { margin-top: var(--heading-gap); }
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
         .empty { padding: var(--sp-8) var(--sp-4); }
     }
     .message, .issue, .favorites > h2 { margin-bottom: var(--sp-3); }

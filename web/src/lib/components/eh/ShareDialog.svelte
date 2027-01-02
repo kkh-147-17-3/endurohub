@@ -1,12 +1,15 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
 	import Button from './Button.svelte';
-	let { open = $bindable(false), title, onkakao, oncopy }: {
+
+	interface Props {
 		open?: boolean;
 		title: string;
 		onkakao: () => void;
 		oncopy: () => void;
-	} = $props();
+	}
+
+	let { open = $bindable(false), title, onkakao, oncopy }: Props = $props();
 
 	function choose(action: () => void) {
 		open = false;

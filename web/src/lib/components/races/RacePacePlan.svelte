@@ -7,14 +7,17 @@
 	import { durationLabel, fmtTime, readRunningTime } from '$lib/tools';
 	import { matchesPlanDistance, type planCourses, planSplits, type PaceCard, type PlanGoal } from '$lib/tools/race-pace';
 	import type { Distance, Race } from '$lib/types';
+	import Select from '$lib/components/eh/Select.svelte';
 	import RunningTimeField from '../Tools/RunningTimeField.svelte';
 	import PaceCardActions from '../Tools/PaceCardActions.svelte';
 
-	let { race, courses, options }: {
+	interface Props {
 		race: Race;
 		courses: Distance[];
 		options: ReturnType<typeof planCourses>;
-	} = $props();
+	}
+
+	let { race, courses, options }: Props = $props();
 	const uid = $props.id();
 	let launch = $state<HTMLButtonElement>();
 	let open = $state(false);
@@ -92,8 +95,8 @@
 		const label = courseLabel(courses[course.index], course.index, courses);
 		return {
 			race: race.title, date: race.raceDate, start,
-			course: /\d\s*(?:km?|m|㎞|킬로|미터)/i.test(label) ? label : label + ' (' + km + ' km)',
-			pace: Math.floor(pace / 60) + ':' + String(pace % 60).padStart(2, '0'), goal: durationLabel(reading.seconds),
+			course: /\d\s*(?:km?|m|㎞|킬로|미터)/i.test(label) ? label : `${label} (${km} km)`,
+			pace: `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, '0')}`, goal: durationLabel(reading.seconds),
 			rows: rows.map(row => ({ ...row, elapsed: fmtTime(row.elapsed) })),
 			highlight
 		};
@@ -132,14 +135,7 @@
 				<div class="editor">
 					<div class="controls">
 						<div class="course">
-							<label class="eh-field">
-								<span class="eh-field__label">참가 코스</span>
-								<select class="eh-input" value={selection} onchange={(event) => selectCourse(Number(event.currentTarget.value))}>
-									{#each options as option, i}
-										<option value={i}>{courseLabel(courses[option.index], option.index, courses)}</option>
-									{/each}
-								</select>
-							</label>
+							<Select label="참가 코스" value={String(selection)} options={options.map((option, i) => ({ value: String(i), label: courseLabel(courses[option.index], option.index, courses) }))} onchange={(event) => selectCourse(Number((event.currentTarget as HTMLSelectElement).value))} />
 							<label class="eh-field">
 								<span class="eh-field__label">내 출발 시각</span>
 								<input class="eh-input" type="time" step={course.start.length > 5 ? 1 : 60} bind:value={start} />
@@ -161,9 +157,9 @@
 								{#each ['분', '초'] as unit, index}
 									{#if index === 1}<span aria-hidden="true">:</span>{/if}
 									<label>
-										<input class="eh-input" aria-label={'목표 페이스 ' + unit} inputmode="numeric"
+										<input class="eh-input" aria-label={`목표 페이스 ${unit}`} inputmode="numeric"
 											aria-invalid={paceError?.field === index}
-											aria-describedby={paceError?.field === index ? uid + '-error' : undefined}
+											aria-describedby={paceError?.field === index ? `${uid}-error` : undefined}
 											placeholder="00" maxlength={index ? 2 : undefined} value={parts[index]}
 											onfocus={e => e.currentTarget.select()} oninput={e => editPace(index, e.currentTarget)} />
 										<span>{unit}</span>
@@ -171,7 +167,7 @@
 								{/each}
 								<span>/km</span>
 							</div>
-							{#if paceError}<p class="tool-error" id={uid + '-error'} role="alert">{paceError.text}</p>{/if}
+							{#if paceError}<p class="tool-error" id={`${uid}-error`} role="alert">{paceError.text}</p>{/if}
 							<div class="steps" role="group" aria-label="페이스 미세 조절">
 								{#each [-10, -5, 5, 10] as step}
 									<button type="button" disabled={!card || pace + step < 60}
@@ -209,8 +205,8 @@
 								</header>
 								<div class="hero" aria-live="polite">
 									<div>
-										<span>{point ? point.label + ' 응원 지점 ' + (point.expected ? '예상 시각' : '누적 시간') : '목표 페이스'}</span>
-										<strong class="eh-data">{point ? point.expected || point.elapsed : card.pace + '/km'}</strong>
+										<span>{point ? `${point.label} 응원 지점 ${point.expected ? '예상 시각' : '누적 시간'}` : '목표 페이스'}</span>
+										<strong class="eh-data">{point ? point.expected || point.elapsed : `${card.pace}/km`}</strong>
 									</div>
 									<img src="/images/tools/running.svg" alt="" width="144" height="90" />
 								</div>
@@ -231,14 +227,14 @@
 												<tr class="more">
 													<td colspan={card.start ? 3 : 2}>
 														<button type="button" aria-expanded={showAll} onclick={() => showAll = !showAll}>
-															{showAll ? '중간 구간 접기' : '구간 ' + (card.rows.length - 3) + '개 더 보기'}
+															{showAll ? '중간 구간 접기' : `구간 ${card.rows.length - 3}개 더 보기`}
 														</button>
 													</td>
 												</tr>
 											{/if}
 											<tr class:middle={index >= 2 && index < card.rows.length - 1} class:marked={highlight === index}>
 												<th scope="row">
-													<button type="button" aria-pressed={highlight === index} aria-label={row.label + ' 응원 지점'}
+													<button type="button" aria-pressed={highlight === index} aria-label={`${row.label} 응원 지점`}
 														onclick={() => { highlight = highlight === index ? -1 : index; }}>
 														<svg width="15" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true">
 															<path d="M3 15V2h10l-2 3 2 3H3" stroke-width="1.5" stroke-linejoin="round"/>
@@ -254,7 +250,7 @@
 								</table>
 							</div>
 							<PaceCardActions {card} />
-							<p class="tool-note">{point ? point.label + ' 지점을 다시 누르면 강조가 사라져요.' : '일정한 페이스 기준입니다. 깃발을 눌러 응원 지점을 고르세요.'}</p>
+							<p class="tool-note">{point ? `${point.label} 지점을 다시 누르면 강조가 사라져요.` : '일정한 페이스 기준입니다. 깃발을 눌러 응원 지점을 고르세요.'}</p>
 						</div>
 					{:else}
 						<div class="empty">
@@ -301,7 +297,7 @@
 	.course { display: grid; grid-template-columns: minmax(0, 1fr) minmax(138px, 1fr); gap: 10px; }
 	.eh-field { min-width: 0; }
 	.eh-input { min-width: 0; width: 100%; font-size: 16px; padding-inline: 9px; }
-	select { text-overflow: ellipsis; appearance: auto; }
+
 	.modes, .steps, .presets { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
 	.modes { grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line-control); border-radius: var(--r-pill); }
 	.modes button { border-radius: inherit; min-height: 42px; }

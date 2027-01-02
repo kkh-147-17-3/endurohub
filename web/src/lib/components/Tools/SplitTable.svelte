@@ -1,13 +1,15 @@
 <script lang="ts">
     import type { SplitRow } from '$lib/tools/types';
 
+    interface Props {
+        splits: SplitRow[];
+        highlightHalf?: boolean;
+    }
+
     let {
         splits,
         highlightHalf = false,
-    }: {
-        splits: SplitRow[];
-        highlightHalf?: boolean;
-    } = $props();
+    }: Props = $props();
 
     let halfIndex = $derived(
         highlightHalf ? Math.floor(splits.length / 2) - 1 : -1

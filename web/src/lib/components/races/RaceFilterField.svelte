@@ -2,14 +2,16 @@
 	import { tick, type Snippet } from 'svelte';
 	import CalendarCaret from '$lib/components/calendar/CalendarCaret.svelte';
 
-	let { field, label, value, active, expanded = $bindable(), children }: {
+	interface Props {
 		field: Field;
 		label: string;
 		value: string;
 		active: boolean;
 		expanded: Field | null;
 		children: Snippet;
-	} = $props();
+	}
+
+	let { field, label, value, active, expanded = $bindable(), children }: Props = $props();
 	const id = $props.id();
 	let row: HTMLDivElement;
 

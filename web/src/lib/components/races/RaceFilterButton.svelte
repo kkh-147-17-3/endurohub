@@ -1,8 +1,10 @@
 <script lang="ts">
-	let { element = $bindable(), onclick }: {
+	interface Props {
 		element?: HTMLButtonElement;
 		onclick: () => void;
-	} = $props();
+	}
+
+	let { element = $bindable(), onclick }: Props = $props();
 </script>
 
 <button type="button" bind:this={element} aria-haspopup="dialog" {onclick}>
@@ -15,8 +17,10 @@
 <style>
 	button {
 		display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
-		min-height: 44px; padding-inline: 4px; border-radius: var(--r-2); white-space: nowrap;
-		color: var(--text-body); font-weight: 600; font-size: 15px;
+		min-height: 36px; padding: 0 12px;
+		background: var(--surface-card); border: var(--border-hair); border-radius: var(--r-2);
+		white-space: nowrap; color: var(--text-strong); font-weight: 700; font-size: var(--text-xs);
+		cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 	}
-	button:hover, button:focus-visible { color: var(--text-accent); }
+	button:hover, button:focus-visible { border-color: var(--accent-border); color: var(--text-accent); }
 </style>

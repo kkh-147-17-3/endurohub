@@ -1,11 +1,13 @@
 <script lang="ts">
 	import type { errorScreen } from '$lib/error-screen';
 
-	let { status, screen, onRetry }: {
+	interface Props {
 		status: number;
 		screen: ReturnType<typeof errorScreen>;
 		onRetry?: () => void;
-	} = $props();
+	}
+
+	let { status, screen, onRetry }: Props = $props();
 
 	const illustrations: Partial<Record<number, string>> = {
 		401: 'login',
@@ -38,6 +40,14 @@
 		</div>
 		<img class="error-illustration" src="/images/error-{illustration}.webp" alt="" width="640" height="327" />
 	</div>
+	{#if status === 404}
+		<nav class="error-links" aria-label="주요 메뉴 바로가기">
+			<a href="/races"><strong>대회 검색</strong><span>종목·지역·기간으로 찾기</span></a>
+			<a href="/calendar"><strong>월간 일정</strong><span>달력으로 이번 달 대회 보기</span></a>
+			<a href="/community"><strong>커뮤니티</strong><span>후기와 훈련 정보 나누기</span></a>
+			<a href="/tools"><strong>러닝 도구</strong><span>페이스·구간표·훈련 플랜</span></a>
+		</nav>
+	{/if}
 </section>
 
 <style>
@@ -50,7 +60,7 @@
 	}
 	.error-panel {
 		display: grid;
-		width: min(100%, 864px);
+		width: min(100%, 1200px);
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		margin-inline: auto;
 		overflow: hidden;
@@ -87,6 +97,17 @@
 		line-height: var(--leading-body);
 	}
 	.error-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-8); }
+	.error-links { width: min(100%, 1200px); margin: var(--sp-4) auto 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+	.error-links a {
+		display: grid; gap: var(--sp-1); padding: var(--sp-4);
+		background: var(--surface-card); border: var(--border-hair); border-radius: var(--r-panel);
+		text-decoration: none;
+		transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+	}
+	.error-links a:hover { border-color: var(--accent-border); background: var(--paper-100); text-decoration: none; }
+	.error-links strong { color: var(--text-strong); font-size: var(--text-body-sm); font-weight: var(--w-heading); }
+	.error-links a:hover strong { color: var(--text-accent); }
+	.error-links span { color: var(--text-muted); font-size: var(--text-caption); line-height: 1.45; }
 	.error-illustration {
 		align-self: center;
 		justify-self: start;
@@ -95,7 +116,8 @@
 		aspect-ratio: 640 / 327;
 		object-fit: contain;
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 768px) {
+		.error-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.error-page { padding: var(--sp-8) var(--container-pad-mobile) var(--sp-12); min-height: min(52svh, 430px); }
 		h1 { font-size: 26px; }
 		.error-description { font-size: 15px; }

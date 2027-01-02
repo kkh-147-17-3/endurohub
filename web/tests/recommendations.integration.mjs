@@ -110,6 +110,11 @@ test('recommendation links leave space around the date and deadline and show a s
             }));
             assert.ok(insets.every(inset => inset >= 8), path + ' at ' + width + ' insets: ' + insets);
             await links.first().hover();
+            await links.first().evaluate(async row => {
+                for (let i = 0; i < 30 && getComputedStyle(row).backgroundColor === 'rgba(0, 0, 0, 0)'; i++) {
+                    await new Promise(requestAnimationFrame);
+                }
+            });
             const background = await links.first().evaluate(row => getComputedStyle(row).backgroundColor);
             assert.equal(background, 'rgb(238, 241, 239)');
             await panel.getByRole('button', { name: /목록 공유/ }).press('Tab');

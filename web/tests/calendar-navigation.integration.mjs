@@ -82,6 +82,11 @@ before(async () => {
                 { ...race, id: 10, slug: 'removed', raceDate: later, startTime: '11:00', status: 'cancelled' },
             ];
         }
+        if (y === year - 4) {
+            const race = racesGrouped[date][0];
+            racesGrouped[date] = ['2027 제11회 새봄맞이 한강 마라톤', '제21회 여수해양 마라톤대회', '2027 대관령 트레일런']
+                .map((title, i) => ({ ...race, id: i + 1, slug: 'busy-' + i, title }));
+        }
         if (y === year - 2) {
             const later = date.slice(0, -2) + '26';
             racesGrouped[later] = [
@@ -113,6 +118,15 @@ async function calendarLinks(path) {
     const html = await calendarHtml(path);
     return [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((match) => match[1].replaceAll('&amp;', '&'));
 }
+
+test('calendar starts with the monthly list collapsed and a month-specific heading', async () => {
+    for (const path of ['/', archive]) {
+        const main = (await calendarHtml(path)).split('<main')[1].split('</main>')[0];
+        const y = path === '/' ? year : previous.year, m = path === '/' ? month : previous.month;
+        assert.match(main, new RegExp('<h1[^>]*>' + y + '년 ' + m + '월 대회 일정</h1>'));
+        assert.match(main, /<details\b(?=[^>]*id="calendar-list")(?![^>]*\bopen\b)/);
+    }
+});
 
 test('public pages fit nginx response headers and still preload entry scripts', async () => {
     for (const path of ['/', archive, '/tools']) {
@@ -158,8 +172,16 @@ test('day, expanded month, and list links always expose the same clean race path
     for (const path of ['/', '/?day=4', archive, archive + '&day=4&view=list&sport=running']) {
         const hrefs = await calendarLinks(path);
         const races = hrefs.filter((href) => href.startsWith(canonicalRace));
-        assert.deepEqual(races, path.includes('view=list') ? [canonicalRace] : [canonicalRace, canonicalRace]);
+        const expectedCount = (path.includes('view=list') ? 1 : 2) + (path.startsWith('/calendar') ? 1 : 0);
+        assert.deepEqual(races, Array(expectedCount).fill(canonicalRace));
         assert.ok(!hrefs.some((href) => href.includes('calendar=')));
+        if (path.startsWith('/calendar')) {
+            const html = await calendarHtml(path);
+            const main = html.split('<main')[1].split('</main>')[0];
+            assert.ok(main.split('class="eh-panel month-cards')[1]?.includes(`href="${canonicalRace}"`), 'monthly card links to the race');
+            assert.ok(main.split('id="calendar-list"')[1]?.split('</details>')[0].includes(`href="${canonicalRace}"`), 'calendar list links to the race');
+            if (!path.includes('view=list')) assert.ok(main.split('id="calendar-day"')[1]?.split('</section>')[0].includes(`href="${canonicalRace}"`), 'selected day links to the race');
+        }
     }
 });
 
@@ -180,7 +202,7 @@ test('home and archive keep date navigation and filters together, with name entr
         assert.ok(!main.includes('검색 범위') && !main.includes('전체 기간'));
         assert.ok(main.includes('개최월 선택'));
         assert.ok(main.includes('aria-label="서울 해제"') && main.includes('aria-label="경기 해제"'));
-        assert.ok(!main.includes('접수 중'));
+        assert.ok(main.includes('접수 중만'));
         assert.ok(html.includes(canonicalRace), 'the monthly match stays visible');
     }
 });
@@ -314,11 +336,11 @@ test('same-day calendar choices expose only confirmed shared starts across the a
     }
 });
 
-test('the full month list starts expanded on home and archive calendars', async () => {
+test('the full month list starts collapsed on home and archive calendars', async () => {
     for (const path of ['/', archive]) {
         const html = await calendarHtml(path);
         const details = html.match(/<details\b[^>]*\bid="calendar-list"[^>]*>/)?.[0];
-        assert.match(details ?? '', /\sopen\b/, path);
+        assert.doesNotMatch(details ?? '', /\sopen\b/, path);
     }
 });
 
@@ -328,6 +350,15 @@ test('recent reviews and finish times appear across months and list views', asyn
         assert.ok(/<p\b[^>]*>강변 코스가 좋았어요\.<\/p>/.test(html), 'missing review on ' + path);
         assert.ok(/<dd\b[^>]*>00:48:12<\/dd>/.test(html), 'missing finish time on ' + path);
     }
+});
+
+test('a busy calendar cell previews two race names without years or editions and counts the rest', async () => {
+    const html = await calendarHtml('/calendar?month=' + month + '&year=' + (year - 4));
+    const cell = html.match(/<button\b[^>]*\bdata-day="4"[\s\S]*?<\/button>/)[0];
+    const previews = [...cell.matchAll(/<span\b[^>]*class="day-preview[^>]*title="([^"]*)"[^>]*>([^<]*)</g)];
+    assert.deepEqual(previews.map(match => match[2]), ['새봄맞이 한강 마라톤', '여수해양 마라톤대회']);
+    assert.deepEqual(previews.map(match => match[1]), ['2027 제11회 새봄맞이 한강 마라톤', '제21회 여수해양 마라톤대회']);
+    assert.match(cell, /외 1건/);
 });
 
 // Opt in with PLAYWRIGHT_MODULE=playwright (or its absolute ESM path) after npm run build.
@@ -341,6 +372,25 @@ async function mobileCalendar(t) {
         ? route.continue() : route.abort());
     return page;
 }
+
+test('calendar cells wrap race names from tablets up and keep only counts on phones', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileCalendar(t);
+    for (const [width, visible] of [[390, 0], [600, 0], [601, 2], [820, 2], [900, 2], [1440, 2]]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(server.baseUrl + '/calendar?month=' + month + '&year=' + (year - 4));
+        const previews = page.locator('.day[data-day="4"] .day-preview:visible');
+        assert.equal(await previews.count(), visible, width + 'px');
+        for (const preview of await previews.all()) {
+            assert.ok(await preview.evaluate(el => {
+                const lines = el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight);
+                return lines < 2.5 && el.scrollWidth <= el.clientWidth;
+            }), width + 'px');
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + 'px');
+    }
+});
 
 test('calendar and list emphasize dates while keeping race names and weekdays in Pretendard', {
     skip: !process.env.PLAYWRIGHT_MODULE,
@@ -381,10 +431,11 @@ for (const [view, path, selector] of [
     }, async t => {
         const page = await mobileCalendar(t);
         await page.goto(server.baseUrl + path);
+        if (view === 'full month') await page.locator('#calendar-list > summary').click();
         const group = page.locator(selector);
         const heading = group.getByRole('heading');
         const panel = group.locator('.eh-panel');
-        assert.equal(await heading.evaluate(el => el.closest('.eh-panel') === null), true);
+        if (view !== 'full month') assert.equal(await heading.evaluate(el => el.closest('.eh-panel') === null), true);
         if (view === 'selected day') {
             const weekday = new Date(year, month - 1, 4).toLocaleDateString('ko-KR', { weekday: 'long' });
             assert.equal(await heading.innerText(), `${month}월 4일 ${weekday}`);
@@ -411,7 +462,7 @@ test('both tabs use the same ordered filter rows, choices and defaults', {
         await dialog.waitFor();
         const rows = dialog.locator('button[aria-expanded]');
         const labels = async () => (await rows.allTextContents()).map(text => text.replace(/\s/g, ''));
-        const period = path === '/' ? year + '년' + month + '월' : '전체기간';
+        const period = path === '/' ? year + '년' + month + '월' : '오늘이후';
         assert.deepEqual(await labels(), ['개최기간' + period, '지역전국', '종목전체종목', '접수상태전체'], path);
         assert.equal(await dialog.getByRole('checkbox').count(), 0);
         for (const [label, choices] of [
@@ -436,7 +487,7 @@ test('both tabs use the same ordered filter rows, choices and defaults', {
         await dialog.getByRole('button', { name: '필터 닫기' }).click();
         await dialog.waitFor({ state: 'hidden' });
         assert.equal(page.url(), server.baseUrl + path);
-        assert.equal(await page.getByRole('group', { name: '선택한 조건' }).count(), 0);
+        assert.equal(await page.getByRole('group', { name: '선택한 조건' }).count(), path === '/races' ? 1 : 0);
         await page.getByRole('button', { name: '필터', exact: true }).click();
         await dialog.waitFor();
         assert.deepEqual(await labels(), ['개최기간' + period, '지역전국', '종목전체종목', '접수상태전체']);
@@ -519,7 +570,7 @@ test('calendar chips remove just one selection and keep the remaining filters, m
         ['status', 'registration_open'], ['period', 'all']
     ]);
     await chip('접수 중').click();
-    await main.locator('a[href="' + canonicalRace + '"]').waitFor();
+    await main.locator('a[href="' + canonicalRace + '"]').first().waitFor();
     assert.equal(await expand.count(), 0);
     await chip('자전거').click();
     await page.waitForURL(url => url.searchParams.getAll('sport').length === 1);
@@ -874,7 +925,7 @@ test('mobile calendar previews filters, commits only on apply, and preserves mon
     assert.equal(applied.searchParams.get('status'), 'registration_open');
     assert.equal(applied.searchParams.get('month'), '12');
     assert.equal(applied.searchParams.get('year'), String(year - 2));
-    await main.locator('a[href="/races/confirmed"]').waitFor();
+    await main.locator('a[href="/races/confirmed"]').first().waitFor();
     assert.equal(await main.locator('a[href="/races/uncertain"]').count(), 0);
 
     await details.click();
@@ -893,4 +944,19 @@ test('mobile calendar previews filters, commits only on apply, and preserves mon
     await main.getByRole('link', { name: '다음 달', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('view') === 'list');
     assert.equal(new URL(page.url()).searchParams.has('day'), false);
+});
+
+test('desktop quick filters preserve month and update sport and registration state', {
+    skip: !process.env.PLAYWRIGHT_MODULE,
+}, async t => {
+    const page = await mobileCalendar(t);
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await page.goto(server.baseUrl + archive, { waitUntil: 'networkidle' });
+    const sports = page.getByRole('group', { name: '종목 선택' });
+    await sports.getByRole('button', { name: '마라톤' }).click();
+    await page.waitForURL(url => url.searchParams.get('sport') === 'running');
+    assert.equal(new URL(page.url()).searchParams.get('month'), String(previous.month));
+    await page.getByLabel('접수 중만', { exact: true }).check();
+    await page.waitForURL(url => url.searchParams.get('status') === 'registration_open');
+    assert.match(await page.locator('main').innerText(), /조건에 맞는 대회가 없습니다/);
 });

@@ -14,7 +14,7 @@ type Card = PageCard | { scene: Sport; race: ReturnType<typeof racePreview> };
 function palette(css: string) {
 	function token(name: string) {
 		const value = css.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
-		if (!value) throw new Error('Missing social card color: ' + name);
+		if (!value) throw new Error(`Missing social card color: ${name}`);
 		return value;
 	}
 	return {
@@ -95,28 +95,25 @@ function landscape(card: Card, c: Palette, art: Art) {
 
 	if (card.scene === 'home') {
 		// Three disciplines, read from the water down to the finish straight.
-		return paper + hills
-			+ figure(art.swimming, c.swimming, 'translate(762 -4) scale(.68)')
-			+ `<g transform="translate(548 214) scale(.56) rotate(-8 250 438.5)">${road}${figure(art.cycling, c.cycling)}</g>
-				<g transform="translate(0 96) scale(1 .90)">${track}</g>`
-			+ figure(art.running, c.green, 'translate(794 232) scale(.77)');
+		return `${paper}${hills}${figure(art.swimming, c.swimming, 'translate(762 -4) scale(.68)')}<g transform="translate(548 214) scale(.56) rotate(-8 250 438.5)">${road}${figure(art.cycling, c.cycling)}</g>
+				<g transform="translate(0 96) scale(1 .90)">${track}</g>${figure(art.running, c.green, 'translate(794 232) scale(.77)')}`;
 	}
 	let scene: string;
 	switch (card.scene) {
 		case 'swimming':
-			scene = water + figure(art.swimming, c.swimming, 'translate(660 72)');
+			scene = `${water}${figure(art.swimming, c.swimming, 'translate(660 72)')}`;
 			break;
 		case 'cycling':
 			scene = `<g transform="translate(650 84) rotate(-12 250 438.5)">${road}${figure(art.cycling, c.cycling)}</g>`;
 			break;
 		case 'trail_running':
-			scene = mountain + figure(art.trail_running, c.trail_running, 'translate(660 54)');
+			scene = `${mountain}${figure(art.trail_running, c.trail_running, 'translate(660 54)')}`;
 			break;
 		case 'triathlon':
-			scene = transition + figure(art.triathlon, c.triathlon, 'translate(662 72)');
+			scene = `${transition}${figure(art.triathlon, c.triathlon, 'translate(662 72)')}`;
 			break;
 		default:
-			scene = track + figure(art.running, c.running, 'translate(659 54) scale(1.05)');
+			scene = `${track}${figure(art.running, c.running, 'translate(659 54) scale(1.05)')}`;
 	}
 	// Give long titles and venues extra space without scaling any typography.
 	const transform = 'race' in card ? 'translate(192 101) scale(.84)' : 'translate(0 0)';
@@ -151,7 +148,7 @@ function wrap(words: string[], limit: number) {
 	const lines: string[] = [];
 	let line = '';
 	for (const word of words) {
-		const next = line ? line + ' ' + word : word;
+		const next = line ? `${line} ${word}` : word;
 		if (lengthEm(next) <= limit) {
 			line = next;
 			continue;
@@ -188,11 +185,11 @@ export function titleLayout(title: string) {
 
 	const lines = wrap(words, titleWidth / minTitleSize).slice(0, 3);
 	const last = Array.from(lines[2]);
-	if (lengthEm(lines[2] + '…') > titleWidth / minTitleSize && lines[2].includes(' ')) {
+	if (lengthEm(`${lines[2]}…`) > titleWidth / minTitleSize && lines[2].includes(' ')) {
 		last.splice(last.lastIndexOf(' '));
 	}
-	while (lengthEm(last.join('') + '…') > titleWidth / minTitleSize) last.pop();
-	lines[2] = last.join('').replace(/\s+[&+|,/-]$/, '').trimEnd() + '…';
+	while (lengthEm(`${last.join('')}…`) > titleWidth / minTitleSize) last.pop();
+	lines[2] = `${last.join('').replace(/\s+[&+|,/-]$/, '').trimEnd()}…`;
 	return { size: minTitleSize, lines };
 }
 
@@ -215,7 +212,7 @@ function dateRows(date: string) {
 	const [start, end] = date.split('~');
 	// Keep a weekend together. If the month or year changes, retain both
 	// endpoints instead of cutting off the end date at the edge of the card.
-	return end?.includes('월') ? [start + ' ~', end] : [date];
+	return end?.includes('월') ? [`${start} ~`, end] : [date];
 }
 
 function eventDetails(race: ReturnType<typeof racePreview>, c: Palette) {

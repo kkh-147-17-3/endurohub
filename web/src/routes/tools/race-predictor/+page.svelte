@@ -32,7 +32,7 @@
 	}
 </script>
 
-<ToolsShell currentPath={page.url.pathname} showPlanLink={false}>
+<ToolsShell currentPath={page.url.pathname}>
 	<div class="v-container tool-page tool-layout">
 		<RunningRecordInput bind:km bind:time bind:edited {reading} prefill={pf} label="기준 완주 기록">
 			<p class="tool-note">Riegel 공식(지수 1.06)을 적용합니다. 동일한 훈련 상태에서 평탄한 코스를 달린다고 가정합니다.</p>
@@ -47,15 +47,15 @@
 			</div>
 			{#if rows.length}
 				<table class="tool-table">
-					<thead><tr><th scope="col">거리</th><th scope="col">예상 기록</th><th scope="col">페이스/km</th><th scope="col">구간표</th></tr></thead>
+					<thead><tr><th scope="col">거리</th><th scope="col">예상 기록</th><th scope="col">페이스/km</th><th scope="col">페이스 계산</th></tr></thead>
 					<tbody>
 						{#each rows as row (row.code)}
 							{@const basis = Math.abs(row.km - km) < 0.01}
 							<tr class:basis>
 								<th scope="row">{row.label}{#if basis}<span class="tool-row-note">기준 거리</span>{/if}</th>
 								<td class="eh-data">{fmtTime(row.target.seconds)}</td>
-								<td class="eh-data">{fmtPace(row.target.seconds / row.km)}</td>
-								<td><button class="splits" type="button" aria-label={row.label + ' 구간표 보기'}
+								<td class="eh-data">{fmtPace(row.target.seconds / row.km)} /km</td>
+								<td><button class="splits" type="button" aria-label={`${row.label} 페이스 계산 보기`}
 									onclick={() => showSplits(row.target)}>보기</button></td>
 							</tr>
 						{/each}

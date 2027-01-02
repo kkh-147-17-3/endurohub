@@ -1,9 +1,11 @@
 <script lang="ts">
+    interface Props {
+        current?: string;
+    }
+
     let {
         current = '',
-    }: {
-        current?: string;
-    } = $props();
+    }: Props = $props();
 
     const tools = [
         { name: '페이스 계산기', href: '/tools/pace-calculator', key: 'pace-calculator' },
@@ -18,7 +20,7 @@
 
 <aside class="tools-aside">
     <div class="aside-head">
-        <div class="arena-kicker">다른 도구</div>
+        <div class="eh-micro">다른 도구</div>
     </div>
     <ul class="tool-list">
         {#each otherTools as tool, i (tool.key)}
@@ -35,13 +37,13 @@
 
 <style>
     .tools-aside {
-        background: var(--arena-paper);
-        border: 1px solid var(--arena-line);
+        background: var(--paper-0);
+        border: 1px solid var(--line);
     }
     .aside-head {
         padding: 14px 16px;
-        border-bottom: 1px solid var(--arena-line);
-        background: var(--arena-paper-alt);
+        border-bottom: 1px solid var(--line);
+        background: var(--paper-50);
     }
     .tool-list {
         margin: 0;
@@ -57,36 +59,36 @@
         gap: 12px;
         padding: 12px 16px;
         text-decoration: none;
-        color: var(--arena-ink);
-        border-bottom: 1px solid var(--arena-line-soft);
+        color: var(--text-strong);
+        border-bottom: 1px solid var(--line);
         transition: background 0.1s, color 0.1s;
     }
     .tool-list li:last-child .tool-link {
         border-bottom: none;
     }
     .tool-link:hover {
-        background: var(--arena-paper-alt);
+        background: var(--paper-50);
     }
     .tool-link:hover .tool-arrow {
-        color: var(--arena-accent-deep);
+        color: var(--text-accent);
     }
     .tool-code {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 1.5px;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
     .tool-name {
-        font-family: var(--arena-f-body);
+        font-family: var(--font-sans);
         font-size: 14px;
         font-weight: 500;
         letter-spacing: -0.2px;
     }
     .tool-arrow {
-        font-family: var(--arena-f-mono);
+        font-family: var(--font-mono);
         font-size: 13px;
-        color: var(--arena-ink-mute);
+        color: var(--text-faint);
         text-align: right;
         transition: color 0.1s;
     }

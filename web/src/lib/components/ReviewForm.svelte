@@ -144,7 +144,7 @@
 
 {#snippet stars(label: string, score: number, change: (value: number) => void, error?: string)}
     {@const shown = hover?.label === label ? hover.value : score}
-    <div role="group" aria-label={label + ' 선택'} class="stars" aria-describedby={error ? formId + '-rating-error' : undefined}>
+    <div role="group" aria-label={`${label} 선택`} class="stars" aria-describedby={error ? `${formId}-rating-error` : undefined}>
         {#each [1, 2, 3, 4, 5] as n (n)}
             <button
                 class="rv-star" class:on={n <= shown}
@@ -165,7 +165,7 @@
                 </svg>
             </button>
         {/each}
-        <span class="eh-data" aria-live="polite">{score ? score + ' / 5' : '미선택'}</span>
+        <span class="eh-data" aria-live="polite">{score ? `${score} / 5` : '미선택'}</span>
     </div>
     {#if error}<p id="{formId}-rating-error" class="error" role="alert" tabindex="-1">{error}</p>{/if}
 {/snippet}

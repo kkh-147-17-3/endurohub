@@ -33,7 +33,7 @@
         {
             num: '01',
             title: '대회 둘러보기',
-            body: '홈에서 이달의 대회 수 · 접수 중 · 오늘 개최를 한눈에 보고, 캘린더 · 리스트 · 지도로 전환합니다.',
+            body: '홈에서 이달의 대회를 확인하고 캘린더와 리스트로 살펴봅니다.',
             shot: '/images/guide/m-home.png',
         },
         {
@@ -51,7 +51,7 @@
         {
             num: '04',
             title: '커뮤니티 · 도구',
-            body: '커뮤니티에서 후기와 정보를 나누고, 페이스 계산기 · VO₂max · 기록 예측 같은 러닝 도구를 활용합니다.',
+            body: '커뮤니티에서 후기와 정보를 나누고, 페이스 계산기와 VDOT 계산기, 구간표를 활용합니다.',
             shot: '/images/guide/m-community.png',
         },
     ];
@@ -73,22 +73,26 @@
 
 <div class="page-wrap">
     <article class="page-shell">
-        <header class="page-head">
-            <h1 class="page-title">엔듀로허브 소개</h1>
-            <p class="page-lead">
-                국내에서 열리는 지구력 대회를 한곳에서 찾고, 비교하고, 놓치지 않게 합니다.
-            </p>
-            <Button href="/calendar" variant="signal">월간 일정 보기</Button>
+        <header class="eh-panel hero-panel">
+            <div class="hero-main">
+                <h1 class="page-title">엔듀로허브 소개</h1>
+                <p class="page-lead">
+                    국내에서 열리는 지구력 대회를 한곳에서 찾고, 비교하고, 놓치지 않게 합니다.
+                </p>
+                <div class="hero-actions">
+                    <Button href="/calendar" variant="signal">월간 일정 보기</Button>
+                    <Button href="/races" variant="secondary">전체 대회 검색</Button>
+                </div>
+            </div>
+            <div class="hero-mission">
+                <h2 class="mission-title">우리가 하는 일</h2>
+                <p class="mission-body">
+                    엔듀로허브는 마라톤 · 수영 · 자전거 · 철인3종 · 트레일러닝 대회 정보를 큐레이션하는 플랫폼입니다.
+                    흩어져 있는 공식 페이지의 일정과 모집 정보를 한 곳에 모아, 지구력 종목을 즐기는 분들이 다음 시즌을 더
+                    쉽게 계획할 수 있도록 돕습니다.
+                </p>
+            </div>
         </header>
-
-        <section class="page-section">
-            <h2 class="eh-h3">우리가 하는 일</h2>
-            <p class="section-body">
-                엔듀로허브는 마라톤 · 수영 · 자전거 · 철인3종 · 트레일러닝 대회 정보를 큐레이션하는 플랫폼입니다.
-                흩어져 있는 공식 페이지의 일정과 모집 정보를 한 곳에 모아, 지구력 종목을 즐기는 분들이 다음 시즌을 더
-                쉽게 계획할 수 있도록 돕습니다.
-            </p>
-        </section>
 
         <section class="page-section">
             <h2 class="eh-h3">주요 기능</h2>
@@ -114,144 +118,121 @@
             </div>
         </section>
 
-        <section class="page-section">
-            <h2 class="eh-h3">이용 방법</h2>
-            <p class="section-body">
-                모바일에서는 화면 하단 탭바(대회 · 검색 · 시즌 · 커뮤니티 · 메뉴)만으로 핵심 기능을 모두 오갈 수 있습니다.
-            </p>
-            <ol class="step-list">
-                {#each steps as s}
-                    <li class="step-row">
-                        <div class="step-text">
-                            <span class="step-num">{s.num}</span>
+        <div class="bottom-grid">
+            <section class="eh-panel guide-panel">
+                <h2 class="eh-h3">이용 방법</h2>
+                <ol class="step-grid">
+                    {#each steps as s}
+                        <li class="step-item">
                             <span class="step-title">{s.title}</span>
                             <p class="step-body">{s.body}</p>
-                        </div>
-                        <div class="step-shot">
-                            <img src={s.shot} alt="{s.title} 화면" loading="lazy" />
-                        </div>
-                    </li>
-                {/each}
-            </ol>
-        </section>
+                        </li>
+                    {/each}
+                </ol>
+            </section>
 
-        <section class="page-section">
-            <h2 class="eh-h3">문의</h2>
-            <div class="contact-row">
-                <div class="contact-meta">서비스 이용 중 문의사항이 있으시면 메일로 연락 주세요.</div>
-                <a class="contact-link" href="mailto:contact@endurohub.kr">
-                    contact@endurohub.kr
-                    <span class="contact-arrow">→</span>
-                </a>
-            </div>
-        </section>
+            <section class="eh-panel contact-panel">
+                <h2 class="eh-h3">문의</h2>
+                <p class="contact-meta">서비스 이용 중 문의 사항이나 대회 정보 수정 제보가 있다면 메일로 연락해 주세요.</p>
+                <a class="contact-link" href="mailto:contact@endurohub.kr">contact@endurohub.kr</a>
+            </section>
+        </div>
     </article>
 </div>
 
 <style>
     .page-wrap {
-        background: var(--arena-paper);
-        padding: 56px 24px 80px;
+        background: var(--bg-section);
+        padding: var(--sp-10) var(--container-pad) var(--sp-16);
     }
     .page-shell {
-        max-width: 760px;
+        max-width: var(--container-max);
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 48px;
+        gap: var(--sp-8);
     }
 
-    .page-head {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 14px;
-        padding-bottom: 32px;
-        border-bottom: 1px solid var(--arena-line);
+    .hero-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        gap: var(--sp-8);
+        align-items: center;
+        padding: var(--sp-8);
     }
+    .hero-main { display: grid; gap: var(--sp-3); }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
     .page-title {
-        font-family: var(--arena-f-display);
-        font-size: 56px;
-        font-weight: 700;
-        letter-spacing: -2px;
-        line-height: 1;
+        font-family: var(--font-sans);
+        font-size: clamp(28px, 3vw, 36px);
+        font-weight: var(--w-display);
+        letter-spacing: var(--track-display);
+        line-height: 1.15;
         margin: 0;
-        color: var(--arena-ink);
+        color: var(--text-strong);
     }
     .page-lead {
-        font-family: var(--arena-f-body);
-        font-size: 16px;
-        line-height: 1.6;
-        color: var(--arena-ink-soft);
+        font-family: var(--font-sans);
+        font-size: var(--font-size-body);
+        line-height: var(--leading-body);
+        color: var(--text-muted);
         margin: 0;
-        max-width: 56ch;
+        max-width: 48ch;
+        word-break: keep-all;
+    }
+    .hero-mission {
+        padding: var(--sp-5);
+        border-radius: var(--r-2);
+        background: var(--bg-section);
+        border: var(--border-hair);
+        display: grid;
+        gap: var(--sp-2);
+    }
+    .mission-title {
+        margin: 0;
+        font-size: var(--text-caption);
+        font-weight: var(--w-heading);
+        color: var(--text-accent);
+    }
+    .mission-body {
+        margin: 0;
+        font-size: var(--text-body-sm);
+        line-height: 1.68;
+        color: var(--text-body);
         word-break: keep-all;
     }
 
     .page-section {
         display: flex;
         flex-direction: column;
-        gap: 16px;
-    }
-    .section-body {
-        font-family: var(--arena-f-body);
-        font-size: 15px;
-        line-height: 1.75;
-        color: var(--arena-ink);
-        margin: 0;
-        max-width: 60ch;
-        word-break: keep-all;
+        gap: var(--sp-3);
     }
 
     /* Feature grid */
     .feature-grid {
         display: grid;
-        grid-template-columns: 1fr;
-        gap: 0;
-        border: 1px solid var(--arena-line);
-    }
-    @media (min-width: 720px) {
-        .feature-grid {
-            grid-template-columns: 1fr 1fr;
-        }
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--sp-3);
     }
     .feature-card {
-        padding: 22px 20px;
-        background: var(--arena-paper);
-        border-bottom: 1px solid var(--arena-line-soft);
-        border-right: 1px solid var(--arena-line-soft);
+        padding: var(--sp-5);
+        background: var(--surface-card);
+        border: var(--border-hair);
+        border-radius: var(--r-panel);
         display: flex;
         flex-direction: column;
-        gap: 10px;
-    }
-    @media (min-width: 720px) {
-        .feature-card:nth-child(2n) {
-            border-right: none;
-        }
-        .feature-card:nth-last-child(-n + 2) {
-            border-bottom: none;
-        }
-    }
-    @media (max-width: 719px) {
-        .feature-card {
-            border-right: none;
-        }
-        .feature-card:last-child {
-            border-bottom: none;
-        }
+        gap: var(--sp-2);
     }
     .feature-title {
-        font-family: var(--arena-f-display);
-        font-size: 18px;
-        font-weight: 600;
-        letter-spacing: -0.4px;
-        color: var(--arena-ink);
+        font-size: 16px;
+        font-weight: var(--w-heading);
+        letter-spacing: var(--track-heading);
+        color: var(--text-strong);
     }
     .feature-body {
-        font-family: var(--arena-f-body);
-        font-size: 14px;
+        font-size: var(--text-body-sm);
         line-height: 1.6;
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
         margin: 0;
         word-break: keep-all;
     }
@@ -259,155 +240,100 @@
     /* Sport grid */
     .sport-grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
-    }
-    @media (min-width: 720px) {
-        .sport-grid {
-            grid-template-columns: repeat(5, 1fr);
-        }
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: var(--sp-3);
     }
     .sport-tile {
         display: flex;
         flex-direction: column;
         gap: 4px;
-        padding: 14px 14px 16px;
-        background: var(--arena-paper);
-        border: 1px solid var(--arena-line-soft);
+        padding: var(--sp-4) var(--sp-5);
+        background: var(--surface-card);
+        border: var(--border-hair);
+        border-radius: var(--r-panel);
     }
     .sport-label {
-        font-family: var(--arena-f-display);
-        font-size: 17px;
-        font-weight: 600;
-        letter-spacing: -0.3px;
-        color: var(--arena-ink);
+        font-size: 16px;
+        font-weight: var(--w-heading);
+        color: var(--text-strong);
     }
     .sport-desc {
-        font-family: var(--arena-f-mono);
-        font-size: 10px;
-        letter-spacing: 0.5px;
-        color: var(--arena-ink-mute);
+        font-size: var(--text-xs);
+        color: var(--text-faint);
     }
 
-    /* Step list (이용 방법) */
-    .step-list {
+    /* Bottom 2-column grid (이용 방법 · 문의) */
+    .bottom-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+        gap: var(--sp-4);
+        align-items: stretch;
+    }
+    .guide-panel {
+        padding: var(--sp-6);
+        display: grid;
+        gap: var(--sp-4);
+        align-content: start;
+    }
+    .contact-panel {
+        padding: var(--sp-6);
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);
+    }
+    .contact-meta {
+        margin: 0;
+        font-size: var(--text-body-sm);
+        line-height: 1.6;
+        color: var(--text-muted);
+        word-break: keep-all;
+    }
+    .step-grid {
         list-style: none;
         margin: 0;
         padding: 0;
-        border: 1px solid var(--arena-line);
-        border-bottom: none;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-4) var(--sp-6);
     }
-    .step-row {
-        display: flex;
-        gap: 20px;
-        align-items: center;
-        justify-content: space-between;
-        padding: 20px;
-        border-bottom: 1px solid var(--arena-line-soft);
-    }
-    .step-num {
-        font-family: var(--arena-f-mono);
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        color: var(--arena-accent-deep);
-    }
-    .step-text {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        max-width: 42ch;
-    }
-    .step-shot {
-        flex-shrink: 0;
-        width: 132px;
-    }
-    .step-shot img {
-        display: block;
-        width: 100%;
-        height: auto;
-        border: 1px solid var(--arena-line);
-        background: var(--arena-paper-alt);
-    }
-    @media (max-width: 560px) {
-        .step-row {
-            flex-direction: column-reverse;
-            align-items: stretch;
-            gap: 16px;
-        }
-        .step-shot {
-            width: 100%;
-            max-width: 240px;
-            margin: 0 auto;
-        }
+    .step-item {
+        display: grid;
+        gap: 4px;
+        align-content: start;
     }
     .step-title {
-        font-family: var(--arena-f-display);
-        font-size: 17px;
-        font-weight: 600;
-        letter-spacing: -0.3px;
-        color: var(--arena-ink);
+        font-size: var(--text-body-sm);
+        font-weight: var(--w-heading);
+        color: var(--text-strong);
     }
     .step-body {
-        font-family: var(--arena-f-body);
-        font-size: 14px;
-        line-height: 1.6;
-        color: var(--arena-ink-soft);
         margin: 0;
-        word-break: keep-all;
-    }
-
-    /* Contact */
-    .contact-row {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        padding: 22px 20px;
-        background: var(--arena-paper-alt);
-        border: 1px solid var(--arena-line);
-    }
-    @media (min-width: 720px) {
-        .contact-row {
-            flex-direction: row;
-            align-items: center;
-            justify-content: space-between;
-        }
-    }
-    .contact-meta {
-        font-family: var(--arena-f-body);
-        font-size: 14px;
-        line-height: 1.6;
-        color: var(--arena-ink);
+        font-size: var(--text-caption);
+        line-height: 1.58;
+        color: var(--text-muted);
         word-break: keep-all;
     }
     .contact-link {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 14px;
-        background: var(--arena-ink);
-        color: var(--arena-paper);
-        font-family: var(--arena-f-display);
-        font-weight: 600;
-        font-size: 14px;
-        letter-spacing: -0.2px;
-        text-decoration: none;
-        border: 1px solid var(--arena-ink);
-        flex-shrink: 0;
-    }
-    .contact-arrow {
-        font-family: var(--arena-f-mono);
-        color: var(--arena-accent);
+        margin-top: auto;
+        padding-top: var(--sp-4);
+        width: fit-content;
+        font-size: var(--text-body-sm);
+        font-weight: var(--w-heading);
+        color: var(--text-accent);
+        text-decoration: underline;
+        text-underline-offset: 4px;
     }
 
-    @media (max-width: 719px) {
-        .page-shell { gap: 32px; }
-        .page-title {
-            font-size: clamp(30px, 10vw, 40px);
-            letter-spacing: -1.5px;
-        }
-        .page-lead {
-            font-size: 15px;
-        }
+    @media (max-width: 1024px) {
+        .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .sport-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 768px) {
+        .page-wrap { padding: var(--sp-6) var(--container-pad-mobile) var(--sp-12); }
+        .hero-panel { grid-template-columns: 1fr; padding: var(--sp-5); gap: var(--sp-5); }
+        .bottom-grid { grid-template-columns: 1fr; }
+        .step-grid { grid-template-columns: 1fr; }
+        .feature-grid { grid-template-columns: 1fr; }
+        .sport-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 </style>

@@ -19,7 +19,8 @@
         { t: '페이스 계산기', d: '거리·목표 시간으로 구간 페이스 산출', href: '/tools/pace-calculator' },
         { t: '훈련 플랜', d: '목표 대회까지 주차별 단계 구성', href: '/tools/training-plan' },
         { t: 'VDOT 계산기', d: '최근 기록의 거리별 참고 기록', href: '/tools/vo2max' },
-        { t: '기록 예측기', d: 'Riegel 공식 기반 거리별 예상 기록', href: '/tools/race-predictor' }
+        { t: '구간표 만들기', d: '대회별 목표 통과 시각 만들기', href: '/tools/race-plan' },
+        { t: '대회 기록 예측', d: 'Riegel 공식 기반 거리별 예상 기록', href: '/tools/race-predictor' }
     ];
 
     let q = $state('');
@@ -101,7 +102,7 @@
 </script>
 
 <svelte:head>
-    <title>러닝 용어 사전 — 엔듀로허브</title>
+    <title>러닝 용어 사전 - 엔듀로허브</title>
     <meta
         name="description"
         content="마라톤 러닝 용어 사전 - LSD, 인터벌, 템포런, VO2max, 네거티브 스플릿, 카보로딩 등 러닝 용어를 초보자도 이해하기 쉽게 설명합니다."
@@ -180,7 +181,7 @@
     {:else}
         <div class="grouplist">
             {#each groups as g (g.key)}
-                <section class="eh-panel tool-panel grp" bind:this={groupRefs[g.key]} tabindex="-1" aria-label={g.key + ' 용어'}>
+                <section class="eh-panel tool-panel grp" bind:this={groupRefs[g.key]} tabindex="-1" aria-label={`${g.key} 용어`}>
                     <div class="grp-hd">
                         <h3 class="eh-h3 eh-data">{g.key}</h3>
                         <span class="gc">{g.terms.length}개</span>
@@ -265,6 +266,7 @@
     .other-grid a { display: grid; gap: var(--value-gap); padding: var(--sp-3); background: var(--bg-section); border-radius: var(--r-2); }
     @media (hover: hover) and (pointer: fine) {
         .alpha button:not(.on, :disabled):hover { color: var(--text-strong); background: var(--paper-100); }
+        .term-row:hover { background: var(--paper-100); }
         .term-row:hover :is(.ko, .tog), .other-grid a:hover strong { color: var(--text-accent); }
     }
     @media (max-width: 480px) { .other-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -20,7 +20,7 @@ export function daysUntil(date: string, today: string) {
 export function seasonRows(races: SeasonEntry[], year: number, today: string) {
     return races.flatMap(race => {
         const date = race.raceDate;
-        if (!date?.startsWith(year + '-')) return [];
+        if (!date?.startsWith(`${year}-`)) return [];
         const lastDay = race.raceEndDate || date;
         const scheduleIssue = race.status === 'cancelled' ? 'cancelled' as const
             : race.scheduleUnderReview ? 'under_review' as const : null;

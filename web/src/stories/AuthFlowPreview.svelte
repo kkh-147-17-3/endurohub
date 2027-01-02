@@ -10,7 +10,11 @@
 	type View = 'login' | 'login-error' | 'callback' | 'email' | 'code-error'
 		| 'nickname' | 'nickname-error' | 'sports' | 'regions' | 'records' | 'complete';
 
-	let { view }: { view: View } = $props();
+	interface Props {
+		view: View;
+	}
+
+	let { view }: Props = $props();
 
 	const layoutData = {
 		appName: '엔듀로허브',
@@ -45,7 +49,7 @@
 			: startStep === 1 ? { ...profile, nickname: view === 'nickname-error' ? '한강러너' : '', needsNickname: true }
 				: profile,
 		pendingEmail: profile.email,
-		returnTo: '/calendar'
+		returnTo: '/calendar', race: null
 	});
 </script>
 
@@ -53,9 +57,9 @@
 
 <AuthShell>
 	{#if view === 'login' || view === 'login-error'}
-		<Login data={{ ...layoutData, returnTo: '/calendar' }} form={view === 'login-error' ? { error: '소셜 계정에 연결할 수 없습니다. 다시 시도해 주세요.' } : null} />
+		<Login data={{ ...layoutData, returnTo: '/calendar', race: null }} form={view === 'login-error' ? { error: '소셜 계정에 연결할 수 없습니다. 다시 시도해 주세요.' } : null} />
 	{:else if view === 'callback'}
-		<Callback data={{ ...layoutData, error: '소셜 로그인이 취소되었습니다.', retryHref: '/auth/login?next=%2Fcalendar' }} />
+		<Callback data={{ ...layoutData, error: '소셜 로그인이 취소되었습니다.', returnTo: '/calendar', providerName: '카카오', retryHref: '/auth/login?next=%2Fcalendar' }} />
 	{:else}
 		<Onboarding data={onboarding} form={
 			view === 'nickname-error' ? { action: 'setNickname', nicknameErrors: { nickname: ['이미 사용 중인 닉네임입니다.'] } }

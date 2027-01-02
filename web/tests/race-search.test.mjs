@@ -12,7 +12,7 @@ test('a draft preview and confirmed search have the same values and use each end
         const preview = new URL(searchCountPath(draft, period), 'https://example.test').searchParams;
         const confirmed = new URL(searchHref(draft, period, true), 'https://example.test').searchParams;
         assert.equal(preview.get('period'), period === 'all' ? 'all' : null);
-        assert.equal(confirmed.get('period'), period === 'upcoming' ? 'upcoming' : null);
+        assert.equal(confirmed.get('period'), period === 'all' ? 'all' : null);
         assert.equal(preview.get('count_only'), '1');
         assert.equal(confirmed.has('count_only'), false);
         assert.equal(confirmed.get('compare'), '1');
@@ -30,9 +30,9 @@ test('a draft preview and confirmed search have the same values and use each end
     }
 });
 
-test('search starts on all dates and only limits to upcoming races on explicit selection', () => {
+test('search starts with upcoming races and offers all dates explicitly', () => {
     const url = new URL('https://example.test/races?name=마라톤');
-    assert.equal(searchPeriod({ status: [] }, url.searchParams), 'all');
+    assert.equal(searchPeriod({ status: [] }, url.searchParams), 'upcoming');
     const upcoming = new URL(periodHref(url, 'upcoming'), url);
     assert.deepEqual([...upcoming.searchParams], [['name', '마라톤'], ['period', 'upcoming']]);
     assert.equal(searchPeriod({ status: [] }, upcoming.searchParams), 'upcoming');

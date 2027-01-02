@@ -32,6 +32,6 @@
 @media (min-width: 900px) {
   .tool-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: var(--sp-5); }
 }
-@media (max-width: 800px) {
+@media (max-width: 768px) {
   .tool-panel { padding: var(--sp-4); }
 }

@@ -7,7 +7,7 @@ import { layoutData, referenceDate } from './capsule-fixtures';
 const toolPaths = '^/(?:tools(?:/(?:pace-calculator|vo2max|race-predictor|training-plan))?|running-terms)/?(?:[?#].*)?$';
 
 function routeId(path: string) {
-	if (SPORT_LANDINGS.some(sport => sport.path === path)) return '/(sports)' + path;
+	if (SPORT_LANDINGS.some(sport => sport.path === path)) return `/(sports)${path}`;
 	if (path.startsWith('/races/year/')) return '/races/year/[year]';
 	if (path.startsWith('/races/')) return '/races/[slug]';
 	return path;

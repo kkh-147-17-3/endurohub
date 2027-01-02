@@ -5,7 +5,7 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
 	try {
-		const race = await adminApiFetch<Race>(`/admin/races/${params.slug}/`);
+		const race = await adminApiFetch<Race>(`/admin/races/${encodeURIComponent(params.slug)}/`);
 		return { race };
 	} catch (e) {
 		throw error(404, '대회를 찾을 수 없습니다.');

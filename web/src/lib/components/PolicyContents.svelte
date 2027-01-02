@@ -1,10 +1,12 @@
 <script lang="ts">
     import { MediaQuery } from 'svelte/reactivity';
 
-    let { sections, collapseOnMobile = false }: {
+    interface Props {
         sections: { num: string; title: string }[];
         collapseOnMobile?: boolean;
-    } = $props();
+    }
+
+    let { sections, collapseOnMobile = false }: Props = $props();
     const wide = new MediaQuery('(min-width: 720px)');
 </script>
 

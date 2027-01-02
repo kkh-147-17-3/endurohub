@@ -1,5 +1,9 @@
 <script lang="ts">
-    let { value = $bindable('') }: { value: string } = $props();
+    interface Props {
+        value: string;
+    }
+
+    let { value = $bindable('') }: Props = $props();
 </script>
 
 <label class="eh-textarea">

@@ -3,11 +3,13 @@
     import CommentForm from './CommentForm.svelte';
     import CommentItem from './CommentItem.svelte';
 
-    let { comments, commentEndpoint, commentCount = 0 }: {
+    interface Props {
         comments: CommentBase[];
         commentEndpoint: string;
         commentCount?: number;
-    } = $props();
+    }
+
+    let { comments, commentEndpoint, commentCount = 0 }: Props = $props();
 
     function countVisible(items: CommentBase[]): number {
         return items.reduce((total, comment) => total + 1 + countVisible(comment.replies ?? []), 0);
@@ -18,7 +20,7 @@
 <section class="comment-section">
     <header class="comment-head">
         <h2 class="title">댓글</h2>
-        <span class="count eh-data">{commentCount > visible ? commentCount + '개 중 ' + visible + '개 표시' : commentCount + '개'}</span>
+        <span class="count eh-data">{commentCount > visible ? `${commentCount}개 중 ${visible}개 표시` : `${commentCount}개`}</span>
     </header>
 
     <div class="form-wrap">
@@ -53,32 +55,32 @@
     .count {
         font-size: var(--text-body-sm);
         font-weight: var(--w-strong);
-        color: var(--arena-ink-soft);
+        color: var(--text-muted);
     }
     .title {
-        font-family: var(--arena-f-display);
+        font-family: var(--font-sans);
         font-size: var(--text-h2);
         font-weight: 700;
         letter-spacing: -0.4px;
-        color: var(--arena-ink);
+        color: var(--text-strong);
         margin: 0;
     }
     .form-wrap {
         border-radius: var(--r-2);
-        background: var(--arena-paper-alt);
+        background: var(--paper-50);
         padding: 14px;
         margin-bottom: 24px;
     }
     .comment-list {
         display: flex;
         flex-direction: column;
-        border-top: 1px solid var(--arena-line-soft);
+        border-top: 1px solid var(--line);
     }
     .empty {
         padding: 32px 16px;
         text-align: center;
-        font-family: var(--arena-f-body);
-        color: var(--arena-ink-soft);
+        font-family: var(--font-sans);
+        color: var(--text-muted);
         border-radius: var(--r-2);
         background: var(--bg-section);
     }

@@ -2,11 +2,17 @@
 	import type { Snippet } from 'svelte';
 	import { SPORT_META, type DsSport } from './meta';
 
+	interface Props {
+		sport?: DsSport;
+		muted?: boolean;
+		children?: Snippet;
+	}
+
 	let {
 		sport = 'run',
 		muted = false,
 		children
-	}: { sport?: DsSport; muted?: boolean; children?: Snippet } = $props();
+	}: Props = $props();
 
 	const meta = $derived(SPORT_META[sport] ?? SPORT_META.run);
 </script>

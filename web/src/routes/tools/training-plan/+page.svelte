@@ -54,6 +54,12 @@
 		E: '가벼운 러닝', LONG: '긴 거리 러닝', T: '템포 러닝', I: '인터벌 러닝', M: '마라톤 페이스 구간', REST: '휴식', RACE: '목표 대회',
 	};
 	const PHASE_LABELS: Record<string, string> = { BASE: '기초', BUILD: '빌드', PEAK: '피크', TAPER: '테이퍼' };
+	const PHASE_DESCRIPTIONS: Record<string, string> = {
+		BASE: '유산소 적응과 러닝 습관 형성',
+		BUILD: '주간 부하와 템포 구간 확대',
+		PEAK: '최대 상대 부하 유지 구간',
+		TAPER: '대회 직전 피로 회복과 컨디션 조정',
+	};
 
 	function chooseMode(mode: 'example' | 'personal') {
 		chosenMode = mode;
@@ -66,7 +72,7 @@
 	<div class="v-container tool-page training">
 		<section class="eh-panel tool-panel plan-context" class:with-tabs={hasGoals} aria-labelledby="plan-context-title">
 			<div class="tool-stack">
-				<h2 class="eh-h2" id="plan-context-title">{isExample ? '가상 풀코스 ' + weeks + '주 공개 예시' : '내 관심 대회로 훈련 플랜 보기'}</h2>
+				<h2 class="eh-h2" id="plan-context-title">{isExample ? `가상 풀코스 ${weeks}주 공개 예시` : '내 관심 대회로 훈련 플랜 보기'}</h2>
 				<p class="tool-note">{isExample ? '가상의 목표 대회와 예시 완주 기록으로 주차별 구성을 확인할 수 있습니다.' : '선택한 풀코스 도로 마라톤의 날짜에 맞춰 주차를 배치합니다.'}</p>
 			</div>
 			{#if data.unavailable}
@@ -97,6 +103,7 @@
 		</section>
 
 		<div class="tool-layout">
+			<div class="tool-stack">
 			<section class="eh-panel tool-panel" aria-labelledby="plan-input-title">
 				<h2 class="eh-h2" id="plan-input-title">플랜 구성</h2>
 				{#if isExample}
@@ -127,8 +134,24 @@
 						<p class="tool-note input-note">테이퍼와 대회 주간에는 활동 횟수가 줄어들 수 있습니다.</p>
 					</fieldset>
 				{/if}
-				<StatBlock label={isExample ? '가상 목표까지' : '목표 대회까지'} value={String(timing.daysOut)} unit="일" size="md" accent />
+				<div class="goal-bar">
+					<span class="goal-bar__label">{isExample ? '가상 목표까지' : '목표 대회까지'}</span>
+					<strong class="goal-bar__val eh-data">{timing.daysOut}<small>일</small></strong>
+				</div>
 			</section>
+			{#if built}<section class="eh-panel tool-panel" aria-labelledby="phase-guide-title">
+				<h2 class="eh-h2" id="phase-guide-title">단계 구성</h2>
+				<div class="phase-guide">
+					{#each PHASE_DEFS as phase, index (phase.name)}
+						<div class="phase-row">
+							<strong>{PHASE_LABELS[phase.name]}</strong>
+							<span class="phase-weeks eh-data">{built.alloc[index]}주</span>
+							<span class="tool-note">{PHASE_DESCRIPTIONS[phase.name] ?? ''}</span>
+						</div>
+					{/each}
+				</div>
+			</section>{/if}
+			</div>
 
 			<div class="tool-stack">
 				{#if built && focusedWeek}
@@ -146,7 +169,7 @@
 							{#each plan as week, index (week.wk)}
 								<button type="button" class="week-bar" aria-pressed={index === focusIndex}
 									onclick={() => (focus = index)}>
-									<span class="bar-fill" style:height={Math.max(6, loadIndex(week.weekKm)) + 'px'}></span>
+									<span class="bar-fill" style:height={`${Math.max(6, loadIndex(week.weekKm))}px`}></span>
 									<span class="bar-label eh-data">{week.wk}<span class="sr-only">주차, {PHASE_LABELS[week.phase]}, 부하 지수 {loadIndex(week.weekKm)}</span></span>
 								</button>
 							{/each}
@@ -156,8 +179,8 @@
 
 					<section class="eh-panel tool-panel" aria-labelledby="week-detail-title">
 						<div class="week-head">
-							<div class="summary"><h2 class="eh-h2" id="week-detail-title">{focusedWeek.wk}주차</h2><span>{PHASE_LABELS[focusedWeek.phase]}</span></div>
-							<Select ariaLabel="주차 선택" options={plan.map((week, index) => ({ value: String(index), label: week.wk + '주차' }))}
+							<div class="summary"><h2 class="eh-h2" id="week-detail-title">{focusedWeek.wk}주차</h2><span class="eh-badge eh-badge--upcoming">{PHASE_LABELS[focusedWeek.phase]}</span></div>
+							<Select ariaLabel="주차 선택" options={plan.map((week, index) => ({ value: String(index), label: `${week.wk}주차` }))}
 								value={String(focusIndex)} onchange={(event) => (focus = Number((event.target as HTMLSelectElement).value))} />
 						</div>
 						<div class="week-meta">
@@ -166,8 +189,8 @@
 						</div>
 						<ul class="day-list">
 							{#each focusedWeek.days as day (day.dow)}
-								<li class:race-day={day.zone === 'RACE'}>
-									<span class="tool-note">{DAY_LABELS[day.dow]}요일</span>
+								<li class:race-day={day.zone === 'RACE'} data-zone={day.zone}>
+									<span class="day-dow">{DAY_LABELS[day.dow]}</span>
 									<strong>{ZONE_LABELS[day.zone]}</strong>
 									{#if day.zone === 'RACE'}<span class="tool-note">{isExample ? '가상 풀코스 목표' : race.name}</span>{/if}
 								</li>
@@ -200,6 +223,21 @@
 	.summary, .week-head, .week-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--caption-gap) var(--sp-4); }
 	.week-head { justify-content: space-between; align-items: center; }
 	.week-meta { gap: var(--sp-4) var(--sp-6); }
+	.goal-bar {
+		display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3);
+		padding-top: var(--sp-3); border-top: var(--border-hair);
+	}
+	.goal-bar__label { color: var(--text-muted); font-size: var(--text-caption); font-weight: var(--w-strong); }
+	.goal-bar__val { font-family: var(--font-figures); font-size: 30px; line-height: 1; font-weight: 700; color: var(--text-accent); }
+	.goal-bar__val small { font-family: var(--font-sans); font-size: var(--text-caption); font-weight: var(--w-strong); color: var(--text-muted); margin-left: 2px; }
+	.phase-guide { display: grid; }
+	.phase-row {
+		display: grid; grid-template-columns: 44px 36px minmax(0, 1fr); align-items: baseline; gap: var(--sp-2);
+		padding-block: 10px; border-bottom: var(--border-hair); font-size: var(--text-body-sm);
+	}
+	.phase-row:last-child { padding-bottom: 0; border-bottom: 0; }
+	.phase-row strong { color: var(--text-strong); font-weight: var(--w-heading); }
+	.phase-weeks { color: var(--text-accent); font-weight: var(--w-heading); font-size: var(--text-caption); }
 	.phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
 	.phases span { min-width: 0; padding: var(--sp-2); background: var(--bg-section); border-radius: var(--r-2); text-align: center; font-size: var(--text-caption); }
 	.loadchart {
@@ -217,9 +255,26 @@
 	.week-bar:hover { background: var(--accent-tint); }
 	.bar-fill { width: 80%; justify-self: center; background: var(--accent-border); border-radius: var(--r-1) var(--r-1) 0 0; }
 	.week-bar[aria-pressed=true] .bar-fill { background: var(--accent-indicator); }
-	.bar-label { font-size: 10px; white-space: nowrap; }
-	.day-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--sp-3); min-width: 0; padding-block: var(--sp-2); font-size: var(--text-body-sm); }
-	.day-list li + li { border-top: var(--border-hair); }
+	.bar-label { font-size: var(--text-xs); white-space: nowrap; }
+	.day-list { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-2); }
+	.day-list li {
+		background: var(--bg-section); border: var(--border-hair); border-radius: var(--r-2);
+		padding: var(--sp-3) var(--sp-2); display: flex; flex-direction: column; align-items: center; text-align: center;
+		gap: 4px; min-width: 0; font-size: var(--text-caption); word-break: keep-all;
+	}
+	.day-dow { color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; }
+	.day-list li strong { color: var(--text-strong); font-weight: var(--w-heading); line-height: 1.35; }
+	.day-list li[data-zone='REST'] { border-color: transparent; opacity: 0.72; }
+	.day-list li[data-zone='REST'] strong { color: var(--text-muted); font-weight: var(--w-body); }
+	.day-list li[data-zone='E'] strong { color: var(--text-strong); }
+	.day-list li[data-zone='M'] strong,
+	.day-list li[data-zone='T'] strong,
+	.day-list li[data-zone='I'] strong,
+	.day-list li[data-zone='LONG'] strong { color: var(--text-accent); }
+	.day-list .race-day { border-color: var(--accent-border); background: var(--accent-tint); }
 	.day-list .race-day strong { color: var(--text-accent); }
+	@media (max-width: 1024px) { .day-list { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+	@media (max-width: 500px) { .day-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+	@media (min-width: 900px) { .plan-context { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; } }
 	@media (max-width: 500px) { .phases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

@@ -2,7 +2,12 @@
 	import type { Snippet } from 'svelte';
 	import { authReturnPath } from '$lib/auth-return';
 
-	let { returnTo, children }: { returnTo: string; children: Snippet } = $props();
+	interface Props {
+		returnTo: string;
+		children: Snippet;
+	}
+
+	let { returnTo, children }: Props = $props();
 	const next = $derived(authReturnPath(returnTo));
 </script>
 

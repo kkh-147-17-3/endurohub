@@ -4,6 +4,18 @@
     import ConfirmDialog from '$lib/components/eh/ConfirmDialog.svelte';
     type FieldType = 'text' | 'textarea' | 'date' | 'time' | 'number' | 'url' | 'email';
 
+    interface Props {
+        label: string;
+        value: string | number | null;
+        displayText?: string;
+        field: string;
+        type?: FieldType;
+        placeholder?: string;
+        save: (field: string, value: string | number | null) => Promise<void>;
+        locked?: boolean;
+        onUnlock?: (field: string) => Promise<void>;
+    }
+
     let {
         label,
         value,
@@ -14,17 +26,7 @@
         save,
         locked = false,
         onUnlock,
-    }: {
-        label: string;
-        value: string | number | null;
-        displayText?: string;
-        field: string;
-        type?: FieldType;
-        placeholder?: string;
-        save: (field: string, value: string | number | null) => Promise<void>;
-        locked?: boolean;
-        onUnlock?: (field: string) => Promise<void>;
-    } = $props();
+    }: Props = $props();
 
     let showUnlock = $state(false);
     let unlockError = $state('');
@@ -121,7 +123,7 @@
                 disabled={!onUnlock || unlocking}
                 onclick={() => { unlockError = ''; showUnlock = true; }}
                 aria-haspopup="dialog"
-                aria-label={label + ' 보호 중' + (onUnlock ? ', 크롤러 보호 해제' : '')}
+                aria-label={`${label} 보호 중${onUnlock ? ', 크롤러 보호 해제' : ''}`}
             >
                 {unlocking ? '…' : '🔒 보호'}
             </button>
@@ -182,11 +184,11 @@
         flex-direction: column;
         gap: 4px;
         padding: 10px 12px;
-        background: var(--arena-paper, #fff);
-        border: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-0, #fff);
+        border: 1px solid var(--line, #ddd);
     }
     .field.editing {
-        border-color: var(--arena-accent, #22c55e);
+        border-color: var(--accent, #22c55e);
     }
     .field.locked {
         background: #fffaf0;
@@ -198,17 +200,17 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         letter-spacing: 1px;
         text-transform: uppercase;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
     .lock-badge {
         all: unset;
         cursor: pointer;
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 9px;
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         letter-spacing: 0.5px;
         padding: 1px 6px;
         border: 1px solid #fbbf24;
@@ -233,25 +235,25 @@
         gap: 12px;
         font-size: 14px;
         line-height: 1.4;
-        color: var(--arena-ink, #111);
+        color: var(--text-strong, #111);
         white-space: pre-wrap;
         word-break: break-word;
         min-height: 20px;
     }
-    .display .empty { color: var(--arena-ink-mute, #888); font-style: italic; }
+    .display .empty { color: var(--text-faint, #888); font-style: italic; }
     .edit-hint {
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 9px;
-        color: var(--arena-ink-mute, #ccc);
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
+        color: var(--text-faint, #ccc);
         letter-spacing: 0.5px;
         flex-shrink: 0;
     }
-    .display:hover .edit-hint { color: var(--arena-accent-deep, #16a34a); }
+    .display:hover .edit-hint { color: var(--text-accent); }
     input, textarea {
         width: 100%;
         padding: 4px 6px;
-        border: 1px solid var(--arena-line, #ddd);
-        background: var(--arena-paper, #fff);
+        border: 1px solid var(--line, #ddd);
+        background: var(--paper-0, #fff);
         font-size: 14px;
         font-family: inherit;
         line-height: 1.4;
@@ -259,8 +261,8 @@
     }
     input:focus, textarea:focus {
         outline: none;
-        border-color: var(--arena-ink, #111);
+        border-color: var(--text-strong, #111);
     }
-    .hint { font-size: 10px; color: var(--arena-ink-mute, #888); }
+    .hint { font-size: var(--text-xs); color: var(--text-faint, #888); }
     .error { font-size: 11px; color: var(--danger); }
 </style>

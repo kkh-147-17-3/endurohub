@@ -117,6 +117,25 @@ export function matchesCalendarFilters(race: Race, filters: CalendarFilters): bo
 	);
 }
 
+export function monthlyCalendarCards(grouped: Record<string, Race[]>, filters: CalendarFilters, year: number, month: number): Race[] {
+	const prefix = `${year}-${String(month).padStart(2, '0')}-`;
+	const seen = new Set<number>();
+	return Object.values(grouped).flat().filter(race => race.id && race.title && race.slug && race.raceDate?.startsWith(prefix)
+		&& !race.scheduleUnderReview && race.status !== 'cancelled' && matchesCalendarFilters(race, filters))
+		.sort((a, b) => (a.raceDate ?? '').localeCompare(b.raceDate ?? '') || a.id - b.id)
+		.filter(race => !seen.has(race.id) && !!seen.add(race.id)).slice(0, 3);
+}
+
+/** 좁은 달력 셀에서 대회 이름이 먼저 보이도록 앞뒤 연도와 회차를 뺀다. */
+export function calendarCellTitle(title: string): string {
+	const name = title
+		.replace(/(^|\s)제\s?\d+회(?=\s|$)/g, '$1 ')
+		.trim()
+		.replace(/^20\d{2}(?:년(?=\s|$)|(?=[\s가-힣]))|\s20\d{2}년?$/g, '')
+		.replace(/\s+/g, ' ').trim();
+	return name && !/^20\d{2}년?$/.test(name) ? name : title;
+}
+
 export function hasCalendarFilters(filters: CalendarFilters): boolean {
 	return !!filters.name || filters.regions.length > 0 || calendarStatuses(filters).length > 0 || filters.sports.length > 0;
 }
@@ -168,7 +187,7 @@ export function monthlySearchHref(source: string | null, applied: RaceListRespon
 		...statusSelection(applied.status),
 		view: position.get('view') === 'list' ? 'list' : 'cal'
 	});
-	return path + (params.size ? '?' + params : '');
+	return `${path}${params.size ? `?${params}` : ''}`;
 }
 
 /** Keep the chosen day first when possible. Empty days lead to the next meeting or the last available one. */

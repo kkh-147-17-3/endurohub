@@ -3,6 +3,15 @@
     import { anchoredPopover } from '$lib/components/eh/anchoredPopover';
     import { clientApiFetch, ClientApiError } from '$lib/api.client';
 
+    interface Props {
+        content: string;
+        textLength: number;
+        maxLength?: number;
+        placeholder?: string;
+        error?: boolean;
+        isUploading?: boolean;
+    }
+
     let {
         content = $bindable(''),
         textLength = $bindable(0),
@@ -10,14 +19,7 @@
         placeholder = '내용을 입력하세요',
         error = false,
         isUploading = $bindable(false),
-    }: {
-        content: string;
-        textLength: number;
-        maxLength?: number;
-        placeholder?: string;
-        error?: boolean;
-        isUploading?: boolean;
-    } = $props();
+    }: Props = $props();
 
     let editorElement: HTMLDivElement | undefined = $state();
     let editor: any = $state(null);
@@ -207,7 +209,7 @@
     function applyLink() {
         if (!editor || !linkUrl.trim()) return;
         let url = linkUrl.trim();
-        if (!/^(?:https?:\/\/|mailto:)/i.test(url)) url = 'https://' + url;
+        if (!/^(?:https?:\/\/|mailto:)/i.test(url)) url = `https://${url}`;
         try {
             new URL(url);
         } catch {
@@ -333,7 +335,7 @@
                 </button>
                 <button type="button" class="toolbar-btn" onclick={triggerImageUpload} aria-label="이미지 삽입" title="이미지 삽입" disabled={isUploading}>
                     {#if isUploading}
-                        <span class="loading loading-spinner loading-xs"></span>
+                        <span class="editor-spinner" aria-hidden="true"></span>
                     {:else}
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                     {/if}
@@ -395,7 +397,7 @@
                                 <label for="{id}-url">링크 주소</label>
                                 <input id="{id}-url" type="text" inputmode="url" class="eh-input"
                                     autocomplete="off" placeholder="https://example.com" bind:value={linkUrl}
-                                    aria-invalid={!!linkError} aria-describedby={linkError ? id + '-error' : undefined}
+                                    aria-invalid={!!linkError} aria-describedby={linkError ? `${id}-error` : undefined}
                                     oninput={() => (linkError = '')}
                                     onkeydown={(event) => {
                                         if (event.key === 'Enter' && !event.isComposing) {
@@ -430,7 +432,7 @@
                 <div class="toolbar-group">
                     <div class="color-picker-wrapper">
                         <button type="button" class="toolbar-btn" aria-label="텍스트 색상" title="텍스트 색상"
-                            aria-expanded={panel === 'text'} aria-controls={panel === 'text' ? id + '-text' : undefined}
+                            aria-expanded={panel === 'text'} aria-controls={panel === 'text' ? `${id}-text` : undefined}
                             onclick={() => (panel = panel === 'text' ? null : 'text')}>
                             <span class="flex flex-col items-center leading-none">
                                 <span class="text-xs font-bold">A</span>
@@ -442,7 +444,7 @@
 
                     <div class="highlight-picker-wrapper">
                         <button type="button" class="toolbar-btn" aria-label="하이라이트" title="하이라이트"
-                            aria-expanded={panel === 'highlight'} aria-controls={panel === 'highlight' ? id + '-highlight' : undefined}
+                            aria-expanded={panel === 'highlight'} aria-controls={panel === 'highlight' ? `${id}-highlight` : undefined}
                             onclick={() => (panel = panel === 'highlight' ? null : 'highlight')}>
                             <span class="flex flex-col items-center leading-none">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
@@ -482,6 +484,8 @@
 </div>
 
 <style>
+    .editor-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--text-accent); border-radius: 50%; animation: editor-spin 0.8s linear infinite; }
+    @keyframes editor-spin { to { transform: rotate(360deg); } }
     .rich-editor {
         container-type: inline-size;
         min-width: 0; color: var(--text-strong); background: var(--surface-card);

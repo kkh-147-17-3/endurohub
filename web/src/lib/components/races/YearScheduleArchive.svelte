@@ -3,10 +3,12 @@
 	import { raceCanonicalPath } from '$lib/seo/race-url';
 	import type { Race } from '$lib/types';
 
-	let { racesByMonth, visible }: {
+	interface Props {
 		racesByMonth: Record<string, Race[]>;
 		visible: Race[];
-	} = $props();
+	}
+
+	let { racesByMonth, visible }: Props = $props();
 
 	// Preserve each detail link exactly once across the active tab and the
 	// archive. Do not assign a disputed schedule to a particular month.
@@ -32,7 +34,7 @@
 		<div class="eh-panel">
 			{#each groups as [month, others] (month)}
 				<details>
-					<summary class="eh-row eh-row--wide">{month ? month + '월' : '일정 확인 필요'} <span>{others.length}개 대회</span></summary>
+					<summary class="eh-row eh-row--wide">{month ? `${month}월` : '일정 확인 필요'} <span>{others.length}개 대회</span></summary>
 					<ul>
 						{#each others as race (race.id)}
 							<li>

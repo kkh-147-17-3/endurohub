@@ -17,7 +17,7 @@ const meta = {
 			landscape: { name: '가로 740px', styles: { width: '740px', height: '360px' } }
 		} }
 	},
-	beforeEach: () => usePreviewClock(referenceDate + 'T03:00:00Z')
+	beforeEach: () => usePreviewClock(`${referenceDate}T03:00:00Z`)
 } satisfies Meta<typeof OverlayPreview>;
 
 export default meta;

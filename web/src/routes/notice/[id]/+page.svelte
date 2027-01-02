@@ -22,14 +22,14 @@
 </script>
 
 <svelte:head>
-	<title>{notice.title} · 공지사항 · ENDUROHUB</title>
+	<title>{notice.title} - 공지사항 - 엔듀로허브</title>
 	<meta name="description" content={notice.title} />
 </svelte:head>
 
 <ShareMeta
 	type="article"
 	title={notice.title}
-	description={excerpt || '엔듀로허브 ' + catLabel}
+	description={excerpt || `엔듀로허브 ${catLabel}`}
 	image="/images/og-notice.png"
 	imageAlt="엔듀로허브 공지사항"
 />
@@ -311,7 +311,7 @@
 	.att-row + .att-row {
 		margin-top: 8px;
 	}
-	.att-icon { color: var(--accent); }
+	.att-icon { color: var(--text-accent); }
 	.att-name { flex: 1; color: var(--text-body); overflow-wrap: anywhere; }
 	.att-size { color: var(--text-faint); }
 
@@ -403,5 +403,5 @@
 			display: none;
 		}
 	}
-	@media (max-width: 800px) { .reading, .notice-comments { padding: var(--sp-4); } }
+	@media (max-width: 768px) { .reading, .notice-comments { padding: var(--sp-4); } }
 </style>

@@ -1,4 +1,19 @@
 <script lang="ts">
+	interface Props {
+		label?: string;
+		placeholder?: string;
+		value?: string;
+		type?: string;
+		hint?: string;
+		error?: boolean;
+		disabled?: boolean;
+		name?: string;
+		multiline?: boolean;
+		rows?: number;
+		oninput?: (e: Event) => void;
+		[key: string]: unknown;
+	}
+
 	let {
 		label = undefined,
 		placeholder = undefined,
@@ -12,20 +27,9 @@
 		rows = 4,
 		oninput = undefined,
 		...rest
-	}: {
-		label?: string;
-		placeholder?: string;
-		value?: string;
-		type?: string;
-		hint?: string;
-		error?: boolean;
-		disabled?: boolean;
-		name?: string;
-		multiline?: boolean;
-		rows?: number;
-		oninput?: (e: Event) => void;
-		[key: string]: unknown;
-	} = $props();
+	}: Props = $props();
+
+	const hintId = $props.id();
 
 	// Dynamic `type` cannot coexist with bind:value, so we update the bindable
 	// value manually and forward the event.
@@ -47,6 +51,8 @@
 			{value}
 			oninput={handleInput}
 			{...rest}
+			aria-invalid={error ? "true" : undefined}
+			aria-describedby={[rest['aria-describedby'], hint && hintId].filter(Boolean).join(' ') || undefined}
 		></textarea>
 	{:else}
 		<input
@@ -58,7 +64,9 @@
 			{value}
 			oninput={handleInput}
 			{...rest}
+			aria-invalid={error ? "true" : undefined}
+			aria-describedby={[rest['aria-describedby'], hint && hintId].filter(Boolean).join(' ') || undefined}
 		/>
 	{/if}
-	{#if hint}<span class="eh-field__hint">{hint}</span>{/if}
+	{#if hint}<span id={hintId} class="eh-field__hint">{hint}</span>{/if}
 </label>

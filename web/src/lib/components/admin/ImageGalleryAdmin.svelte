@@ -7,19 +7,21 @@
     type Kind = 'course' | 'giveaway';
     interface Item { id: string; path: string; url: string; }
 
+    interface Props {
+        slug: string;
+        kind: Kind;
+        title: string;
+        initialPaths: string[];
+        initialUrls: string[];
+    }
+
     let {
         slug,
         kind,
         title,
         initialPaths,
         initialUrls,
-    }: {
-        slug: string;
-        kind: Kind;
-        title: string;
-        initialPaths: string[];
-        initialUrls: string[];
-    } = $props();
+    }: Props = $props();
 
     function toItems(paths: string[], urls: string[]): Item[] {
         return paths.map((p, i) => ({ id: p, path: p, url: urls[i] || '' }));
@@ -263,31 +265,31 @@
 
 <style>
     .gallery {
-        background: var(--arena-paper, #fff);
-        border: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-0, #fff);
+        border: 1px solid var(--line, #ddd);
         padding: 16px;
         outline: none;
         transition: border-color 0.12s, box-shadow 0.12s;
     }
     .gallery.paste-focused {
-        border-color: var(--arena-accent, #22c55e);
+        border-color: var(--accent, #22c55e);
         box-shadow: var(--focus-ring);
     }
     .paste-hint {
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         letter-spacing: 0.5px;
         color: var(--text-accent);
     }
     kbd {
         display: inline-block;
         padding: 1px 5px;
-        background: var(--arena-paper-alt, #f4f4f0);
-        border: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-50, #f4f4f0);
+        border: 1px solid var(--line, #ddd);
         border-radius: 3px;
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
-        color: var(--arena-ink, #111);
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
+        color: var(--text-strong, #111);
     }
     header {
         flex-wrap: wrap;
@@ -297,25 +299,25 @@
         margin-bottom: 12px;
     }
     h3 {
-        font-family: var(--arena-f-display, system-ui);
+        font-family: var(--font-sans, system-ui);
         font-size: 14px;
         font-weight: 700;
         margin: 0;
     }
     .count {
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         font-size: 11px;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
     .spacer { flex: 1; }
     .upload-btn {
         padding: 6px 12px;
-        background: var(--arena-ink, #111);
-        color: var(--arena-paper, #fff);
+        background: var(--text-strong, #111);
+        color: var(--paper-0, #fff);
         border: 0;
         cursor: pointer;
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         letter-spacing: 0.5px;
     }
     .upload-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -330,9 +332,9 @@
     .empty {
         padding: 32px;
         text-align: center;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
         font-size: 13px;
-        background: var(--arena-paper-alt, #f4f4f0);
+        background: var(--paper-50, #f4f4f0);
     }
     .grid {
         display: grid;
@@ -343,10 +345,10 @@
     .thumb {
         position: relative;
         aspect-ratio: 1;
-        background: var(--arena-paper-alt, #f4f4f0);
+        background: var(--paper-50, #f4f4f0);
         cursor: grab;
         overflow: hidden;
-        border: 1px solid var(--arena-line-soft, #eee);
+        border: 1px solid var(--line, #eee);
     }
     .thumb:active { cursor: grabbing; }
     .thumb img {
@@ -361,8 +363,8 @@
         left: 4px;
         background: rgba(0, 0, 0, 0.7);
         color: #fff;
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         padding: 2px 6px;
         border-radius: 2px;
     }
@@ -388,7 +390,7 @@
     .hint {
         margin-top: 8px;
         font-size: 11px;
-        color: var(--arena-ink-mute, #888);
-        font-family: var(--arena-f-mono, ui-monospace);
+        color: var(--text-faint, #888);
+        font-family: var(--font-mono, ui-monospace);
     }
 </style>

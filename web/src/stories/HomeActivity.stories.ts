@@ -11,7 +11,7 @@ const meta = {
 	title: '공개 화면/홈 후기와 완주 기록',
 	component: CapsulePreview,
 	parameters: { layout: 'fullscreen', ...previewRoute('/#recent-reviews') },
-	beforeEach: () => usePreviewClock(referenceDate + 'T03:00:00Z')
+	beforeEach: () => usePreviewClock(`${referenceDate}T03:00:00Z`)
 } satisfies Meta<typeof CapsulePreview>;
 
 export default meta;

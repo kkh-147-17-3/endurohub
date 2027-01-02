@@ -2,17 +2,19 @@
     import type { TrainingWeek } from '$lib/tools/types';
     import { phaseLabels, phaseBadgeColors, phaseColors, workoutLabels, workoutColors } from '$lib/tools/types';
 
+    interface Props {
+        trainingWeek: TrainingWeek;
+        weekDateLabel?: string;
+        forceOpen?: boolean;
+        initialOpen?: boolean;
+    }
+
     let {
         trainingWeek,
         weekDateLabel = '',
         forceOpen = false,
         initialOpen = false,
-    }: {
-        trainingWeek: TrainingWeek;
-        weekDateLabel?: string;
-        forceOpen?: boolean;
-        initialOpen?: boolean;
-    } = $props();
+    }: Props = $props();
 
     let expanded = $state(false);
     $effect(() => { expanded = initialOpen; });

@@ -14,7 +14,7 @@ const apiBase = () => `${API_URL_INTERNAL.replace(/\/$/, '')}/api/v1`;
 export const PATCH: RequestHandler = async ({ params, request, cookies }) => {
 	requireAdmin(cookies);
 	const body = await request.text();
-	const res = await fetch(`${apiBase()}/admin/races/${params.slug}/`, {
+	const res = await fetch(`${apiBase()}/admin/races/${encodeURIComponent(params.slug)}/`, {
 		method: 'PATCH',
 		headers: {
 			'Authorization': `Bearer ${ADMIN_SECRET}`,

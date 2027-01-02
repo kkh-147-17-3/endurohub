@@ -8,13 +8,15 @@
 	import { getComparison } from './comparison-context';
 	import RaceComparisonTable from './RaceComparisonTable.svelte';
 
-	let { rows = $bindable(), favorites = false, showSport = true, byDeadline = false, latestFirst = false }: {
+	interface Props {
 		rows: Race[];
 		favorites?: boolean;
 		showSport?: boolean;
 		byDeadline?: boolean;
 		latestFirst?: boolean;
-	} = $props();
+	}
+
+	let { rows = $bindable(), favorites = false, showSport = true, byDeadline = false, latestFirst = false }: Props = $props();
 	const selection = getComparison();
 	const count = $derived(selection.items.length);
 	// Visible races have checkboxes. Keep picks from other pages removable.
@@ -53,7 +55,7 @@
 {#if picks.length}
 	<div class="picks">
 		{#each picks as {race} (race.id)}
-			<button type="button" aria-label={race.title + ' 비교에서 제외'} title={race.title}
+			<button type="button" aria-label={`${race.title} 비교에서 제외`} title={race.title}
 				onclick={() => selection.items = toggleRace(selection.items, race)}>
 				<span>{race.title}</span><span aria-hidden="true">×</span>
 			</button>
@@ -65,12 +67,12 @@
 	{#snippet checkbox(race: Race)}
 		{@const checked = selection.items.some(item => item.race.id === race.id)}
 		<label class="eh-row" class:favorites>
-			<input type="checkbox" {checked} aria-label={race.title + ' 비교 선택'}
+			<input type="checkbox" {checked} aria-label={`${race.title} 비교 선택`}
 				disabled={!ready || (!checked && count >= MAX_COMPARISONS)}
 				onchange={() => selection.items = toggleRace(selection.items, race)} />
 		</label>
 	{/snippet}
-	<CalendarRaceList showYear {rows} {showSport} {byDeadline} panel={!favorites} groupByDate={!favorites} {latestFirst}
+	<CalendarRaceList showYear tabular={!favorites} {rows} {showSport} {byDeadline} panel={!favorites} groupByDate={!favorites} {latestFirst}
 		separateDays={!favorites} inlineSingleDates={!favorites} trailingAction={checkbox} />
 {/if}
 
@@ -104,6 +106,9 @@
 			position: relative; z-index: 2; background-color: var(--surface-card);
 		}
 		.favorites { margin: 3px -8px 0 0; }
+	}
+	@media (hover: hover) and (pointer: fine) {
+		label.eh-row:not(.favorites):hover { background-color: var(--paper-100); }
 	}
 	input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent); }
 	input:disabled { cursor: default; opacity: .45; }

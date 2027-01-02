@@ -78,7 +78,8 @@ test('guest season filters before pagination and keeps prior years browseable', 
     assert.equal(queries.at(-1).has('month_to'), false);
     assert.match(html, /새해 대회/);
     assert.match(html, /지금 접수 중인 대회/);
-    assert.match(html, /선택 연도와 관계없이 표시/);
+    assert.match(html, new RegExp(year + ' 시즌'));
+    assert.doesNotMatch(html, /선택 연도와 관계없이 표시|aria-label="시즌 선택"/);
     assert.doesNotMatch(html, /마감된 대회|확인 필요 대회/);
     assert.match(html, /href="\/races\?status=registration_open"/);
     const previous = await render('/timeline?year=' + (year - 1));
@@ -129,11 +130,16 @@ test('public lists highlight the entire interactive row without shifting its con
         await row.scrollIntoViewIfNeeded();
         const before = await row.boundingBox();
         await row.hover({ position: { x: before.width - 10, y: before.height / 2 } });
+        await row.evaluate(async el => {
+            for (let i = 0; i < 30 && getComputedStyle(el).backgroundColor !== 'rgb(38, 42, 40)'; i++) {
+                await new Promise(requestAnimationFrame);
+            }
+        });
         const style = await row.evaluate(el => {
             const css = getComputedStyle(el);
             return [css.backgroundColor, css.borderRadius, css.paddingLeft, css.paddingRight];
         });
-        assert.deepEqual(style, ['rgb(38, 42, 40)', '8px', '8px', '8px'], path);
+        assert.deepEqual(style, path === '/tools' ? ['rgb(38, 42, 40)', '12px', '16px', '16px'] : ['rgb(38, 42, 40)', '8px', '8px', '8px'], path);
         assert.deepEqual(await row.boundingBox(), before);
     }
 });
@@ -156,8 +162,11 @@ test('only the known event has a date range and guests see the correct phase', a
     const html = await render('/notice?tab=event');
     assert.equal(html.match(/참여 기간/g)?.length, 1);
     assert.match(html, /게시일 2026\.09\.03/);
-    assert.match(html, new RegExp('class="tag tag--event[^"]*"[^>]*>\\s*' + coffeeEventPhase(today) + '\\s*</span>'));
-    assert.ok((await render('/notice')).includes('이벤트 ' + coffeeEventPhase(today)));
+    assert.match(html, /class="tag tag--event[^"]*"[^>]*>\s*이벤트\s*<\/span>/);
+    assert.match(html, new RegExp('class="tag[^"]*"[^>]*>\\s*' + coffeeEventPhase(today) + '\\s*</span>'));
+    const all = await render('/notice');
+    assert.match(all, /class="tag tag--event[^"]*"[^>]*>\s*이벤트\s*<\/span>/);
+    assert.match(all, new RegExp('class="tag[^"]*"[^>]*>\\s*' + coffeeEventPhase(today) + '\\s*</span>'));
     const detail = await render(COFFEE_EVENT.href);
     assert.ok(detail.includes('스타벅스 카페 아메리카노 T 이벤트 ' + coffeeEventPhase(today)));
     assert.equal(detail.includes('src="/coffee-coupon-event.html"'), coffeeEventPhase(today) === '진행 중');

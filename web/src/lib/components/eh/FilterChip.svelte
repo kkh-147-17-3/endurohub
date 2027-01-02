@@ -1,17 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
+	interface Props {
+		selected?: boolean;
+		count?: number | string | null;
+		onclick?: (e: MouseEvent) => void;
+		children: Snippet;
+	}
+
 	let {
 		selected = false,
 		count = undefined,
 		onclick = undefined,
 		children
-	}: {
-		selected?: boolean;
-		count?: number | string | null;
-		onclick?: (e: MouseEvent) => void;
-		children: Snippet;
-	} = $props();
+	}: Props = $props();
 </script>
 
 <button

@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 
 from core.analytics import track
 from core.pagination import StandardPagination
+from core.uploads import image_extension
 from core.utils import check_rate_limit, hash_ip
 from races.models import Race
 from races.serializers import UpcomingRaceSerializer
@@ -37,6 +38,11 @@ from .serializers import (
     PostSerializer,
     PostUpdateSerializer,
 )
+
+
+class CommunityRaceSerializer(UpcomingRaceSerializer):
+    class Meta(UpcomingRaceSerializer.Meta):
+        fields = [*UpcomingRaceSerializer.Meta.fields, 'slug']
 
 
 class PostListCreateView(APIView):
@@ -93,14 +99,14 @@ class PostListCreateView(APIView):
         ).filter(
             created_at__gte=seven_days_ago,
         ).order_by('-view_count')[:5]
-        upcoming_races = Race.objects.upcoming()[:5]
+        upcoming_races = Race.objects.registration_open().upcoming()[:5]
 
         response_data['sidebar'] = {
             'popularPosts': PostListSerializer(
                 popular_qs, many=True,
                 context={'include_tagged_races': False},
             ).data,
-            'upcomingRaces': UpcomingRaceSerializer(upcoming_races, many=True).data,
+            'upcomingRaces': CommunityRaceSerializer(upcoming_races, many=True).data,
         }
 
         return Response(response_data)
@@ -189,6 +195,8 @@ def _validate_images(files: list[UploadedFile]) -> str | None:
             return '지원되는 이미지 형식: jpeg, png, gif, webp'
         if not f.size or f.size > max_size:
             return '이미지 크기는 최대 5MB까지 가능합니다.'
+        if not image_extension(f):
+            return '지원되는 이미지 형식: jpeg, png, gif, webp'
     return None
 
 
@@ -197,7 +205,9 @@ def _save_images(files: list[UploadedFile], post_id: int) -> list[str]:
     os.makedirs(save_dir, exist_ok=True)
     paths = []
     for f in files:
-        ext = os.path.splitext(f.name or '')[1] or '.jpg'
+        ext = image_extension(f)
+        if not ext:
+            raise ValueError('Images must be validated before saving.')
         filename = f'{uuid.uuid4().hex[:12]}{ext}'
         filepath = os.path.join(save_dir, filename)
         with open(filepath, 'wb') as dest:
@@ -250,13 +260,19 @@ class PostInlineImageUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        ext = image_extension(image)
+        if not ext:
+            return Response(
+                {'error': '지원되는 이미지 형식: jpeg, png, gif, webp'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         # Save to storage/posts/inline/{YYYY-MM}/{uuid12}.{ext}
         now = timezone.now()
         month_dir = now.strftime('%Y-%m')
         save_dir = os.path.join(str(settings.MEDIA_ROOT), 'posts', 'inline', month_dir)
         os.makedirs(save_dir, exist_ok=True)
 
-        ext = os.path.splitext(image.name or '')[1].lower() or '.jpg'
         filename = f'{uuid.uuid4().hex[:12]}{ext}'
         filepath = os.path.join(save_dir, filename)
 
@@ -324,9 +340,12 @@ class PostDetailUpdateDeleteView(APIView):
         ).filter(
             created_at__gte=seven_days_ago,
         ).order_by('-view_count')[:5]
-        upcoming_races = Race.objects.upcoming()[:5]
+        upcoming_races = Race.objects.registration_open().upcoming()[:5]
 
         # Other community posts tagged to the same race(s) as this post.
+        recent_posts = Post.objects.select_related('user__profile').annotate(
+            _comment_count=comment_count_sq, _like_count=like_count_sq,
+        ).exclude(pk=post.pk).order_by('-created_at', '-pk')[:5]
         race_ids = list(post.races.values_list('id', flat=True))
         same_race_posts: Any = []
         if race_ids:
@@ -358,7 +377,8 @@ class PostDetailUpdateDeleteView(APIView):
                     popular_qs, many=True,
                     context={'include_tagged_races': False},
                 ).data,
-                'upcomingRaces': UpcomingRaceSerializer(upcoming_races, many=True).data,
+                'upcomingRaces': CommunityRaceSerializer(upcoming_races, many=True).data,
+                'recentPosts': PostListSerializer(recent_posts, many=True, context={'include_tagged_races': False}).data,
                 'sameRacePosts': same_race_posts,
             }
         })

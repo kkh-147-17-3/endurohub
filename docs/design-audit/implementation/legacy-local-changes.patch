@@ -1,0 +1,139 @@
+diff --git a/web/src/lib/components/ImageUploader.svelte b/web/src/lib/components/ImageUploader.svelte
+index 2e05762..4fc5c6c 100644
+--- a/web/src/lib/components/ImageUploader.svelte
++++ b/web/src/lib/components/ImageUploader.svelte
+@@ -5,15 +5,17 @@
+         path?: string;
+     }
+ 
++    interface Props {
++        images?: ImageFile[];
++        maxImages?: number;
++        maxSizeMB?: number;
++    }
++
+     let {
+         images = $bindable<ImageFile[]>([]),
+         maxImages = 5,
+         maxSizeMB = 5,
+-    }: {
+-        images?: ImageFile[];
+-        maxImages?: number;
+-        maxSizeMB?: number;
+-    } = $props();
++    }: Props = $props();
+ 
+     let fileInput = $state<HTMLInputElement | null>(null);
+     let error = $state('');
+diff --git a/web/src/lib/components/Tools/DistanceSelector.svelte b/web/src/lib/components/Tools/DistanceSelector.svelte
+index a55715f..804c42e 100644
+--- a/web/src/lib/components/Tools/DistanceSelector.svelte
++++ b/web/src/lib/components/Tools/DistanceSelector.svelte
+@@ -1,13 +1,15 @@
+ <script lang="ts">
+     import type { DistancePreset } from '$lib/tools/types';
+ 
++    interface Props {
++        selected: DistancePreset;
++        customDistance: number;
++    }
++
+     let {
+         selected = $bindable('full'),
+         customDistance = $bindable(10),
+-    }: {
+-        selected: DistancePreset;
+-        customDistance: number;
+-    } = $props();
++    }: Props = $props();
+ 
+     const presets: { key: DistancePreset; label: string }[] = [
+         { key: '5k', label: '5K' },
+diff --git a/web/src/lib/components/Tools/PaceInput.svelte b/web/src/lib/components/Tools/PaceInput.svelte
+index 0eea40c..e22a19a 100644
+--- a/web/src/lib/components/Tools/PaceInput.svelte
++++ b/web/src/lib/components/Tools/PaceInput.svelte
+@@ -1,13 +1,15 @@
+ <script lang="ts">
++    interface Props {
++        minutes: number;
++        seconds: number;
++        label?: string;
++    }
++
+     let {
+         minutes = $bindable(5),
+         seconds = $bindable(30),
+         label = '페이스',
+-    }: {
+-        minutes: number;
+-        seconds: number;
+-        label?: string;
+-    } = $props();
++    }: Props = $props();
+ 
+     function clamp(value: number, min: number, max: number): number {
+         return Math.max(min, Math.min(max, value));
+diff --git a/web/src/lib/components/Tools/TimeInput.svelte b/web/src/lib/components/Tools/TimeInput.svelte
+index e9b63de..c87b112 100644
+--- a/web/src/lib/components/Tools/TimeInput.svelte
++++ b/web/src/lib/components/Tools/TimeInput.svelte
+@@ -1,15 +1,17 @@
+ <script lang="ts">
++    interface Props {
++        hours: number;
++        minutes: number;
++        seconds: number;
++        label?: string;
++    }
++
+     let {
+         hours = $bindable(0),
+         minutes = $bindable(0),
+         seconds = $bindable(0),
+         label = '목표 시간',
+-    }: {
+-        hours: number;
+-        minutes: number;
+-        seconds: number;
+-        label?: string;
+-    } = $props();
++    }: Props = $props();
+ 
+     function clamp(value: number, min: number, max: number): number {
+         return Math.max(min, Math.min(max, value));
+diff --git a/web/src/lib/components/arena/RaceCard.svelte b/web/src/lib/components/arena/RaceCard.svelte
+index cd7a7b8..6c5909d 100644
+--- a/web/src/lib/components/arena/RaceCard.svelte
++++ b/web/src/lib/components/arena/RaceCard.svelte
+@@ -12,7 +12,12 @@
+     } from '$lib/arena';
+     import { track } from '$lib/analytics';
+ 
+-    let { race, eager = false }: { race: Race; eager?: boolean } = $props();
++    interface Props {
++        race: Race;
++        eager?: boolean;
++    }
++
++    let { race, eager = false }: Props = $props();
+ 
+     const sportKr = $derived(arenaSportShort[race.sport]);
+     const dday = $derived(arenaDday(race));
+diff --git a/web/src/lib/components/arena/RaceRow.svelte b/web/src/lib/components/arena/RaceRow.svelte
+index 97584ac..556f16d 100644
+--- a/web/src/lib/components/arena/RaceRow.svelte
++++ b/web/src/lib/components/arena/RaceRow.svelte
+@@ -11,7 +11,11 @@
+     } from '$lib/arena';
+     import { track } from '$lib/analytics';
+ 
+-    let { race }: { race: Race } = $props();
++    interface Props {
++        race: Race;
++    }
++
++    let { race }: Props = $props();
+ 
+     const sportLabel = $derived(arenaSportShort[race.sport]);
+     const dday = $derived(arenaDday(race));

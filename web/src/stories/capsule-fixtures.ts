@@ -33,7 +33,7 @@ const otherTitles = [
 	'전주 송년 마라톤', '제주 동계 철인3종 페스티벌', '탄천 러닝 페스티벌'
 ];
 const sameDay = otherTitles.map((title, index): Race => ({
-	...samples[index % samples.length], id: index + 102, slug: 'winter-event-' + (index + 1),
+	...samples[index % samples.length], id: index + 102, slug: `winter-event-${index + 1}`,
 	title, raceDate: primary.raceDate, registrationEnd: null, daysUntilRegistrationEnd: null,
 	status: index % 3 === 0 ? 'registration_open' : 'registration_closed',
 	statusLabel: index % 3 === 0 ? '접수 중' : '접수 마감'
@@ -63,21 +63,21 @@ function groupRaces(datePrefix: string, key: (date: string) => string, source: R
 export function calendarData(url: URL, today = referenceDate, source = races): CalendarResponse {
 	const year = Number(url.searchParams.get('year') ?? today.slice(0, 4));
 	const month = Number(url.searchParams.get('month') ?? today.slice(5, 7));
-	const prefix = year + '-' + String(month).padStart(2, '0');
+	const prefix = `${year}-${String(month).padStart(2, '0')}`;
 	const monthAt = (delta: number) => {
 		const date = new Date(year, month - 1 + delta, 1);
 		return { year: date.getFullYear(), month: date.getMonth() + 1 };
 	};
 	return {
-		year, month, startOfMonth: prefix + '-01', racesGrouped: groupRaces(prefix, (date) => date, source),
+		year, month, startOfMonth: `${prefix}-01`, racesGrouped: groupRaces(prefix, (date) => date, source),
 		previousMonth: monthAt(-1), nextMonth: monthAt(1), sport: [], region: [],
 		sports, regions: ['서울', '경기', '강원', '전남', '부산', '제주']
 	};
 }
 
 export function yearDataFor(year: number, today = referenceDate, source = races) {
-	const groups = groupRaces(year + '-', date => String(Number(date.slice(5, 7))), source);
-	return { year, referenceDate: today, totalCount: Object.values(groups).flat().length, races: groups };
+	const groups = groupRaces(`${year}-`, date => String(Number(date.slice(5, 7))), source);
+	return { year, archiveYears: [2026, 2025], referenceDate: today, totalCount: Object.values(groups).flat().length, races: groups };
 }
 
 export const yearData = yearDataFor(2026);
@@ -85,9 +85,9 @@ export const yearData = yearDataFor(2026);
 const reviews: Review[] = [
 	{ id: 21, nickname: '한강러너', rating: 4.5, comment: '아침 공기가 맑고 코스 안내도 꼼꼼했습니다. 급수대 간격도 편했어요.',
 		completionTime: '1:42:15', courseDifficulty: 'normal', operationSatisfaction: 5, recommendationTags: ['첫 하프', '빠른 코스'],
-		createdAt: referenceDate + 'T02:30:00Z', createdAtFormatted: referenceDate, likeCount: 4, hasLiked: false },
+		createdAt: `${referenceDate}T02:30:00Z`, createdAtFormatted: referenceDate, likeCount: 4, hasLiked: false },
 	{ id: 22, nickname: '새벽러너', rating: 4, comment: '후반부에 바람이 많이 불었어요. 출발 구역을 미리 확인하니 편했습니다.',
-		createdAt: referenceDate + 'T03:30:00Z', createdAtFormatted: referenceDate, likeCount: 1, hasLiked: true }
+		createdAt: `${referenceDate}T03:30:00Z`, createdAtFormatted: referenceDate, likeCount: 1, hasLiked: true }
 ];
 const seasonRecords: SeasonRecord[] = [
 	{ id: 81, nickname: '한강러너', courseCode: 'half', courseLabel: '하프', time: '1:42:15', pace: '4’51”', date: '2026-12-07', durationSeconds: 6135, me: false },
@@ -97,7 +97,7 @@ const seasonRecords: SeasonRecord[] = [
 export function raceData(path: string, source = races) {
 	const race = source.find((entry) => raceCanonicalPath(entry.slug) === path) ?? primary;
 	return {
-		race, canonicalRacePath: raceCanonicalPath(race.slug), hasReviewed: false,
+		race, canonicalRacePath: raceCanonicalPath(race.slug), hasReviewed: false, intro: undefined, firstCardVariant: null,
 		reviews: race === primary ? reviews : [], seasonRecords: race === primary ? seasonRecords : [],
 		reviewStats: race === primary ? { count: 2, average: 4.25 } : { count: 0, average: 0 },
 		relatedRaces: [], relatedPosts: []
@@ -148,7 +148,7 @@ const posts: Post[] = [
 ].map(([title, category], index) => ({
 	id: index + 1, title, category, nickname: '한강러너', content: '', contentText: '', images: [], imageSrcs: [],
 	viewCount: 32 + index, commentCount: index, likeCount: 3 - index, createdAtFormatted: referenceDate,
-	createdAt: referenceDate + 'T03:15:00Z', updatedAt: referenceDate + 'T03:15:00Z'
+	createdAt: `${referenceDate}T03:15:00Z`, updatedAt: `${referenceDate}T03:15:00Z`
 }));
 
 export function communityData(url: URL): PostListResponse {

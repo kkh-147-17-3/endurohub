@@ -12,11 +12,13 @@
         scheduleUnderReview?: boolean;
     }
 
-    let { races, selectedIds = $bindable([]), maxTags = 5 }: {
+    interface Props {
         races: RaceOption[];
         selectedIds: number[];
         maxTags?: number;
-    } = $props();
+    }
+
+    let { races, selectedIds = $bindable([]), maxTags = 5 }: Props = $props();
 
     const id = $props.id();
     let searchQuery = $state('');
@@ -47,7 +49,7 @@
         const timer = setTimeout(async () => {
             try {
                 const response = await clientApiFetch<{ races: RaceOption[] }>(
-                    '/posts/races/?search=' + encodeURIComponent(term),
+                    `/posts/races/?search=${encodeURIComponent(term)}`,
                     { signal: controller.signal },
                 );
                 if (!controller.signal.aborted) resultsForQuery = response.races;

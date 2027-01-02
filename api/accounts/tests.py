@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -7,7 +8,7 @@ from rest_framework.test import APITestCase
 
 from races.models import Race
 
-from .models import RaceRecord
+from .models import RaceRecord, UserProfile
 
 
 class RaceRecordDefaultsTests(APITestCase):
@@ -97,3 +98,49 @@ class RaceRecordDefaultsTests(APITestCase):
         )
         self.assertEqual(revoke_response.status_code, status.HTTP_201_CREATED)
         self.assertFalse(RaceRecord.objects.get(user=user, race=race).is_public)
+
+class OnboardingRegionTests(APITestCase):
+    def setUp(self) -> None:
+        self.user = User.objects.create_user(username='region-runner')
+        UserProfile.objects.create(user=self.user, preferred_regions=['서울'])
+        self.client.force_authenticate(user=self.user)
+
+    def test_explicit_nationwide_clears_existing_regions(self) -> None:
+        response = self.client.post('/api/v1/auth/onboarding/', {'nationwide': True}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.preferred_regions, [])
+
+    def test_nationwide_with_regions_is_rejected_without_changes(self) -> None:
+        response = self.client.post('/api/v1/auth/onboarding/', {
+            'nationwide': True, 'preferred_regions': ['경기'], 'preferred_sports': ['running'],
+        }, format='json')
+        self.assertEqual(response.status_code, 422)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.preferred_regions, ['서울'])
+        self.assertFalse(self.user.profile.onboarding_completed)
+        self.assertFalse(self.user.profile.preferred_sports)
+
+    def test_empty_or_omitted_regions_preserve_existing_values(self) -> None:
+        payloads: tuple[dict[str, Any], ...] = (
+            {}, {'preferred_regions': []}, {'nationwide': False, 'preferred_regions': []},
+        )
+        for payload in payloads:
+            response = self.client.post('/api/v1/auth/onboarding/', payload, format='json')
+            self.assertEqual(response.status_code, 200)
+            self.user.profile.refresh_from_db()
+            self.assertEqual(self.user.profile.preferred_regions, ['서울'])
+
+    def test_invalid_region_and_flag_are_rejected_without_changes(self) -> None:
+        for payload in ({'preferred_regions': ['없는 지역']}, {'nationwide': 'invalid'}):
+            response = self.client.post('/api/v1/auth/onboarding/', payload, format='json')
+            self.assertEqual(response.status_code, 422)
+            self.user.profile.refresh_from_db()
+            self.assertEqual(self.user.profile.preferred_regions, ['서울'])
+            self.assertFalse(self.user.profile.onboarding_completed)
+
+    def test_specific_regions_replace_existing_values(self) -> None:
+        response = self.client.post('/api/v1/auth/onboarding/', {'preferred_regions': ['경기']}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.preferred_regions, ['경기'])

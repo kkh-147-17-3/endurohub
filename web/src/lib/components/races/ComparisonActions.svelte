@@ -3,7 +3,12 @@
     import { comparisonHref } from '$lib/race-compare';
     import { getComparison } from './comparison-context';
 
-    let { comparing, onopen }: { comparing: boolean; onopen: () => void } = $props();
+    interface Props {
+        comparing: boolean;
+        onopen: () => void;
+    }
+
+    let { comparing, onopen }: Props = $props();
     const selection = getComparison();
 </script>
 

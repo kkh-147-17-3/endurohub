@@ -24,6 +24,12 @@ export function stripHtml(html: string): string {
 	return html.replace(/<[^>]*>/g, '');
 }
 
+export function postExcerpt(text: string): string {
+	const cleaned = stripHtml(text).replace(/^\s*[-*]\s+/gm, '').replace(/\s+/g, ' ').trim();
+	if (cleaned === 'ㅈㄱㄴ') return '본문 없음 (제목 질문)';
+	return cleaned.length > 160 ? `${cleaned.slice(0, 160)}…` : cleaned;
+}
+
 /**
  * Format post content for rendering.
  * - HTML content: render as-is (already sanitized server-side)
@@ -31,6 +37,10 @@ export function stripHtml(html: string): string {
  */
 export function formatPostContent(content: string): string {
 	if (!content) return '';
+	const lines = content.trim().split(/\r?\n/);
+	if (lines.every(line => /^\s*[-*]\s+/.test(line))) {
+		return `<ul>${lines.map(line => `<li>${escapeHtml(line.replace(/^\s*[-*]\s+/, ''))}</li>`).join('')}</ul>`;
+	}
 	if (isHtml(content)) {
 		return content;
 	}

@@ -26,7 +26,7 @@ export function watchGuestFavorites() {
 export function updateGuestFavorites(change: Parameters<typeof editGuestIds>[1]): string {
 	try {
 		const ids = editGuestIds(localStorage, change);
-		if (!ids) return '이 브라우저에는 최대 ' + GUEST_LIMIT + '개까지 저장할 수 있습니다.';
+		if (!ids) return `이 브라우저에는 최대 ${GUEST_LIMIT}개까지 저장할 수 있습니다.`;
 		state.set({ ids, ready: true, unavailable: false });
 	} catch {
 		return storageError;

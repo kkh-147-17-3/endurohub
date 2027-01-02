@@ -1,10 +1,10 @@
 <script lang="ts">
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import BrandLogo from '$lib/components/BrandLogo.svelte';
 
     let { children } = $props();
 
-    let path = $derived($page.url.pathname);
+    let path = $derived(page.url.pathname);
     let showShell = $derived(path !== '/admin/login');
 </script>
 
@@ -29,8 +29,8 @@
 <style>
     .admin-shell {
         min-height: 100vh;
-        background: var(--arena-paper-alt, #f4f4f0);
-        font-family: var(--arena-f-body, system-ui);
+        background: var(--paper-50, #f4f4f0);
+        font-family: var(--font-sans, system-ui);
     }
     .admin-header {
         display: flex;
@@ -38,22 +38,22 @@
         align-items: center;
         gap: 8px 24px;
         padding: 12px 24px;
-        background: var(--arena-paper, #fff);
-        border-bottom: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-0, #fff);
+        border-bottom: 1px solid var(--line, #ddd);
     }
     .admin-brand {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        font-family: var(--arena-f-display, system-ui);
+        font-family: var(--font-sans, system-ui);
         font-weight: 700;
         font-size: 14px;
         letter-spacing: -0.3px;
-        color: var(--arena-ink, #111);
+        color: var(--text-strong, #111);
         text-decoration: none;
     }
     .brand-mute {
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
         font-weight: 500;
     }
     .admin-nav {
@@ -64,22 +64,22 @@
     .admin-nav a {
         padding: 6px 12px;
         font-size: 12px;
-        color: var(--arena-ink-soft, #555);
+        color: var(--text-muted, #555);
         text-decoration: none;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         letter-spacing: 0.3px;
     }
     .admin-nav a:hover {
-        color: var(--arena-ink, #111);
-        background: var(--arena-paper-alt, #f4f4f0);
+        color: var(--text-strong, #111);
+        background: var(--paper-50, #f4f4f0);
     }
     .admin-nav a.active {
-        color: var(--arena-ink, #111);
-        background: var(--arena-paper-alt, #f4f4f0);
-        box-shadow: inset 0 -2px 0 var(--arena-ink, #111);
+        color: var(--text-strong, #111);
+        background: var(--paper-50, #f4f4f0);
+        box-shadow: inset 0 -2px 0 var(--text-strong, #111);
     }
     .admin-nav a.ext {
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
     .admin-main {
         max-width: 1280px;

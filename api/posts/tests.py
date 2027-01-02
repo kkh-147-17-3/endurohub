@@ -139,3 +139,23 @@ class CommunityTests(APITestCase):
         self.assertEqual(edited.status_code, 422)
         comment.refresh_from_db()
         self.assertEqual(comment.content, '원문')
+
+class CommunitySidebarTests(APITestCase):
+    def test_sidebar_returns_only_open_upcoming_races_with_slugs(self) -> None:
+        today = timezone.localdate()
+        for slug, status in [('open-race', 'registration_open'), ('closed-race', 'registration_closed')]:
+            Race.objects.create(title=slug, slug=slug, sport='running', location='광장', region='서울',
+                                race_date=today + timedelta(days=20), status=status)
+        post = Post.objects.create(nickname='러너', title='글', content='본문')
+        for url in ('/api/v1/posts/', f'/api/v1/posts/{post.pk}/'):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            races = response.data['sidebar']['upcomingRaces']
+            self.assertEqual([race['slug'] for race in races], ['open-race'])
+
+    def test_detail_sidebar_returns_other_recent_posts(self) -> None:
+        older = Post.objects.create(nickname='A', title='이전 글', content='본문')
+        current = Post.objects.create(nickname='B', title='현재 글', content='본문')
+        newer = Post.objects.create(nickname='C', title='새 글', content='본문')
+        response = self.client.get(f'/api/v1/posts/{current.pk}/')
+        self.assertEqual([p['id'] for p in response.data['sidebar']['recentPosts']], [newer.pk, older.pk])

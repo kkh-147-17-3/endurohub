@@ -20,7 +20,7 @@ export function registrationRows(feed: RegistrationFeed | null, today: string) {
 			if (!race?.title || !race.slug || !['registration_open', 'upcoming'].includes(race.status)) continue;
 			const day = closes ? race.registrationEnd : race.registrationStart;
 			if (!day || day < today || !Number.isFinite(Date.parse(day))) continue;
-			const id = day + '-' + race.id;
+			const id = `${day}-${race.id}`;
 			const action = race.registrationStart === race.registrationEnd ? '시작·마감' : closes ? '마감' : '시작';
 			entries.set(id, { race, day, action });
 		}

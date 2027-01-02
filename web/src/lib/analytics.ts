@@ -125,7 +125,7 @@ export function trackRecommendation(
 	strategy: 'personalized' | 'popular' | 'related' | 'next_edition' | 'nearby',
 	context?: FirstCardContext
 ) {
-	sendToAPI('recommendation_' + kind, {
+	sendToAPI(`recommendation_${kind}`, {
 		...context,
 		item_type: 'race', item_id: String(id), position, strategy,
 		surface: strategy === 'popular' || strategy === 'personalized' ? 'home' : 'detail'

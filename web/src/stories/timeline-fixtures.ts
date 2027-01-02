@@ -8,10 +8,10 @@ export type TimelineRace = SeasonEntry;
 // Mirror the API's accounts.courses.finish_metric when saving a sample result.
 export function finishMetric(sport: Sport, distanceKm: number, duration: number) {
 	if (!distanceKm || !duration || sport === 'triathlon') return '';
-	if (sport === 'cycling') return (distanceKm * 3600 / duration).toFixed(1) + ' km/h';
+	if (sport === 'cycling') return `${(distanceKm * 3600 / duration).toFixed(1)} km/h`;
 	const swimming = sport === 'swimming';
 	const pace = Math.round(duration / distanceKm / (swimming ? 10 : 1));
-	return Math.floor(pace / 60) + '′' + String(pace % 60).padStart(2, '0') + '″/' + (swimming ? '100m' : 'km');
+	return `${Math.floor(pace / 60)}′${String(pace % 60).padStart(2, '0')}″/${swimming ? '100m' : 'km'}`;
 }
 
 function event(id: number, title: string, raceDate: string, fields: Partial<TimelineRace>): TimelineRace {
@@ -22,7 +22,7 @@ function event(id: number, title: string, raceDate: string, fields: Partial<Time
 	const labels = { finished: '종료', registration_open: '접수 중', registration_closed: '접수 마감',
 		upcoming: '접수 예정', cancelled: '대회 취소' };
 	return {
-		...sample, id, title, slug: 'season-' + id, url: '/races/season-' + id,
+		...sample, id, title, slug: `season-${id}`, url: `/races/season-${id}`,
 		raceDate, raceEndDate: null, daysUntilRace: daysUntil(raceDate, timelineToday),
 		registrationStart: null, registrationEnd,
 		daysUntilRegistrationEnd: registrationEnd ? daysUntil(registrationEnd, timelineToday) : null,

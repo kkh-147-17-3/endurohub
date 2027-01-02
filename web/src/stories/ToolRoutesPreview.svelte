@@ -8,7 +8,13 @@
 	import TrainingPlan from '../routes/tools/training-plan/+page.svelte';
 	import RunningGlossary from '../routes/running-terms/+page.svelte';
 
-	let { path, layout, referenceDate }: { path: string; layout: LayoutData; referenceDate: string } = $props();
+	interface Props {
+		path: string;
+		layout: LayoutData;
+		referenceDate: string;
+	}
+
+	let { path, layout, referenceDate }: Props = $props();
 	const calculator = $derived({ ...layout, prefill: null });
 	const training = $derived({
 		...calculator, signedIn: !!layout.user, underReview: false, unavailable: false,

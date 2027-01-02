@@ -2,13 +2,15 @@
     import { untrack } from 'svelte';
     import { courseRows, type CourseRow, type CourseInput } from './race-edit';
 
+    interface Props {
+        value: CourseInput[] | null;
+        save: (field: string, val: CourseRow[]) => Promise<void>;
+    }
+
     let {
         value,
         save,
-    }: {
-        value: CourseInput[] | null;
-        save: (field: string, val: CourseRow[]) => Promise<void>;
-    } = $props();
+    }: Props = $props();
 
     let rows = $state<CourseRow[]>(untrack(() => courseRows(value)));
     let saving = $state(false);
@@ -87,7 +89,7 @@
                         <td>
                             <span class="mobile-label" aria-hidden="true">이름</span>
                             <input
-                                aria-label={i + 1 + '번째 코스 이름'}
+                                aria-label={`${i + 1}번째 코스 이름`}
                                 disabled={saving}
                                 value={row.name}
                                 placeholder="예: 10km"
@@ -97,7 +99,7 @@
                         <td class="num">
                             <span class="mobile-label" aria-hidden="true">거리(m)</span>
                             <input
-                                aria-label={i + 1 + '번째 코스 거리(m)'}
+                                aria-label={`${i + 1}번째 코스 거리(m)`}
                                 disabled={saving}
                                 type="number"
                                 value={row.distance_meter ?? ''}
@@ -108,7 +110,7 @@
                         <td class="num">
                             <span class="mobile-label" aria-hidden="true">참가비(원)</span>
                             <input
-                                aria-label={i + 1 + '번째 코스 참가비(원)'}
+                                aria-label={`${i + 1}번째 코스 참가비(원)`}
                                 disabled={saving}
                                 type="number"
                                 value={row.fee ?? ''}
@@ -119,7 +121,7 @@
                         <td>
                             <span class="mobile-label" aria-hidden="true">컷오프</span>
                             <input
-                                aria-label={i + 1 + '번째 코스 컷오프'}
+                                aria-label={`${i + 1}번째 코스 컷오프`}
                                 disabled={saving}
                                 value={row.cutoff ?? ''}
                                 placeholder="예: 1시간 20분"
@@ -129,7 +131,7 @@
                         <td class="time">
                             <span class="mobile-label" aria-hidden="true">출발 시간</span>
                             <input
-                                aria-label={i + 1 + '번째 코스 출발 시간'}
+                                aria-label={`${i + 1}번째 코스 출발 시간`}
                                 disabled={saving}
                                 value={row.start_time ?? ''}
                                 placeholder="HH:MM"
@@ -142,7 +144,7 @@
                                 class="del"
                                 disabled={saving}
                                 onclick={() => removeRow(i)}
-                                aria-label={i + 1 + '번째 코스 삭제'}
+                                aria-label={`${i + 1}번째 코스 삭제`}
                             >×</button>
                         </td>
                     </tr>
@@ -173,8 +175,8 @@
     .editor {
         container-type: inline-size;
         min-width: 0;
-        background: var(--arena-paper, #fff);
-        border: 1px solid var(--arena-line, #ddd);
+        background: var(--paper-0, #fff);
+        border: 1px solid var(--line, #ddd);
         padding: 12px;
     }
     .header {
@@ -185,20 +187,20 @@
         margin-bottom: 8px;
     }
     .label {
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         letter-spacing: 1px;
         text-transform: uppercase;
-        color: var(--arena-ink-mute, #888);
+        color: var(--text-faint, #888);
     }
     .hint {
         font-size: 11px;
-        color: var(--arena-ink-mute, #aaa);
+        color: var(--text-faint, #aaa);
     }
     .mobile-label { display: none; }
     .table-wrap {
         overflow-x: auto;
-        border: 1px solid var(--arena-line-soft, #eee);
+        border: 1px solid var(--line, #eee);
     }
     table {
         width: 100%;
@@ -208,18 +210,18 @@
     th {
         padding: 8px;
         text-align: left;
-        background: var(--arena-paper-alt, #f4f4f0);
-        border-bottom: 1px solid var(--arena-line, #ddd);
-        font-family: var(--arena-f-mono, ui-monospace);
-        font-size: 10px;
+        background: var(--paper-50, #f4f4f0);
+        border-bottom: 1px solid var(--line, #ddd);
+        font-family: var(--font-mono, ui-monospace);
+        font-size: var(--text-xs);
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        color: var(--arena-ink-soft, #555);
+        color: var(--text-muted, #555);
         font-weight: 600;
     }
     td {
         padding: 4px;
-        border-bottom: 1px solid var(--arena-line-soft, #f3f3f3);
+        border-bottom: 1px solid var(--line, #f3f3f3);
     }
     .num { text-align: right; width: 100px; }
     .time { width: 80px; }
@@ -232,15 +234,15 @@
         font-size: 13px;
         font-family: inherit;
     }
-    input:hover { border-color: var(--arena-line-soft, #eee); }
-    input:focus { outline: none; border-color: var(--arena-ink, #111); background: var(--arena-paper, #fff); }
+    input:hover { border-color: var(--line, #eee); }
+    input:focus { outline: none; border-color: var(--text-strong, #111); background: var(--paper-0, #fff); }
     .num input { text-align: right; }
     .del {
         width: 22px; height: 22px;
         border-radius: 50%;
         background: transparent;
         border: 0;
-        color: var(--arena-ink-mute, #ccc);
+        color: var(--text-faint, #ccc);
         font-size: 16px;
         cursor: pointer;
         line-height: 1;
@@ -249,7 +251,7 @@
     @media (hover: hover) and (pointer: fine) {
         .del:hover:enabled { color: var(--danger); background: var(--danger-bg); }
     }
-    .empty { text-align: center; color: var(--arena-ink-mute, #888); padding: 16px; }
+    .empty { text-align: center; color: var(--text-faint, #888); padding: 16px; }
     .actions {
         display: flex;
         flex-wrap: wrap;
@@ -261,31 +263,31 @@
     .add {
         padding: 6px 10px;
         background: transparent;
-        border: 1px dashed var(--arena-line, #ddd);
+        border: 1px dashed var(--line, #ddd);
         cursor: pointer;
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
-        color: var(--arena-ink-soft, #555);
+        font-family: var(--font-mono, ui-monospace);
+        color: var(--text-muted, #555);
     }
-    .add:hover { border-color: var(--arena-ink, #111); color: var(--arena-ink, #111); }
+    .add:hover { border-color: var(--text-strong, #111); color: var(--text-strong, #111); }
     .dirty-tag {
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         color: var(--caution);
     }
     .reset, .commit {
         padding: 6px 12px;
         cursor: pointer;
         font-size: 11px;
-        font-family: var(--arena-f-mono, ui-monospace);
+        font-family: var(--font-mono, ui-monospace);
         letter-spacing: 0.5px;
-        border: 1px solid var(--arena-line, #ddd);
+        border: 1px solid var(--line, #ddd);
     }
-    .reset { background: var(--arena-paper, #fff); }
+    .reset { background: var(--paper-0, #fff); }
     .commit {
-        background: var(--arena-ink, #111);
-        color: var(--arena-paper, #fff);
-        border-color: var(--arena-ink, #111);
+        background: var(--text-strong, #111);
+        color: var(--paper-0, #fff);
+        border-color: var(--text-strong, #111);
     }
     .reset:disabled, .commit:disabled { opacity: 0.5; cursor: not-allowed; }
     .error {
@@ -305,14 +307,14 @@
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 8px;
             padding-block: 12px;
-            border-top: 1px solid var(--arena-line);
+            border-top: 1px solid var(--line);
         }
         .mobile-label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
         tbody td, tbody .num, tbody .time, tbody .del-col { padding: 0; width: auto; border: none; text-align: left; }
         .del-col { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; }
         .del { width: 40px; height: 40px; font-size: 20px; }
         .empty { grid-column: 1 / -1; }
-        input { min-width: 0; min-height: 40px; border-color: var(--arena-line); font-size: 14px; }
+        input { min-width: 0; min-height: 40px; border-color: var(--line); font-size: 14px; }
         .num input { text-align: left; }
     }
 </style>

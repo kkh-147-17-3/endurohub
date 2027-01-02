@@ -1,19 +1,21 @@
 <script lang="ts">
 	type Size = 'sm' | 'md' | 'lg' | 'xl';
 
+	interface Props {
+		label: string;
+		value: string | number;
+		unit?: string;
+		size?: Size;
+		accent?: boolean;
+	}
+
 	let {
 		label,
 		value,
 		unit = undefined,
 		size = 'md',
 		accent = false
-	}: {
-		label: string;
-		value: string | number;
-		unit?: string;
-		size?: Size;
-		accent?: boolean;
-	} = $props();
+	}: Props = $props();
 </script>
 
 <div class="eh-stat eh-stat--{size} {accent ? 'eh-stat--accent' : ''}">

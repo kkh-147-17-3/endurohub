@@ -31,11 +31,13 @@
     import { durationLabel, fmtTime, parseTime, readRunningTime, recordDistanceToKm } from '$lib/tools';
     import type { RaceRecord } from '$lib/types';
 
-    let { record, onsave, oncancel }: {
+    interface Props {
         record?: RaceRecord;
         onsave: (input: FreeRecordInput) => Promise<void> | void;
         oncancel: () => void;
-    } = $props();
+    }
+
+    let { record, onsave, oncancel }: Props = $props();
 
     const initial = untrack(() => record);
     let sport = $state(initial?.sport ?? 'running');

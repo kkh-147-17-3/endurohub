@@ -1,11 +1,16 @@
 <script lang="ts">
 	import type { ToolPage } from '$lib/seo/tool-pages';
-	let { tool }: { tool: ToolPage } = $props();
+
+	interface Props {
+		tool: ToolPage;
+	}
+
+	let { tool }: Props = $props();
 </script>
 
 <div class="guide v-container">
-	<section class="eh-panel tool-panel" aria-labelledby={tool.slug + '-guide'}>
-		<h2 class="eh-h2" id={tool.slug + '-guide'}>사용 방법과 계산 기준</h2>
+	<section class="eh-panel tool-panel" aria-labelledby={`${tool.slug}-guide`}>
+		<h2 class="eh-h2" id={`${tool.slug}-guide`}>사용 방법과 계산 기준</h2>
 		<div class="guide-grid">
 			<div class="tool-stack">
 				<div>
@@ -68,5 +73,5 @@
 	}
 	.related-grid strong { font-size: var(--text-body-sm); }
 	.related-grid span { color: var(--text-muted); font-size: var(--text-caption); line-height: var(--leading-body); }
-	@media (max-width: 800px) { .guide-grid, .related-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } }
+	@media (max-width: 768px) { .guide-grid, .related-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } }
 </style>

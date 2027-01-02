@@ -9,6 +9,7 @@ import { calendarPath } from '$lib/seo/calendar-url';
 import { kstTodayStr } from '$lib/date';
 import { SPORT_LANDINGS } from '$lib/seo/sport-landing';
 import { raceCanonicalPath } from '$lib/seo/race-url';
+import { sitemapYears } from '$lib/seo/sitemap-years';
 import type { SitemapResponse } from '$lib/types';
 
 // The nginx container reads this directory read-only, even when web is offline.
@@ -43,16 +44,8 @@ export const GET: RequestHandler = async () => {
 		if (path !== '/') urls.push(entry(baseUrl, path, 'weekly', '0.6', data.calendarLastmod?.[month]));
 	}
 
-	// Yearly race pages. These were missing entirely, so /races/year/{year} was
-	// reachable only through the navbar and footer links.
-	//
-	// The year list is derived from calendarMonths rather than a raw year range:
-	// that payload already holds only months with at least one race, so a year
-	// appearing there is guaranteed to have races and therefore to answer 200.
-	// /races/year/{year} 404s on an empty year (see the route's +page.server.ts),
-	// and listing URLs that 404 — or thin pages that never get indexed — is the
-	// exact problem the calendarMonths filter above was added to fix.
-	const raceYears = [...new Set(data.calendarMonths.map((cm) => cm.year))].sort((a, b) => a - b);
+	// Annual lastmod covers all valid public races, even outside the monthly window.
+	const raceYears = sitemapYears(data);
 	for (const year of raceYears) {
 		urls.push(entry(baseUrl, `/races/year/${year}`, 'daily', '0.8', data.calendarLastmod?.[year]));
 	}
@@ -72,6 +65,7 @@ export const GET: RequestHandler = async () => {
 	urls.push(entry(baseUrl, '/tools/training-plan', 'monthly', '0.8'));
 	urls.push(entry(baseUrl, '/tools/vo2max', 'monthly', '0.8'));
 	urls.push(entry(baseUrl, '/tools/race-predictor', 'monthly', '0.8'));
+	urls.push(entry(baseUrl, '/tools/race-plan', 'monthly', '0.8'));
 	urls.push(entry(baseUrl, '/running-terms', 'monthly', '0.7'));
 
 	// Info pages
@@ -112,7 +106,7 @@ ${urls.join('\n')}
 			'Content-Type': 'application/xml',
 			'Cache-Control': 'public, max-age=3600',
 			// Kit handles If-None-Match (including weak validators from gzip proxies).
-			'ETag': '"' + createHash('sha256').update(xml).digest('hex') + '"'
+			'ETag': `"${createHash('sha256').update(xml).digest('hex')}"`
 		}
 	});
 };

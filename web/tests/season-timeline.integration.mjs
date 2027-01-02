@@ -115,6 +115,18 @@ function assertGuestSignIn(html, path) {
     assert.doesNotMatch(html, /href="\/auth\/login\?next=/);
 }
 
+test('the default guest season shows its year and annual schedule without year controls', async () => {
+    const response = await fetch(server.baseUrl + '/timeline');
+    const html = await response.text();
+    const main = html.split('<main')[1].split('</main>')[0];
+    assert.ok(main.includes(year + ' 시즌'));
+    assert.ok(main.includes('href="/races/year/' + year + '"'));
+    assert.ok(!main.includes('aria-label="시즌 선택"'));
+    assert.ok(!main.includes('선택 연도와 관계없이'));
+    const selected = await timeline(year - 1);
+    assert.ok(selected.html.includes('aria-label="시즌 선택"'));
+});
+
 test('empty, failed and guest seasons retain the requested year with different actions', async () => {
     const selected = year + 1;
     const path = '/timeline?year=' + selected;

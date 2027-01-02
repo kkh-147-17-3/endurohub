@@ -2,7 +2,11 @@
     import type { RaceGuide } from '$lib/types';
     import { formatDate } from '$lib/date';
 
-    let { guide }: { guide: RaceGuide } = $props();
+    interface Props {
+        guide: RaceGuide;
+    }
+
+    let { guide }: Props = $props();
 </script>
 
 <dl>

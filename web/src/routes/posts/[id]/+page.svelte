@@ -6,7 +6,7 @@
     import { listReturnHref } from '$lib/list-return.svelte';
     import ShareMeta from '$lib/components/ShareMeta.svelte';
     import { shareImageUrl } from '$lib/og/urls';
-    import { page } from '$app/stores';
+    import { page } from '$app/state';
     import { onDestroy } from 'svelte';
     import { SvelteSet } from 'svelte/reactivity';
     import { goto } from '$app/navigation';
@@ -21,17 +21,21 @@
     import { ClientApiError, clientApiFetch, isApiError } from '$lib/api.client';
     import { formatPostContent } from '$lib/utils';
     import { dsSport } from '$lib/components/eh/meta';
+    import { serializeJsonLd } from '$lib/seo/race-event';
+    import { raceCanonicalPath } from '$lib/seo/race-url';
     import type { Post, LikeToggleResponse, VerifyPasswordResponse, PostDeleteResponse, ApiErrors } from '$lib/types';
 
     let { data } = $props();
     const listHref = listReturnHref('/community');
 
     let post = $derived(data.post as Post);
-    let prevPost = $derived(data.prevPost as { id: number; title: string } | null);
-    let nextPost = $derived(data.nextPost as { id: number; title: string } | null);
+    let prevPost = $derived(data.prevPost?.id !== post.id ? data.prevPost : null);
+    let nextPost = $derived(data.nextPost?.id !== post.id ? data.nextPost : null);
+    const sidebarRaces = $derived((data.sidebar?.upcomingRaces ?? []).filter((race) => !!race.slug));
+    const otherPosts = $derived((data.sidebar?.recentPosts ?? []).filter((item) => item.id !== post.id));
 
     let appUrl = $derived(data.appUrl || 'https://www.endurohub.kr');
-    const pageUrl = $derived(`${appUrl}${$page.url.pathname}`);
+    const pageUrl = $derived(`${appUrl}${page.url.pathname}`);
     let isOwner = $derived(!!post.isOwner);
 
     const categoryLabels: Record<string, string> = {
@@ -50,8 +54,8 @@
 
     // ── Modal / UI state ────────────────────────────────────────────
     const uid = $props.id();
-    const menuId = uid + '-post-menu';
-    const errorId = uid + '-action-error';
+    const menuId = `${uid}-post-menu`;
+    const errorId = `${uid}-action-error`;
     let menuTrigger: HTMLButtonElement;
     let actionOpen = $state(false);
     let deleting = $state(false);
@@ -230,8 +234,8 @@
     <meta name="description" content={contentText.substring(0, 160)} />
     <meta property="article:published_time" content={post.createdAt} />
     <meta property="article:modified_time" content={post.updatedAt} />
-    {@html `<script type="application/ld+json">${JSON.stringify(articleSchema)}</script>`}
-    {@html `<script type="application/ld+json">${JSON.stringify(breadcrumbSchema)}</script>`}
+    {@html `<script type="application/ld+json">${serializeJsonLd(articleSchema)}</script>`}
+    {@html `<script type="application/ld+json">${serializeJsonLd(breadcrumbSchema)}</script>`}
 </svelte:head>
 
 <ShareMeta
@@ -239,20 +243,23 @@
     title={post.title}
     description={shareSummary}
     image={photo || communityImage}
-    imageAlt={photo ? post.title + ' 첨부 사진' : '엔듀로허브 커뮤니티'}
+    imageAlt={photo ? `${post.title} 첨부 사진` : '엔듀로허브 커뮤니티'}
     customImage={!!photo}
 />
 
 <div class="v-container post-detail">
+    <div class="detail-columns">
     <!-- ── Breadcrumb ──────────────────────────────────────── -->
     <div class="layout">
         <nav class="crumb" aria-label="이동 경로">
             <a href={listHref()}>‹ 커뮤니티</a>
-            {#if categoryLabel}<a href={'/community?category=' + post.category}>{categoryLabel}</a>{/if}
         </nav>
         <article class="eh-panel reading">
             <!-- ── Article header ──────────────────────────── -->
             <header class="post-hd">
+                {#if categoryLabel}
+                    <div class="post-cat"><a class="eh-badge eh-badge--closed post-cat-link" href={`/community?category=${post.category}`}>{categoryLabel}</a></div>
+                {/if}
                 <div class="title-row">
                     <h1>{post.title}</h1>
                     <div class="hd-right">
@@ -285,9 +292,12 @@
                 </div>
 
                 <div class="byline">
-                    <span class="who"><span class="av">{authorInit}</span>{post.nickname}</span>
+                    <span class="who"><span class="av" aria-hidden="true">{authorInit}</span>{post.nickname}</span>
+                    <span class="sep" aria-hidden="true">·</span>
                     <span class="eh-data">{post.createdAtFormatted}</span>
+                    <span class="sep" aria-hidden="true">·</span>
                     <span class="eh-data">조회 {post.viewCount.toLocaleString()}</span>
+                    <span class="sep" aria-hidden="true">·</span>
                     <span class="eh-data">댓글 {post.commentCount}</span>
                 </div>
             </header>
@@ -347,9 +357,36 @@
                     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                     <span>공유</span>
                 </button>
+                <a class="list-link" href={listHref()}>목록으로</a>
             </div>
 
         </article>
+
+            <!-- ── Prev / Next ─────────────────────────────── -->
+            <nav class="pn" aria-label="이전·다음 글">
+                {#if prevPost}
+                    <a class="eh-panel pn-card" href="/posts/{prevPost.id}">
+                        <span class="dir">이전 글</span>
+                        <span class="t">{prevPost.title}</span>
+                    </a>
+                {:else}
+                    <div class="eh-panel pn-card pn-card--empty">
+                        <span class="dir">이전 글</span>
+                        <span class="t">가장 최신 글입니다</span>
+                    </div>
+                {/if}
+                {#if nextPost}
+                    <a class="eh-panel pn-card" href="/posts/{nextPost.id}">
+                        <span class="dir">다음 글</span>
+                        <span class="t">{nextPost.title}</span>
+                    </a>
+                {:else}
+                    <div class="eh-panel pn-card pn-card--empty">
+                        <span class="dir">다음 글</span>
+                        <span class="t">마지막 글입니다</span>
+                    </div>
+                {/if}
+            </nav>
 
             <!-- ── Comments ────────────────────────────────── -->
             <section class="eh-panel comments" aria-label="댓글">
@@ -359,22 +396,42 @@
                     commentCount={post.commentCount}
                 />
             </section>
-
-            <!-- ── Prev / Next ─────────────────────────────── -->
-            {#if prevPost || nextPost}<nav class="pn" aria-label="이전·다음 글">
-                {#if prevPost}
-                    <a href="/posts/{prevPost.id}">
-                        <span class="dir">이전 글</span>
-                        <span class="t">{prevPost.title}</span>
-                    </a>
-                {/if}
-                {#if nextPost}
-                    <a href="/posts/{nextPost.id}">
-                        <span class="dir">다음 글</span>
-                        <span class="t">{nextPost.title}</span>
-                    </a>
-                {/if}
-            </nav>{/if}
+    </div>
+    <aside class="detail-rail" aria-label="커뮤니티와 대회 소식">
+        {#if sidebarRaces.length}
+            <section class="eh-panel rail-box">
+                <div class="rail-head">
+                    <h2>접수 중인 가까운 대회</h2>
+                    <a class="rail-more" href="/races">전체 일정</a>
+                </div>
+                <div class="rail-list">
+                    {#each sidebarRaces as race (race.id)}
+                        <a class="rail-race eh-row" href={raceCanonicalPath(race.slug)}>
+                            <span class="rail-date eh-data">{race.raceDate ? race.raceDate.slice(5).replace('-', '.') : ''}</span>
+                            <span class="rail-title">{race.title}</span>
+                            <span class="rail-sport">{race.sportLabel}</span>
+                        </a>
+                    {/each}
+                </div>
+            </section>
+        {/if}
+        {#if otherPosts.length}
+            <section class="eh-panel rail-box">
+                <div class="rail-head">
+                    <h2>다른 최근 글</h2>
+                    <a class="rail-more" href="/community">커뮤니티</a>
+                </div>
+                <div class="rail-list">
+                    {#each otherPosts as item (item.id)}
+                        <a class="rail-post eh-row" href={`/posts/${item.id}`}>
+                            <span class="rail-title">{item.title}</span>
+                            <span class="rail-meta">{item.nickname} · 댓글 {item.commentCount}</span>
+                        </a>
+                    {/each}
+                </div>
+            </section>
+        {/if}
+    </aside>
     </div>
 </div>
 
@@ -428,11 +485,29 @@
         padding-bottom: var(--sp-20);
     }
 
-    /* Single-column reading layout — rail removed */
+    .detail-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--sp-5); align-items: start; }
     .layout {
-        max-width: 760px;
-        margin: 0 auto;
+        min-width: 0;
     }
+    .detail-rail { display: grid; gap: var(--sp-4); padding-top: var(--sp-12); }
+    .rail-box { display: grid; gap: var(--sp-3); padding: var(--sp-5); }
+    .rail-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: var(--border-hair); }
+    .rail-box h2 { margin: 0; font-size: var(--text-md); font-weight: var(--w-heading); color: var(--text-strong); }
+    .rail-more { font-size: var(--text-xs); font-weight: var(--w-strong); color: var(--text-accent); text-decoration: none; white-space: nowrap; }
+    .rail-more:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .rail-list { display: grid; }
+    .rail-race {
+        display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: baseline; gap: var(--sp-2);
+        padding: var(--sp-2) 6px; border-bottom: var(--border-hair); text-decoration: none; color: inherit;
+    }
+    .rail-post {
+        display: grid; gap: 2px;
+        padding: var(--sp-2) 6px; border-bottom: var(--border-hair); text-decoration: none; color: inherit;
+    }
+    .rail-race:last-child, .rail-post:last-child { border-bottom: 0; }
+    .rail-date { font-family: var(--font-figures); font-size: 14px; font-weight: 700; color: var(--text-accent); }
+    .rail-title { font-size: 13.5px; font-weight: var(--w-strong); color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rail-sport, .rail-meta { font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; }
 
     /* ── Breadcrumb ────────────────────────────── */
     .crumb {
@@ -456,6 +531,20 @@
     /* ── Article header ────────────────────────── */
     .post-hd {
         padding: 0 0 var(--sp-4);
+        margin-bottom: var(--sp-5);
+        border-bottom: var(--border-hair);
+    }
+    .post-cat {
+        margin-bottom: var(--sp-2);
+    }
+    .post-cat-link {
+        text-decoration: none;
+        transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .post-cat-link:hover {
+        color: var(--text-accent);
+        border-color: var(--accent-border);
+        text-decoration: none;
     }
     .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
     .post-hd h1 {
@@ -472,12 +561,13 @@
     .byline {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 8px;
         margin-top: var(--sp-3);
         font-size: 13px;
         color: var(--text-faint);
         flex-wrap: wrap;
     }
+    .byline .sep { color: var(--line-control); }
     .byline .who {
         display: flex;
         align-items: center;
@@ -618,11 +708,19 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        justify-content: center;
+        justify-content: flex-start;
         margin-top: var(--sp-6);
         padding: var(--sp-4) 0 0;
         border-top: var(--border-hair);
     }
+    .list-link {
+        margin-left: auto;
+        font-size: var(--text-body-sm);
+        font-weight: var(--w-strong);
+        color: var(--text-accent);
+        text-decoration: none;
+    }
+    .list-link:hover { text-decoration: underline; text-underline-offset: 3px; }
     .action-btn {
         display: inline-flex;
         align-items: center;
@@ -658,31 +756,30 @@
 
     /* ── Prev / Next ───────────────────────────── */
     .pn {
-        margin-top: var(--sp-4);
-        border-top: var(--border-hair);
-    }
-    .pn a {
         display: grid;
-        grid-template-columns: 64px 1fr;
-        gap: 14px;
-        align-items: baseline;
-        padding: 14px 4px;
-        border-bottom: var(--border-hair);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-3);
+        margin-top: var(--sp-4);
+    }
+    .pn-card {
+        display: grid;
+        gap: 4px;
+        padding: var(--sp-4) var(--sp-5);
         text-decoration: none;
         color: inherit;
-        font-size: 14px;
-        transition: background var(--dur-fast) var(--ease-out);
+        transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
     }
-    .pn a:hover { background: var(--paper-50); }
-    .pn a:hover .t { text-decoration: underline; text-underline-offset: 3px; }
+    a.pn-card:hover { border-color: var(--accent-border); background: var(--paper-100); text-decoration: none; }
+    a.pn-card:hover .t { color: var(--text-accent); }
+    .pn-card--empty { opacity: 0.65; }
+    .pn-card--empty .t { color: var(--text-muted); font-weight: var(--w-body); }
     .pn .dir {
-        font-size: var(--text-micro);
+        font-size: var(--text-xs);
         font-weight: var(--w-strong);
-        letter-spacing: var(--track-micro);
-        text-transform: uppercase;
         color: var(--text-faint);
     }
     .pn .t {
+        font-size: var(--text-body-sm);
         font-weight: 600;
         color: var(--text-strong);
         white-space: nowrap;
@@ -690,7 +787,10 @@
         text-overflow: ellipsis;
     }
 
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
+        .detail-columns { grid-template-columns: minmax(0, 1fr); }
+        .detail-rail { padding-top: 0; }
+        .pn { grid-template-columns: 1fr; }
         .reading, .comments { padding: var(--sp-4); }
         .post-hd h1 { font-size: clamp(22px, 6vw, 28px); }
     }

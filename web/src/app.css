@@ -2,101 +2,32 @@
 @import '@fontsource/barlow-condensed/latin-700.css';
 @import './lib/styles/eh-tokens.css';
 @import './lib/styles/eh-components.css';
-@plugin "daisyui" {
-    themes: light --default, dark --prefersdark;
-}
 
-/* ------------------------------------------------------------------ */
-/* Arena Visual System — sharp edges, no rounding, crisp lines        */
-/* Cool paper, graphite ink, electric green accent, mono labels       */
-/* Fonts loaded via <link> in app.html (Pretendard / Space Grotesk /   */
-/* IBM Plex Mono).                                                     */
-/* ------------------------------------------------------------------ */
+/* Shared application styles. */
 
-/* --arena-* tokens are now defined in eh-tokens.css as a bridge to the
-   official DS palette. Training-zone inks (used by /tools tables) keep
-   their dedicated hues here. */
+/* Training-zone colors used by the pace tables. */
 :root {
-    --arena-zone-e: oklch(58% 0.13 145);
-    --arena-zone-m: oklch(55% 0.14 80);
-    --arena-zone-t: oklch(60% 0.15 55);
-    --arena-zone-i: oklch(60% 0.18 30);
-    --arena-zone-r: oklch(50% 0.18 25);
+    --zone-e: oklch(58% 0.13 145);
+    --zone-m: oklch(55% 0.14 80);
+    --zone-t: oklch(60% 0.15 55);
+    --zone-i: oklch(60% 0.18 30);
+    --zone-r: oklch(50% 0.18 25);
+}
+[data-theme="dark"] {
+    --zone-e: oklch(76% 0.13 145); --zone-m: oklch(78% 0.14 80);
+    --zone-t: oklch(76% 0.15 55); --zone-i: oklch(76% 0.16 30); --zone-r: oklch(74% 0.15 25);
 }
 
-/* Arena page background now driven by DS tokens */
-body.arena {
-    background: var(--bg-page);
+/* Shared page background. */
+body {
+    background: var(--bg-section);
     color: var(--text-strong);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
 }
 
-.arena-mono { font-family: var(--arena-f-mono); }
-.arena-display { font-family: var(--arena-f-display); }
-.arena-body { font-family: var(--arena-f-body); }
-
-.arena-kicker {
-    font-family: var(--arena-f-mono);
-    font-size: 10px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: var(--arena-ink-soft);
-}
-
-.arena-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 8px;
-    border: 1px solid var(--arena-line);
-    font-family: var(--arena-f-mono);
-    font-size: 11px;
-    background: transparent;
-}
-.arena-chip-filled { background: var(--arena-ink); color: var(--arena-paper); border-color: var(--arena-ink); }
-.arena-chip-accent { background: var(--arena-accent); color: var(--arena-ink); border-color: var(--arena-accent); }
-.arena-chip-urgent { background: var(--arena-urgent); color: var(--arena-paper); border-color: var(--arena-urgent); }
-
-.arena-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    border: none;
-    cursor: pointer;
-    font-family: var(--arena-f-display);
-    font-weight: 600;
-    font-size: 13px;
-    letter-spacing: -0.2px;
-    transition: transform 0.1s;
-    text-decoration: none;
-}
-.arena-btn:active { transform: translateY(1px); }
-.arena-btn-primary { background: var(--arena-ink); color: var(--arena-paper); }
-.arena-btn-ghost { background: transparent; color: var(--arena-ink); border: 1px solid var(--arena-line); }
-.arena-btn-accent { background: var(--arena-accent); color: var(--arena-ink); }
-
-/* Race card — sharp-edged grid card with offset hover shadow */
-.arena-card {
-    display: flex;
-    flex-direction: column;
-    background: var(--arena-paper);
-    border: 1px solid var(--arena-line);
-    text-decoration: none;
-    color: var(--arena-ink);
-    transition: transform 0.15s, box-shadow 0.15s;
-}
-.arena-card:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 4px 4px 0 var(--arena-ink);
-}
-
-/* Hairline horizontal divider used between sections */
-.arena-divider { border-bottom: 1px solid var(--arena-line); }
-
 /* ------------------------------------------------------------------ */
-/* Theme transition (existing daisyUI behaviour)                      */
+/* Theme transition                                                    */
 /* ------------------------------------------------------------------ */
 html.theme-transition,
 html.theme-transition *,
@@ -107,10 +38,14 @@ html.theme-transition *::after {
 }
 
 @theme {
+    --color-base-100: var(--surface-card); --color-base-200: var(--paper-100); --color-base-300: var(--line); --color-base-content: var(--text-strong);
+    --color-primary: var(--accent); --color-primary-content: #fff; --color-secondary: var(--sport-tri); --color-secondary-content: #fff;
+    --color-accent: var(--accent); --color-accent-content: #fff; --color-info: var(--info); --color-info-content: #fff;
+    --color-success: var(--positive); --color-success-content: #fff; --color-warning: var(--caution); --color-warning-content: #fff; --color-error: var(--danger); --color-error-content: #fff;
     --font-sans: 'Pretendard Variable', 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
         'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-display: 'Space Grotesk', 'Pretendard Variable', ui-sans-serif, system-ui, sans-serif;
-    --font-mono: 'IBM Plex Mono', 'IBM Plex Sans KR', ui-monospace, Menlo, monospace;
+    --font-display: 'Pretendard Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'Pretendard Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Calendar race item - expand on hover */
@@ -143,22 +78,22 @@ html.theme-transition *::after {
     100% { transform: translateX(-100%); }
 }
 
-/* Month range slider — arena (sharp edges, ink/paper palette) */
+/* Month range slider. */
 .month-range-slider {
     padding-top: 2rem;
 }
 
 .month-range-slider .rangeSlider {
-    background-color: var(--arena-line-soft) !important;
+    background-color: var(--line) !important;
     height: 4px !important;
-    border-radius: 0 !important;
+    border-radius: var(--r-1) !important;
 }
 
 .month-range-slider .rangeNub {
-    border-radius: 0 !important;
+    border-radius: var(--r-1) !important;
     transform: none !important;
-    background-color: var(--arena-paper) !important;
-    border: 1.5px solid var(--arena-ink) !important;
+    background-color: var(--paper-0) !important;
+    border: 1.5px solid var(--text-strong) !important;
     box-shadow: none !important;
     transition: box-shadow 0.15s ease-out, background-color 0.15s !important;
     width: 14px !important;
@@ -167,8 +102,8 @@ html.theme-transition *::after {
 
 .month-range-slider .rangeHandle.rsActive .rangeNub,
 .month-range-slider .rangeHandle:hover .rangeNub {
-    background-color: var(--arena-ink) !important;
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--arena-ink), transparent 80%) !important;
+    background-color: var(--text-strong) !important;
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--text-strong), transparent 80%) !important;
 }
 
 .month-range-slider .rangeHandle::before {
@@ -176,23 +111,23 @@ html.theme-transition *::after {
 }
 
 .month-range-slider .rangeBar {
-    background-color: var(--arena-ink) !important;
+    background-color: var(--text-strong) !important;
     opacity: 1 !important;
-    border-radius: 0 !important;
+    border-radius: var(--r-1) !important;
 }
 
 .month-range-slider .rangeFloat {
     opacity: 1 !important;
     translate: -50% 0% 0 !important;
     scale: 1 !important;
-    background-color: var(--arena-ink) !important;
-    color: var(--arena-paper) !important;
-    font-family: var(--arena-f-mono) !important;
-    font-size: 10px !important;
+    background-color: var(--text-strong) !important;
+    color: var(--paper-0) !important;
+    font-family: var(--font-mono) !important;
+    font-size: var(--text-xs) !important;
     font-weight: 400 !important;
     letter-spacing: 0.5px !important;
     padding: 3px 8px !important;
-    border-radius: 0 !important;
+    border-radius: var(--r-1) !important;
     box-shadow: none !important;
     white-space: nowrap !important;
 }
@@ -204,7 +139,7 @@ html.theme-transition *::after {
     left: 50% !important;
     transform: translateX(-50%) !important;
     border: 4px solid transparent !important;
-    border-top-color: var(--arena-ink) !important;
+    border-top-color: var(--text-strong) !important;
 }
 
 @media (pointer: coarse) {
@@ -223,3 +158,11 @@ html.theme-transition *::after {
 /* Hide scrollbar utility (Home carousels) */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Workout labels formerly supplied by DaisyUI. */
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--r-1); font-size: var(--text-xs); font-weight: 600; }
+.badge-success { color: var(--positive); background: var(--positive-bg); }
+.badge-warning { color: var(--caution); background: var(--caution-bg); }
+.badge-error { color: var(--danger); background: var(--danger-bg); }
+.badge-primary, .badge-secondary, .badge-info { color: var(--text-accent); background: var(--accent-tint); }
+.badge-ghost { color: var(--text-muted); background: var(--paper-100); }

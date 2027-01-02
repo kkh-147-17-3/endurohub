@@ -26,19 +26,21 @@
 	import { calendarData, raceData, yearDataFor, noticeData, referenceDate, searchData, communityData } from './capsule-fixtures';
 	import { scrollToPreviewAnchor } from './preview-navigation';
 
+	interface Props {
+		schedule?: ReturnType<typeof yearDataFor>;
+		sportRaces?: Race[];
+		seasonScenario?: 'empty' | 'unavailable';
+		toolDate?: string;
+		activity?: HomeCommunityResponse;
+	}
+
 	let {
 		schedule,
 		sportRaces,
 		seasonScenario,
 		toolDate = referenceDate,
 		activity = { recentReviews: reviews, recentRecords: records }
-	}: {
-		schedule?: ReturnType<typeof yearDataFor>;
-		sportRaces?: Race[];
-		seasonScenario?: 'empty' | 'unavailable';
-		toolDate?: string;
-		activity?: HomeCommunityResponse;
-	} = $props();
+	}: Props = $props();
 	const layout = $derived(page.data as LayoutData);
 	const path = $derived(page.url.pathname);
 	const sport = $derived(SPORT_LANDINGS.find(item => item.path === path));
@@ -75,14 +77,14 @@
 				{/if}
 			</CalendarLayout>
 		{:else if sport}
-			{@const data = searchData(new URL('/races?sport=' + sport.sport, page.url), toolDate, sportRaces)}
+			{@const data = searchData(new URL(`/races?sport=${sport.sport}`, page.url), toolDate, sportRaces)}
 			<SportLanding content={sport} races={data.results} total={data.count}
 				openTotal={data.results.filter(canRegister).length} appUrl={layout.appUrl} />
 		{:else if path === '/races'}
-			<Search data={{ ...layout, ...searchData(page.url, toolDate, sportRaces), invalidMonth: false }} />
+			<Search data={{ ...layout, ...searchData(page.url, toolDate, sportRaces), invalidMonth: false, latestFirst: false }} />
 		{:else if path === '/auth/login'}
 			<AuthShell>
-				<Login data={{ ...layout, returnTo: page.url.searchParams.get('next') ?? '/' }} form={null} />
+				<Login data={{ ...layout, returnTo: page.url.searchParams.get('next') ?? '/', race: null }} form={null} />
 			</AuthShell>
 		{:else if path === '/timeline'}
 			<TimelinePreview {layout} today={toolDate} scenario={seasonScenario}

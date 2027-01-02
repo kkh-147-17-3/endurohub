@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.template.loader import render_to_string
@@ -27,6 +27,12 @@ APRIL_HOME_META = {
 APRIL_DRAFT = {
     'id': 81, 'status': 'draft', 'featured_media': 32, 'meta': APRIL_HOME_META, 'eh_monthly_seo_ready': True,
 }
+
+
+def select_tag(page: BeautifulSoup, selector: str) -> Tag:
+    tag = page.select_one(selector)
+    assert tag is not None, selector
+    return tag
 
 
 def test_monthly_guide_shows_official_logo_on_dark_header() -> None:
@@ -67,7 +73,7 @@ def test_weekly_wordpress_guide_separates_unconfirmed_dates(race: Race, tmp_path
     assert [h.get_text(strip=True) for h in page.select('h1')] == ['2027년 4월 대회 일정']
     assert page.select_one('.eh-guide .eh-hero h1') is not None
     assert len(page.select('.eh-guide .eh-race')) == 4
-    assert page.select_one('.eh-pending').get_text() == '확인 중'
+    assert select_tag(page, '.eh-pending').get_text() == '확인 중'
     assert [h.get_text(strip=True) for h in page.select('h2')] == [
         '4월 10일–11일', '4월 17일', '일정 확인 필요',
     ]
@@ -185,15 +191,15 @@ def test_creates_draft_with_cover_and_schedule_category(
     assert post['title'].startswith('2027년 4월')
     assert post['meta'] == APRIL_HOME_META
     guide = BeautifulSoup(post['content'], 'html.parser')
-    assert guide.select_one('.eh-guide .eh-hero h1').get_text() == '2027년 4월 대회 일정'
-    assert guide.select_one('.eh-hero img')['src'].startswith('https://')
-    assert guide.select_one('.eh-bar .eh-logo')['href'] == 'https://blog.example.test/'
-    assert guide.select_one('.eh-index a')['href'] == '#schedule-1'
-    assert guide.select_one('.eh-weeks h2')['id'] == 'schedule-1'
-    assert guide.select_one('.eh-race time')['datetime'] == '2027-04-10'
-    assert guide.select_one('.eh-race time .eh-weekday').get_text() == '토'
-    assert guide.select_one('.eh-race .eh-dist span').get_text() == '10km'
-    assert 'month_from=2027-04' in guide.select_one('.eh-all')['href']
+    assert select_tag(guide, '.eh-guide .eh-hero h1').get_text() == '2027년 4월 대회 일정'
+    assert str(select_tag(guide, '.eh-hero img')['src']).startswith('https://')
+    assert select_tag(guide, '.eh-bar .eh-logo')['href'] == 'https://blog.example.test/'
+    assert select_tag(guide, '.eh-index a')['href'] == '#schedule-1'
+    assert select_tag(guide, '.eh-weeks h2')['id'] == 'schedule-1'
+    assert select_tag(guide, '.eh-race time')['datetime'] == '2027-04-10'
+    assert select_tag(guide, '.eh-race time .eh-weekday').get_text() == '토'
+    assert select_tag(guide, '.eh-race .eh-dist span').get_text() == '10km'
+    assert 'month_from=2027-04' in select_tag(guide, '.eh-all')['href']
     assert '봄 &lt;마라톤&gt;' in post['content']
     assert '10km' in post['content']
     assert '/races/%EB%B4%84-%EB%A7%88%EB%9D%BC%ED%86%A4' in post['content']
